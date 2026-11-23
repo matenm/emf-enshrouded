@@ -25,6 +25,8 @@ if (-not $m.main -or "$($m.main)" -notmatch '\.lua$') {
 $version = "$($m.version)"
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "-Mod: $Mod's version must be three numbers x.y.z, not '$version'" }
 $title = if ($m.name) { "$($m.name)" } else { $Mod }
+$by = (@($m.authors) | Where-Object { $_ }) -join ", "
+if (-not $by) { $by = "EMF contributors" }
 $emfVersion = "$(Get-Content -LiteralPath (Join-Path $repo "VERSION") -TotalCount 1)".Trim()
 
 $found = @()
@@ -71,14 +73,16 @@ try {
                 "- With EMF.exe: Mods tab, ""Install a downloaded file"", pick this zip. $title goes to emf\mods\$Mod next to the game")
     if ($found) { $lines += "  and each creature pack to the mods folder next to the game; each one is an install of its own." }
     $lines += @("  Then switch $title on (EMF.exe's Mods tab or the in-game Mods list) if it is off.",
-                "- By hand: copy emf\mods\$Mod into the emf\mods folder next to enshrouded.exe.")
+                "- By hand: copy emf\mods\$Mod into the emf\mods folder next to enshrouded.exe. On Linux or a Steam Deck this",
+                "  is the way.")
     if ($found) {
-        $lines += @("  Copy the folders inside mods\ into the mods folder next to enshrouded.exe (not into emf\mods).",
+        $lines += @("  Copy the folders inside mods\ into the mods folder next to enshrouded.exe (not into emf\mods), and start",
+                    "  the game: EMF builds them.",
                     "Every player in a world that uses these creatures needs the same packs.")
     }
     $lines += @("", "Uninstall: Uninstall in EMF.exe's Mods tab, or delete the folders.", "",
                 "Licence and credits:",
-                "- $title is by $((@($m.authors) | Where-Object { $_ }) -join ', '), under the MIT licence, as EMF itself.")
+                "- $title is by $by, under the MIT licence (LICENSE.txt), as EMF itself.")
     if ($found) {
         $lines += @("- The creature models and textures in the packs are by EMF contributors, made with Meshy (meshy.ai),",
                     "  and are licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): you may share and adapt",
@@ -86,6 +90,7 @@ try {
                     "- The packs contain no game files: they reuse the skeletons and animations of your installed game.")
     }
     [System.IO.File]::WriteAllText((Join-Path $root "README.txt"), ($lines -join "`r`n") + "`r`n")
+    Copy-Item -LiteralPath (Join-Path $repo "LICENSE") -Destination (Join-Path $root "LICENSE.txt")  # MIT: its notice goes with every copy
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 
     # '/' in entry names (see package.ps1): written one by one

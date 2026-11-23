@@ -896,6 +896,8 @@ try {
             Check (($readme -match "Beastmaster $([regex]::Escape($bmVer))") -and ($readme -match "emf_fake_pack") -and ($readme -match "Install a downloaded file")) "its README.txt names the mod, its version and the pack, and how to install them"
             Check (($readme -match "lua") -and ($readme -match "emf\\mods")) "its README.txt says what the mod needs and where it goes"
             Check (($readme -match "MIT") -and ($readme -match "CC BY 4\.0")) "its README.txt gives the code's licence and, with packs, the art's"
+            Check ($names -contains "$bmTop/LICENSE.txt") "the mod zip has the MIT licence's text"
+            Check ($readme -match "Steam Deck") "its README.txt says the by-hand way is the one on Linux or a Steam Deck"
         } else { Check $false "$bmZip was written" }
         $msg = ""
         try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod necromancer -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }

@@ -952,9 +952,9 @@ TEST_CASE("app install: several mods in one archive are recorded one by one, and
     CHECK(read_install_records(g.dir).empty());
 }
 
-TEST_CASE("app install: a mod's own download (scripts/package_mod.ps1) installs the EMF mod and each pack on its own, also over the copy EMF's installer put there") {
+TEST_CASE("app install: a mod's own download (scripts/package_mod.ps1) installs the EMF mod and each pack on its own, also over a copy put there by hand") {
     TempGame g(L"inst_moddl");
-    // Beastmaster as EMF's own installer left it (no install record), with a file the mod wrote since
+    // Beastmaster copied there by hand (no install record, not in emf\installed.txt), with a file the mod wrote since
     g.write(L"emf\\mods\\beastmaster\\mod.json", R"({"id":"beastmaster","name":"Beastmaster","version":"1.20.0","emf":14,"main":"main.lua"})");
     g.write(L"emf\\mods\\beastmaster\\main.lua", "-- 1.20");
     g.write(L"emf\\mods\\beastmaster\\kept.txt", "the mod's own data");
