@@ -874,6 +874,53 @@ try {
         $msg = ""
         try { & (Join-Path $repo "scripts\package_packs.ps1") -Packs (Join-Path $xc "emf_fake_pack") -Version "1.2" -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         Check ($msg -match "x\.y\.z") "package_packs.ps1 wants a version of three numbers ($msg)"
+        # package_mod.ps1: one Lua mod as a download of its own (Beastmaster's own page), with the creature packs it
+        # uses: emf\mods\<id>\, mods\<pack>\ and README.txt in a top folder <Name>-<version>
+        $bmVer = (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repo "mods\beastmaster\mod.json") | ConvertFrom-Json).version
+        $bmTop = "Beastmaster-$bmVer"
+        $msg = ""
+        try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod beastmaster -Packs (Join-Path $xc "emf_fake_pack") -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        Check ($msg -eq "") "package_mod.ps1 packages Beastmaster with a pack ($msg)"
+        $bmZip = Join-Path $ppOut "$bmTop.zip"
+        if (Test-Path -LiteralPath $bmZip) {
+            $za = [System.IO.Compression.ZipFile]::OpenRead($bmZip)
+            $names = @($za.Entries | ForEach-Object { $_.FullName })
+            $readme = ""
+            $e = $za.GetEntry("$bmTop/README.txt")
+            if ($e) { $r = New-Object System.IO.StreamReader($e.Open()); $readme = $r.ReadToEnd(); $r.Dispose() }
+            $za.Dispose()
+            Check (($names -contains "$bmTop/emf/mods/beastmaster/mod.json") -and ($names -contains "$bmTop/emf/mods/beastmaster/main.lua") -and ($names -contains "$bmTop/emf/mods/beastmaster/species.lua")) "the mod zip has the mod in emf/mods/beastmaster"
+            Check (($names -contains "$bmTop/mods/emf_fake_pack/mod.json") -and ($names -contains "$bmTop/mods/emf_fake_pack/src/mod.lua")) "the mod zip has the named pack in mods/"
+            Check (-not @($names | Where-Object { $_ -match "emf_other_pack|/emf/mods/(?!beastmaster/)" }).Count) "the mod zip has only that mod and the named pack"
+            Check (-not @($names | Where-Object { $_.Contains("\") }).Count) "its entry names use '/'"
+            Check (($readme -match "Beastmaster $([regex]::Escape($bmVer))") -and ($readme -match "emf_fake_pack") -and ($readme -match "Install a downloaded file")) "its README.txt names the mod, its version and the pack, and how to install them"
+            Check (($readme -match "lua") -and ($readme -match "emf\\mods")) "its README.txt says what the mod needs and where it goes"
+            Check (($readme -match "MIT") -and ($readme -match "CC BY 4\.0")) "its README.txt gives the code's licence and, with packs, the art's"
+        } else { Check $false "$bmZip was written" }
+        $msg = ""
+        try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod necromancer -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        $nmVer = (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repo "mods\necromancer\mod.json") | ConvertFrom-Json).version
+        $nmZip = Join-Path $ppOut "Necromancer-$nmVer.zip"
+        $alone = $false
+        if (($msg -eq "") -and (Test-Path -LiteralPath $nmZip)) {
+            $za = [System.IO.Compression.ZipFile]::OpenRead($nmZip)
+            $names = @($za.Entries | ForEach-Object { $_.FullName })
+            $readme = ""
+            $e = $za.GetEntry("Necromancer-$nmVer/README.txt")
+            if ($e) { $r = New-Object System.IO.StreamReader($e.Open()); $readme = $r.ReadToEnd(); $r.Dispose() }
+            $za.Dispose()
+            $alone = ($names -contains "Necromancer-$nmVer/emf/mods/necromancer/mod.json") -and -not @($names | Where-Object { $_ -match "/mods/emf_" }).Count -and -not ($readme -match "CC BY")
+        }
+        Check $alone "package_mod.ps1 without -Packs ships the mod alone, with no art licence ($msg)"
+        $msg = ""
+        try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod no_such_mod -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        Check ($msg -match "no_such_mod") "package_mod.ps1 refuses a mod that is not there and names it ($msg)"
+        $msg = ""
+        try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod companion -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        Check (($msg -match "companion") -and ($msg -match "Lua")) "package_mod.ps1 refuses a C++ mod (its DLL ships with EMF's build) ($msg)"
+        $msg = ""
+        try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod beastmaster -Packs (Join-Path $xc "emf_other_pack") -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        Check (($msg -match "emf_other_pack") -and ($msg -match "src\\mod\.lua")) "package_mod.ps1 refuses a pack without src\mod.lua and names it ($msg)"
         Remove-Item -LiteralPath $ppOut -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $xc -Recurse -Force -ErrorAction SilentlyContinue
         # a core built before a VERSION bump says the old version (its first log line "emf_core <version> starting")

@@ -952,6 +952,50 @@ TEST_CASE("app install: several mods in one archive are recorded one by one, and
     CHECK(read_install_records(g.dir).empty());
 }
 
+TEST_CASE("app install: a mod's own download (scripts/package_mod.ps1) installs the EMF mod and each pack on its own, also over the copy EMF's installer put there") {
+    TempGame g(L"inst_moddl");
+    // Beastmaster as EMF's own installer left it (no install record), with a file the mod wrote since
+    g.write(L"emf\\mods\\beastmaster\\mod.json", R"({"id":"beastmaster","name":"Beastmaster","version":"1.20.0","emf":14,"main":"main.lua"})");
+    g.write(L"emf\\mods\\beastmaster\\main.lua", "-- 1.20");
+    g.write(L"emf\\mods\\beastmaster\\kept.txt", "the mod's own data");
+    Archive a(L"inst_moddl_a");
+    const std::wstring top = L"Beastmaster-1.21.0\\";
+    a.add(top + L"emf\\mods\\beastmaster\\mod.json", R"({"id":"beastmaster","name":"Beastmaster","version":"1.21.0","emf":14,"main":"main.lua"})");
+    a.add(top + L"emf\\mods\\beastmaster\\main.lua", "-- 1.21");
+    a.add(top + L"emf\\mods\\beastmaster\\species.lua", "-- species");
+    for (const char* pack : {"emf_beastmaster_bear", "emf_beastmaster_wilds"}) {
+        const std::wstring dir = top + L"mods\\" + wide(pack) + L"\\";
+        a.add(dir + L"mod.json", std::string(R"({"id":")") + pack + R"(","name":")" + pack + R"( pack","version":"3.0.0"})");
+        a.add(dir + L"src\\mod.lua", std::string("-- ") + pack);
+    }
+    a.add(top + L"README.txt", "what is in it");
+    const InstallPlan p = build_plan(a.input(g, "Beastmaster-1.21.0.zip"));
+    REQUIRE_MESSAGE(p.error.empty(), p.error);
+    REQUIRE(p.parts.size() == 3);
+    for (const auto& part : p.parts) {
+        CAPTURE(part.id);
+        CHECK(part.installs());
+        CHECK(part.key == part.id);  // an install of its own
+    }
+    CHECK(notes_say(p, "recorded on its own"));
+
+    const InstallResult r = apply_plan(g.dir, p);
+    REQUIRE_MESSAGE(r.ok, r.error);
+    CHECK(g.read(L"emf\\mods\\beastmaster\\main.lua") == "-- 1.21");
+    CHECK(g.read(L"emf\\mods\\beastmaster\\species.lua") == "-- species");
+    CHECK(g.read(L"emf\\mods\\beastmaster\\kept.txt") == "the mod's own data");  // an update keeps the mod's data
+    CHECK(g.has(L"mods\\emf_beastmaster_bear\\src\\mod.lua"));
+    CHECK(g.has(L"mods\\emf_beastmaster_wilds\\src\\mod.lua"));
+    CHECK_FALSE(g.has(L"README.txt"));
+    CHECK(read_install_records(g.dir).size() == 3);
+
+    // a pack goes on its own, Beastmaster stays
+    REQUIRE(uninstall_mod(g.dir, "emf_beastmaster_bear").ok);
+    CHECK_FALSE(g.has(L"mods\\emf_beastmaster_bear"));
+    CHECK(g.read(L"emf\\mods\\beastmaster\\main.lua") == "-- 1.21");
+    CHECK(g.has(L"mods\\emf_beastmaster_wilds\\src\\mod.lua"));
+}
+
 TEST_CASE("app install: installing the packs again updates each pack's own install; one install of them all (EMF.exe 0.3.2) is split") {
     for (const bool from_nexus : {false, true}) {
         CAPTURE(from_nexus);
