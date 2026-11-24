@@ -1,4 +1,4 @@
--- The Llama Harness and the Camel Saddle: items players craft at the Workbench; Beastmaster's pack command takes one
+-- The Llama Harness, the Camel Saddle and the Mule Harness: items players craft at the Workbench; Beastmaster's pack command takes one
 -- from the bag and gives the player that pack beast (mods/beastmaster knows the items by their GUIDs). A content
 -- script of the wilds pack (make_mod.py "content_scripts"), run with EMF's helper emf_content.lua
 -- (docs/modding/content.md).
@@ -10,6 +10,7 @@ local content = require("emf_content")
 
 local LEATHER     = "b798d3b9-dafd-4aff-b805-94b607678136" -- Material_T3_Leather
 local RED_FABRIC  = "a8d8c269-d97b-4ff6-8de2-2433828b4abc" -- Material_T4_Fabric_Red
+local LINEN       = "c9e1e0eb-2cb9-4113-8e1f-c08509fdec2d" -- Material_T2_Linen
 local PLANT_FIBRE = "ff00a9f6-fd7e-4933-9c6b-33c36223cd2b" -- Material_T1_Plant_Fibre
 local ANIMAL_FUR  = "66ce7d4c-ce66-4ad4-800a-ab37f7e604a2" -- Material_T1_Animal_Fur
 local STRING      = "9e9359f4-3a81-4aa7-9584-b814e406281a" -- Material_T1_String
@@ -34,6 +35,15 @@ local ITEMS = {
 			.. "Beastmaster mod).",
 		inputs = { { ANIMAL_FUR, 6 }, { PLANT_FIBRE, 6 }, { STRING, 4 } },
 	},
+	{
+		item = "c170bc94-6b29-4949-b488-2ed472842b25", name_guid = "1cf16847-d4dd-45ff-8f1e-330c55d4c10d", desc_guid = "4d4b2645-0ffb-4747-8c75-b3674e9f8d49", recipe = "8a491ce3-07c0-4401-a058-a2578c339efb",
+		debug_name = "Item_Beastmaster_Mule_Harness", clone_of = LINEN,
+		name = "Mule Harness",
+		description = "A harness with pack bags and a bedroll for a pack mule. With one in your bag, call your pack mule "
+			.. "from the Beasts window or with /beastmaster pack: it follows you and carries your things (needs the "
+			.. "Beastmaster mod).",
+		inputs = { { ANIMAL_FUR, 4 }, { PLANT_FIBRE, 8 }, { STRING, 2 } },
+	},
 }
 
 local function recipe(s, like)
@@ -56,7 +66,7 @@ local function add(s)
 	print("beastmaster harness: added " .. s.debug_name .. " (item " .. s.item .. ")")
 end
 
--- each on its own: one that fails leaves the other added; the first error comes after the names are written
+-- each on its own: one that fails leaves the others added; the first error comes after the names are written
 local first_err
 for _, s in ipairs(ITEMS) do
 	local ok, err = pcall(add, s)

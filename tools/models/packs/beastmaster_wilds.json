@@ -1,13 +1,13 @@
 {
  "id": "emf_beastmaster_wilds",
  "title": "Beastmaster: wilds",
- "version": "1.0.0",
+ "version": "1.1.0",
  "out": "../../../analysis/models/mods/emf_beastmaster_wilds",
- "description": "Wild animals for the Beastmaster mod, made in the game's style: fox, wolf, bear, panther, lynx, goat, ram, deer, elk, wild ox, lion, lioness, hyena, jackal, ibex, bison, musk ox, antelope, mule, monitor lizard, a pack llama and a pack camel, most in several coats. Every animal stands on a game animal's skeleton and moves with that animal's own clips.",
+ "description": "Wild animals for the Beastmaster mod, made in the game's style: fox, wolf, bear, panther, lynx, goat, ram, deer, elk, wild ox, lion, lioness, hyena, jackal, ibex, bison, musk ox, antelope, mule, monitor lizard, a pack llama, a pack camel and a pack mule, most in several coats. Every animal stands on a game animal's skeleton and moves with that animal's own clips.",
  "authors": [
   "EMF contributors"
  ],
- "notes": "Each model was generated standing as its game animal stands at rest (two pictures made from renders of the game animal's body, then Meshy multi-image-to-3D at 12000 polygons) and fitted straight onto that animal's skeleton with blender/fit_to_game_skeleton.py --keep-uvs --material <slot> (the fox also --sides), without own proportions: the game's skeleton, clips and graph play, so the pack adds no skeleton, clip or graph. Fox and wolf stand on the wolf (material 0), bear, panther and lynx on the sabretooth (material 1), goat, ram, deer, elk and llama on the goat (material 0), the ox on the yak (material 0); the goat has no attack clips, so those five cannot fight. A coat is the same fitted model with another texture (a Meshy retexture that kept the model's UVs) at 512 px, 1.1 times the size; a base animal's texture is 1024 px. The bear, panther and lynx were made with the sabretooth's hanging front toes; what lies under the ground when they stand is flattened into a sole. The lion and the lioness stand on the sabretooth, the hyena and the jackal on the wolf, the ibex on the goat, the bison and the musk ox on the yak, the antelope and the mule on the wild cat-deer (wildlife: they graze and flee), the monitor lizard on the crocodile, the pack camel on the cat-deer companion with the pack llama's bag. The content script beastmaster_harness.lua adds the Llama Harness and the Camel Saddle. Template and model GUIDs are fixed.",
+ "notes": "Each model was generated standing as its game animal stands at rest (two pictures made from renders of the game animal's body, then Meshy multi-image-to-3D at 12000 polygons) and fitted straight onto that animal's skeleton with blender/fit_to_game_skeleton.py --keep-uvs --material <slot> (the fox also --sides), without own proportions: the game's skeleton, clips and graph play, so the pack adds no skeleton, clip or graph. Fox and wolf stand on the wolf (material 0), bear, panther and lynx on the sabretooth (material 1), goat, ram, deer, elk and llama on the goat (material 0), the ox on the yak (material 0); the goat has no attack clips, so those five cannot fight. A coat is the same fitted model with another texture (a Meshy retexture that kept the model's UVs) at 512 px, 1.1 times the size; a base animal's texture is 1024 px. The bear, panther and lynx were made with the sabretooth's hanging front toes; what lies under the ground when they stand is flattened into a sole. The lion and the lioness stand on the sabretooth, the hyena and the jackal on the wolf, the ibex on the goat, the bison and the musk ox on the yak, the antelope and the mule on the wild cat-deer (wildlife: they graze and flee), the monitor lizard on the crocodile, the pack camel on the cat-deer companion with the pack llama's bag. The content script beastmaster_harness.lua adds the Llama Harness, the Camel Saddle and the Mule Harness (the pack mule is the mule's model on the cat-deer companion). Template and model GUIDs are fixed.",
  "content_scripts": [
   "beastmaster_harness.lua"
  ],
@@ -1852,6 +1852,112 @@
     "slot": 0,
     "flat_size": 64,
     "material_guid": "b2fc418e-d855-4498-bb86-44aaee09acf0"
+   },
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.3
+     }
+    },
+    {
+     "type": "InventorySetup",
+     "value": {
+      "linksEntities": [
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       },
+       {
+        "id": 0
+       }
+      ],
+      "linksCategories": [
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid",
+       "Invalid"
+      ],
+      "inventoryFlags": [],
+      "genericSlotCount": 16,
+      "availableSlotCount": 16,
+      "isInitialized": false
+     }
+    },
+    {
+     "type": "InventorySetupInit",
+     "value": {}
+    }
+   ]
+  },
+  {
+   "name": "wilds_packmule",
+   "glb": "../../../analysis/models/wilds/packmule.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/animal_catdeer.hierarchy.json",
+   "source_model_guid": "882f5388-0547-4588-8d20-5e2383e99d6a",
+   "source_model_json": "../../../analysis/model_survey/dump/animal_catdeer.json",
+   "source_template": "Enemy_Companion_Catdeer",
+   "template_name": "Wilds_Packmule",
+   "model_guid": "4eb407c2-8b8f-4ace-910d-3052a90843f1",
+   "template_guid": "05b4e00f-ad29-4826-859f-ac8b8ec270cf",
+   "texture": {
+    "albedo_dir": "../../../analysis/models/wilds/tex/packmule",
+    "slot": 0,
+    "flat_size": 64,
+    "material_guid": "2d79721b-c02e-48b6-875a-f074d5e2dd67"
    },
    "template_add": [
     {
