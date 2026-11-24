@@ -329,7 +329,7 @@ end
 function R:roll_now(world, id, roll)
 	local f = get(world, "Faction", id)
 	local graph = f and not get(world, "PlayerState", id) and kind_graph(world, id, f)
-	if not graph then return "That is not a wild wolf, sabretooth, goat or yak." end
+	if not graph then return "That is not a wild creature our animals stand in for." end
 	local k = kind_of(graph, f.faction, nil)
 	if not k then return "No kind of ours replaces it." end
 	local s = self.env.setting

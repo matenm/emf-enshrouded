@@ -15,6 +15,7 @@ for _, b in ipairs(w.beasts) do
   print(string.format("beast %s %s %s %.4f %s", b.id, b.creature, b.template, b.scale, tostring(b.wilds)))
 end
 for _, k in ipairs(w.kinds) do
+  print(string.format("kind %s %s %s %s", k.id, k.graph, k.faction, k.model))
   for _, label in ipairs({ "animals", "coats" }) do
     for _, e in ipairs(k[label]) do print(string.format("pool %s %s %s %s", k.id, label, e.name, e.template)) end
   end
@@ -78,7 +79,7 @@ class SpeciesWildsTests(unittest.TestCase):
     def test_the_game_kinds(self):
         kinds = {line[1] for line in self.lines if line[0] == "pool"}
         self.assertEqual(kinds, {"wolf", "sabretooth", "snow_sabretooth", "goat", "mountain_goat", "yak", "catdeer",
-                                 "crocodile", "scorpion"})
+                                 "crocodile", "scorpion", "fire_scorpion"})
 
     def test_the_desert_animals_live_where_the_desert_scorpions_do(self):
         # the lion, lioness and hyena take the place of the game's desert scorpions, and of no wolf or sabretooth
@@ -89,7 +90,13 @@ class SpeciesWildsTests(unittest.TestCase):
         for name in ("wilds_lion", "wilds_lion_white", "wilds_lion_dark", "wilds_lioness", "wilds_lioness_white",
                      "wilds_lioness_dark", "wilds_hyena", "wilds_hyena_brown", "wilds_hyena_pale"):
             with self.subTest(name=name):
-                self.assertEqual(kinds.get(name), {"scorpion"})
+                self.assertEqual(kinds.get(name), {"scorpion", "fire_scorpion"})
+
+    def test_each_desert_scorpion_model_has_a_kind(self):
+        # a hosted game names the model, and a model no kind has is another creature: both of the game's scorpions
+        # (Enemy_Wildbeast_Scorpion_hook 008cb5a3, Enemy_Wildbeast_Scorpion_Fire ace9ce59) need their own kind
+        models = {line[4] for line in self.lines if line[0] == "kind" and line[2] == "65266acc-2b4b-4dc6-b7f6-d833efdea7e7"}
+        self.assertEqual(models, {"008cb5a3-aa21-4932-a77b-14017e6089ff", "ace9ce59-fd58-4f12-b05d-2209db6cbf70"})
 
     def test_the_wild_ox_stands_in_for_the_yak(self):
         pools = {line[3]: line[1] for line in self.lines if line[0] == "pool"}
@@ -99,7 +106,10 @@ class SpeciesWildsTests(unittest.TestCase):
 
 
     def test_the_second_set_stands_in_for_the_game_creatures_it_was_fitted_on(self):
-        pools = {line[3]: (line[1], line[2]) for line in self.lines if line[0] == "pool"}
+        pools = {}  # the first kind each creature stands in for (the fire scorpion shares the scorpion's pool)
+        for line in self.lines:
+            if line[0] == "pool":
+                pools.setdefault(line[3], (line[1], line[2]))
         want = {
             "wilds_hyena": ("scorpion", "animals"), "wilds_hyena_brown": ("scorpion", "coats"),
             "wilds_hyena_pale": ("scorpion", "coats"), "wilds_jackal": ("wolf", "animals"),

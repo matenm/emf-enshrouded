@@ -154,6 +154,23 @@ M.beasts = {
 		colour_of = "lioness" },
 }
 
+-- the desert scorpions' pool (two kinds below share it)
+local DESERT_ANIMALS = {
+	{ name = "wilds_lion", template = "50004771-332b-42c1-a130-76aee596e821", scale = 0.85, beast = "lion" },
+	{ name = "wilds_lioness", template = "8c80ab00-2569-4462-adf2-bbeb937eefdc", scale = 0.82, beast = "lioness" },
+	{ name = "wilds_hyena", template = "46a0ad95-af5c-4331-895d-79c8aa55083a", scale = 0.9, beast = "hyena" },
+}
+local DESERT_COATS = {
+	{ name = "wilds_lion_white", template = "56c94c24-6ebb-4aa8-976c-76ecd340533e", scale = 0.935, beast = "white_lion" },
+	{ name = "wilds_lion_dark", template = "5039b748-2ed9-42c0-abed-a23e2ca49791", scale = 0.935, beast = "dark_lion" },
+	{ name = "wilds_lioness_white", template = "49f2aaa6-437d-4e06-a792-2ff9872c55b1", scale = 0.902,
+		beast = "white_lioness" },
+	{ name = "wilds_lioness_dark", template = "77914bf9-e046-47a7-a5bd-135049b8d5d3", scale = 0.902,
+		beast = "dark_lioness" },
+	{ name = "wilds_hyena_brown", template = "afe92584-517d-48d6-a6f5-1cac320cc77e", scale = 0.99, beast = "brown_hyena" },
+	{ name = "wilds_hyena_pale", template = "c182acd1-07e9-48dd-b6ec-19e06cd85de8", scale = 0.99, beast = "pale_hyena" },
+}
+
 M.kinds = {
 	{ id = "wolf", graph = WOLF_GRAPH, faction = WILDBEAST, model = "91e2d4cc-01c9-4203-a92e-b08769364522",
 		animals = {
@@ -205,29 +222,12 @@ M.kinds = {
 		},
 	},
 	-- the desert's animals where the game's desert scorpions live: a scorpion (WildBeast) can be a lion, lioness or
-	-- hyena instead; no wolf or sabretooth lives in the desert
+	-- hyena instead; no wolf or sabretooth lives in the desert. The game has two scorpions on that graph, each with its
+	-- own model (a hosted game names it): one kind each, the same pool
 	{ id = "scorpion", graph = SCORPION_GRAPH, faction = WILDBEAST, model = "008cb5a3-aa21-4932-a77b-14017e6089ff",
-		animals = {
-			{ name = "wilds_lion", template = "50004771-332b-42c1-a130-76aee596e821", scale = 0.85, beast = "lion" },
-			{ name = "wilds_lioness", template = "8c80ab00-2569-4462-adf2-bbeb937eefdc", scale = 0.82,
-				beast = "lioness" },
-			{ name = "wilds_hyena", template = "46a0ad95-af5c-4331-895d-79c8aa55083a", scale = 0.9, beast = "hyena" },
-		},
-		coats = {
-			{ name = "wilds_lion_white", template = "56c94c24-6ebb-4aa8-976c-76ecd340533e", scale = 0.935,
-				beast = "white_lion" },
-			{ name = "wilds_lion_dark", template = "5039b748-2ed9-42c0-abed-a23e2ca49791", scale = 0.935,
-				beast = "dark_lion" },
-			{ name = "wilds_lioness_white", template = "49f2aaa6-437d-4e06-a792-2ff9872c55b1", scale = 0.902,
-				beast = "white_lioness" },
-			{ name = "wilds_lioness_dark", template = "77914bf9-e046-47a7-a5bd-135049b8d5d3", scale = 0.902,
-				beast = "dark_lioness" },
-			{ name = "wilds_hyena_brown", template = "afe92584-517d-48d6-a6f5-1cac320cc77e", scale = 0.99,
-				beast = "brown_hyena" },
-			{ name = "wilds_hyena_pale", template = "c182acd1-07e9-48dd-b6ec-19e06cd85de8", scale = 0.99,
-				beast = "pale_hyena" },
-		},
-	},
+		animals = DESERT_ANIMALS, coats = DESERT_COATS },
+	{ id = "fire_scorpion", graph = SCORPION_GRAPH, faction = WILDBEAST, model = "ace9ce59-fd58-4f12-b05d-2209db6cbf70",
+		animals = DESERT_ANIMALS, coats = DESERT_COATS },
 	{ id = "snow_sabretooth", graph = SABRE_GRAPH, faction = WILDBEAST, model = "3d555869-f7ef-4462-b341-06cad1b2d7e6",
 		needs_model = true,
 		animals = {
