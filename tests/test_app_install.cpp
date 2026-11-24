@@ -1075,6 +1075,25 @@ TEST_CASE("app install: a take-over that fails half-way puts EMF's Beastmaster a
     CHECK(g.read(L"emf\\installed.txt") == listed);
 }
 
+TEST_CASE("app install (review): only a mod that moved to its own download is taken over; EMF's other mods stay EMF's") {
+    TempGame g(L"inst_no_takeover");
+    g.write(L"emf\\emf_core.dll", "core");
+    g.write(L"emf\\mods\\lua\\mod.json", R"({"id":"lua","name":"Lua","version":"1.43.0"})");
+    g.write(L"emf\\mods\\lua\\lua.dll", "EMF's Lua host");
+    g.write(L"emf\\installed.txt", "emf\\emf_core.dll\r\nemf\\mods\\lua\\mod.json\r\nemf\\mods\\lua\\lua.dll\r\n");
+    const std::string listed = g.read(L"emf\\installed.txt");
+    Archive a(L"inst_no_takeover_a");  // a mod's zip that bundles a copy of EMF's Lua host
+    a.add(L"SomeMod\\emf\\mods\\lua\\mod.json", R"({"id":"lua","name":"Lua","version":"1.20.0"})");
+    a.add(L"SomeMod\\emf\\mods\\lua\\lua.dll", "an older Lua host");
+    const InstallPlan p = build_plan(a.input(g, "SomeMod-1.0.zip"));
+    for (const auto& part : p.parts) CHECK(part.take_over.empty());
+    CHECK_FALSE(any_line_says(p, "came with EMF"));
+    const InstallResult r = apply_plan(g.dir, p);
+    CHECK_FALSE(r.ok);
+    CHECK(g.read(L"emf\\mods\\lua\\lua.dll") == "EMF's Lua host");
+    CHECK(g.read(L"emf\\installed.txt") == listed);
+}
+
 TEST_CASE("app install: installing the packs again updates each pack's own install; one install of them all (EMF.exe 0.3.2) is split") {
     for (const bool from_nexus : {false, true}) {
         CAPTURE(from_nexus);

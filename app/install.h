@@ -54,7 +54,8 @@ struct PlanPart {
     std::string replace_folder;               // Update: the folder that moves to emf\backup\ first (relative)
     std::vector<std::string> replace_files;   // files of this install's earlier version that move to the backup first
     std::vector<std::string> take_over;       // files emf\installed.txt lists in this EMF mod's folder (a mod an older EMF
-                                              // shipped): backed up like an update's, then no longer EMF's
+                                              // shipped that moved to its own download): backed up like an update's,
+                                              // then no longer EMF's
     std::vector<std::string> shared_replace;  // a loader of the same tool, older, that this part's newer copy replaces
                                               // (dbgcore.dll, dbghelp.dll...): it moves to the backup first
     std::vector<std::string> chain_add;       // DLL names it lists in dinput8-chain.ini

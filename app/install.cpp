@@ -134,6 +134,15 @@ std::set<std::string> emf_own_files(const std::wstring& game) {
     return s;
 }
 
+// emf\mods\<id> folders of mods an older EMF shipped that now come as a download of their own (package\install.ps1's
+// $MovedOut): installing that download takes the folder over. Any other folder EMF ships stays EMF's.
+bool moved_out_mod_folder(const std::string& root) {
+    static const char* const kMovedOut[] = {"emf\\mods\\beastmaster"};
+    for (const char* f : kMovedOut)
+        if (lower(win(root)) == f) return true;
+    return false;
+}
+
 // A loose file (not inside a mod's own folder) an archive must not create: anything under emf\ that is not inside an
 // emf\mods\<id>\ folder this archive installs, the chain files, the game's own exe/data and DLLs. Stops an archive from
 // planting a forged install record, EMF's files, or a file the game loads by name.
@@ -1006,8 +1015,9 @@ InstallPlan build_plan(const PlanInput& in) {
                 part.lines.push_back(files_go(n, "to " + part.target) + "; the old versions of those files move to emf\\backup\\ first.");
                 part.lines.push_back("Your data and settings in " + part.target + " (files the mod made, not part of the download) are kept.");
             }
-            // an EMF mod an older EMF shipped (emf\installed.txt lists its files): this download takes the folder over
-            if (here && fi.mod.kind == nexus::ArchiveKind::EmfMod) {
+            // a mod an older EMF shipped that moved to its own download (emf\installed.txt lists its files): this
+            // download takes the folder over
+            if (here && fi.mod.kind == nexus::ArchiveKind::EmfMod && moved_out_mod_folder(target)) {
                 for (const auto& f : own)
                     if (iprefix(f, lower(target) + "\\")) part.take_over.push_back(f);
                 if (!part.take_over.empty())
@@ -1426,11 +1436,11 @@ InstallResult apply_plan(const std::wstring& game, const InstallPlan& plan) {
     std::set<std::string> emf_mod_dirs;
     for (const auto& part : plan.parts)
         if (part.kind == std::string("emf-mod") && !part.root.empty()) emf_mod_dirs.insert(lower(part.root));
-    // the EMF mod folders an older EMF shipped that this install takes over (emf\installed.txt lists their files): those
-    // files are backed up like an update's and leave emf\installed.txt
+    // the folders of mods that moved to their own download (moved_out_mod_folder) this install takes over: the files
+    // emf\installed.txt lists there are backed up like an update's and leave emf\installed.txt
     std::set<std::string> taken;
     for (const auto& part : plan.parts)
-        if (part.installs() && part.kind == std::string("emf-mod") && !part.root.empty())
+        if (part.installs() && part.kind == std::string("emf-mod") && moved_out_mod_folder(part.root))
             for (const auto& f : own)
                 if (iprefix(f, lower(part.root) + "\\")) taken.insert(f);
     for (const auto& f : taken) own.erase(f);
