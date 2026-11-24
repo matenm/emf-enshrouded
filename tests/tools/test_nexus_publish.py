@@ -810,6 +810,13 @@ class Validation(Base):
         self.assertIn("is empty", self.refused(*self.upload_args(self.make_zip("e.7z", b""))))
         self.assertEqual(nexus_publish.MAX_SINGLE_PART, 100 * 1024 * 1024)
 
+    def test_a_file_description_over_255_characters_is_refused(self):
+        path = self.make_zip()
+        err = self.refused(*self.upload_args(path, "--description", "x" * 256))
+        self.assertIn("the file's description is 256 characters long; Nexus allows 255", err)
+        code, out, err = self.run_tool(*self.upload_args(path, "--description", "x" * 255))   # a dry run
+        self.assertEqual(code, 0, err)
+
     def test_summary_and_other_refusals(self):
         long_summary = self.write("long.txt", "word " * 80)
         err = self.refused("page", "enshrouded/123", "--summary", "@" + long_summary)

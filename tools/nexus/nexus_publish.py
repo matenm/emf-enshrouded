@@ -70,6 +70,7 @@ NAME_RE = re.compile(r"^[a-zA-Z0-9 _'().-]+$")
 VERSION_MAX = 50
 VERSION_RE = re.compile(r"^[a-zA-Z0-9.-]+$")
 SUMMARY_MAX = 350
+FILE_DESCRIPTION_MAX = 255   # a file version's description (CreateModFileVersionRequest, CreateModFileRequest)
 CHANGELOG_MAX = 65535
 ARCHIVE_EXTS = (".zip", ".7z", ".rar")
 CATEGORIES = ("main", "optional", "miscellaneous")   # NewModFileCategory
@@ -784,6 +785,9 @@ class FileJob:
         check_name(self.name, problems, label)
         check_version(self.version, problems)
         check_category(self.category, problems)
+        if self.description and len(self.description) > FILE_DESCRIPTION_MAX:
+            problems.append("the file's description is %d characters long; Nexus allows %d" % (
+                len(self.description), FILE_DESCRIPTION_MAX))
         if check_archive(self.path, problems, self.shown) is not None:
             self.md5, self.size = file_digest(self.path)
 
