@@ -31,8 +31,8 @@ Safety:
 - The key comes from the environment variable NEXUS_API_KEY or from --key-file <path>. It is never printed, logged,
   written to a file or put in an address; it travels only in the apikey header, only to api.nexusmods.com, and never
   with a redirect (redirects are not followed). The upload to the storage's presigned address carries no key.
-- Names, versions, the files (.zip/.7z/.rar, at most 100 MiB) and the summary (350 characters) are checked against
-  the API's rules before the first request.
+- Names, versions, the files (.zip/.7z/.rar; over 100 MiB they go up in parts) and the summary (350 characters) are
+  checked against the API's rules before the first request.
 
 Python 3, standard library only. Exit codes: 0 done (or a dry run with nothing missing), 1 Nexus, the storage or the
 network failed, 2 refused (a check failed, no key, the config is not ready).
@@ -64,7 +64,7 @@ APP_NAME = "EMF-publish"
 KEY_ENV = "NEXUS_API_KEY"
 
 # The API's rules (CreateModFileRequest, CreateModFileVersionRequest, EditModRequest, AddModChangelogEntriesRequest).
-MAX_SINGLE_PART = 100 * 1024 * 1024         # larger files need a multipart upload, which this tool does not do yet
+MAX_SINGLE_PART = 100 * 1024 * 1024         # larger files go up in parts (POST /uploads/multipart)
 NAME_MAX = 50
 NAME_RE = re.compile(r"^[a-zA-Z0-9 _'().-]+$")
 VERSION_MAX = 50
@@ -289,10 +289,6 @@ def check_archive(path, problems, shown=None):
     size = os.path.getsize(path)
     if size == 0:
         problems.append("%s is empty" % shown)
-        return None
-    if size > MAX_SINGLE_PART:
-        problems.append("%s is %.1f MiB; single uploads stop at 100 MiB, and this tool does not do multipart "
-                        "uploads (POST /uploads/multipart) yet: upload it on the website" % (shown, size / 1048576))
         return None
     return size
 
@@ -540,6 +536,29 @@ class Api:
                    "Content-Type": "application/octet-stream",
                    "User-Agent": self._headers()["User-Agent"]}
         return self._send("PUT", url, data, headers, what, auth=False, repeatable=True, timeout=PUT_TIMEOUT)
+
+    def put_part(self, url, data, md5_b64, what):
+        """One part of a multipart upload to its presigned address; its ETag (the storage's receipt for it)."""
+        headers = {"Content-MD5": md5_b64, "User-Agent": self._headers()["User-Agent"]}
+        reply = self._send("PUT", url, data, headers, what, auth=False, repeatable=True, timeout=PUT_TIMEOUT)
+        etag = reply.headers.get("ETag") if reply.headers else None
+        if not etag:
+            raise NexusError("the storage's answer to %s had no ETag" % what)
+        return etag
+
+    def complete_parts(self, url, etags, what):
+        """S3's CompleteMultipartUpload: the parts' numbers and ETags, in order. The storage may answer 200 with an
+        <Error> body (S3 does), which is a failure too."""
+        body = "<CompleteMultipartUpload>%s</CompleteMultipartUpload>" % "".join(
+            "<Part><PartNumber>%d</PartNumber><ETag>%s</ETag></Part>" % (n, etag) for n, etag in enumerate(etags, 1))
+        headers = {"Content-Type": "application/xml", "User-Agent": self._headers()["User-Agent"]}
+        reply = self._send("POST", url, body.encode("utf-8"), headers, what, auth=False, repeatable=True,
+                           timeout=PUT_TIMEOUT)
+        text = (reply.body or b"").decode("utf-8", "replace")
+        if "<Error>" in text:
+            code = re.search(r"<Code>([^<]*)</Code>", text)
+            raise NexusError("the storage refused %s (%s); nothing was added to the mod page" % (
+                what, clean(code.group(1) if code else "an error", 80)))
 
     def _send(self, method, url, data, headers, what, auth, repeatable, timeout=API_TIMEOUT):
         _check_address(url, auth)
@@ -828,16 +847,19 @@ def upload_archive(api, job, wait):
     if md5_now != job.md5 or len(data) != job.size:
         raise NexusError("%s changed since the plan was made; nothing was uploaded. Run the command again."
                          % job.shown)
-    what = "creating the upload session for %s" % job.filename
-    d = api.v3("POST", "/uploads", {"size_bytes": job.size, "filename": job.filename, "md5": job.md5},
-               what=what).data(what)
-    upload_id, url = str(d.get("id") or ""), d.get("presigned_url")
-    if not UPLOAD_ID_RE.match(upload_id) or not isinstance(url, str) or not url:
-        raise NexusError("Nexus's answer to %s had no upload id or upload address" % what)
-    host = clean(urllib.parse.urlsplit(url).hostname, 80)
-    say("      upload session %s" % upload_id)
-    api.put_presigned(url, data, job.filename, content_md5(job.md5), what="taking %s" % job.filename)
-    say("      sent %s to %s" % (size_text(job.size), host))
+    if job.size > MAX_SINGLE_PART:
+        upload_id = upload_parts(api, job, data)
+    else:
+        what = "creating the upload session for %s" % job.filename
+        d = api.v3("POST", "/uploads", {"size_bytes": job.size, "filename": job.filename, "md5": job.md5},
+                   what=what).data(what)
+        upload_id, url = str(d.get("id") or ""), d.get("presigned_url")
+        if not UPLOAD_ID_RE.match(upload_id) or not isinstance(url, str) or not url:
+            raise NexusError("Nexus's answer to %s had no upload id or upload address" % what)
+        host = clean(urllib.parse.urlsplit(url).hostname, 80)
+        say("      upload session %s" % upload_id)
+        api.put_presigned(url, data, job.filename, content_md5(job.md5), what="taking %s" % job.filename)
+        say("      sent %s to %s" % (size_text(job.size), host))
     what = "finalising the upload"
     fin = api.v3("POST", "/uploads/%s/finalise" % q(upload_id), what=what).data(what)
     say("      finalised")
@@ -846,6 +868,38 @@ def upload_archive(api, job, wait):
     if state != "available":
         state = wait_until_available(api, upload_id, wait)
     say("      Nexus has processed it (%s after %g s)" % (state, round(_now() - start, 1)))
+    return upload_id
+
+
+def upload_parts(api, job, data):
+    """A file over MAX_SINGLE_PART: a multipart session (S3's way), each part PUT to its own presigned address with
+    its own MD5, then the parts' ETags completed in order. Returns the upload id (finalised by the caller)."""
+    what = "creating the multipart upload session for %s" % job.filename
+    d = api.v3("POST", "/uploads/multipart", {"size_bytes": job.size, "filename": job.filename},
+               what=what).data(what)
+    upload_id = str(d.get("id") or "")
+    part_size, urls, done_url = d.get("part_size_bytes"), d.get("part_presigned_urls"), d.get("complete_presigned_url")
+    if (not UPLOAD_ID_RE.match(upload_id) or not isinstance(part_size, int) or part_size <= 0
+            or not isinstance(urls, list) or not all(isinstance(u, str) and u for u in urls)
+            or not isinstance(done_url, str) or not done_url):
+        raise NexusError("Nexus's answer to %s had no upload id, part size or part addresses" % what)
+    count = -(-job.size // part_size)
+    if len(urls) != count:
+        raise NexusError("Nexus gave %d part addresses for %s, which needs %d parts of %d bytes" % (
+            len(urls), job.filename, count, part_size))
+    say("      upload session %s (%d parts of %s)" % (upload_id, count, size_text(part_size)))
+    etags = []
+    for n, url in enumerate(urls):
+        part = data[n * part_size:(n + 1) * part_size]
+        try:
+            md5 = hashlib.md5(part, usedforsecurity=False).digest()
+        except TypeError:
+            md5 = hashlib.md5(part).digest()
+        etags.append(api.put_part(url, part, base64.b64encode(md5).decode("ascii"),
+                                  what="taking part %d of %d of %s" % (n + 1, count, job.filename)))
+    api.complete_parts(done_url, etags, what="completing the %d parts of %s" % (count, job.filename))
+    host = clean(urllib.parse.urlsplit(urls[0]).hostname, 80)
+    say("      sent %s in %d parts to %s" % (size_text(job.size), count, host))
     return upload_id
 
 
@@ -1367,7 +1421,7 @@ def build_parser():
 
     s = sub.add_parser("upload", allow_abbrev=False, parents=[common, changes], help="upload one archive as a new file or version")
     s.add_argument("target", metavar="<game>/<mod>")
-    s.add_argument("--file", required=True, help="the .zip, .7z or .rar (at most 100 MiB)")
+    s.add_argument("--file", required=True, help="the .zip, .7z or .rar (over 100 MiB it goes up in parts)")
     s.add_argument("--name", required=True, help="the file's name on the page (at most 50 characters)")
     s.add_argument("--version", required=True, help="the file's version, for example 1.2.0")
     s.add_argument("--category", required=True, choices=CATEGORIES)

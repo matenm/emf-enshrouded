@@ -67,6 +67,8 @@ class FakeNexus:
         self.state_after_finalise = None   # e.g. "failed"
         self.never_available = False
         self.fail = {}           # (method, path) -> [replies to give first]
+        self.part_size = 400     # a multipart session's part_size_bytes
+        self.complete_error = None   # e.g. "InvalidPart": the completion answers 200 with an <Error> body (S3 does)
         self.next_id = 500
         fake = self
 
@@ -141,6 +143,10 @@ class FakeNexus:
             return queued.pop(0)
         if path.startswith("/storage/"):
             return self.storage_put(e, path[len("/storage/"):], parts.query)
+        if path.startswith("/storage-part/"):
+            return self.part_put(e, path[len("/storage-part/"):], parts.query)
+        if path.startswith("/storage-complete/"):
+            return self.complete_post(e, path[len("/storage-complete/"):], parts.query)
         if not (path.startswith("/v3/") or path.startswith("/v1/")):
             return problem(404, "Not Found", "no such address")
         if h.get("user-agent", "").startswith("Python-urllib"):
@@ -178,6 +184,8 @@ class FakeNexus:
             return ok(200, {"data": {"versions": list(reversed(f["versions"]))}}, limits)   # any order
         if method == "POST" and path == "/v3/uploads":
             return self.create_upload(doc)
+        if method == "POST" and path == "/v3/uploads/multipart":
+            return self.create_multipart(doc)
         m = re.match(r"^/v3/uploads/([0-9a-f-]+)/finalise$", path)
         if method == "POST" and m:
             u = self.uploads.get(m.group(1))
@@ -226,6 +234,58 @@ class FakeNexus:
                              "state": "created", "put_headers": None}
         url = "%s/storage/%s?X-Amz-Signature=fake%s" % (self.base, uid, uid[:8])
         return ok(201, {"data": {"id": uid, "user": {"id": "4242"}, "state": "created", "presigned_url": url}})
+
+    def create_multipart(self, doc):
+        if not isinstance(doc.get("size_bytes"), int) or doc["size_bytes"] <= 0 or not doc.get("filename"):
+            return problem(422, "Unprocessable Entity", "size_bytes and filename are required")
+        uid = str(uuid.uuid4())
+        count = -(-doc["size_bytes"] // self.part_size)
+        self.uploads[uid] = {"id": uid, "filename": doc["filename"], "size": doc["size_bytes"], "md5": None,
+                             "data": None, "finalised": False, "polls": 0, "state": "created", "put_headers": None,
+                             "parts": {}, "multipart": True}
+        urls = ["%s/storage-part/%s/%d?X-Amz-Signature=fake%d" % (self.base, uid, n, n) for n in range(1, count + 1)]
+        return ok(201, {"data": {"id": uid, "user": {"id": "4242"}, "state": "created",
+                                 "part_size_bytes": self.part_size, "part_presigned_urls": urls,
+                                 "complete_presigned_url": "%s/storage-complete/%s?X-Amz-Signature=done" % (
+                                     self.base, uid)}})
+
+    def part_put(self, e, rest, query):
+        uid, _, n = rest.partition("/")
+        u = self.uploads.get(uid)
+        if e["method"] != "PUT" or not u or not u.get("multipart") or not query.startswith("X-Amz-Signature="):
+            return s3_error("AccessDenied", "Request has expired or is not signed")
+        if "apikey" in e["headers"]:
+            return s3_error("InvalidRequest", "An API key must never reach the storage")
+        md5 = e["headers"].get("content-md5")
+        if md5 and md5 != base64.b64encode(hashlib.md5(e["body"]).digest()).decode():
+            return s3_error("BadDigest", "The Content-MD5 you specified did not match what we received.")
+        u["parts"][int(n)] = e["body"]
+        return 200, {"ETag": '"%s"' % hashlib.md5(e["body"]).hexdigest()}, b""
+
+    def complete_post(self, e, uid, query):
+        u = self.uploads.get(uid)
+        if e["method"] != "POST" or not u or not query.startswith("X-Amz-Signature="):
+            return s3_error("AccessDenied", "Request has expired or is not signed")
+        if self.complete_error:
+            body = ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>%s</Code><Message>no</Message>"
+                    "</Error>" % self.complete_error).encode()
+            return 200, {"Content-Type": "application/xml"}, body
+        got = re.findall(r"<Part>\s*<PartNumber>(\d+)</PartNumber>\s*<ETag>([^<]*)</ETag>\s*</Part>",
+                         e["body"].decode())
+        numbers = [int(n) for n, _ in got]
+        if numbers != sorted(u["parts"]) or numbers != list(range(1, len(numbers) + 1)):
+            return s3_error("InvalidPartOrder", "The parts are not all there, or not in order")
+        for n, etag in got:
+            if etag.strip('"') != hashlib.md5(u["parts"][int(n)]).hexdigest():
+                return s3_error("InvalidPart", "An ETag does not match its part")
+        sizes = [len(u["parts"][n]) for n in numbers]
+        if any(x != self.part_size for x in sizes[:-1]) or sizes[-1] > self.part_size:
+            return s3_error("EntityTooSmall", "A part other than the last is not part_size_bytes")
+        data = b"".join(u["parts"][n] for n in numbers)
+        if len(data) != u["size"]:
+            return s3_error("IncompleteBody", "The parts do not add up to the size")
+        u["data"] = data
+        return 200, {"Content-Type": "application/xml"}, b"<CompleteMultipartUploadResult/>"
 
     def storage_put(self, e, uid, query):
         u = self.uploads.get(uid)
@@ -395,6 +455,41 @@ class Uploads(Base):
         [f] = self.fake.files.values()
         self.assertEqual((f["name"], f["versions"][0]["version"]), ("EMF - manual install", "0.3.0"))
         self.assertIn('new file %s "EMF - manual install", version 0.3.0' % f["id"], out)
+
+    def test_a_file_over_the_single_part_limit_goes_up_in_parts(self):
+        data = b"PK\x03\x04" + os.urandom(1001)
+        path = self.make_zip("big.zip", data)
+        with mock.patch.object(nexus_publish, "MAX_SINGLE_PART", 1000):
+            code, out, err = self.run_tool(*self.upload_args(path, "--yes"))
+        self.assertEqual(code, 0, err)
+        upload_id = next(iter(self.fake.uploads))
+        order = [(e["method"], urllib.parse.urlsplit(e["path"]).path) for e in self.fake.log]
+        self.assertEqual(order, [
+            ("GET", "/v3/games/enshrouded/mods/123"), ("GET", "/v3/mods/9001/files"),
+            ("POST", "/v3/uploads/multipart"),
+            ("PUT", "/storage-part/%s/1" % upload_id), ("PUT", "/storage-part/%s/2" % upload_id),
+            ("PUT", "/storage-part/%s/3" % upload_id), ("POST", "/storage-complete/" + upload_id),
+            ("POST", "/v3/uploads/%s/finalise" % upload_id), ("GET", "/v3/uploads/" + upload_id),
+            ("POST", "/v3/mod-files")])
+        self.assertEqual(self.fake.body("POST", "/v3/uploads/multipart"),
+                         {"size_bytes": len(data), "filename": "big.zip"})
+        self.assertEqual(self.fake.uploads[upload_id]["data"], data)   # the parts in order, each with its own MD5
+        for e in self.fake.requests("PUT", "/storage-part/"):
+            self.assertNotIn("apikey", e["headers"])
+            self.assertIn("content-md5", e["headers"])
+        self.assertIn("3 parts", out)
+        [f] = self.fake.files.values()
+        self.assertEqual(f["versions"][0]["version"], "0.3.0")
+
+    def test_a_multipart_completion_the_storage_refuses_adds_nothing(self):
+        self.fake.complete_error = "InvalidPart"   # S3 answers 200 with an <Error> body here
+        path = self.make_zip("big.zip", b"PK\x03\x04" + os.urandom(1001))
+        with mock.patch.object(nexus_publish, "MAX_SINGLE_PART", 1000):
+            code, out, err = self.run_tool(*self.upload_args(path, "--yes"))
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("InvalidPart", err)
+        self.assertIsNone(self.fake.body("POST", "/v3/mod-files"))
+        self.assertEqual([e for e in self.fake.requests("POST") if e["path"].endswith("/finalise")], [])
 
     def test_new_version_of_an_existing_file_archives_the_old_one(self):
         fid = self.fake.add_file("EMF and mod manager", [("0.1.0", "archived"), ("0.2.0", "main")])
@@ -713,10 +808,6 @@ class Validation(Base):
         self.assertIn("is not a .zip, .7z or .rar archive", self.refused(*self.upload_args(exe)))
         self.assertIn("is empty", self.refused(*self.upload_args(self.make_zip("e.7z", b""))))
         self.assertEqual(nexus_publish.MAX_SINGLE_PART, 100 * 1024 * 1024)
-        with mock.patch.object(nexus_publish, "MAX_SINGLE_PART", 1000):
-            err = self.refused(*self.upload_args(self.make_zip("big.rar", b"x" * 1001)))
-        self.assertIn("single uploads stop at 100 MiB", err)
-        self.assertIn("multipart", err)
 
     def test_summary_and_other_refusals(self):
         long_summary = self.write("long.txt", "word " * 80)
