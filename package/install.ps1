@@ -4,7 +4,8 @@
 #   install.cmd "D:\EnshroudedServer"          a dedicated server's folder works the same way
 # Copies the package's game\ folder next to enshrouded.exe (or enshrouded_server.exe). Your settings in emf\config are never overwritten, so
 # installing a newer EMF over an older one keeps them. Files an older EMF installed that this one no longer ships are
-# removed (emf\installed.txt lists what EMF copied; other mods in emf\mods are left alone). Another mod's dinput8.dll
+# removed (emf\installed.txt lists what EMF copied; other mods in emf\mods are left alone), except a mod that moved to a
+# download of its own (Beastmaster from 0.6.23), which stays as it is. Another mod's dinput8.dll
 # is renamed and listed in dinput8-chain.ini, and EMF's loader starts it (emf\moved.txt records it for uninstall).
 # Before it changes anything in the game folder it backs up your saves once (the starter backup, "Before EMF", in
 # %LOCALAPPDATA%\EMF\save-backups; docs\saves.md). When that fails it says so and asks whether to go on;
@@ -221,8 +222,12 @@ function Invoke-StarterBackup([string]$Source, [string]$IfFails) {
     "Installing anyway, as you chose."
 }
 
+# Mods an older EMF shipped that now come as a download of their own (folder under emf\mods -> name): an EMF update
+# leaves their folder as it is and no longer lists it in emf\installed.txt.
+$MovedOut = @{ "beastmaster" = "Beastmaster" }
+
 # Copies the package's files (the player's settings are never overwritten) and removes files an older EMF shipped
-# that this one does not.
+# that this one does not, except the folders of mods that moved to a download of their own ($MovedOut).
 function Copy-EmfFiles([string]$Dir, [string]$Source) {
     $record = Join-Path $Dir "emf\installed.txt"
     $before = @()
@@ -242,13 +247,22 @@ function Copy-EmfFiles([string]$Dir, [string]$Source) {
         if (-not $isConfig) { $now += $rel }
     }
     $removed = 0
+    $handedOver = @()
     foreach ($rel in $before) {  # shipped by an older EMF, not by this one
         if ($now -contains $rel -or $rel -like "emf\config\*" -or $rel -like "*..*") { continue }
+        $moved = @($MovedOut.Keys | Where-Object { $rel -like "emf\mods\$_\*" }) | Select-Object -First 1
+        if ($moved -and -not @($now | Where-Object { $_ -like "emf\mods\$moved\*" }).Count) {
+            if ($handedOver -notcontains $moved) { $handedOver += $moved }
+            continue  # kept, and no longer listed
+        }
         $path = Join-Path $Dir $rel
         if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force; $removed++ }
     }
     Set-Content -LiteralPath $record -Value $now -Encoding ascii
     "EMF installed into $Dir ($copied files copied, $kept existing settings files kept, $removed old files removed)."
+    foreach ($m in $handedOver) {
+        "$($MovedOut[$m]) is no longer part of EMF: it stays as it is, and its updates come from its own download."
+    }
 }
 
 if (-not $Game) {

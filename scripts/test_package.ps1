@@ -380,6 +380,28 @@ function Test-InstallScripts([string]$scripts, [string]$gameTree) {
     $rec = Get-Content -LiteralPath (Join-Path $game "emf\installed.txt")
     Check (($rec -contains "emf\emf_core.dll") -and -not ($rec -contains "emf\mods\retired_mod.dll") -and -not ($rec -match "^emf\\config")) "install records what it copied (emf\installed.txt, without config files)"
 
+    # a mod that moved to a download of its own (Beastmaster, from EMF 0.6.23): an EMF update keeps its folder as it is
+    # and no longer lists it; a file of any other mod EMF no longer ships still goes
+    if (-not (Test-Path -LiteralPath (Join-Path $gameTree "emf\mods\beastmaster"))) {
+        $bm = Join-Path $game "emf\mods\beastmaster"
+        Write-File (Join-Path $bm "main.lua") "-- Beastmaster from an older EMF"
+        Write-File (Join-Path $bm "species.lua") "-- species"
+        Write-File (Join-Path $bm "beasts.json") "the player's beasts"
+        Add-Content -LiteralPath (Join-Path $game "emf\installed.txt") @("emf\mods\beastmaster\main.lua", "emf\mods\beastmaster\species.lua")
+        Write-File $old "from an older EMF"
+        Add-Content -LiteralPath (Join-Path $game "emf\installed.txt") "emf\mods\retired_mod.dll"
+        $out = (& $inst -Game $game -From $gameTree) -join "`n"
+        Check ((Test-Path -LiteralPath (Join-Path $bm "main.lua")) -and ((Get-Content -LiteralPath (Join-Path $bm "main.lua") -Raw) -match "older EMF")) "an EMF update keeps Beastmaster's files when the package no longer ships it"
+        Check ((Test-Path -LiteralPath (Join-Path $bm "species.lua")) -and (Test-Path -LiteralPath (Join-Path $bm "beasts.json"))) "an EMF update keeps the whole folder of a mod that moved to its own download"
+        $rec = Get-Content -LiteralPath (Join-Path $game "emf\installed.txt")
+        Check (-not ($rec -like "emf\mods\beastmaster\*")) "a mod that moved to its own download is no longer listed as EMF's (emf\installed.txt)"
+        Check (($out -match "Beastmaster is no longer part of EMF") -and ($out -match "its own download")) "install says Beastmaster stays and comes from its own download"
+        Check (-not (Test-Path -LiteralPath $old)) "a file of a mod that did not move to its own download still goes"
+        & $inst -Game $game -From $gameTree | Out-Null
+        Check ((Test-Path -LiteralPath (Join-Path $bm "main.lua")) -and ((Get-Content -LiteralPath (Join-Path $bm "main.lua") -Raw) -match "older EMF")) "the next EMF update leaves it alone too"
+        Remove-Item -LiteralPath $bm -Recurse -Force
+    }
+
     Write-File (Join-Path $game "emf\emf_core.ini") "[overlay]`r`nmine=1`r`n"
     # what EMF.exe keeps for the player: backups of replaced mods and the records of mods it installed
     Write-File (Join-Path $game "emf\backup\foo-1\mod.json") "{}"
