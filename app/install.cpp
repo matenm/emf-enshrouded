@@ -1006,6 +1006,14 @@ InstallPlan build_plan(const PlanInput& in) {
                 part.lines.push_back(files_go(n, "to " + part.target) + "; the old versions of those files move to emf\\backup\\ first.");
                 part.lines.push_back("Your data and settings in " + part.target + " (files the mod made, not part of the download) are kept.");
             }
+            // an EMF mod an older EMF shipped (emf\installed.txt lists its files): this download takes the folder over
+            if (here && fi.mod.kind == nexus::ArchiveKind::EmfMod) {
+                for (const auto& f : own)
+                    if (iprefix(f, lower(target) + "\\")) part.take_over.push_back(f);
+                if (!part.take_over.empty())
+                    part.lines.push_back(part.title + " came with EMF: this download takes it over. EMF's copy moves to "
+                                         "emf\\backup\\ first, and from now on EMF's own updates leave " + part.target + " alone.");
+            }
         } else {
             part.lines.push_back(files_go(n, "to " + part.target));
         }
@@ -1414,10 +1422,18 @@ InstallResult apply_plan(const std::wstring& game, const InstallPlan& plan) {
         if (std::find(v.begin(), v.end(), s) == v.end()) v.push_back(s);
     };
 
-    const std::set<std::string> own = emf_own_files(game);
+    std::set<std::string> own = emf_own_files(game);
     std::set<std::string> emf_mod_dirs;
     for (const auto& part : plan.parts)
         if (part.kind == std::string("emf-mod") && !part.root.empty()) emf_mod_dirs.insert(lower(part.root));
+    // the EMF mod folders an older EMF shipped that this install takes over (emf\installed.txt lists their files): those
+    // files are backed up like an update's and leave emf\installed.txt
+    std::set<std::string> taken;
+    for (const auto& part : plan.parts)
+        if (part.installs() && part.kind == std::string("emf-mod") && !part.root.empty())
+            for (const auto& f : own)
+                if (iprefix(f, lower(part.root) + "\\")) taken.insert(f);
+    for (const auto& f : taken) own.erase(f);
     // the installs this one replaces: whole, or a record of several separate mods only for this plan's folders
     const std::vector<Replaced> earlier = replaced_installs(game, plan);
     const std::string stamp = now_text("%Y%m%d-%H%M%S");
@@ -1433,6 +1449,7 @@ InstallResult apply_plan(const std::wstring& game, const InstallPlan& plan) {
     std::string chain_before;
     const bool chain_existed = read_file(game + L"\\dinput8-chain.ini", chain_before, 1u << 20);
     bool chain_changed = false;
+    std::optional<std::string> listed_before;  // emf\installed.txt before a take-over changed it
     std::vector<std::string> backups;                       // every backup folder this install made
     std::map<std::string, std::vector<std::string>> owned_backups;  // record key -> the backup folders of its files
     const auto undo = [&](const std::string& why) {
@@ -1453,6 +1470,7 @@ InstallResult apply_plan(const std::wstring& game, const InstallPlan& plan) {
             if (chain_existed) write_file_whole(game + L"\\dinput8-chain.ini", chain_before, "dinput8-chain.ini");
             else DeleteFileW(lp(game + L"\\dinput8-chain.ini").c_str());
         }
+        if (listed_before) write_file_whole(game + L"\\emf\\installed.txt", *listed_before, "emf\\installed.txt");
         res.ok = false;
         res.done.clear();
         res.keys.clear();
@@ -1514,7 +1532,7 @@ InstallResult apply_plan(const std::wstring& game, const InstallPlan& plan) {
                 size_t carried = 0;
                 for (const auto& sub : here_files) {
                     const std::string rel = folder + "\\" + win(sub);
-                    if (ships.count(lower(rel)) || old_installed.count(lower(rel))) {
+                    if (ships.count(lower(rel)) || old_installed.count(lower(rel)) || taken.count(lower(rel))) {
                         if (!backup_file(rel)) return undo("Could not move " + rel + " to the backup: " + windows_error_text(GetLastError()));
                     } else {
                         ++carried;  // the mod's own data: left in place
@@ -1579,6 +1597,22 @@ InstallResult apply_plan(const std::wstring& game, const InstallPlan& plan) {
         rec.chain.insert(rec.chain.end(), part.chain_add.begin(), part.chain_add.end());
         rec.chain.insert(rec.chain.end(), part.chain_keep.begin(), part.chain_keep.end());
         rec.chain_off.insert(rec.chain_off.end(), part.chain_off.begin(), part.chain_off.end());
+    }
+
+    // 2b. the folders it took over are no longer EMF's own: their lines leave emf\installed.txt (put back on a failure)
+    if (!taken.empty()) {
+        std::string text;
+        if (read_file(game + L"\\emf\\installed.txt", text, 1u << 20)) {
+            std::string kept;
+            for (const auto& line : split_lines(to_utf8_text(text)))
+                if (!taken.count(lower(win(line)))) kept += line + "\r\n";
+            const Change w = write_file_whole(game + L"\\emf\\installed.txt", kept, "emf\\installed.txt");
+            if (!w.ok) return undo(w.error);
+            listed_before = std::move(text);
+        }
+        for (const auto& part : plan.parts)
+            if (part.installs() && !part.take_over.empty())
+                res.done.push_back(part.target + " came with EMF and is this install's now: EMF's own updates leave it alone.");
     }
 
     // 3. dinput8-chain.ini: the earlier versions' lines out, the new ones in, older copies of the same tool off

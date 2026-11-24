@@ -996,6 +996,85 @@ TEST_CASE("app install: a mod's own download (scripts/package_mod.ps1) installs 
     CHECK(g.has(L"mods\\emf_beastmaster_wilds\\src\\mod.lua"));
 }
 
+namespace {
+// A game where an older EMF installed Beastmaster (its files listed in emf\installed.txt), with data the mod wrote since,
+// and Beastmaster's own download.
+void game_with_emf_beastmaster(const TempGame& g) {
+    g.write(L"emf\\emf_core.dll", "core");
+    g.write(L"emf\\mods\\beastmaster\\mod.json", R"({"id":"beastmaster","name":"Beastmaster","version":"1.21.0","emf":14,"main":"main.lua"})");
+    g.write(L"emf\\mods\\beastmaster\\main.lua", "-- 1.21 from EMF");
+    g.write(L"emf\\mods\\beastmaster\\old_only.lua", "-- dropped in 1.22");
+    g.write(L"emf\\mods\\beastmaster\\beasts.json", "the player's beasts");
+    g.write(L"emf\\installed.txt", "emf\\emf_core.dll\r\nemf\\mods\\beastmaster\\mod.json\r\nemf\\mods\\beastmaster\\main.lua\r\n"
+                                   "emf\\mods\\beastmaster\\old_only.lua\r\n");
+}
+void add_beastmaster_download(Archive& a) {
+    const std::wstring top = L"Beastmaster-1.22.0\\";
+    a.add(top + L"emf\\mods\\beastmaster\\mod.json", R"({"id":"beastmaster","name":"Beastmaster","version":"1.22.0","emf":14,"main":"main.lua"})");
+    a.add(top + L"emf\\mods\\beastmaster\\main.lua", "-- 1.22");
+    a.add(top + L"emf\\mods\\beastmaster\\species.lua", "-- species");
+}
+bool any_line_says(const InstallPlan& p, const std::string& text) {
+    for (const auto& part : p.parts)
+        for (const auto& l : part.lines)
+            if (l.find(text) != std::string::npos) return true;
+    return false;
+}
+}  // namespace
+
+TEST_CASE("app install: Beastmaster's own download takes over the copy an older EMF installed (emf\\installed.txt)") {
+    TempGame g(L"inst_takeover");
+    game_with_emf_beastmaster(g);
+    Archive a(L"inst_takeover_a");
+    add_beastmaster_download(a);
+    const InstallPlan p = build_plan(a.input(g, "Beastmaster-1.22.0.zip"));
+    REQUIRE_MESSAGE(p.error.empty(), p.error);
+    REQUIRE(p.parts.size() == 1u);
+    CHECK(p.parts[0].installs());
+    CHECK(p.parts[0].take_over.size() == 3u);  // the files EMF listed in its folder
+    CHECK(any_line_says(p, "came with EMF"));
+
+    const InstallResult r = apply_plan(g.dir, p);
+    REQUIRE_MESSAGE(r.ok, r.error);
+    CHECK(g.read(L"emf\\mods\\beastmaster\\main.lua") == "-- 1.22");
+    CHECK(g.read(L"emf\\mods\\beastmaster\\species.lua") == "-- species");
+    CHECK(g.read(L"emf\\mods\\beastmaster\\beasts.json") == "the player's beasts");  // the mod's data stays
+    CHECK_FALSE(g.has(L"emf\\mods\\beastmaster\\old_only.lua"));                    // EMF's copy: to the backup
+    bool backed_up = false;
+    for (const auto& e : std::filesystem::directory_iterator(g.at(L"emf\\backup")))
+        for (const auto& f : std::filesystem::recursive_directory_iterator(e.path()))
+            if (f.path().filename() == L"old_only.lua") backed_up = true;
+    CHECK(backed_up);
+    const std::string listed = g.read(L"emf\\installed.txt");
+    CHECK(listed.find("emf\\emf_core.dll") != std::string::npos);  // EMF's other files stay EMF's
+    CHECK(listed.find("beastmaster") == std::string::npos);        // the folder is the download's now
+    const auto rec = read_install_record(g.dir, p.key);
+    REQUIRE(rec);
+    CHECK(rec->files.size() == 3u);
+
+    // uninstalling the download removes Beastmaster (its record owns the files now)
+    REQUIRE(uninstall_mod(g.dir, p.key).ok);
+    CHECK_FALSE(g.has(L"emf\\mods\\beastmaster\\main.lua"));
+    CHECK(g.has(L"emf\\emf_core.dll"));
+}
+
+TEST_CASE("app install: a take-over that fails half-way puts EMF's Beastmaster and emf\\installed.txt back") {
+    TempGame g(L"inst_takeover_fail");
+    game_with_emf_beastmaster(g);
+    const std::string listed = g.read(L"emf\\installed.txt");
+    Archive a(L"inst_takeover_fail_a");
+    add_beastmaster_download(a);
+    const InstallPlan p = build_plan(a.input(g, "Beastmaster-1.22.0.zip"));
+    REQUIRE_MESSAGE(p.error.empty(), p.error);
+    g.write(L"emf\\installed_mods", "a file where the records folder goes");  // the last step fails, after the copies
+    const InstallResult r = apply_plan(g.dir, p);
+    CHECK_FALSE(r.ok);
+    CHECK_FALSE(g.has(L"emf\\mods\\beastmaster\\species.lua"));
+    CHECK(g.read(L"emf\\mods\\beastmaster\\main.lua") == "-- 1.21 from EMF");
+    CHECK(g.read(L"emf\\mods\\beastmaster\\old_only.lua") == "-- dropped in 1.22");
+    CHECK(g.read(L"emf\\installed.txt") == listed);
+}
+
 TEST_CASE("app install: installing the packs again updates each pack's own install; one install of them all (EMF.exe 0.3.2) is split") {
     for (const bool from_nexus : {false, true}) {
         CAPTURE(from_nexus);
