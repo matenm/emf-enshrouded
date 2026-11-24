@@ -2664,12 +2664,12 @@ TEST_CASE("beastmaster: a beast whose pack is missing goes home with one note; i
     CHECK(b.reply("beastmaster.call Aurochs").find("pack") != std::string::npos);
 }
 
-TEST_CASE("beastmaster: a pack beast that cannot come says it comes with the EMF creature packs and how to install them") {
+TEST_CASE("beastmaster: a pack beast that cannot come says it comes with Beastmaster's creature packs and how to install them") {
     BeastRig b;
     b.reply("beastmaster.give bear");
     b.r.fake.spawn_fails = true;  // no bear in this game: no pack, or its content was not built
     const std::string call = b.reply("beastmaster.call Bear");
-    CHECK(call.find("EMF creature packs") != std::string::npos);
+    CHECK(call.find("Beastmaster's creature packs (in its download)") != std::string::npos);
     CHECK(call.find("Install them with EMF.exe") != std::string::npos);
     CHECK(call.find("need EML") == std::string::npos);  // EMF builds the packs itself (0.4.0)
     CHECK(call.find("Install EML") == std::string::npos);
@@ -2682,7 +2682,7 @@ TEST_CASE("beastmaster: a pack beast that cannot come says it comes with the EMF
     for (const auto& n : b.r.fake.notes)
         if (n.find("Bear") != std::string::npos) note = n;
     CHECK(note.find("stays home") != std::string::npos);
-    CHECK(note.find("EMF creature packs") != std::string::npos);
+    CHECK(note.find("Beastmaster's creature packs") != std::string::npos);
     CHECK(note.find("EML") == std::string::npos);
 }
 

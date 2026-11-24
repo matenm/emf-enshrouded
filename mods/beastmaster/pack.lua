@@ -120,7 +120,7 @@ end
 -- Why a pack beast cannot come: the game has no such creature (its pack is not installed, or its content was not built
 -- at the game's start).
 local function no_pack(sp)
-	return string.format("%s come with the EMF creature packs", sp.plural or (sp.id .. "s"))
+	return string.format("%s come with Beastmaster's creature packs (in its download)", sp.plural or (sp.id .. "s"))
 end
 local INSTALL = "Install them with EMF.exe (Install a downloaded file) and restart the game; EMF.exe's EML content " ..
 	"card says whether they were built."

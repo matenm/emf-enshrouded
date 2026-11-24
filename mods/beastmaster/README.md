@@ -7,11 +7,14 @@ while you glide, rest after they fall and then come back by themselves, and are 
 one your own (stronger, tougher, faster, a second wind, an ambush, a guard, a menace, a taunt). Monsters split between
 you and your beasts: a tank beast draws half of them.
 
-It needs the `lua` mod 1.25 or newer (in the EMF zip). It is installed **switched off**: switch it on in the Mods tab
-(the key under Esc) or in EMF.exe, then restart the game. The bear, the aurochs and the snake come in the **EMF creature packs**
-download (the **bear pack** and the **beasts pack**, below): install them with EMF.exe ("Install a downloaded file")
-and EMF builds them when the game starts (no EML needed; with EML or ShroudForge installed, the card on EMF.exe's EMF
-page says who applies them). Without them everything else works and those beasts are simply not there.
+Since EMF 0.6.23 Beastmaster is a download of its own, with its three creature packs (the **bear pack**, the **beasts
+pack** and the **wilds pack**, below): install it with EMF.exe ("Install a downloaded file"). It needs EMF with the
+`lua` mod 1.25 or newer (in the EMF zip). EMF's own zips no longer have Beastmaster: an EMF update keeps the copy an
+older EMF installed, as it is, and installing the download takes that copy over (the old files go to `emf\backup\`;
+your beasts and settings stay). It starts **switched off**: switch it on in the Mods tab (the key under Esc) or in
+EMF.exe, then restart the game. EMF builds the packs when the game starts (no EML needed; with EML or ShroudForge
+installed, the card on EMF.exe's EMF page says who applies them). Without them everything else works and the bear,
+the aurochs, the snakes and the wilds pack's animals are simply not there.
 
 ## How it goes
 
@@ -445,8 +448,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 An EML data patch that adds one new creature, `Beastmaster_Bear` (template `b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02`). Since
 3.0 it is the wilds pack's broad brown bear, made in the game's style and fitted straight onto the game sabretooth, so
 it moves and fights with the sabretooth's own animations and AI; the earlier bear (on a skeleton of its own) is gone,
-and the bears you tamed come as this one, with the same name, loyalty and talents. It is in
-the **EMF creature packs** download on EMF's Nexus page. Install it with EMF.exe ("Install a downloaded file") or put
+and the bears you tamed come as this one, with the same name, loyalty and talents. It is in Beastmaster's download
+(up to EMF 0.6.22, the **EMF creature packs** download). Install it with EMF.exe ("Install a downloaded file") or put
 its folder in the `mods` folder next to the game; EMF builds it when the game starts (it is EML content: EML or
 ShroudForge can apply it too). The template sets the size (`ScaleComponent` 1.4, which is also how Beastmaster tells a
 bear from a sabretooth). The health (x2.5) comes from Beastmaster when it spawns a bear.
@@ -483,8 +486,8 @@ An EML data patch with new beasts:
   Workbench; saved and removed like the Stable.
 
 Installed and rebuilt like the bear pack (`tools/models/packs/beastmaster_beasts.json`). Without the pack (or when its
-content was not built), an aurochs or snake in your collection stays at home: calling it says that it comes with the
-EMF creature packs and how to install them, and one that was out when you saved goes home with one note when you
+content was not built), an aurochs or snake in your collection stays at home: calling it says that it comes with
+Beastmaster's creature packs and how to install them, and one that was out when you saved goes home with one note when you
 load.
 
 ## Our animals in the wild: the wilds pack (`emf_beastmaster_wilds`, 1.21.0)

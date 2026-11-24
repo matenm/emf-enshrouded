@@ -1022,11 +1022,12 @@ try {
                          "mods/blessings/blessings.cpp") |
                          Where-Object { $z.n -notcontains "$($z.p)/$_" })
             Check ($missing.Count -eq 0) "$($z.p).zip has Flame Blessings (missing: $($missing -join ', '))"
-            # Villager Jobs and Night Raids (DLL + mod.json + their source), Beastmaster and Necromancer (Lua), all switched off
+            # Villager Jobs and Night Raids (DLL + mod.json + their source) and Necromancer (Lua), all switched off;
+            # Beastmaster is a download of its own (scripts/package_mod.ps1)
+            Check (-not @($z.n | Where-Object { $_ -like "$($z.p)/game/emf/mods/beastmaster/*" }).Count) "$($z.p).zip has no Beastmaster: it comes as a download of its own"
             $missing = @(@("game/emf/mods/villager_jobs/villager_jobs.dll", "game/emf/mods/villager_jobs/mod.json",
                          "game/emf/mods/raids/raids.dll", "game/emf/mods/raids/mod.json", "mods/raids/README.md",
-                         "mods/villager_jobs/villager_jobs.cpp", "game/emf/mods/beastmaster/main.lua",
-                         "game/emf/mods/beastmaster/mod.json", "game/emf/mods/beastmaster/README.md",
+                         "mods/villager_jobs/villager_jobs.cpp",
                          "game/emf/mods/necromancer/main.lua", "game/emf/mods/necromancer/mod.json",
                          "game/emf/mods/necromancer/README.md", "game/emf/mods/minimap/main.lua",
                          "game/emf/mods/minimap/mod.json", "game/emf/mods/minimap/README.md") |
@@ -1124,7 +1125,7 @@ try {
         Check ((Get-Content (Join-Path $pkg "game\emf\mods\teleports\mod.json") -Raw) -match '"enabled": false') "Waypoint Teleports is off by default"
         Check ((Get-Content (Join-Path $pkg "game\emf\mods\villager_jobs\mod.json") -Raw) -match '"enabled": false') "Villager Jobs is off by default"
         Check ((Get-Content (Join-Path $pkg "game\emf\mods\raids\mod.json") -Raw) -match '"enabled": false') "Night Raids is off by default"
-        Check ((Get-Content (Join-Path $pkg "game\emf\mods\beastmaster\mod.json") -Raw) -match '"enabled": false') "Beastmaster is off by default"
+        Check (-not (Test-Path -LiteralPath (Join-Path $pkg "game\emf\mods\beastmaster"))) "EMF's package has no Beastmaster (a download of its own)"
         Check ((Get-Content (Join-Path $pkg "game\emf\mods\necromancer\mod.json") -Raw) -match '"enabled": false') "Necromancer is off by default"
         Check ((Get-Content (Join-Path $pkg "game\emf\mods\minimap\mod.json") -Raw) -match '"enabled": false') "the sample minimap is off by default"
 

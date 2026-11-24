@@ -40,7 +40,7 @@ Included mods:
   kill_counter   counts the creatures you kill (a Lua mod; to change it, copy its folder under a new id first:
                  installing EMF again replaces emf\mods\kill_counter)
   life_skills    woodcutting, mining, foraging, hunting and fishing level up as you gather (a Lua mod)
-  lua            runs the Lua mods (kill_counter, life_skills, beastmaster, ...)
+  lua            runs the Lua mods (kill_counter, life_skills, necromancer, ...)
   big_stacks     bigger item stacks (OFF by default: the game saves the bigger stacks; switch it on in the Mods tab
                  and restart the game)
   loot_scale     more materials per loot stack, also from plants, trees and rocks (OFF by default; switch it on in
@@ -56,14 +56,14 @@ Included mods:
   blessings      Flame Blessings: god mode, endless health, stamina and mana, no fall damage; your own in the Mods
                  tab or on the F11 wheel, /blessings for admins on any player; nothing is saved (OFF by default;
                  see mods\blessings\README.md)
-  beastmaster    tame wild beasts and call them to fight beside you; hold F3 for the beast wheel, /beastmaster for
-                 every player (a Lua mod; OFF by default; the bear, the aurochs and the snakes are in the EMF
-                 creature packs download, which EMF builds when the game starts; see
-                 game\emf\mods\beastmaster\README.md)
   necromancer    raise skeleton warriors and cast raging spirits; hold F2 for the summoning wheel (shared with
-                 Beastmaster), /necromancer for every player (a Lua mod; OFF by default; the lich, the bone golem
+                 Beastmaster's), /necromancer for every player (a Lua mod; OFF by default; the lich, the bone golem
                  and the bone wolf are in the EMF creature packs download, which EMF builds when the game starts; see
                  game\emf\mods\necromancer\README.md)
+
+Beastmaster (tame beasts, a pack beast, the Stable and Training Grounds) is a download of its own since EMF 0.6.23,
+with its creature packs: install it with EMF.exe's "Install a downloaded file". An EMF update keeps the Beastmaster an
+older EMF installed, as it is.
 
 Other mods and loaders (Creative Mode, Auto Loot Plus, XHL mods, EML, ShroudForge, Shroudweave, ...) keep working:
   - Mods that use their own file name (EML's dbghelp.dll, Shroudweave's winmm.dll, Greeneye's dbgcore.dll, Aldrich
