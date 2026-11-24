@@ -173,9 +173,9 @@ brings it back).
   beasts back to the stable.
 - `/beastmaster train` with no name says where your beasts train and how far they are to the next point.
 
-## The pack llama and the pack camel (with the wilds pack and EMF's Lua 1.42)
+## The pack beasts: llama, camel and mule (with the wilds pack and EMF's Lua 1.42)
 
-A llama (or a camel) that carries your things. It follows you like your beasts but never fights: it is never sent at a monster,
+A llama (or a camel, or a mule) that carries your things. It follows you like your beasts but never fights: it is never sent at a monster,
 the game's fights are taken off it at once, and monsters are never drawn to it. It has a slot of its own: it comes
 whatever your active slots, one per player, and it is not counted in your collection or your stable.
 
@@ -190,13 +190,15 @@ whatever your active slots, one per player, and it is not counted in your collec
   for them too); it comes back when they leave.
 - **If the game ends without saving** (a crash, Alt+F4) right after you put things into the bag, they may be both in the
   bag and in your inventory: the bag is kept at once, your character only when the game saves.
-- **Getting one:** craft a **Llama Harness** (4 Animal Fur, 6 Plant Fibre, 2 String) or a **Camel Saddle** (6 Animal
-  Fur, 6 Plant Fibre, 4 String) at the Workbench, then `/beastmaster pack` (or the Beasts window's **Pack beast** row):
-  with no pack beast yet it takes one from your bag (the harness first) and gives you that pack beast. One pack beast
-  per player: release yours at a stable for the other kind. The host can also give one (`beastmaster.give packllama`
-  or `packcamel`).
-- The pack camel is a camel on the same companion as the llama, with the same 16-slot bag; everything above holds for
-  it.
+- **Getting one:** craft a **Llama Harness** (4 Animal Fur, 6 Plant Fibre, 2 String), a **Camel Saddle** (6 Animal
+  Fur, 6 Plant Fibre, 4 String) or a **Mule Harness** (4 Animal Fur, 8 Plant Fibre, 2 String) at the Workbench, then
+  `/beastmaster pack` (or the Beasts window's **Pack beast** row): with no pack beast yet it takes one from your bag (the
+  Llama Harness first, then the Camel Saddle, then the Mule Harness) and gives you that pack beast. One pack beast per
+  player: release yours at a stable for another kind. The host can also give one (`beastmaster.give packllama`,
+  `packcamel` or `packmule`).
+- The pack camel and the pack mule are a camel and a mule on the same companion as the llama, with the same 16-slot
+  bag; everything above holds for them. The mule in the wild (with the antelope, in place of a wild cat-deer) is
+  another creature and stays wild.
 
 ## Talents
 
@@ -486,12 +488,12 @@ load.
 
 ## Our animals in the wild: the wilds pack (`emf_beastmaster_wilds`, 1.21.0)
 
-An EML data patch with 75 animals made in the game's style, each fitted straight onto a game animal's skeleton, so it
+An EML data patch with 76 animals made in the game's style, each fitted straight onto a game animal's skeleton, so it
 moves with that animal's own animations and AI: the fox, hyena, jackal and the coloured wolves on the wolf's; the bear,
 panther, lion, lioness and lynx on the sabretooth's; the goat, ibex, ram, deer and elk on the goat's; the Wild Ox, bison and
 musk ox on the yak's; the antelope and mule on the wild cat-deer's; the monitor lizard on the amphibious crocodile's;
-and the pack llama and pack camel ("The pack llama and the pack camel" above). It also adds the Llama Harness and the
-Camel Saddle to the Workbench. With it installed:
+and the pack llama, camel and mule ("The pack beasts" above). It also adds the Llama Harness, the Camel Saddle and the
+Mule Harness to the Workbench. With it installed:
 - **In the wild:** a game wolf, sabretooth, goat, yak, wild cat-deer or amphibious crocodile that turns up is now and then
   one of these instead (15 %), and more rarely a colour version (4 %) with more health and damage (125 %). A wolf can be
   a fox, hyena or jackal, or an arctic, silver or sand fox, a white, black or red wolf, a brown or pale hyena, or a dark

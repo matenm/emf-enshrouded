@@ -483,11 +483,13 @@ function actions.call(world, player, account, key)
 end
 
 -- The pack beast (species carrier): called when it is home, sent home when it is with its owner.
--- No pack beast yet: a harness (llama) or a saddle (camel) from the player's bag makes one, tried in species.lua's order.
+-- No pack beast yet: a harness (llama, mule) or a saddle (camel) from the player's bag makes one, tried in species.lua's
+-- order.
 -- Returns called, queued: called false when the game knows no such item (the wilds pack is not installed), queued false
 -- when the core refused the take (no answer comes); else its answer comes later, as a line.
 local WILDS = "the wilds pack (emf_beastmaster_wilds)"
-local NO_PACK_BEAST = "You have no pack beast: craft a Llama Harness or a Camel Saddle at the Workbench (" .. WILDS .. ")."
+local NO_PACK_BEAST = "You have no pack beast: craft a Llama Harness, a Camel Saddle or a Mule Harness at the Workbench (" ..
+	WILDS .. ")."
 local BAG_BUSY = "Your bag could not be checked just now; try again."
 local function harness_try(world, player, account, i)
 	local carriers = {}
@@ -538,8 +540,8 @@ function actions.pack(world, player, account)
 	end
 	local called, queued = harness_try(world, player, account, 1)
 	if not called then
-		return "Pack beasts come with " .. WILDS .. ": install it, then craft a Llama Harness or a Camel Saddle at the " ..
-			"Workbench."
+		return "Pack beasts come with " .. WILDS .. ": install it, then craft a Llama Harness, a Camel Saddle or a Mule " ..
+			"Harness at the Workbench."
 	end
 	if not queued then return BAG_BUSY end
 	return "You look in your bag for a harness or a saddle."
@@ -664,8 +666,8 @@ command("call", "<name or number>: call a beast of your collection to your side"
 	emf.reply(actions.call(world, player, account, table.concat(args, " ")))
 end)
 
-command("pack", ": call your pack beast (llama or camel), or send it home when it is with you; with none, a "
-	.. "Llama Harness or Camel Saddle from your bag makes one", function(world, args)
+command("pack", ": call your pack beast (llama, camel or mule), or send it home when it is with you; with none, a "
+	.. "Llama Harness, Camel Saddle or Mule Harness from your bag makes one", function(world, args)
 	local player, account = who(world)
 	emf.reply(actions.pack(world, player, account))
 end)

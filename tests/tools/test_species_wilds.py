@@ -117,7 +117,8 @@ class SpeciesWildsTests(unittest.TestCase):
     def test_the_pack_beasts_are_the_pack_creatures_with_their_template_and_size(self):
         carriers = {line[1]: line[2:] for line in self.lines if line[0] == "carrier"}
         want = {"packllama": ("wilds_packllama", "Item_Beastmaster_Llama_Harness"),
-                "packcamel": ("wilds_camel", "Item_Beastmaster_Camel_Saddle")}
+                "packcamel": ("wilds_camel", "Item_Beastmaster_Camel_Saddle"),
+                "packmule": ("wilds_packmule", "Item_Beastmaster_Mule_Harness")}
         self.assertEqual(set(carriers), set(want))
         for sid, (creature, harness) in want.items():
             with self.subTest(carrier=sid):

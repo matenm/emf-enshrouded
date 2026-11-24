@@ -4014,7 +4014,7 @@ TEST_CASE("beastmaster: mod.json asks EMF for a portrait of every kind, the wild
     const std::regex entry(R"re(\{ id = "([a-z_]+)",[^\n]*template = "([0-9a-f-]{36})")re");
     for (auto it = std::sregex_iterator(species.begin(), species.end(), entry); it != std::sregex_iterator(); ++it)
         kinds[(*it)[1]] = (*it)[2];
-    REQUIRE(kinds.size() == 13u);  // wolf, boar, sabretooth, hound, rat, bear, aurochs, four snakes, the pack llama and camel
+    REQUIRE(kinds.size() == 14u);  // wolf, boar, sabretooth, hound, rat, bear, aurochs, four snakes, the pack llama, camel and mule
     // and the wilds pack's fighting animals (species_wilds.lua: an entry spans lines)
     const std::string wilds_file = slurp(std::filesystem::path(dir + "species_wilds.lua").wstring());
     const size_t from = wilds_file.find("M.beasts = {"), to = wilds_file.find("M.kinds = {");
@@ -8366,9 +8366,34 @@ TEST_CASE("pack beast: no harness, then a Camel Saddle gives a pack camel; neith
     t.cb(kServer, t.entity, t.item, t.count, 0, t.user);
     t = c.r.fake.takes.back();
     t.cb(kServer, t.entity, t.item, t.count, 0, t.user);
+    t = c.r.fake.takes.back();
+    t.cb(kServer, t.entity, t.item, t.count, 0, t.user);
     c.seconds(1);
-    CHECK(c.noted("You have no pack beast: craft a Llama Harness or a Camel Saddle at the Workbench"));
+    CHECK(c.noted("You have no pack beast: craft a Llama Harness, a Camel Saddle or a Mule Harness at the Workbench"));
     CHECK_FALSE(has(c.reply("beastmaster.list"), "Pack"));
+}
+
+TEST_CASE("pack beast: no harness and no saddle, then a Mule Harness gives a pack mule (llama, camel, mule)") {
+    BeastRig b;
+    constexpr uint32_t kHarness = 9101, kSaddle = 9102, kMule = 9103;
+    b.r.fake.item_names[kHarness] = "Item_Beastmaster_Llama_Harness";
+    b.r.fake.item_names[kSaddle] = "Item_Beastmaster_Camel_Saddle";
+    b.r.fake.item_names[kMule] = "Item_Beastmaster_Mule_Harness";
+    b.reply("beastmaster.pack");
+    for (const uint32_t asked : {kHarness, kSaddle}) {
+        REQUIRE(!b.r.fake.takes.empty());
+        EmfItemsRequest t = b.r.fake.takes.back();
+        CHECK(t.item == asked);
+        t.cb(kServer, t.entity, t.item, t.count, 0, t.user);  // not in the bag
+    }
+    REQUIRE(b.r.fake.takes.size() == 3u);
+    EmfItemsRequest t = b.r.fake.takes.back();
+    CHECK(t.item == kMule);
+    t.cb(kServer, t.entity, t.item, t.count, 1, t.user);
+    b.seconds(1);
+    CHECK(has(b.reply("beastmaster.list"), "Pack mule"));
+    CHECK(b.noted("You put the harness on a pack mule"));
+    CHECK(has(b.reply("beastmaster.give packcamel"), "you have a pack beast already (Pack mule)"));
 }
 
 TEST_CASE("pack beast: without the wilds pack's items (the game knows no harness) beastmaster.pack says the pack is needed") {
