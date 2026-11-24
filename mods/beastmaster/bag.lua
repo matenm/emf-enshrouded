@@ -1,4 +1,4 @@
--- The pack beast's bag (GitHub #48): E Open at the pack beast (a llama or a camel) shows the game's chest screen of its own inventory (the
+-- The pack beast's bag (GitHub #48): E Open at the pack beast (a llama, a camel or a mule) shows the game's chest screen of its own inventory (the
 -- llama's template carries a 16-slot InventorySetup); what is in it is kept with the world as lines
 -- "c <account> <item> <count> <level> <rarity>" and put back when the llama is called again (the creature itself is not
 -- saved by the game). Gear (a stack with its own item entity) keeps its level and rarity; its wear is mended.

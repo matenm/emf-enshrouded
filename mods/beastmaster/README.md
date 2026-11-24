@@ -175,9 +175,10 @@ brings it back).
 
 ## The pack beasts: llama, camel and mule (with the wilds pack and EMF's Lua 1.42)
 
-A llama (or a camel, or a mule) that carries your things. It follows you like your beasts but never fights: it is never sent at a monster,
-the game's fights are taken off it at once, and monsters are never drawn to it. It has a slot of its own: it comes
-whatever your active slots, one per player, and it is not counted in your collection or your stable.
+A llama (or a camel, or a mule) that carries your things. It follows you like your beasts but never fights: it is
+never sent at a monster, the game's fights are taken off it at once, and monsters are never drawn to it. It has a slot
+of its own: it comes whatever your active slots, one per player, and it is not counted in your collection or your
+stable.
 
 - **Call it** with `/beastmaster pack` (again: it goes home), the wheel's **Call Pack llama**, or **Call** in the Beasts
   window's **Pack beast** row.
@@ -195,7 +196,7 @@ whatever your active slots, one per player, and it is not counted in your collec
   `/beastmaster pack` (or the Beasts window's **Pack beast** row): with no pack beast yet it takes one from your bag (the
   Llama Harness first, then the Camel Saddle, then the Mule Harness) and gives you that pack beast. One pack beast per
   player: release yours at a stable for another kind. The host can also give one (`beastmaster.give packllama`,
-  `packcamel` or `packmule`).
+  `packcamel` or `packmule`). The pack mule and its Mule Harness need the wilds pack 1.1.0 or newer.
 - The pack camel and the pack mule are a camel and a mule on the same companion as the llama, with the same 16-slot
   bag; everything above holds for them. The mule in the wild (with the antelope, in place of a wild cat-deer) is
   another creature and stays wild.
