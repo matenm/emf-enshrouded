@@ -21,6 +21,7 @@ $dist = Join-Path $Build "dist"
 # Installed switched off (mod.json): every mod but the clock, quick_stack and lua.
 $playerMods = @("companion", "quick_stack", "clock", "big_stacks", "loot_scale", "lua", "loot_magnet", "sleep", "herald", "teleports", "bulk_craft", "blessings", "villager_jobs", "raids")
 $scriptMods = @("kill_counter", "life_skills", "champion", "bounty", "grave", "handover", "necromancer", "minimap")  # Lua mods: a folder with mod.json and .lua files
+$ownDownloadMods = @("beastmaster")  # Lua mods with a download of their own (scripts/package_mod.ps1), not in EMF's zips
 $exampleMods = @("companion", "quick_stack", "clock", "big_stacks", "sample_mod", "event_log", "sim_rate", "loot_scale", "lua", "loot_magnet", "sleep", "herald", "teleports", "bulk_craft", "blessings", "villager_jobs", "raids")
 
 $extraPacks = @()

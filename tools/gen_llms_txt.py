@@ -214,7 +214,8 @@ def _mod_ids(pkg, var):
 
 
 def parse_mod_commands(repo):
-    """[(mod, name, help)] for the mods the release zip installs (scripts/package.ps1's $playerMods and $scriptMods):
+    """[(mod, name, help)] for the mods the release zip installs (scripts/package.ps1's $playerMods and $scriptMods) and
+    the Lua mods with a download of their own ($ownDownloadMods):
     C++ commands as any call ("name", "help"...) to add_command or a helper named like it (quick_stack's command(...)), and
     Lua commands from emf.command("name", "help", ...), named <id>.<name> as the Lua host names them."""
     pkg = read(os.path.join("scripts", "package.ps1"))
@@ -228,7 +229,7 @@ def parse_mod_commands(repo):
                 src = f.read()
             for m in re.finditer(r'\b\w*command\(\s*"([\w.]+)",\s*((?:"(?:[^"\\]|\\.)*"\s*)+),', src):
                 out.append((mod, m.group(1), _cpp_strings(m.group(2))))
-    for mod in _mod_ids(pkg, "scriptMods"):
+    for mod in _mod_ids(pkg, "scriptMods") + _mod_ids(pkg, "ownDownloadMods"):
         folder = os.path.join(repo, "mods", mod)
         try:
             with open(os.path.join(folder, "mod.json"), encoding="utf-8") as f:
