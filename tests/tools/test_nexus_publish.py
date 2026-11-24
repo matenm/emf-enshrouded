@@ -477,6 +477,7 @@ class Uploads(Base):
         for e in self.fake.requests("PUT", "/storage-part/"):
             self.assertNotIn("apikey", e["headers"])
             self.assertIn("content-md5", e["headers"])
+            self.assertEqual(e["headers"].get("content-type"), "application/octet-stream")
         self.assertIn("3 parts", out)
         [f] = self.fake.files.values()
         self.assertEqual(f["versions"][0]["version"], "0.3.0")

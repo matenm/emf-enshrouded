@@ -539,7 +539,8 @@ class Api:
 
     def put_part(self, url, data, md5_b64, what):
         """One part of a multipart upload to its presigned address; its ETag (the storage's receipt for it)."""
-        headers = {"Content-MD5": md5_b64, "User-Agent": self._headers()["User-Agent"]}
+        headers = {"Content-MD5": md5_b64, "Content-Type": "application/octet-stream",
+                   "User-Agent": self._headers()["User-Agent"]}
         reply = self._send("PUT", url, data, headers, what, auth=False, repeatable=True, timeout=PUT_TIMEOUT)
         etag = reply.headers.get("ETag") if reply.headers else None
         if not etag:
