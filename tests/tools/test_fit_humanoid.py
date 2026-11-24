@@ -72,6 +72,10 @@ class FitHumanoidTests(unittest.TestCase):
                 out[side] = (float(offset), int(on_shin), int(seams))
             elif line.startswith("HELPERS "):
                 out["helpers"] = float(line.split()[1])
+            elif line.startswith("SKIRTWEIGHT "):
+                out["skirt_weight"] = out.get("skirt_weight", 0.0) + float(line.split()[2])
+            elif line.startswith("CROSSED "):
+                out["crossed"] = int(line.split()[1])
         return out
 
     def test_legs_are_bound_to_the_leg_bones_not_to_helper_bones(self):
@@ -89,6 +93,18 @@ class FitHumanoidTests(unittest.TestCase):
                 # each leg on its own leg bones: this figure's legs stand 7 cm wider than the mage's; a leg bound to
                 # the other leg's bones has its knee centroid about 0.46 m from the knee bone
                 self.assertLess(legs[side][0], 0.2, legs)
+
+    def test_legs_that_touch_stay_on_their_own_side_s_bones(self):
+        """A generated model's trouser legs often touch along the middle; welded for the heat solve they are one
+        surface and each leg takes weight from the other leg's bones, so a shin thins to a stalk when the legs part.
+        No vertex clear of the middle may follow the other side's leg."""
+        with tempfile.TemporaryDirectory() as d:
+            fig, fitted = os.path.join(d, "figure.glb"), os.path.join(d, "fitted.glb")
+            self.assertEqual(blender("make_test_humanoid.py", fig, "--close-legs")[0], 0)
+            code, log = blender("fit_humanoid.py", GAME, fig, fitted)
+            self.assertEqual(code, 0, log[-2000:])
+            legs = self.legs(fitted)
+            self.assertEqual(legs["crossed"], 0, legs)
 
     def test_a_skeleton_without_a_limb_slot_keeps_every_skinned_bone_with_a_warning(self):
         """Slot names differ between skeletons; when a main chain cannot be built (here the left foot's slot name is
@@ -115,10 +131,13 @@ class FitHumanoidTests(unittest.TestCase):
             self.assertEqual(blender("fit_humanoid.py", GAME, fig, plain)[0], 0)
             code, log = blender("fit_humanoid.py", GAME, fig, skirted, "--skirt", "0.06")
             self.assertEqual(code, 0, log[-2000:])
-            # beyond the hand-over (3 x 0.06 of the height from the shins) the robe carries no shin weight
-            before, after = self.legs(plain, 0.18), self.legs(skirted, 0.18)
-            self.assertGreater(before["L"][1] + before["R"][1], 0, before)  # the robe is on the shins
-            self.assertEqual(after["L"][1] + after["R"][1], 0, after)
+            # the robe (farther than 0.06 of the height from its own side's shin) is on the shins without --skirt, and
+            # hands a good part of that weight over with it; beyond the hand-over (3 x 0.06) nothing is left
+            before, after = self.legs(plain, 0.06), self.legs(skirted, 0.06)
+            self.assertGreater(before["skirt_weight"], 5.0, before)
+            self.assertLess(after["skirt_weight"], before["skirt_weight"] * 0.75, (before, after))
+            far = self.legs(skirted, 0.18)
+            self.assertEqual(far["L"][1] + far["R"][1], 0, far)
             for side in ("L", "R"):  # a gradual hand-over, no seam a bent knee would tear open
                 self.assertLessEqual(after[side][2], before[side][2] + 3, (before, after))
             code, log = blender("check_glb.py", skirted, os.path.join(d, "check"))

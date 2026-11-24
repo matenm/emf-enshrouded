@@ -9,7 +9,8 @@ Steps:
  2. Scale the creature uniformly to the game body's height (ground to the top of the head; --height-scale makes it
     taller or shorter than that), feet on the ground, centred on the pelvis.
  3. Bind it with Blender's automatic (heat) weights to the bones the game body is skinned to; a vertex the heat
-    solve leaves out goes to its nearest such bone. At most 4 weights per vertex, normalised.
+    solve leaves out goes to its nearest such bone; a leg's weight on the other leg's bones goes to its own side's.
+    At most 4 weights per vertex, normalised.
  4. Refuse (exit 2) when a vertex is still unweighted.
     Only the main chains carry weight: pelvis to head (and what hangs below the head), chest to each palm (with the
     fingers), pelvis to each foot (with the toes). When a chain cannot be built from the slot names, every bone the
@@ -287,6 +288,40 @@ for v in body.data.vertices:
     body.vertex_groups[best].add([v.index], 1.0, "REPLACE")
     fixed += 1
 
+# each leg on its own side's bones: legs that touch along the middle are one surface for the heat solve, and each
+# takes weight from the other leg's bones (a shin then thins to a stalk when the legs part). Weight a vertex clear of
+# the middle carries on the other side's leg goes to the same bone of its own side's leg (the chains pelvis to foot
+# pair up bone by bone; what hangs from a leg bone goes to that bone's twin).
+side_fixed = 0
+if pelvis_b:
+    feet = {side: find_bone("_Foot" + side) for side in ("L", "R")}
+    chains = {side: chain_to(f, pelvis_b) if f else [] for side, f in feet.items()}
+    if chains["L"] and len(chains["L"]) == len(chains["R"]):
+        twin = {}
+        for mine, other in (("L", "R"), ("R", "L")):
+            for bm, bo in zip(chains[mine], chains[other]):
+                twin[bo.name] = (mine, bm.name)
+            for bm, bo in zip(chains[mine], chains[other]):   # what hangs from a leg bone: to that bone's twin
+                for name in subtree(bo) - set(twin):
+                    twin[name] = (mine, bm.name)
+        sign = {side: 1.0 if (mw @ feet[side].head_local).x > 0 else -1.0 for side in ("L", "R")}
+        for name in {n for _, n in twin.values()}:
+            if name in used and name not in body.vertex_groups:
+                body.vertex_groups.new(name=name)
+        names = {g.index: g.name for g in body.vertex_groups}
+        margin = 0.01 * height
+        for v in body.data.vertices:
+            x = (body.matrix_world @ v.co).x
+            if abs(x) < margin:
+                continue
+            # read first, then change: removing a weight moves the vertex's other group entries
+            wrong = [(names[g.group], g.weight) for g in v.groups if g.weight > 0 and names.get(g.group) in twin]
+            wrong = [(n, w) for n, w in wrong if x * sign[twin[n][0]] > 0 and twin[n][1] in body.vertex_groups]
+            for n, w in wrong:
+                body.vertex_groups[n].remove([v.index])
+                body.vertex_groups[twin[n][1]].add([v.index], w, "ADD")
+            side_fixed += bool(wrong)
+
 # --skirt: parts hanging loose of the shins follow the thigh and the pelvis, handed over gradually from F x height to 3F
 skirted = set()
 if skirt and pelvis_b:
@@ -344,5 +379,5 @@ kw = dict(filepath=out_glb, export_format="GLB", export_skins=True, export_tange
           export_yup=True, use_selection=False)
 bpy.ops.export_scene.gltf(**kw)
 print("FIT_HUMANOID game top %.3f, scale %.3f, height %.3f, verts %d, nearest-bone fixes %d (heat on the %s copy), "
-      "helper bones left out %d, skirt vertices %d"
-      % (top, s, (zmax - zmin) * s, len(body.data.vertices), fixed, how, len(helpers), len(skirted)))
+      "helper bones left out %d, skirt vertices %d, legs put on their own side %d"
+      % (top, s, (zmax - zmin) * s, len(body.data.vertices), fixed, how, len(helpers), len(skirted), side_fixed))
