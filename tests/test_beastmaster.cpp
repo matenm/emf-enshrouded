@@ -8366,8 +8366,7 @@ TEST_CASE("pack beast: no harness, then a Camel Saddle gives a pack camel; neith
     t.cb(kServer, t.entity, t.item, t.count, 0, t.user);
     t = c.r.fake.takes.back();
     t.cb(kServer, t.entity, t.item, t.count, 0, t.user);
-    t = c.r.fake.takes.back();
-    t.cb(kServer, t.entity, t.item, t.count, 0, t.user);
+    CHECK(c.r.fake.takes.size() == 2u);  // the game knows no Mule Harness (the wilds pack 1.0.0): not asked for
     c.seconds(1);
     CHECK(c.noted("You have no pack beast: craft a Llama Harness, a Camel Saddle or a Mule Harness at the Workbench"));
     CHECK_FALSE(has(c.reply("beastmaster.list"), "Pack"));
@@ -8394,6 +8393,20 @@ TEST_CASE("pack beast: no harness and no saddle, then a Mule Harness gives a pac
     CHECK(has(b.reply("beastmaster.list"), "Pack mule"));
     CHECK(b.noted("You put the harness on a pack mule"));
     CHECK(has(b.reply("beastmaster.give packcamel"), "you have a pack beast already (Pack mule)"));
+
+    BeastRig c;  // none of the three in the bag
+    c.r.fake.item_names[kHarness] = "Item_Beastmaster_Llama_Harness";
+    c.r.fake.item_names[kSaddle] = "Item_Beastmaster_Camel_Saddle";
+    c.r.fake.item_names[kMule] = "Item_Beastmaster_Mule_Harness";
+    c.reply("beastmaster.pack");
+    for (size_t asked = 1; asked <= 3; ++asked) {
+        REQUIRE(c.r.fake.takes.size() == asked);
+        t = c.r.fake.takes.back();
+        t.cb(kServer, t.entity, t.item, t.count, 0, t.user);
+    }
+    CHECK(c.r.fake.takes.size() == 3u);
+    c.seconds(1);
+    CHECK(c.noted("You have no pack beast: craft a Llama Harness, a Camel Saddle or a Mule Harness at the Workbench"));
 }
 
 TEST_CASE("pack beast: without the wilds pack's items (the game knows no harness) beastmaster.pack says the pack is needed") {
