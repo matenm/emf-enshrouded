@@ -20,6 +20,7 @@ local YAK_GRAPH = "e810f838-698f-417d-aaee-1371395c68fc"  -- Animal_Wildlife_T5_
 -- Animal_Wildlife_T2_Catdeer_AG2's; the farm cat-deer's (FarmAnimal) and the companion's (Player) too: never replaced
 local CATDEER_GRAPH = "73702659-8c8c-4fd9-a6fc-f715545c24c3"
 local CROCODILE_GRAPH = "a9bcf982-1eef-4fbb-be4a-4a1f20b84b28"  -- Enemy_Wildbeast_Crocodile_Amphibious's
+local SCORPION_GRAPH = "65266acc-2b4b-4dc6-b7f6-d833efdea7e7"  -- Enemy_Wildbeast_Scorpion_hook's and _Fire's
 local WILDLIFE, WILDBEAST = 5, 6
 local PACK = "the wilds pack (emf_beastmaster_wilds)"
 
@@ -157,7 +158,6 @@ M.kinds = {
 	{ id = "wolf", graph = WOLF_GRAPH, faction = WILDBEAST, model = "91e2d4cc-01c9-4203-a92e-b08769364522",
 		animals = {
 			{ name = "wilds_fox", template = "2e377d42-ff1e-4e6e-b77a-1596e9404afd", scale = 0.65, beast = "fox" },
-			{ name = "wilds_hyena", template = "46a0ad95-af5c-4331-895d-79c8aa55083a", scale = 0.9, beast = "hyena" },
 			{ name = "wilds_jackal", template = "40375c39-dcff-4cab-96c5-1dd4e99bd693", scale = 0.6, beast = "jackal" },
 		},
 		coats = {
@@ -173,10 +173,6 @@ M.kinds = {
 				beast = "black_wolf" },
 			{ name = "wilds_wolf_red", template = "54f4bc35-24fe-4a9f-8456-98e5d1f60587", scale = 1.1,
 				beast = "red_wolf" },
-			{ name = "wilds_hyena_brown", template = "afe92584-517d-48d6-a6f5-1cac320cc77e", scale = 0.99,
-				beast = "brown_hyena" },
-			{ name = "wilds_hyena_pale", template = "c182acd1-07e9-48dd-b6ec-19e06cd85de8", scale = 0.99,
-				beast = "pale_hyena" },
 			{ name = "wilds_jackal_dark", template = "d240e3ac-2105-42d7-b447-320b0b01c74a", scale = 0.66,
 				beast = "dark_jackal" },
 			{ name = "wilds_jackal_silver", template = "ee8f4c63-e5d9-4c66-a305-03ceda2a04fd", scale = 0.66,
@@ -190,9 +186,6 @@ M.kinds = {
 			{ name = "wilds_panther", template = "e7503d65-67fc-4bc6-a61e-9c3330a96c67", scale = 0.8,
 				beast = "wilds_panther" },
 			{ name = "wilds_lynx", template = "7e1aac14-7949-4c89-8463-a8a58b57e029", scale = 0.6, beast = "lynx" },
-			{ name = "wilds_lion", template = "50004771-332b-42c1-a130-76aee596e821", scale = 0.85, beast = "lion" },
-			{ name = "wilds_lioness", template = "8c80ab00-2569-4462-adf2-bbeb937eefdc", scale = 0.82,
-				beast = "lioness" },
 		},
 		coats = {
 			{ name = "wilds_bear_black", template = "797eac81-cf61-413b-8ae4-81297aac0ae6", scale = 1.1,
@@ -209,6 +202,18 @@ M.kinds = {
 				beast = "dark_lynx" },
 			{ name = "wilds_lynx_red", template = "f268e168-2086-4425-aa0f-03f1145a7413", scale = 0.66,
 				beast = "red_lynx" },
+		},
+	},
+	-- the desert's animals where the game's desert scorpions live: a scorpion (WildBeast) can be a lion, lioness or
+	-- hyena instead; no wolf or sabretooth lives in the desert
+	{ id = "scorpion", graph = SCORPION_GRAPH, faction = WILDBEAST, model = "008cb5a3-aa21-4932-a77b-14017e6089ff",
+		animals = {
+			{ name = "wilds_lion", template = "50004771-332b-42c1-a130-76aee596e821", scale = 0.85, beast = "lion" },
+			{ name = "wilds_lioness", template = "8c80ab00-2569-4462-adf2-bbeb937eefdc", scale = 0.82,
+				beast = "lioness" },
+			{ name = "wilds_hyena", template = "46a0ad95-af5c-4331-895d-79c8aa55083a", scale = 0.9, beast = "hyena" },
+		},
+		coats = {
 			{ name = "wilds_lion_white", template = "56c94c24-6ebb-4aa8-976c-76ecd340533e", scale = 0.935,
 				beast = "white_lion" },
 			{ name = "wilds_lion_dark", template = "5039b748-2ed9-42c0-abed-a23e2ca49791", scale = 0.935,
@@ -217,6 +222,10 @@ M.kinds = {
 				beast = "white_lioness" },
 			{ name = "wilds_lioness_dark", template = "77914bf9-e046-47a7-a5bd-135049b8d5d3", scale = 0.902,
 				beast = "dark_lioness" },
+			{ name = "wilds_hyena_brown", template = "afe92584-517d-48d6-a6f5-1cac320cc77e", scale = 0.99,
+				beast = "brown_hyena" },
+			{ name = "wilds_hyena_pale", template = "c182acd1-07e9-48dd-b6ec-19e06cd85de8", scale = 0.99,
+				beast = "pale_hyena" },
 		},
 	},
 	{ id = "snow_sabretooth", graph = SABRE_GRAPH, faction = WILDBEAST, model = "3d555869-f7ef-4462-b341-06cad1b2d7e6",

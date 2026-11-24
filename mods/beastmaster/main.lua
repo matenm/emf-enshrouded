@@ -1148,8 +1148,8 @@ emf.command("stable", "mark | unmark | list: the prop you look at is a stable; t
 end)
 
 -- For live checks: a wild wolf, sabretooth or goat swapped for one of our animals now.
-emf.command("wild_swap", "<entity> [roll 0-1]: a wild wolf, sabretooth or goat becomes one of our animals now (a roll " ..
-	"under wild_coat_pct: a colour version; for live checks)", function(world, args)
+emf.command("wild_swap", "<entity> [roll 0-1]: a wild creature of a kind in species_wilds.lua becomes one of our " ..
+	"animals now (a roll under wild_coat_pct: a colour version; for live checks)", function(world, args)
 	local id = tonumber(args[1] or "")
 	if not id then
 		emf.reply("beastmaster.wild_swap <entity> [roll 0-1]")

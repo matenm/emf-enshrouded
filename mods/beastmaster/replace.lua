@@ -1,6 +1,7 @@
--- Our animals in the wild (the wilds pack, emf_beastmaster_wilds): the game's wolves, sabretooths, goats and yaks are
--- now and then one of the pack's animals instead (wild_replace_pct of them) or a stronger colour version (wild_coat_pct,
--- stronger by wild_coat_strength in health and damage). The kinds and their pools are in species_wilds.lua.
+-- Our animals in the wild (the wilds pack, emf_beastmaster_wilds): the game's wolves, sabretooths, goats, yaks, wild
+-- cat-deer, crocodiles and desert scorpions are now and then one of the pack's animals instead (wild_replace_pct of
+-- them) or a stronger colour version (wild_coat_pct, stronger by wild_coat_strength in health and damage). The kinds and
+-- their pools are in species_wilds.lua.
 --   When: the server world is walked every WALK_S in slices; a wild creature of a kind there that the walk had not
 --   seen is rolled once, after the walk that found it (its players complete). What the first walk with a player in the
 --   world finds stays the game's (it was there when the player came), and so does one within NEAR_M of a player (no

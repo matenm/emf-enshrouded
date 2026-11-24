@@ -398,7 +398,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `beastmaster.spawn <species>` | **console, admin:** puts a wild beast of that species 5 m in front of you, to try taming it. Since 1.16.1 a beast being tamed stops fighting you, a tamed beast loses its debuffs (a bleed no longer kills it after taming), and a beast brought back from far away drops its chase and follows you again |
 | `beastmaster.loyalty <name or number> <1-10>` | **host console only:** set a beast's loyalty (tests); the reply says its talent points |
 | `beastmaster.give <species>` | **host console only:** add a beast to your collection without taming it (wolf, boar, sabretooth, hound, bear, aurochs, snake, crimson_snake, golden_snake, albino_snake; with the wilds pack fox, arctic_fox, silver_fox, sand_fox, white_wolf, black_wolf, red_wolf, brown_bear, black_bear, snow_bear, cinnamon_bear, wilds_panther, black_panther, jaguar, snow_leopard, tiger, lynx, snow_lynx, dark_lynx, red_lynx) |
-| `beastmaster.wild_swap <entity> [roll 0-1]` | **console:** a wild wolf, sabretooth, goat or yak becomes one of the wilds pack's animals now (a roll under `wild_coat_pct`: a colour version), for checks in game (1.21.0) |
+| `beastmaster.wild_swap <entity> [roll 0-1]` | **console:** a wild wolf, sabretooth, goat, yak, cat-deer, crocodile or desert scorpion becomes one of the wilds pack's animals now (a roll under `wild_coat_pct`: a colour version), for checks in game (1.21.0) |
 | `beastmaster.as <#k or player entity> <word> [...]` | **host or server console only:** run a word as that player (#2: the second player, lowest entity id first): `give`, `loyalty`, `open [name]` (their Beasts window, on that beast's tab), or any `/beastmaster` word; for tests on a dedicated server |
 | `beastmaster.species <graph guid> <faction> [scale]` | for modders: which beast a creature is, by the animation graph its template runs, its faction number and its scale (render models are not on the server world; the bear its own copy of the wolf's graph at 1.4x (the bear pack 1.0's: the wolf's graph at 1.4x), the aurochs the boar's at 1.3x, the snake and each rare snake its own copy of the wolf's graph) |
 
@@ -439,7 +439,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | A tank (boar, bear, aurochs) draws, Another beast draws (`tank_share_pct`, `damage_share_pct`) | 50 %, 20 % | of the monsters in a fight, before Menace |
 | All your beasts draw at most (`beasts_share_max_pct`), Of a boss (`boss_share_max_pct`) | 90 %, 35 % | |
 | Rare wild bears, aurochs and snakes (`wild_bears`), About every (`wild_bear_minutes`) | on, 30 min | needs their pack |
-| Our animals in place of the game's wolves, sabretooths, goats and yaks (`wild_replace_pct`), Rare colour versions of them (`wild_coat_pct`), Rare colours are stronger (`wild_coat_strength`) | 15 %, 4 %, 125 % | needs the wilds pack; 0-50 %, 0-20 %, 100-200 % health and damage (1.21.0) |
+| Our animals in place of the game's wild creatures (`wild_replace_pct`), Rare colour versions of them (`wild_coat_pct`), Rare colours are stronger (`wild_coat_strength`) | 15 %, 4 %, 125 % | needs the wilds pack; 0-50 %, 0-20 %, 100-200 % health and damage (1.21.0) |
 | Markers over your beasts (`beast_markers`) | off | each player can choose: `/beastmaster markers on\|off` |
 | Stables on the map (`stable_markers`) | off | each player can choose: `/beastmaster stable_markers on\|off` |
 
@@ -494,16 +494,17 @@ load.
 
 An EML data patch with 76 animals made in the game's style, each fitted straight onto a game animal's skeleton, so it
 moves with that animal's own animations and AI: the fox, hyena, jackal and the coloured wolves on the wolf's; the bear,
-panther, lion, lioness and lynx on the sabretooth's; the goat, ibex, ram, deer and elk on the goat's; the Wild Ox, bison and
+panther, lion, lioness and lynx on the sabretooth's (the lions and hyenas live in the desert, in place of scorpions); the goat, ibex, ram, deer and elk on the goat's; the Wild Ox, bison and
 musk ox on the yak's; the antelope and mule on the wild cat-deer's; the monitor lizard on the amphibious crocodile's;
 and the pack llama, camel and mule ("The pack beasts" above). It also adds the Llama Harness, the Camel Saddle and the
 Mule Harness to the Workbench. With it installed:
-- **In the wild:** a game wolf, sabretooth, goat, yak, wild cat-deer or amphibious crocodile that turns up is now and then
-  one of these instead (15 %), and more rarely a colour version (4 %) with more health and damage (125 %). A wolf can be
-  a fox, hyena or jackal, or an arctic, silver or sand fox, a white, black or red wolf, a brown or pale hyena, or a dark
-  or silver jackal. A sabretooth can be a bear, panther, lynx, lion or lioness, or a black or cinnamon bear, a black
-  panther, jaguar or tiger, a dark or red lynx, or a white or dark lion or lioness. A snow sabretooth of the Cold Heights can be a bear or lynx, or a
-  snow bear, snow leopard or snow lynx. A goat can be a goat, deer or ibex (a black or piebald goat, a dark or fallow
+- **In the wild:** a game wolf, sabretooth, goat, yak, wild cat-deer, amphibious crocodile or desert scorpion that turns
+  up is now and then one of these instead (15 %), and more rarely a colour version (4 %) with more health and damage
+  (125 %). A wolf can be a fox or jackal, or an arctic, silver or sand fox, a white, black or red wolf, or a dark or
+  silver jackal. A sabretooth can be a bear, panther or lynx, or a black or cinnamon bear, a black panther, jaguar or
+  tiger, or a dark or red lynx. A snow sabretooth of the Cold Heights can be a bear or lynx, or a snow bear, snow leopard
+  or snow lynx. A desert scorpion can be a lion, lioness or hyena, or a white or dark lion or lioness, or a brown or
+  pale hyena: they live where the desert's creatures do. A goat can be a goat, deer or ibex (a black or piebald goat, a dark or fallow
   deer, a white or dark ibex);
   a mountain goat a ram or elk (a chamois, a black or golden ram, a mouflon, a white, dark or grey elk, a white deer);
   a yak a Wild Ox, bison or musk ox (a white, black or red ox, a white or black bison, a white or dark musk ox); a wild
@@ -511,8 +512,7 @@ Mule Harness to the Workbench. With it installed:
   lizard (a green, sand or black one). The goat's, ram's, deer's, elk's, ox's, antelope's and mule's kinds keep the
   game's wild animal mind, so they are never tamed; the monitor lizard fights as the crocodile does but is not tamed
   either (the game's no-combat crocodile looks the same to Beastmaster, so it can become a lizard that fights). The game
-  creature decides, not the place: Beastmaster has no way to tell a desert from a forest, so a lion
-  comes where sabretooths live.
+  creature decides where each one lives: a lion comes where scorpions live, a snow leopard where snow sabretooths do.
   Each has the level of the creature it replaced and that creature's loot.
 - Never a creature within 25 m of a player (nothing changes in front of you), within 40 m of a flame altar, hurt, or
   one that was there when the world loaded.
