@@ -16,8 +16,8 @@ using GS = emf::gen::ecs::GameSettings;
 using ws_test::bytes;
 using ws_test::defaults;
 
-TEST_CASE("world settings: 38 fields at the generated struct's offsets, found by key or alias") {
-    CHECK(fields().size() == 38);
+TEST_CASE("world settings: 37 fields at the generated struct's offsets, found by key or alias") {
+    CHECK(fields().size() == 37);  // 38 until game build 8d78244d73c3 moved fishingDifficulty to the player
     REQUIRE(find("loot") != nullptr);
     CHECK(find("loot") == find("resourceDropStackAmountFactor"));
     REQUIRE(find("DAY_MINUTES") != nullptr);

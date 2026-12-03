@@ -122,7 +122,7 @@ TEST_CASE("world settings service: set, get and reset go through the queue; refu
     CHECK(v == doctest::Approx(2));
     CHECK(static_cast<int>(live.weatherFrequency) == 0);
     const auto rows = svc.rows();
-    CHECK(rows.size() == 38);
+    CHECK(rows.size() == 37);
     size_t changed = 0;
     for (const auto& row : rows) changed += row.changed ? 1 : 0;
     CHECK(changed == 2);

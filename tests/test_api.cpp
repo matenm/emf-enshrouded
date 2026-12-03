@@ -730,7 +730,7 @@ TEST_CASE("api v5: give_item drops a pickup at the player, only inside a callbac
     CHECK(y == (int64_t(1) << 32));  // dropped 1 m above the player
     CHECK(g_v5.comps[1].first == 0x08775a90u);
     uint16_t amount = 0;
-    std::memcpy(&amount, g_v5.comps[1].second.data() + 26, 2);
+    std::memcpy(&amount, g_v5.comps[1].second.data() + 18, 2);  // PickupItem.pickupAmount (20-byte layout)
     CHECK(amount == 3);
     CHECK(logged("give_item: unknown item"));
     CHECK(logged("give_item: player 7"));

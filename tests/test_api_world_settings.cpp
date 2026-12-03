@@ -151,7 +151,7 @@ TEST_CASE("api v21: world_setting_info lists every setting with its range, now a
         if (std::string(info.alias) == "day_minutes") saw_day = true;
         ++n;
     }
-    CHECK(n == 38);
+    CHECK(n == 37);
     CHECK(saw_loot);
     CHECK(saw_day);
     // after a change: now and the world's own value differ, and the setting is marked changed

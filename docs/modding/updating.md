@@ -77,6 +77,32 @@ If a feature you need is off after an update, the useful information is the firs
 new build means recording its addresses in `src/common/signatures.cpp` (and the code offsets in
 `src/common/code_offsets.cpp`); `README_EMF.md` in the EMF source has the steps.
 
+## Game build 8d78244d73c3 (the update of 2026-12-02): what changed
+
+The game update of 2026-12-02 (game git 8d78244d73c3, on Steam since 2026-12-03) changed 43 of the game's types and
+moved code that 11 of EMF's 96 signatures held. EMF 0.6.22 runs on it as an unknown build but: every Lua
+`world:get` of a changed component (`PlayerState`, `DynamicAggro`, ...) raises "has N bytes in the game", the core
+read `PlayerInput` at the old offsets, `give` spawned no pickup and Bounty credited no kill loot. The next EMF knows
+the new layouts (it still runs this build as an unknown one until it is checked in game):
+
+- **Rebuild C++ mods** against the new headers if they use a changed type: among them `ecs::PlayerInput` (1472 ->
+  1480: 8 bytes before `fromAdminClient`), `ecs::PlayerState` (96 -> 104), `ecs::DynamicAggro` (2848 -> 2800),
+  `ecs::Enemy01BehaviorState` (2520 -> 2512), `ecs::CombatFlags` (12 -> 13), `ecs::PickupItem` (28 -> 20) and
+  `ecs::ClientPlayerSettings`; `get<T>` gives NULL for them with the old headers (never wrong fields).
+- **Fields that are gone** (Lua and C++): `AggroTarget.targetId` is `currentTargetId` and its `faction` is gone (read
+  the `Faction` component); `PickupItem.itemId` is gone (the id of its `item` GUID is `emf::item_id(item)`; the game
+  keeps it in the new `RuntimePickupItem`); `GameSettings.fishingDifficulty` moved to the player's
+  `ClientPlayerSettings`. Removed types: `ForceSave`, `Terraforming`, `TemporaryMining`, `ClientInteractionLock`,
+  `KnowledgeUiWorldEvent`, `GrowthHint`, `BaseShared`, `CSPDummy`, `CommerceInventoryDone`,
+  `AffectedByIncreasedPickupSkill`. A Lua `world:get` of a removed type raises "no type named": wrap such reads in
+  `pcall` and count an error as unknown, never as "present".
+- **Off on this build until it is checked in game:** `path_find` (the path query's result layout changed), damage
+  and `attribute_get` / `attribute_add`, teleport, `change_component`, offers, wall breaking, the debug bridge's
+  `load_world`, the HUD editor, the save backups' slot names and Sleep Through the Day. `on_save`, `put_items` /
+  `take_items` and everything else run.
+- **Patterns:** the world's block after the ECS program table moved by +0x1C00 again (the table's entries grew by 8
+  bytes: stride 0x1F30), as on build 1283531; `emf_sigcheck --patterns` shows whether yours still match once.
+
 ## Game build 1283531 (EMF 0.3.5): what changed
 
 The game update of 2026-11-02 (build 1283531) stopped EMF 0.3.4: it stayed idle with "a required signature is
