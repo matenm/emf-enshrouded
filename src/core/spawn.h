@@ -45,16 +45,16 @@ constexpr size_t kMaxExtraSpawnComponents = 15;
 uint32_t spawn_entity_ex(SpawnWrapperFn fn, uint8_t* world, const uint8_t guid[16], double x, double y, double z,
                          const SpawnComponent* extra, size_t count, std::string* why, float yaw_deg = 0.0f);
 
-// keen::ecs::PickupItem (28 B, hash 0x08775a90): the item a loose pickup gives.
+// keen::ecs::PickupItem (20 B, hash 0x08775a90): the item a loose pickup gives. Game build 8d78244d73c3 (2026-12-02)
+// dropped its item id (28 -> 20 B; the game keeps the id in the new RuntimePickupItem) and made the level one byte; the
+// game refuses a spawn component whose size is not the registered one, so the old 28-byte layout spawned nothing.
 struct PickupItemData {
-    uint32_t item_id;
     uint8_t item_guid[16];
-    uint32_t level;
+    uint8_t level;
     uint8_t rarity;
-    uint8_t pad;
     uint16_t amount;
 };
-static_assert(sizeof(PickupItemData) == 28, "engine layout");
+static_assert(sizeof(PickupItemData) == 20, "engine layout");
 constexpr uint32_t kHashPickupItem = 0x08775a90u;
 // Base_LootPickup_Generic_Gravity (a56d2777-daf1-4164-90d4-b7b12749c723), the game's generic loose pickup.
 constexpr uint8_t kGenericPickupGuid[16] = {0x77, 0x27, 0x6d, 0xa5, 0xf1, 0xda, 0x64, 0x41,
@@ -62,7 +62,7 @@ constexpr uint8_t kGenericPickupGuid[16] = {0x77, 0x27, 0x6d, 0xa5, 0xf1, 0xda, 
 
 struct ItemRecord;
 // Spawns a loose pickup of `count` (1..65535) x item at (x,y,z) meters; the game's loot code gives it to whoever
-// picks it up. `level` and `rarity` go into the pickup (0: the item's own). Returns the pickup entity id, or 0 (*why)
+// picks it up. `level` (at most 255) and `rarity` go into the pickup (0: the item's own). Returns the pickup entity id, or 0 (*why)
 // when refused.
 uint32_t give_pickup(SpawnWrapperFn fn, uint8_t* world, const ItemRecord& item, uint32_t count, double x, double y,
                      double z, std::string* why, uint32_t level = 0, uint8_t rarity = 0);

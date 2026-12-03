@@ -636,12 +636,12 @@ end
 
 -- What a kill leaves: the loot spot the game spawns where a creature died (templates LootContainer_Enemy_*:
 -- InventorySetup, DefaultInventory, DestroyOnLoot, DoNotSave), or a corpse the game turned into loot (Health stays,
--- InventorySetup and DestroyOnLoot come). Never a tombstone (CreateItemLoot), anything kept with the world (ForceSave;
--- chests and storage have neither DestroyOnLoot nor DoNotSave) or a player. Unreadable counts against.
+-- InventorySetup and DestroyOnLoot come). Never a tombstone (CreateItemLoot), anything kept with the world (chests
+-- and storage have neither DestroyOnLoot nor DoNotSave; game build 8d78244d73c3 removed ForceSave) or a player.
+-- Unreadable counts against.
 local function kill_loot(world, from)
   if has(world, "DestroyOnLoot", from) ~= true or has(world, "InventorySetup", from) ~= true then return false end
-  if has(world, "CreateItemLoot", from) ~= false or has(world, "ForceSave", from) ~= false or
-     has(world, "PlayerState", from) ~= false then
+  if has(world, "CreateItemLoot", from) ~= false or has(world, "PlayerState", from) ~= false then
     return false
   end
   if has(world, "Health", from) == true then return true end

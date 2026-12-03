@@ -66,8 +66,9 @@ inline Thing read_thing(emf::World w, uint32_t id, const std::function<std::stri
     if (auto* st = w.get<gen::SpawnTime>(id)) t.fingerprint = static_cast<uint64_t>(st->spawnTime.value);
     if (auto* p = w.get<gen::PickupItem>(id)) {
         t.pickup = true;
-        t.item = p->itemId.value ? name_of(p->itemId.value) : std::string();
-        t.item_id = p->itemId.value;
+        // the item's id from its GUID (PickupItem has no item id since game build 8d78244d73c3)
+        t.item_id = emf::item_id(p->item.bytes);
+        t.item = t.item_id ? name_of(t.item_id) : std::string();
         t.pickup_amount = p->pickupAmount;
         if (t.item_id && category_of) t.item_category = category_of(t.item_id);
     }

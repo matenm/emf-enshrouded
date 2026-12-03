@@ -70,7 +70,17 @@ struct Rig {
     ~Rig() { emf::api_ref() = nullptr; }
     emf::World w() const { return emf::World(reinterpret_cast<EmfWorld*>(0x5000)); }
 };
+// A pickup's item as the game has it since build 8d78244d73c3: a GUID (here every byte `tag`), no item id; the id
+// is the GUID's (emf::item_id).
+emf::gen::Guid tagged_guid(uint8_t tag) {
+    emf::gen::Guid g{};
+    for (auto& b : g.bytes) b = tag;
+    return g;
+}
+uint32_t tagged_id(uint8_t tag) { return emf::item_id(tagged_guid(tag).bytes); }
 std::string names(uint32_t item) {
+    if (item == tagged_id(0x11)) return "Food_T1_raw_mushroom_Mushroom_brown";
+    if (item == tagged_id(0x33)) return "Material_T1_Metal_Scraps";
     switch (item) {
         case 0x11: return "Food_T1_raw_mushroom_Mushroom_brown";
         case 0x22: return "Armor_T0_Rags_Chest";
@@ -86,7 +96,7 @@ TEST_CASE("sweep glue: a mushroom as the game has it: its pickup item, exclude, 
     auto& offer = comp<gen::InteractionOfferRuntime>(10);
     offer.offerId = 7;
     offer.isOffered = true;
-    comp<gen::PickupItem>(10).itemId.value = 0x11;
+    comp<gen::PickupItem>(10).item = tagged_guid(0x11);
     comp<gen::DefaultInventory>(10);
     tpl<gen::DestroyOnLoot>(10);  // a template part
     comp<gen::AreaLootOverride>(10).exclude = true;
@@ -162,7 +172,7 @@ TEST_CASE("sweep glue: things near the players: offers and barrels within reach;
     Rig r;
     at(40, 3, 0, 0);  // a drop near
     comp<gen::InteractionOfferRuntime>(40);
-    comp<gen::PickupItem>(40).itemId.value = 0x33;
+    comp<gen::PickupItem>(40).item = tagged_guid(0x33);
     comp<gen::DestroyOnLoot>(40);
     at(41, 50, 0, 0);  // a drop far
     comp<gen::InteractionOfferRuntime>(41);
@@ -392,11 +402,11 @@ TEST_CASE("sweep glue: a pickup's item id and category; a plant's loot reference
     at(10, 1, 0, 0);
     comp<gen::InteractionOfferRuntime>(10);
     auto& pick = comp<gen::PickupItem>(10);
-    pick.itemId.value = 0x33;
+    pick.item = tagged_guid(0x33);
     pick.pickupAmount = 4;
-    const auto cats = [](uint32_t item) { return item == 0x33 ? 9 : -1; };
+    const auto cats = [](uint32_t item) { return item == tagged_id(0x33) ? 9 : -1; };
     sweep::Thing t = sweep::read_thing(r.w(), 10, names, {}, cats);
-    CHECK(t.item_id == 0x33);
+    CHECK(t.item_id == tagged_id(0x33));
     CHECK(t.item_category == 9);
     CHECK(t.pickup_amount == 4);
     CHECK(sweep::read_thing(r.w(), 10, names).item_category == -1);  // no category lookup given

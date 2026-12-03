@@ -480,7 +480,7 @@ components EMF lists can be changed, and in this version only the two the world 
 |---|---|---|---|
 | `ScaleComponent` (`uniformScale` from 0.1 to 10: a size, 1 = as made; see below) | yes | what the mod added | no |
 | `InteractionPause` | yes | what the mod added | no |
-| `IsTame`, `LifeTime`, `DoNotSave`, `ForceSave` (add, remove); `ConditionalDespawn`, `DespawnLink` (remove) | refused for now | refused for now | **yes** |
+| `IsTame`, `LifeTime`, `DoNotSave` (add, remove; `ForceSave` until game build 8d78244d73c3 removed it); `ConditionalDespawn`, `DespawnLink` (remove) | refused for now | refused for now | **yes** |
 
 The saved ones are listed but refused ("not checked in game yet") until their effect on the world save is checked in
 game. Once they are open, such a change outlives the mod in that world and needs `EMF_COMPONENT_PERSISTENT`.

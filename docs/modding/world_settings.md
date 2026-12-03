@@ -136,7 +136,6 @@ The ranges are those of the dedicated server's readme. A world whose preset alre
 
 | Setting | Short name | Allowed | Players' games read it |
 |---|---|---|---|
-| `fishingDifficulty` |  | 0 VeryEasy, 1 Easy, 2 Normal, 3 Hard, 4 VeryHard | yes |
 | `tamingStartleRepercussion` |  | 0 KeepProgress, 1 LoseSomeProgress, 2 LoseAllProgress |  |
 
 ## For mods

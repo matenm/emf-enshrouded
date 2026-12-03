@@ -115,13 +115,13 @@ TEST_CASE("world settings state: a change that would make the struct unsafe is r
     auto g = defaults();
     s.on_server_step(bytes(g), 1, 0);
     s.queue({find("loot"), 2, false, false}, 1);
-    s.queue({find("fishingDifficulty"), 9, false, false}, 1);  // past parse(): an array index the game would overrun
+    s.queue({find("curseModifier"), 9, false, false}, 1);  // past parse(): an array index the game would overrun
     const State::Step st = s.on_server_step(bytes(g), 1, 1000);
     CHECK_FALSE(st.wrote);
     CHECK_FALSE(st.sync);
     CHECK(any_line(st, "refused"));
     CHECK(g.resourceDropStackAmountFactor == doctest::Approx(1));
-    CHECK(static_cast<int>(g.fishingDifficulty) == 2);
+    CHECK(static_cast<int>(g.curseModifier) == 1);
 }
 
 TEST_CASE("world settings state: kept values belong to the session whose file was read; another world never gets them") {

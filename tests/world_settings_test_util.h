@@ -15,7 +15,6 @@ inline GS defaults() {
     g.fromHungerToStarving.value = 600'000'000'000;
     g.enableGliderTurbulences = true;
     g.weatherFrequency = static_cast<emf::gen::ecs::WeatherFrequency>(2);
-    g.fishingDifficulty = static_cast<emf::gen::ecs::GenericDifficulty>(2);
     g.miningDamageFactor = g.plantGrowthSpeedFactor = g.resourceDropStackAmountFactor = g.factoryProductionSpeedFactor = 1;
     g.perkUpgradeRecyclingFactor = 0.5f;
     g.perkCostFactor = g.experienceCombatFactor = g.experienceMiningFactor = g.experienceExplorationQuestsFactor = 1;

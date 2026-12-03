@@ -175,18 +175,14 @@ TEST_CASE("give_pickup spawns the generic pickup with a PickupItem of the item a
     CHECK(std::memcmp(g_ex_guid, generic, 16) == 0);
     REQUIRE(g_comps.size() == 2);
     CHECK(g_comps[1].hash == 0x08775a90u);
-    REQUIRE(g_comps[1].size == 28);
+    REQUIRE(g_comps[1].size == 20);
     const auto& b = g_comps[1].bytes;
-    uint32_t id = 0, level = 1;
     uint16_t amount = 0;
-    std::memcpy(&id, b.data() + 0, 4);
-    std::memcpy(&level, b.data() + 20, 4);
-    std::memcpy(&amount, b.data() + 26, 2);
-    CHECK(id == 0xabcdef01u);
-    CHECK(b[4] == 0x30);
-    CHECK(b[19] == 0x3f);
-    CHECK(level == 0);
-    CHECK(b[24] == 0);  // rarity
+    std::memcpy(&amount, b.data() + 18, 2);
+    CHECK(b[0] == 0x30);   // the item's GUID (no item id since build 8d78244d73c3)
+    CHECK(b[15] == 0x3f);
+    CHECK(b[16] == 0);     // level
+    CHECK(b[17] == 0);     // rarity
     CHECK(amount == 300);
 }
 
@@ -197,10 +193,8 @@ TEST_CASE("give_pickup carries a level and a rarity (a chest's gear dropped by r
     REQUIRE(give_pickup(capture_spawn, server_world().p(), item, 1, 0, 0, 0, &why, 23, 3) == 7001u);
     REQUIRE(g_comps.size() == 2);
     const auto& b = g_comps[1].bytes;
-    uint32_t level = 0;
-    std::memcpy(&level, b.data() + 20, 4);
-    CHECK(level == 23u);
-    CHECK(b[24] == 3);
+    CHECK(b[16] == 23);  // level
+    CHECK(b[17] == 3);   // rarity
 }
 
 TEST_CASE("give_pickup refuses count 0, more than 65535 and an item without id") {

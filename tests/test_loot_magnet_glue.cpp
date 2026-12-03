@@ -168,13 +168,12 @@ TEST_CASE("loot magnet glue: the loot container a creature leaves where it died 
 
 TEST_CASE("loot magnet glue: a player's grave, a pickup, a player, a creature, a plain chest are no loot containers") {
     Rig r;
-    // the grave a player leaves (Base_LootContainer_Player_LootCorpse_Tombstone): ForceSave, no DefaultInventory
+    // the grave a player leaves (Base_LootContainer_Player_LootCorpse_Tombstone): no DoNotSave, no DefaultInventory
     plant<gen::CurrentTransform>(7200);
     plant<gen::InventorySetup>(7200).linksEntities[0].id = 7201;
     plant<gen::Inventory>(7201).slots[0].id.value = 0x22;
     plant<gen::InteractionOfferRuntime>(7200);
     plant<gen::DestroyOnLoot>(7200);
-    plant<gen::ForceSave>(7200);
     CHECK_FALSE(magnet::read_body(emf::World(kW), 7200, names).container);
     plant<gen::DefaultInventory>(7200);
     CHECK_FALSE(magnet::read_body(emf::World(kW), 7200, names).container);  // still kept with the world: a grave
@@ -226,7 +225,7 @@ TEST_CASE("loot magnet glue: the loot containers near the places watched are fou
 TEST_CASE("loot magnet glue: a grave is never a loot spot: CreateItemLoot (the tombstone mark seen in game), or kept with the world") {
     Rig r;
     loot_spot(7400);
-    plant<gen::CreateItemLoot>(7400);  // the tombstone's mark, also without ForceSave
+    plant<gen::CreateItemLoot>(7400);  // the tombstone's mark, saved with the world
     CHECK_FALSE(magnet::read_body(emf::World(kW), 7400, names).container);
     loot_spot(7401);
     g_comps.erase({gen::DoNotSave::kHash, 7401});  // kept with the world (a grave is saved; a kill's loot spot never)

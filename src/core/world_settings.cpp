@@ -33,8 +33,6 @@ const std::vector<Field> kFields = {
      "Survival"},
     {"weatherFrequency", "weather", WS_OFF(weatherFrequency), Type::Enum, 0, 3, {"Disabled", "Rare", "Normal", "Often"},
      false, "World"},
-    {"fishingDifficulty", nullptr, WS_OFF(fishingDifficulty), Type::Enum, 0, 4,
-     {"VeryEasy", "Easy", "Normal", "Hard", "VeryHard"}, true, "Other"},
     {"miningDamageFactor", "mining", WS_OFF(miningDamageFactor), Type::Float, 0.5, 2, {}, false, "Rates"},
     {"plantGrowthSpeedFactor", "plant_growth", WS_OFF(plantGrowthSpeedFactor), Type::Float, 0.25, 2, {}, false, "Rates"},
     {"resourceDropStackAmountFactor", "loot", WS_OFF(resourceDropStackAmountFactor), Type::Float, 0.25, 2, {}, false,

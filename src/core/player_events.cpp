@@ -34,7 +34,9 @@ std::vector<RosterSeen> read_players(const EmfApi* api, EmfWorld* w) {
         const auto* in = static_cast<const uint8_t*>(api->get_component(w, gen::PlayerInput::kHash, id, &in_size));
         constexpr size_t kReady = offsetof(gen::PlayerInput, fromClientIsReadyForGameplay);
         uint8_t ready = 1;
-        if (!s.host && in && in_size > kReady && emf::seh_read(in + kReady, &ready, 1)) s.ready = ready != 0;
+        // exactly this layout (an update that grows PlayerInput in the middle moves the flag: build 8d78244d73c3)
+        if (!s.host && in && in_size == sizeof(gen::PlayerInput) && emf::seh_read(in + kReady, &ready, 1))
+            s.ready = ready != 0;
         char name[65] = {};  // a connection's name is 1-64 bytes: read whole
         if (api->player_name && api->player_name(w, id, name, sizeof name)) s.name = name;
         out.push_back(std::move(s));

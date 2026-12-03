@@ -28,7 +28,6 @@ constexpr ComponentRule kRules[] = {
     rule<gen::LifeTime>("LifeTime", true, true, true, false),
     rule<gen::InteractionPause>("InteractionPause", false, true, false, true),
     rule<gen::DoNotSave>("DoNotSave", true, true, true, false),  // removing it lets the entity be saved
-    rule<gen::ForceSave>("ForceSave", true, true, true, false),
     rule<gen::ConditionalDespawn>("ConditionalDespawn", true, false, true, false),
     rule<gen::DespawnLink>("DespawnLink", true, false, true, false),
 };

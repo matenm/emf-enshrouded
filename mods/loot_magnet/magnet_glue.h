@@ -37,13 +37,13 @@ inline bool has_inventory(emf::World w, uint32_t id) {
 // The loot container a creature leaves where it died (templates LootContainer_Enemy_*, all 76 of them: Inventory,
 // InventorySetup, DefaultInventory, DestroyOnLoot, an interaction offer, DoNotSave, SpawnTime; no Health), told apart
 // from what must never be taken: a player's grave (CreateItemLoot, the tombstone mark Grave Keeper saw in game; and a
-// grave is saved: no DoNotSave, ForceSave on its template), a loose pickup (PickupItem), a player or a creature
+// grave is saved: no DoNotSave; game build 8d78244d73c3 removed ForceSave), a loose pickup (PickupItem), a player or a creature
 // (Health), a chest that stays when emptied (no DestroyOnLoot; chests are saved too). Cheap tests first: most entities
 // have no offer.
 inline bool is_loot_container(emf::World w, uint32_t id) {
     namespace gen = emf::gen::ecs;
     return w.get<gen::InteractionOfferRuntime>(id) && w.get<gen::DestroyOnLoot>(id) && w.get<gen::DefaultInventory>(id) &&
-           w.get<gen::DoNotSave>(id) && !w.get<gen::CreateItemLoot>(id) && !w.get<gen::ForceSave>(id) &&
+           w.get<gen::DoNotSave>(id) && !w.get<gen::CreateItemLoot>(id) &&
            !w.get<gen::Health>(id) && !w.get<gen::PlayerState>(id) && !w.get<gen::PickupItem>(id) && has_inventory(w, id);
 }
 

@@ -71,7 +71,7 @@ uint32_t b_spawn(void*, const void*, const SpawnSlice* comps) {
     for (uint64_t i = 0; i < comps->count; ++i)
         if (comps->ptr[i].hash == kHashPickupItem) {
             uint16_t a = 0;
-            std::memcpy(&a, static_cast<const uint8_t*>(comps->ptr[i].data) + 26, 2);
+            std::memcpy(&a, static_cast<const uint8_t*>(comps->ptr[i].data) + 18, 2);
             if (g_pickup_fails && a == g_pickup_fails) return 0;
             g_pickup_amounts.push_back(a);
         }

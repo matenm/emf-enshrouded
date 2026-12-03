@@ -39,7 +39,7 @@ TEST_CASE("world settings: parse refuses out of range and names the range") {
     CHECK(parse(*find("weather"), "disabled").value == 0);
     CHECK(parse(*find("weather"), "3").value == 3);
     CHECK_FALSE(parse(*find("weather"), "4").ok);
-    CHECK_FALSE(parse(*find("fishingDifficulty"), "9").ok);
+    CHECK_FALSE(parse(*find("curseModifier"), "9").ok);
     CHECK(parse(*find("durability"), "off").value == 0);
     CHECK(parse(*find("durability"), "true").value == 1);
     CHECK_FALSE(parse(*find("loot"), "abc").ok);
@@ -66,9 +66,9 @@ TEST_CASE("world settings: crash_safe checks enums, bools and durations, not the
     CHECK(crash_safe(bytes(g), &why));
     g.resourceDropStackAmountFactor = 3.0f;  // above the readme's 2, as a preset may have it
     CHECK(crash_safe(bytes(g), &why));
-    g.fishingDifficulty = static_cast<emf::gen::ecs::GenericDifficulty>(9);
+    g.curseModifier = static_cast<decltype(g.curseModifier)>(9);
     CHECK_FALSE(crash_safe(bytes(g), &why));
-    CHECK(why.find("fishingDifficulty") != std::string::npos);
+    CHECK(why.find("curseModifier") != std::string::npos);
     g = defaults();
     g.dayTimeDuration.value = 0;
     CHECK_FALSE(crash_safe(bytes(g), &why));

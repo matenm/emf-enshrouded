@@ -1398,7 +1398,8 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
             const auto* in = player ? static_cast<const ecs::PlayerInput*>(a->get_component(w, ecs::PlayerInput::kHash,
                                                                                                player, &size))
                                     : nullptr;
-            if (!in || size < sizeof(ecs::PlayerInput)) return false;
+            // exactly this layout: game build 8d78244d73c3 grew PlayerInput in the middle (1472 -> 1480 B)
+            if (!in || size != sizeof(ecs::PlayerInput)) return false;
             const auto& cam = in->fromClient.camera;
             const emf::aim::Vec3 dir = emf::aim::forward(
                 emf::aim::Quat{cam.orientation.x, cam.orientation.y, cam.orientation.z, cam.orientation.w});

@@ -53,7 +53,9 @@ constexpr SigDef kSignatures[] = {
     {Sig::CurrentEntityId, "CurrentEntityId", "8B 41 08 4C 8B C2 85 C0 75 06 89 02 48 8B C2 C3 8D 50 FF 48 8B 01 48 03 D2 48 8B 88 ?? 08 00 00 8B 04 D1 41", {0x9b2e40u, 0x9b4230u, 0x654ab0u, 0x9bf920u, 0x65b870u, 0x9bf900u, 0x65b870u, 0x9bf9e0u, 0x65b870u}, false},
     {Sig::RegisterAllPrograms, "RegisterAllPrograms", "40 53 48 83 EC 50 48 8B D9 48 8D 15 ?? ?? ?? ?? 48 8D 4C 24 40 41 B8 24", {0x4a5a30u, 0x4a5db0u, 0x23ffc0u, 0x4acea0u, 0x245960u, 0x4acea0u, 0x245960u, 0x4acf80u, 0x245960u}, false},
     {Sig::SpawnWrapper, "SpawnWrapper", "48 83 EC 58 0F 10 02 8B 15 ?? ?? ?? ?? 33 C0 41 0F 10 08 48 81 C1 ?? ??", {0x9788d0u, 0x979c10u, 0x61a490u, 0x984db0u, 0x620d00u, 0x984d90u, 0x620d00u, 0x984e70u, 0x620d00u}, false},
-    {Sig::Save2WriteWorld, "Save2WriteWorld", "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 F0 F4 FF FF", {0xe030e0u, 0xe05670u, 0x724360u, 0xe1b490u, 0x72cb30u, 0xe1b470u, 0x72cb30u, 0xe1b550u, 0x72cb30u}, false},
+    // the frame's low byte is a wildcard: game build 8d78244d73c3 (2026-12-02) grew it (lea rbp, [rsp-0xb10] -> -0xb20);
+    // it matches once in both exes of that build and before it
+    {Sig::Save2WriteWorld, "Save2WriteWorld", "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 ?? F4 FF FF", {0xe030e0u, 0xe05670u, 0x724360u, 0xe1b490u, 0x72cb30u, 0xe1b470u, 0x72cb30u, 0xe1b550u, 0x72cb30u}, false},
     {Sig::LoadSavegameStep, "LoadSavegameStep", "48 89 5C 24 18 48 89 7C 24 20 55 48 8B EC 48 83 EC 70 48 8B", {0xe3c540u, 0xe3f030u, 0x7a8780u, 0xe55ba0u, 0x7b1a10u, 0xe55b80u, 0x7b1a10u, 0xe55c60u, 0x7b1a10u}, false},
     // markWritten(tracker, maskA, maskB, entityRec, u16 typeIdx, u8 variant): component change tracking
     {Sig::MarkWritten, "MarkWritten", "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 30 48 8B B1 90 02 00", {0x9c5df0u, 0x9c75e0u, 0x667ec0u, 0x9d3090u, 0x66f040u, 0x9d3070u, 0x66f040u, 0x9d3150u, 0x66f040u}, false},
@@ -66,8 +68,12 @@ constexpr SigDef kSignatures[] = {
     // sending a line the local player typed (kind 0), before any network code (docs/engine_parts/re_chat.md).
     {Sig::QueueChatMessage, "QueueChatMessage", "48 89 5C 24 10 48 89 6C 24 18 56 57 41 54 41 56 41 57 48 83 EC 20 48 8B 81 ?? ?? ?? ?? 41 8B D9 45 0F B6 F8 4C 8B E2 48 8B A8 ?? ?? ?? ??", {0xd5ce70u, 0xd5e8f0u, 0u, 0xd72cd0u, 0u, 0xd72cb0u, 0u, 0xd72d90u, 0u}, false},
     // The inventory transaction (docs/engine_parts/re_inventory_api.md section 2): tx = 0x71B0 bytes.
-    // InventoryTx* ctor(tx): zeroes it and sets up its three inline arrays (a leaf function).
-    {Sig::InventoryTxCtor, "InventoryTxCtor", "33 D2 33 C0 48 89 11 48 89 51 08 48 89 51 10 48 89 51 18 48 89 51 20 48 89 51 28 48 89 51 30 48 89 51 38 48 89 51 40 48 89 51 48 48 89 51 50 48 89 51 58 48 89 51 60 48 89 51 68 48 89 51 70 48 89 51 78 48", {0x21dd00u, 0x21dea0u, 0x3ba50u, 0x221910u, 0x3ed10u, 0x221910u, 0x3ed10u, 0x2219f0u, 0x3ed10u}, false},
+    // InventoryTx* ctor(tx): zeroes it and sets up its three inline arrays (a leaf function). The pattern is the
+    // prologue of game build 8d78244d73c3 (2026-12-02), whose compiler reordered the stores (lea rax, [rcx+0x118];
+    // the flags +0xB0 and operator +0xE0 first): every field it sets is the documented 0x71B0-byte layout's (the
+    // three arrays at +0xF0 / +0x6918 / +0x7140 with capacities 0x200 / 0x80 / 0x10, the result byte +0x71A8). Older
+    // builds start with xor eax, eax and do not match it; their RVAs below are kept as recorded.
+    {Sig::InventoryTxCtor, "InventoryTxCtor", "33 D2 48 8D 81 18 01 00 00 88 91 8C 00 00 00 88 91 B0 00 00 00 48 89 91 E0 00 00 00 48 89 11 48 89 51 08", {0x21dd00u, 0x21dea0u, 0x3ba50u, 0x221910u, 0x3ed10u, 0x221910u, 0x3ed10u, 0x2219f0u, 0x3ed10u}, false},
     // void init(tx, const Setup* 0xF0 bytes): copies the setup block into the tx (a leaf function).
     {Sig::InventoryTxInit, "InventoryTxInit", "C6 81 A8 71 00 00 00 48 8B 42 08 48", {0x411df0u, 0x412170u, 0x1b3aa0u, 0x419060u, 0x1b9300u, 0x419060u, 0x1b9300u, 0x419140u, 0x1b9300u}, false},
     // Result* addItems(out, tx, u32 owner, u64 slot (0 = auto), u32 itemId, u32 count, OptU32* level, OptU8* rarity,
