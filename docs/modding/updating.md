@@ -77,12 +77,12 @@ If a feature you need is off after an update, the useful information is the firs
 new build means recording its addresses in `src/common/signatures.cpp` (and the code offsets in
 `src/common/code_offsets.cpp`); `README_EMF.md` in the EMF source has the steps.
 
-## Game build 8d78244d73c3 (the update of 2026-12-02): what changed
+## Game build 8d78244d73c3 (EMF 0.6.23): what changed
 
 The game update of 2026-12-02 (game git 8d78244d73c3, on Steam since 2026-12-03) changed 43 of the game's types and
 moved code that 11 of EMF's 96 signatures held. EMF 0.6.22 runs on it as an unknown build but: every Lua
 `world:get` of a changed component (`PlayerState`, `DynamicAggro`, ...) raises "has N bytes in the game", the core
-read `PlayerInput` at the old offsets, `give` spawned no pickup and Bounty credited no kill loot. The next EMF knows
+read `PlayerInput` at the old offsets, `give` spawned no pickup and Bounty credited no kill loot. EMF 0.6.23 knows
 the new layouts (it still runs this build as an unknown one until it is checked in game):
 
 - **Rebuild C++ mods** against the new headers if they use a changed type: among them `ecs::PlayerInput` (1472 ->
