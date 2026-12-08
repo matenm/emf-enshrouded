@@ -3,8 +3,8 @@
 EMF finds the engine functions it needs (the "signatures") and a few data offsets inside `enshrouded.exe` (or
 `enshrouded_server.exe`). A game update moves code around, so EMF checks which build it is running in at every start:
 
-- **A known build** (its SHA-256 is in EMF's table: 1269579, 1273043, 1283531, 1285601 and 1287369, and the dedicated
-  servers of 1273043, 1283531, 1285601 and 1287369):
+- **A known build** (its SHA-256 is in EMF's table: 1269579, 1273043, 1283531, 1285601, 1287369 and 1317040, and the
+  dedicated servers of 1273043, 1283531, 1285601, 1287369 and 1317040):
   every signature has a recorded address, and the data offsets are the recorded ones. The log says
   `game sha256 ... (known build 1273043)` and `signatures: 38 of 38 usable` (on the server
   `... usable (N not in this exe)`: client-only functions, such as the client world's setup, are not in the server exe).
@@ -83,7 +83,8 @@ The game update of 2026-12-02 (game git 8d78244d73c3, on Steam since 2026-12-03)
 moved code that 11 of EMF's 96 signatures held. EMF 0.6.22 runs on it as an unknown build but: every Lua
 `world:get` of a changed component (`PlayerState`, `DynamicAggro`, ...) raises "has N bytes in the game", the core
 read `PlayerInput` at the old offsets, `give` spawned no pickup and Bounty credited no kill loot. EMF 0.6.23 knows
-the new layouts (it still runs this build as an unknown one until it is checked in game):
+the new layouts; it ran this build as an unknown one. The EMF after it knows the build (1317040): see "After 0.6.23"
+at the end of this list.
 
 - **Rebuild C++ mods** against the new headers if they use a changed type: among them `ecs::PlayerInput` (1472 ->
   1480: 8 bytes before `fromAdminClient`), `ecs::PlayerState` (96 -> 104), `ecs::DynamicAggro` (2848 -> 2800),
@@ -109,10 +110,29 @@ the new layouts (it still runs this build as an unknown one until it is checked 
     `emf::item_id(guid)` is needed.
   - **Spawn one** with a `DynamicRuntimePickupItem` (as `give_item` does). The game makes no entity for a spawn with a
     `PickupItem` or a `RuntimePickupItem`.
-- **Off on this build until it is checked in game:** `path_find` (the path query's result layout changed), damage
+- **Off on this build in EMF 0.6.23:** `path_find` (the path query's result layout changed), damage
   and `attribute_get` / `attribute_add`, teleport, `change_component`, offers, wall breaking, the debug bridge's
   `load_world`, the HUD editor, the save backups' slot names and Sleep Through the Day. `on_save`, `put_items` /
   `take_items` and everything else run.
+- **After 0.6.23: the build is a known one (1317040, game and dedicated server).** EMF read the code of both exes
+  again for these and switches them back on; none of it is checked in the running game yet:
+  - `attribute_get` / `attribute_add`, `damage`, the hit rules and `on_hit_before`, fall, shroud, cold and drowning:
+    the game's functions and the hit record did not change, only the place of the hit function's call.
+  - `path_find`: the game's answer has its result byte two bytes earlier (+0x22, was +0x24). 0.6.23 read the old
+    place and answered a found path with `EMF_PATH_OTHER`. EMF now reads the place from the game's own code.
+  - Breaking blocks and terrain: the game's building kernel takes its operation record with seven fields 0x10
+    lower. With the old record the kernel did nothing, so 0.6.23's `break` changed nothing on this build although
+    the log said "breaking blocks: on". On a build EMF does not know, breaking is off now.
+  - teleport, `change_component` (and offers), the world settings' resync, the HUD editor, the markers' drawing and
+    the game's map in canvases (three offsets moved; the HUD's own did not).
+  - **Still off, waiting for the main menu's code to be read:** the debug bridge's `load_world` and join (and with
+    them the bridge's `character.storage`, which stays `unknown`), the save backups' slot names and the game's own
+    item names (debug names are shown). Also still off: Sleep Through the Day and the weather reset of the `time`
+    command (the game's day clock and weather were not read again).
+  - `ecs::CombatFlags` has 13 bytes: `ignorePassiveEffects` is new at +11 and `canBeBackstabbed` moved to +12. A mod
+    that writes these by offset must move; by field name (Lua, the generated header) nothing changes.
+  - The game no longer logs "Could not add component" or "Could not destroy path query": a failed add is silent in
+    the game's log (`change_component`'s own answer still tells).
 - **Patterns:** the world's block after the ECS program table moved by +0x1C00 again (the table's entries grew by 8
   bytes: stride 0x1F30), as on build 1283531; `emf_sigcheck --patterns` shows whether yours still match once.
 

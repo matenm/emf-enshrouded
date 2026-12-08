@@ -287,8 +287,8 @@ The game keeps current and maximum health, stamina and mana as **attributes**: s
 `Mana` components whose meaning comes from the game's attribute registry (which slot is the maximum differs per
 creature). These functions go through that registry and the game's own functions, the way the game does
 ([re_attributes_menu.md](../engine_parts/re_attributes_menu.md) Part 1). Server world only: a joined client has no
-`Health`, only the replicated `NetworkHealth`. Only on game builds whose layouts EMF checked (1273043, 1283531, 1285601 and 1287369,
-game and server): on an unknown build (after a game update) or 1269579 the three functions are off (logged) and `emf::kill`
+`Health`, only the replicated `NetworkHealth`. Only on game builds whose layouts EMF checked (1273043, 1283531, 1285601, 1287369
+and 1317040, game and server): on an unknown build (after a game update) or 1269579 the three functions are off (logged) and `emf::kill`
 takes its old path, so a shifted offset can never turn a hit into something else.
 
 | C++ | C | Rules |
@@ -393,7 +393,7 @@ the entity to the new place (no slide, no rubber-banding). Server world only (th
 entity 0, unknown flags, a non-finite number, x or z outside 0-10240 m or y outside -1000-5000 m, a teleport of that
 entity already under way (one at a time per entity, so two requests in one step never reach the game), 64 under way,
 or teleport is off on this game build (it needs the `QueuePush` signature and a build whose layouts EMF checked:
-1273043, 1283531, 1285601 and 1287369, game and dedicated server). Called inside a world callback on that world, the entity is checked at once as
+1273043, 1283531, 1285601, 1287369 and 1317040, game and dedicated server). Called inside a world callback on that world, the entity is checked at once as
 well: it needs `CurrentTransform`, `LastTransform` and `TeleportCount` (players, villagers, animals and enemies have
 them; props, chests, altars and spawned barrels do not, and a `Teleport` on them would never go away), and it must not be
 dead: its health attribute at 0 (a player in the server world has `Health` but no `NetworkHealth`; `NetworkHealth` 0
@@ -789,7 +789,7 @@ matching rule `amount = trunc(amount * scale) + add`, but a damage hit never bec
 damage; then the largest `min_health` caps the damage. A cancelled hit: no damage, no damage number, no reaction, no
 aggro, no XP credit, no destruction, and no `on_hit`.
 
-EMF detours the game's `applyHitToEntity` (checked on game build 1287369, game and dedicated server). When it cannot be
+EMF detours the game's `applyHitToEntity` (checked on game builds 1287369 and 1317040, game and dedicated server). When it cannot be
 used on a build, `hit_rule_add` and `on_hit_before` are refused (logged once) and `on_hit` still works. The console
 command `hits` shows the state ([Console commands](#console-commands-built-in)).
 
@@ -813,7 +813,7 @@ freezing), `EMF_HIT_KIND_DROWNING` 4 (every step while oxygen is 0). For these k
   `min_health` works on every kind (a lethal fall leaves the health it names).
 - `on_hit_before` and `on_hit` get kinds 1 to 4 too (a C mod checks `hit->kind`). A cancelled hit, of any kind, never
   reaches `on_hit`. A cancelled fall gives the health back, but the game's hard-landing stagger still plays.
-- Server world only. Works on game build 1287369 (game and dedicated server). The console command `hits` says whether fall,
+- Server world only. Works on game builds 1287369 and 1317040 (game and dedicated server). The console command `hits` says whether fall,
   shroud, cold and drowning are on.
 
 What never becomes a hit, so no hook sees it: regeneration, direct attribute writes (`attribute_add`), and voxel damage

@@ -74,6 +74,126 @@ Seen with the drop-down console:
 - **Keys and the mouse with the console open (build 1273043):** closing the console with Esc in the world does not open the pause menu; ten repeated make codes of the console key (auto-repeat) toggle it once and type nothing; Shift+Tab opens the Steam overlay while the console is open and closes it again; moving the mouse with the console open leaves the camera where it was (it turns with the console closed).
 - **Text chat is off in an offline session:** the game binds "Open Text Chat" to Enter, but Enter opens nothing in the offline local world (matches the session's `isTextChatEnabled` gate in `docs/engine_parts/re_chat.md`). Chat commands therefore need an online session to test; they were checked on the dedicated server (`docs/engine_parts/re_chat.md`).
 
+## Game update: build 1317040 of 2026-12-02 (game git 8d78244d73c3, a known build)
+The Steam update of 2026-12-02 (Steam build id 27093864; the main menu's "Build version" reads 1317040) brought
+`enshrouded.exe` sha256 `12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33` and
+`enshrouded_server.exe` sha256 `3eda8e4e573afc5cea38620d1cc00edfc9944ccab1dc2a9fe8360dfe7c3ed956` (Steam build id
+27094742; it holds the game git string and no number, so it takes the game's). EMF 0.6.23 ran on it as an unknown
+build: 89 of 98 signatures on the game exe, the features gated on checked layouts off. What follows was read in the
+code of both exes (disassembly, pattern counts over `.text`, the exe's reflection data); **nothing of it is checked
+in the running game yet**.
+
+What moved:
+- **The ECS program table's entries grew by 8 bytes again** (stride 0x1F28 -> 0x1F30), so everything after the table
+  moved by +0x1C00 once more: the entity storage `world+0xE179C0` -> `+0xE195C0`, the program count `+0xE16F50` ->
+  `+0xE18B50`. The storage's tick fields stay at +0x4C0 / +0x4DC.
+- **The program job grew by 8 bytes below the slice**: the slice's entity list and count moved from `+0x830` /
+  `+0x838` to `+0x838` / `+0x840` (read from `currentEntityId` and `iterNext`, as before). `job+0x08` (command
+  buffer), `+0x28` (path grid) and `+0xBB` (the realm byte) did not move.
+- **The save state**: the game's `save2` result and world slot are at `+0xDC44` / `+0xDC3F` (were `+0xB729C` /
+  `+0xB7297`), the server's at `+0xEC` / `+0xE7` (were `+0xE4` / `+0xDF`); still 5 bytes apart. The GameServer
+  instance's slot flag `+0x1756`, send-settings flag `+0x18E0` and settings pointer `+0x1758` did not move
+  (`sendServerInfo` reads the last two at +0x3AB in both exes).
+- **The path query's result record** shrank from 0x1A0 to 0x178 bytes (the grid keeps a 0x100-byte copy of the query
+  at +8 instead of the 0x110 bytes at +0x10): state `+0x108`, points `+0x110` / `+0x118`, the door entity array
+  `+0x138` / `+0x140`, a counter that is a u16 now at `+0x160`, the result `+0x171`. `getPathQueryResult` therefore
+  writes its out record as points +0, count +8, door ids +0x10, their count +0x18, **u16 counter +0x20, result byte
+  +0x22** (was a u32 counter and the result at +0x24); the game's own callers zero a word at +0x20 and a byte at
+  +0x22. The query a caller passes in (0x110 bytes) is unchanged, field for field; the grid now keeps the eight radii
+  and spaces as bytes (a value above 255 half metres would be cut). The path grid's door table, cells and node
+  layout are unchanged (the four PathGrid guards match).
+- **The building kernel's operation record lost 0x10 bytes between +0x38 and +0xD8**: efficiency registry `+0xF8` ->
+  `+0xE8`, blueprint item registry `+0x100` -> `+0xF0`, balancing `+0x118` -> `+0x108`, snapping system `+0x120` ->
+  `+0x110`, damage store `+0x128` -> `+0x118`, voxel editor `+0x130` -> `+0x120`, the snapping layer byte `+0x148` ->
+  `+0x138` (undo `+0xD8` / `+0xE0`, replay flag `+0x141`). The program context (+0) and the voxel data (+0x30) stay.
+  Read in the kernel, its snap collect and its clean-up; the same bytes are in the server. With the old offsets the
+  snap collect finds no snapping system and the kernel returns 0 before its region read, damage add or box fill:
+  0.6.23's `break` changed nothing on this build. The kernel's arguments, its stats record and the region read
+  request are unchanged.
+- **`impact_hit_conclusion`** has 0xC0 bytes more before its entity call and a bigger frame: the hit copy is at
+  rbp+0x260 (was +0x240), the ctx at +0x1C0 (was +0x170), the propagate byte at +0x408 (was +0x3E8).
+  `applyHitToEntity` itself, the `HitCandidate` (0x150 bytes), the `HitConclusionCtx` (0xA0), `attrFind`, `attrAdd`,
+  `AttrInfo`, the attribute component header and the pending-hit list (`ImpactSystem+0x110`) are unchanged.
+- **`keen::FbUiBundle`** (the UI's data resource): `hud` +0xd918 -> +0xdee8, `menu` +0xea10 -> +0xefe8. The player
+  widget's bar styles are therefore at bundle+0xe1c8 (health), +0xe228 (mana), +0xe1f8 (stamina). Nothing else in the
+  UI layer moved: the scope, node, window, layer, transform stack and draw-list offsets of
+  [`engine_parts/re_ui_scopes.md`](engine_parts/re_ui_scopes.md) hold, the camera block is at UiPlayData+0x1d20 and
+  the HUD screen byte at +0x1cd8 as before.
+- **UiPlayData grew by 0x35d0 bytes before the map's fields**: world width / height `+0x36e9d0` / `+0x36e9d4` ->
+  `+0x371fa0` / `+0x371fa4`, the map's shader block `+0x36e9f0` -> `+0x371fc0`, the map marker list's count
+  `+0x36ea08` -> `+0x371fd8` (read from `clear_map_markers_for_ui`, as before). The UI frame context global is at
+  0x14287b4c8.
+- **The building kernel's frame** (two of the box's store displacements and the code after its box fill call) and
+  **the main menu's code** (the UI commands' ids, the character list job's field) moved too.
+- **Types**: 43 reflected types changed (`docs/modding/updating.md`). `ecs::CombatFlags` grew from 12 to 13 bytes
+  (`ignorePassiveEffects` at +11, `canBeBackstabbed` 11 -> 12; `immune` +0, `propagateHits` +1 and `handleHits` +2
+  stay). `ecs::GameSettings` is still 144 bytes; `fishingDifficulty` (+47) is gone from it. `Teleport`,
+  `TeleportCount`, `Actor.currentState` (+0xBF8, ready bit 50), `HitCandidate`, `HitEvent`, the attribute components
+  and the terraforming configs are unchanged. The game log lines "Could not add component '%s'" and "Could not
+  destroy path query" are gone from both exes.
+
+What EMF does now:
+- Both exes are known builds; every signature has its RVA on both (`src/common/signatures.cpp`), except five of the
+  main menu's on the game exe (below). The 10 code offsets are recorded as `emf_sigcheck` reads them.
+- Five patterns have the moved bytes as `??` and match the code before and after the update: `PlayerVitalBar` (the
+  three style offsets), `PanelLayerOpen` (the frame colour's offset), `ApplyHitToEntity` (the caller's three frame
+  displacements), `GetPathQueryResult` (the record's stride and offsets; it ends before the counter and result
+  copies) and `VoxelBoxFillAir` (two frame displacements; the bytes after the call are dropped). Each matches once in
+  the new exes. The older builds' exes were not at hand: that each still matches only once there is not checked.
+- `path_find` reads the result byte where `getPathQueryResult`'s own end stores it (`movzx eax, byte [rdx+disp32];
+  mov [rdi+disp8], al; mov al, 1` and the epilogue: +0x24 or +0x22); another value, or no such end, turns it off.
+- Breaking blocks uses the operation record of the build (`block_op_layout`): 1317040's on its two exes, the older
+  one on the older known builds, none on an unknown build, where breaking is off now.
+- The minimap's three UiPlayData offsets are per build (`minimap_layout`), and the HUD editor's gate takes the game
+  exe of 1317040 too.
+- Attributes, damage, the hit detour, teleport, change_component and the world settings' resync are on through their
+  recorded RVAs (AttrFind, AttrAdd, AllocPendingHit; QueuePush; SendServerInfo). `damage` and the environment hooks
+  read only the head of `CombatFlags` that both layouts share.
+- **Still off on this build:** the main menu's hooks (`load_world`, join), the save-slot recorder and the game's
+  text pool (item names): the game exe has no menu layout in `menu_app_layout` and no slot records in
+  `slot_records_known`. `PostSelectWorld`, `PostSessionArea`, `PostJoinPending` and `CharacterSelected` do not match
+  (their patterns hold the UI commands' ids and the character list job's field, which moved), and `PostStart`
+  matches once but at 0xd8bcc0, a poster of command 0x28, which is no longer "start": its RVA stays unrecorded so
+  that place never counts as checked. Also kept off until read: the weather reset of the `time` command
+  (`weather_layout_checked`) and Sleep Through the Day (the Daytime's fields); world settings keep their
+  plausibility check of the live `GameSettings`.
+
+RVAs on build 1317040 (game / dedicated server; every signature's is in `src/common/signatures.cpp`):
+
+| Signature | Game | Server |
+|---|---|---|
+| SimStep | `0xa33170` | `0x6ccde0` |
+| GetComponent | `0x9b9890` | `0x652ae0` |
+| RegisterProgram | `0x9e9860` | `0x682bc0` |
+| IterNext | `0x9c9170` | `0x6623c0` |
+| CurrentEntityId | `0x9c63d0` | `0x65f620` |
+| AttrFind | `0x1269ac0` | `0x9a3700` |
+| AttrAdd | `0x3f47e0` | `0x1939f0` |
+| AllocPendingHit | `0x1264150` | `0x99dd40` |
+| ApplyHitToEntity | `0x3f4f80` | `0x194190` |
+| QueuePush | `0x964bc0` | `0x5fdad0` |
+| SendServerInfo | `0xe86b90` | `0x7ccf90` |
+| CreatePathQuery | `0x9661b0` | `0x5ff0c0` |
+| DestroyPathQuery | `0x966ac0` | `0x5ff9d0` |
+| GetPathQueryResult | `0x9bdef0` | `0x657140` |
+| PathQueryDefaults | `0x989130` | `0x622380` |
+| BlockKernel | `0x49c290` | `0x231660` |
+| VoxelBoxFillAir | `0xaa1640` | `0xa57600` |
+| UiScopeOpen | `0xa43620` | (client only) |
+| UiScopeClose | `0xa46b90` | (client only) |
+| UiPushTransform | `0x11f34a0` | (client only) |
+| UiPopTransform | `0x11f1250` | (client only) |
+| PlayerVitalBar | `0xc91fa0` | (client only) |
+| PanelLayerOpen | `0xa433c0` | (client only) |
+| MapCanvasDraw | `0xd96080` | (client only) |
+
+`emf_sigcheck` on the new dedicated server: "all signatures OK: 98 of 98 signatures and 10 of 10 code offsets OK on
+build 1317040" (27 client-only ones absent, as recorded). On the new game exe: "FAILED: 94 of 98 signatures and 10 of
+10 code offsets OK on build 1317040": the four that fail are PostSelectWorld, PostSessionArea, CharacterSelected and
+PostJoinPending (0 matches, expected=unchecked); PostStart prints OK with expected=unchecked (its one match is the
+wrong poster, see above). Until the main menu is read, `scripts/verify.sh` stops at that check on a PC with this
+game.
+
 ## Game update: build 1287369 of 2026-11-04 (a known build)
 The Steam update of 2026-11-04 (15:49 on this PC; Steam build id 26430625) brought `enshrouded.exe` sha256
 `5d9ef2f140b8ed49e30dbee655841b89d08baec20f799a1817e171a18a850c77` and `enshrouded_server.exe` sha256
