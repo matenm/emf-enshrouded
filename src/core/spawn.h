@@ -45,17 +45,19 @@ constexpr size_t kMaxExtraSpawnComponents = 15;
 uint32_t spawn_entity_ex(SpawnWrapperFn fn, uint8_t* world, const uint8_t guid[16], double x, double y, double z,
                          const SpawnComponent* extra, size_t count, std::string* why, float yaw_deg = 0.0f);
 
-// keen::ecs::PickupItem (20 B, hash 0x08775a90): the item a loose pickup gives. Game build 8d78244d73c3 (2026-12-02)
-// dropped its item id (28 -> 20 B; the game keeps the id in the new RuntimePickupItem) and made the level one byte; the
-// game refuses a spawn component whose size is not the registered one, so the old 28-byte layout spawned nothing.
-struct PickupItemData {
-    uint8_t item_guid[16];
+// keen::ecs::DynamicRuntimePickupItem (8 B, hash 0xc6bfba33; its one field is a keen::ecs::PickupItemData: item id,
+// level, rarity, amount): the item a loose pickup gives. Since game build 8d78244d73c3 (2026-12-02) the pickups in the
+// world carry no PickupItem. Seen in game on build 1317040: the generic pickup's template has a RuntimePickupItem of
+// zeros and the entity a DynamicRuntimePickupItem with the item; the game's own code spawns with the Dynamic one's
+// hash, and it creates no entity for a spawn with a PickupItem or a RuntimePickupItem component.
+struct RuntimePickupData {
+    uint32_t item_id;
     uint8_t level;
     uint8_t rarity;
     uint16_t amount;
 };
-static_assert(sizeof(PickupItemData) == 20, "engine layout");
-constexpr uint32_t kHashPickupItem = 0x08775a90u;
+static_assert(sizeof(RuntimePickupData) == 8, "engine layout");
+constexpr uint32_t kHashDynamicRuntimePickupItem = 0xc6bfba33u;
 // Base_LootPickup_Generic_Gravity (a56d2777-daf1-4164-90d4-b7b12749c723), the game's generic loose pickup.
 constexpr uint8_t kGenericPickupGuid[16] = {0x77, 0x27, 0x6d, 0xa5, 0xf1, 0xda, 0x64, 0x41,
                                             0x90, 0xd4, 0xb7, 0xb1, 0x27, 0x49, 0xc7, 0x23};

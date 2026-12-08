@@ -122,12 +122,12 @@ uint32_t give_pickup(SpawnWrapperFn fn, uint8_t* world, const ItemRecord& item, 
         set_why(why, "count must be 1..65535");
         return 0;
     }
-    PickupItemData pickup{};
-    std::memcpy(pickup.item_guid, item.guid, 16);
+    RuntimePickupData pickup{};
+    pickup.item_id = item.id;
     pickup.amount = static_cast<uint16_t>(count);
     pickup.level = static_cast<uint8_t>(level > 255 ? 255 : level);
     pickup.rarity = rarity;
-    const SpawnComponent comp{kHashPickupItem, 0, &pickup, sizeof(pickup)};
+    const SpawnComponent comp{kHashDynamicRuntimePickupItem, 0, &pickup, sizeof(pickup)};
     return spawn_entity_ex(fn, world, kGenericPickupGuid, x, y, z, &comp, 1, why);
 }
 
