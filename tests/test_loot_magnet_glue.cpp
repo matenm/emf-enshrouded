@@ -178,8 +178,15 @@ TEST_CASE("loot magnet glue: a player's grave, a pickup, a player, a creature, a
     plant<gen::DefaultInventory>(7200);
     CHECK_FALSE(magnet::read_body(emf::World(kW), 7200, names).container);  // still kept with the world: a grave
     loot_spot(7300);
-    plant<gen::PickupItem>(7300);  // a loose drop lying on the ground: never picked up
+    plant<gen::DynamicRuntimePickupItem>(7300);  // a loose drop lying on the ground: never picked up
     CHECK_FALSE(magnet::read_body(emf::World(kW), 7300, names).container);
+    loot_spot(7304);  // a pickup by its template's RuntimePickupItem alone (twigs, stones)
+    static const gen::RuntimePickupItem twigs{};
+    g_tpl[{gen::RuntimePickupItem::kHash, 7304}] = reinterpret_cast<uintptr_t>(&twigs);
+    CHECK_FALSE(magnet::read_body(emf::World(kW), 7304, names).container);
+    loot_spot(7305);  // or by a RuntimePickupItem of its own
+    plant<gen::RuntimePickupItem>(7305);
+    CHECK_FALSE(magnet::read_body(emf::World(kW), 7305, names).container);
     loot_spot(7301);
     plant<gen::Health>(7301);
     CHECK_FALSE(magnet::read_body(emf::World(kW), 7301, names).container);

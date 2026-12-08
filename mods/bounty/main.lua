@@ -602,6 +602,18 @@ local function has(world, component, id)
   return value ~= nil
 end
 
+-- A loose pickup (twigs, stones, a dropped stack): true, false, or nil when it cannot be read. Since game build
+-- 8d78244d73c3 (seen in game) it carries a DynamicRuntimePickupItem of its own and a RuntimePickupItem on its template
+-- (world:template), and no PickupItem.
+local function is_pickup(world, id)
+  local own = has(world, "DynamicRuntimePickupItem", id)
+  local runtime = has(world, "RuntimePickupItem", id)
+  local ok, shared = pcall(world.template, world, "RuntimePickupItem", id)
+  if own == true or runtime == true or (ok and shared ~= nil) then return true end
+  if own == nil or runtime == nil or not ok then return nil end
+  return false
+end
+
 local function is_player(world, id)
   return id >= 1 and id <= 1023 and has(world, "PlayerState", id) == true
 end
@@ -648,7 +660,7 @@ local function kill_loot(world, from)
   return has(world, "DefaultInventory", from) == true and has(world, "DoNotSave", from) == true
 end
 
--- Picked up in the world: from nothing (a tree), a loose drop (PickupItem), a plant or rock, a creature's corpse, or
+-- Picked up in the world: from nothing (a tree), a loose drop (is_pickup), a plant or rock, a creature's corpse, or
 -- what a kill leaves (its loot spot); never out of a chest, a station or a death bag (InventorySetup), nor out of a
 -- tombstone (seen in game: an Inventory, CreateItemLoot and DestroyOnLoot, no Health). A component that cannot be read
 -- counts against (fails closed).
@@ -656,7 +668,7 @@ local function from_the_world(world, from)
   if from == 0 then return true end
   if kill_loot(world, from) then return true end
   if has(world, "InventorySetup", from) ~= false then return false end
-  if has(world, "PickupItem", from) == true then return true end
+  if is_pickup(world, from) == true then return true end
   if has(world, "Inventory", from) ~= false and has(world, "CreateItemLoot", from) ~= false and
      has(world, "DestroyOnLoot", from) ~= false and has(world, "Health", from) ~= true then
     return false
@@ -691,7 +703,7 @@ local function mod_drop(world, player, from, item, count)
     return true
   end
   local list = filled[item]
-  if not list or has(world, "PickupItem", from) ~= true then return false end
+  if not list or is_pickup(world, from) ~= true then return false end
   local x, y, z = world:position(from)
   if not x then x, y, z = world:position(player) end
   if not x then return false end

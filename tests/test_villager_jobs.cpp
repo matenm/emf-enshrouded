@@ -1499,3 +1499,79 @@ TEST_CASE("jobs: a crafting villager another mod moves sends no walk order meanw
     w.busy.erase(1025);
     CHECK(count(book.tick(18500, w.fn()), ActionKind::GoTo) == 1);  // at once, not 10 s after the last order
 }
+
+// ---- what the gather job may pick up (pickable.h), over a fake API ----
+#include "../mods/villager_jobs/pickable.h"
+
+namespace {
+namespace ecs = emf::gen::ecs;
+using Parts = std::map<std::pair<uint32_t, uint32_t>, std::vector<uint8_t>>;  // (hash, entity) -> bytes
+Parts g_own, g_shared;                                                        // an entity's own parts / its template's
+void* find_part(Parts& m, uint32_t hash, uint32_t entity, uint64_t* size) {
+    auto it = m.find({hash, entity});
+    if (it == m.end()) return nullptr;
+    if (size) *size = it->second.size();
+    return it->second.data();
+}
+void* pick_get(EmfWorld*, uint32_t hash, uint32_t entity, uint64_t* size) { return find_part(g_own, hash, entity, size); }
+void* pick_tpl(EmfWorld*, uint32_t hash, uint32_t entity, uint64_t* size) { return find_part(g_shared, hash, entity, size); }
+template <class T>
+T& own(uint32_t entity) {
+    auto& v = g_own[{T::kHash, entity}];
+    v.assign(sizeof(T), 0);
+    return *reinterpret_cast<T*>(v.data());
+}
+template <class T>
+T& shared(uint32_t entity) {
+    auto& v = g_shared[{T::kHash, entity}];
+    v.assign(sizeof(T), 0);
+    return *reinterpret_cast<T*>(v.data());
+}
+struct PickRig {
+    EmfApi api{};
+    PickRig() {
+        g_own.clear();
+        g_shared.clear();
+        api.version = EMF_API_VERSION;
+        api.size = sizeof api;
+        api.get_component = pick_get;
+        api.get_template_component = pick_tpl;
+        emf::api_ref() = &api;
+    }
+    ~PickRig() { emf::api_ref() = nullptr; }
+    emf::World w() const { return emf::World(reinterpret_cast<EmfWorld*>(0x7000)); }
+    // a wild plant the gather job takes: an offer of its own, the rest on its template
+    void plant(uint32_t id) {
+        own<ecs::InteractionOfferRuntime>(id);
+        shared<ecs::DestroyOnLoot>(id);
+        shared<ecs::DefaultInventory>(id);
+    }
+};
+}  // namespace
+
+TEST_CASE("villager_jobs: a wild plant is pickable; a loose pickup, a container and a looted plant are not") {
+    PickRig r;
+    r.plant(500);
+    CHECK(jobs::is_pickable(r.w(), 500));
+    // a loose pickup since game build 8d78244d73c3 (seen in game): a DynamicRuntimePickupItem of its own, a
+    // RuntimePickupItem on its template (twigs, stones) or of its own
+    r.plant(501);
+    own<ecs::DynamicRuntimePickupItem>(501);
+    CHECK_FALSE(jobs::is_pickable(r.w(), 501));
+    r.plant(502);
+    shared<ecs::RuntimePickupItem>(502);
+    CHECK_FALSE(jobs::is_pickable(r.w(), 502));
+    r.plant(503);
+    own<ecs::RuntimePickupItem>(503);
+    CHECK_FALSE(jobs::is_pickable(r.w(), 503));
+    r.plant(504);  // a death bag
+    own<ecs::InventorySetup>(504);
+    CHECK_FALSE(jobs::is_pickable(r.w(), 504));
+    r.plant(505);  // already looted
+    own<ecs::DestroyOnLoot>(505).shouldDestroy = true;
+    CHECK_FALSE(jobs::is_pickable(r.w(), 505));
+    r.plant(506);  // a crop's root
+    own<ecs::DynamicGrowth>(506);
+    CHECK_FALSE(jobs::is_pickable(r.w(), 506));
+    CHECK_FALSE(jobs::is_pickable(r.w(), 599));  // nothing there
+}

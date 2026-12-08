@@ -38,6 +38,7 @@
 #include "emf/generated/components.hpp"
 #include "game_data.h"
 #include "jobs_logic.h"
+#include "pickable.h"
 #include "remote_logic.h"
 
 namespace gen = emf::gen;
@@ -315,23 +316,8 @@ bool is_animal_food(emf::World w, uint32_t item) {
     return emf::api()->item_info(w.raw(), item, &info) && std::strstr(info.name, "_Feeding") != nullptr;
 }
 
-// A component on the entity or on its template.
-template <class T>
-bool has(emf::World w, uint32_t id) {
-    return w.get<T>(id) || w.get_template<T>(id);
-}
-// A wild pickable (the gather job): loot that the game removes when taken, not a crop root, collectible
-// (skeletons, fossils, meteorites), container or death bag (InventorySetup: their items sit in linked inventories),
-// and not already looted (it fades out for a while). Crop stages look the same: scan_world leaves them out.
-bool is_pickable(emf::World w, uint32_t id) {
-    if (!w.get<gen::ecs::InteractionOfferRuntime>(id) || !has<gen::ecs::DestroyOnLoot>(w, id) ||
-        !has<gen::ecs::DefaultInventory>(w, id) || w.get<gen::ecs::DynamicGrowth>(id) || has<gen::ecs::PickupItem>(w, id) ||
-        has<gen::ecs::AreaLootOverride>(w, id) || has<gen::ecs::InventorySetup>(w, id) || w.get<gen::ecs::Inventory>(id) ||
-        w.get<gen::ecs::DestroyOnLootActivated>(id))
-        return false;
-    const auto* d = w.get<gen::ecs::DestroyOnLoot>(id);
-    return !(d && d->shouldDestroy);
-}
+using jobs::has;          // a component on the entity or on its template (pickable.h)
+using jobs::is_pickable;  // a wild pickable (the gather job)
 
 // What a plant's stage carries: a crop's harvest, or a planted tree to chop / a fruit tree that refills (work.h).
 jobs::StageParts stage_parts(emf::World w, uint32_t stage) {

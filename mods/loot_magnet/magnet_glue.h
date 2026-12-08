@@ -34,17 +34,40 @@ inline bool has_inventory(emf::World w, uint32_t id) {
     return false;
 }
 
+// A loose pickup's item, level, rarity and amount, or null when the entity is no pickup. Since game build 8d78244d73c3
+// (seen in game) a pickup carries a DynamicRuntimePickupItem of its own and a RuntimePickupItem on its template, and
+// no PickupItem: twigs and stones have the item in the template's part, a dropped stack (the game's generic pickup,
+// whose template's part is zeros) in its own. So: the first of its own DynamicRuntimePickupItem, its own
+// RuntimePickupItem and its template's RuntimePickupItem that names an item; when none does, the first it has.
+inline const emf::gen::ecs::PickupItemData* pickup_data(emf::World w, uint32_t id) {
+    namespace gen = emf::gen::ecs;
+    const gen::PickupItemData* found[3] = {};
+    if (auto* d = w.get<gen::DynamicRuntimePickupItem>(id)) found[0] = &d->data;
+    if (auto* r = w.get<gen::RuntimePickupItem>(id)) found[1] = &r->data;
+    const EmfApi* a = emf::api();
+    uint64_t size = 0;
+    if (a && a->get_template_component)
+        if (auto* t = static_cast<const gen::RuntimePickupItem*>(
+                a->get_template_component(w.raw(), gen::RuntimePickupItem::kHash, id, &size)))
+            if (!size || size == sizeof(gen::RuntimePickupItem)) found[2] = &t->data;
+    for (const auto* p : found)
+        if (p && p->itemId.value) return p;
+    for (const auto* p : found)
+        if (p) return p;
+    return nullptr;
+}
+
 // The loot container a creature leaves where it died (templates LootContainer_Enemy_*, all 76 of them: Inventory,
 // InventorySetup, DefaultInventory, DestroyOnLoot, an interaction offer, DoNotSave, SpawnTime; no Health), told apart
 // from what must never be taken: a player's grave (CreateItemLoot, the tombstone mark Grave Keeper saw in game; and a
-// grave is saved: no DoNotSave; game build 8d78244d73c3 removed ForceSave), a loose pickup (PickupItem), a player or a creature
+// grave is saved: no DoNotSave; game build 8d78244d73c3 removed ForceSave), a loose pickup (pickup_data), a player or a creature
 // (Health), a chest that stays when emptied (no DestroyOnLoot; chests are saved too). Cheap tests first: most entities
 // have no offer.
 inline bool is_loot_container(emf::World w, uint32_t id) {
     namespace gen = emf::gen::ecs;
     return w.get<gen::InteractionOfferRuntime>(id) && w.get<gen::DestroyOnLoot>(id) && w.get<gen::DefaultInventory>(id) &&
            w.get<gen::DoNotSave>(id) && !w.get<gen::CreateItemLoot>(id) &&
-           !w.get<gen::Health>(id) && !w.get<gen::PlayerState>(id) && !w.get<gen::PickupItem>(id) && has_inventory(w, id);
+           !w.get<gen::Health>(id) && !w.get<gen::PlayerState>(id) && !pickup_data(w, id) && has_inventory(w, id);
 }
 
 // A dead entity (or a loot container) as the magnet judges it. `name_of(item)` gives an item's debug name ("" when the

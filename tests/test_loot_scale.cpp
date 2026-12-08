@@ -157,10 +157,19 @@ TEST_CASE("loot_scale glue: the PickupEvent's source read from the game: a bush,
     CHECK(lootscale::read_source(w, 103).inventory);
     CHECK(lootscale::classify(lootscale::read_source(w, 103), "Material_T1_Animal_Fur") == Source::Other);
     plant<gen::CurrentTransform>(104);  // twigs on the ground
-    plant<gen::PickupItem>(104);
+    plant_tpl<gen::RuntimePickupItem>(104);  // since game build 8d78244d73c3: its template's RuntimePickupItem
     plant<gen::DefaultInventory>(104);
     CHECK(lootscale::read_source(w, 104).pickup);
     CHECK(lootscale::classify(lootscale::read_source(w, 104), "Material_T1_Twigs") == Source::Other);
+    plant<gen::CurrentTransform>(105);  // a dropped stack: a DynamicRuntimePickupItem of its own
+    plant<gen::DynamicRuntimePickupItem>(105);
+    CHECK(lootscale::read_source(w, 105).pickup);
+    plant<gen::CurrentTransform>(106);  // or a RuntimePickupItem of its own
+    plant<gen::RuntimePickupItem>(106);
+    CHECK(lootscale::read_source(w, 106).pickup);
+    plant<gen::CurrentTransform>(107);  // a berry bush is none
+    plant<gen::DefaultInventory>(107);
+    CHECK_FALSE(lootscale::read_source(w, 107).pickup);
     CHECK_FALSE(lootscale::read_source(w, 0).exists);    // no source (crafting, EMF's own gifts)
     CHECK_FALSE(lootscale::read_source(w, 999).exists);  // gone
 }

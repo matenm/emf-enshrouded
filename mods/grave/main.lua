@@ -92,6 +92,18 @@ local function has(world, component, id)
   return value ~= nil
 end
 
+-- A loose pickup (twigs, stones, a dropped stack): true, false, or nil when it cannot be read. Since game build
+-- 8d78244d73c3 (seen in game) it carries a DynamicRuntimePickupItem of its own and a RuntimePickupItem on its template
+-- (world:template), and no PickupItem.
+local function is_pickup(world, id)
+  local own = has(world, "DynamicRuntimePickupItem", id)
+  local runtime = has(world, "RuntimePickupItem", id)
+  local ok, shared = pcall(world.template, world, "RuntimePickupItem", id)
+  if own == true or runtime == true or (ok and shared ~= nil) then return true end
+  if own == nil or runtime == nil or not ok then return nil end
+  return false
+end
+
 local function count_stacks(inv)
   local n, items = 0, 0
   for i = 1, #inv.slots do
@@ -132,12 +144,12 @@ end
 
 -- A tombstone as the game leaves one: CreateItemLoot and DestroyOnLoot, an Inventory (one loaded from a save, seen in game)
 -- or an InventorySetup with linked inventories (a fresh one, seen in game), no Health (a creature's corpse), no
--- PlayerState, no PickupItem (a loose drop). Players (ids 1-1023) never.
+-- PlayerState, not a loose drop (is_pickup). Players (ids 1-1023) never.
 local function tombstone_rest(world, id)  -- the checks after CreateItemLoot
   return has(world, "DestroyOnLoot", id) == true and
          (has(world, "Inventory", id) == true or has(world, "InventorySetup", id) == true) and
          has(world, "Health", id) == false and has(world, "PlayerState", id) == false and
-         has(world, "PickupItem", id) == false
+         is_pickup(world, id) == false
 end
 local function is_tombstone(world, id)
   if id >= 1 and id <= 1023 then return false end

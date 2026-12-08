@@ -65,6 +65,13 @@ T& component(Fake& f, uint32_t id) {
     v.assign(sizeof(T), 0);
     return *reinterpret_cast<T*>(v.data());
 }
+// The entity's template half of a component (world:template reads it).
+template <class T>
+T& template_component(Fake& f, uint32_t id) {
+    auto& v = f.templates[{T::kHash, id}];
+    v.assign(sizeof(T), 0);
+    return *reinterpret_cast<T*>(v.data());
+}
 void place(Fake& f, uint32_t id, double x, double y, double z) {
     auto& t = component<ecs::CurrentTransform>(f, id);
     t.transform.position.x = static_cast<int64_t>(x * 4294967296.0);

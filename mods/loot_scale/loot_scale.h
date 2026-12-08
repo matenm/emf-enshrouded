@@ -37,7 +37,7 @@ inline const char* source_name(Source s) {
 // The entity a PickupEvent came from, as read from its components (loot_scale_glue.h).
 struct SourceInfo {
     bool exists = false;             // a source at all (0 = crafting, EMF's own gifts, ...)
-    bool pickup = false;             // PickupItem: twigs, stones and other things lying on the ground
+    bool pickup = false;             // a loose pickup: twigs, stones and other things lying on the ground
     bool inventory = false;          // Inventory or InventorySetup: a chest, the loot spot of a kill, an animal
     bool default_inventory = false;  // DefaultInventory: a plant or bush picked with E (its loot is rolled then)
     bool health = false;             // a creature or a player

@@ -90,12 +90,25 @@ the new layouts (it still runs this build as an unknown one until it is checked 
   `ecs::Enemy01BehaviorState` (2520 -> 2512), `ecs::CombatFlags` (12 -> 13), `ecs::PickupItem` (28 -> 20) and
   `ecs::ClientPlayerSettings`; `get<T>` gives NULL for them with the old headers (never wrong fields).
 - **Fields that are gone** (Lua and C++): `AggroTarget.targetId` is `currentTargetId` and its `faction` is gone (read
-  the `Faction` component); `PickupItem.itemId` is gone (the id of its `item` GUID is `emf::item_id(item)`; the game
-  keeps it in the new `RuntimePickupItem`); `GameSettings.fishingDifficulty` moved to the player's
-  `ClientPlayerSettings`. Removed types: `ForceSave`, `Terraforming`, `TemporaryMining`, `ClientInteractionLock`,
+  the `Faction` component); `PickupItem.itemId` is gone, and no entity in the world carries a `PickupItem` any more
+  (see "Loose pickups" below); `GameSettings.fishingDifficulty` moved to the player's `ClientPlayerSettings`. Removed types: `ForceSave`, `Terraforming`, `TemporaryMining`, `ClientInteractionLock`,
   `KnowledgeUiWorldEvent`, `GrowthHint`, `BaseShared`, `CSPDummy`, `CommerceInventoryDone`,
   `AffectedByIncreasedPickupSkill`. A Lua `world:get` of a removed type raises "no type named": wrap such reads in
   `pcall` and count an error as unknown, never as "present".
+- **Loose pickups** (twigs, stones, a dropped stack; seen in game on build 1317040): a pickup no longer carries
+  `PickupItem`. It carries `DynamicRuntimePickupItem` (its own component) and `RuntimePickupItem` (on its template:
+  `get_template<T>`, Lua `world:template`). Both are 8 bytes with one field `data`, a `PickupItemData`:
+  `itemId.value`, `level`, `rarity`, `pickupAmount`. Twigs and stones have the item in the template's
+  `RuntimePickupItem`; the game's generic pickup (`Base_LootPickup_Generic_Gravity`, what `give` and a dropped stack
+  make) has zeros there and the item in its own `DynamicRuntimePickupItem`. So:
+  - **Is it a pickup?** It has a `DynamicRuntimePickupItem`, or a `RuntimePickupItem` of its own or on its template.
+    A test for `PickupItem` is never true now: a mod that told pickups apart by it (EMF 0.6.23's own Loot Magnet,
+    Loot Scale, Villager Jobs, Bounty Board and Grave Keeper did) takes every pickup for something else.
+  - **Which item, how many?** The `data` of its own `DynamicRuntimePickupItem` when its `itemId.value` is not 0,
+    else of its `RuntimePickupItem` (its own, then its template's). The item id is in the data: no
+    `emf::item_id(guid)` is needed.
+  - **Spawn one** with a `DynamicRuntimePickupItem` (as `give_item` does). The game makes no entity for a spawn with a
+    `PickupItem` or a `RuntimePickupItem`.
 - **Off on this build until it is checked in game:** `path_find` (the path query's result layout changed), damage
   and `attribute_get` / `attribute_add`, teleport, `change_component`, offers, wall breaking, the debug bridge's
   `load_world`, the HUD editor, the save backups' slot names and Sleep Through the Day. `on_save`, `put_items` /

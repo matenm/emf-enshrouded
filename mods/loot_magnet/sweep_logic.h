@@ -67,11 +67,11 @@ struct Thing {
     bool disabled = false;  // its isDisabled: the game takes no interaction now (an emptied chest, a hidden swarm)
     int toggle = -1;        // ServerToggleState.state: -1 none, 0, 1
     uint32_t last_accept_guest = 0;  // lastAcceptData.guestId: who opened it last (0 = nobody)
-    bool pickup = false;    // PickupItem
-    std::string item;       // PickupItem's item, by debug name ("" = not named by the game yet)
-    uint32_t item_id = 0;   // PickupItem's item id
+    bool pickup = false;    // a loose pickup: a DynamicRuntimePickupItem, or a RuntimePickupItem (its template's too)
+    std::string item;       // the pickup's item, by debug name ("" = not named by the game yet)
+    uint32_t item_id = 0;   // the pickup's item id
     int item_category = -1;  // its ItemCategory (-1 = not read)
-    uint16_t pickup_amount = 0;  // PickupItem's pickupAmount: how many it gives
+    uint16_t pickup_amount = 0;  // the pickup's pickupAmount: how many it gives
     LootRef loot_ref{};     // DefaultInventory's loot resource (own or template): what a plant without a pickup gives
     bool default_inv = false, inventory = false, setup = false, destroy_on_loot = false;
     int exclude = -1;  // AreaLootOverride.exclude: -1 none, 0, 1 (the game keeps 1 out of its own area loot)

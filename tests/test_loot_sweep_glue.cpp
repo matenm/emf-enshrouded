@@ -70,17 +70,7 @@ struct Rig {
     ~Rig() { emf::api_ref() = nullptr; }
     emf::World w() const { return emf::World(reinterpret_cast<EmfWorld*>(0x5000)); }
 };
-// A pickup's item as the game has it since build 8d78244d73c3: a GUID (here every byte `tag`), no item id; the id
-// is the GUID's (emf::item_id).
-emf::gen::Guid tagged_guid(uint8_t tag) {
-    emf::gen::Guid g{};
-    for (auto& b : g.bytes) b = tag;
-    return g;
-}
-uint32_t tagged_id(uint8_t tag) { return emf::item_id(tagged_guid(tag).bytes); }
 std::string names(uint32_t item) {
-    if (item == tagged_id(0x11)) return "Food_T1_raw_mushroom_Mushroom_brown";
-    if (item == tagged_id(0x33)) return "Material_T1_Metal_Scraps";
     switch (item) {
         case 0x11: return "Food_T1_raw_mushroom_Mushroom_brown";
         case 0x22: return "Armor_T0_Rags_Chest";
@@ -96,7 +86,10 @@ TEST_CASE("sweep glue: a mushroom as the game has it: its pickup item, exclude, 
     auto& offer = comp<gen::InteractionOfferRuntime>(10);
     offer.offerId = 7;
     offer.isOffered = true;
-    comp<gen::PickupItem>(10).item = tagged_guid(0x11);
+    // a pickup since game build 8d78244d73c3 (seen in game): the item in its template's RuntimePickupItem, and a
+    // DynamicRuntimePickupItem of its own
+    tpl<gen::RuntimePickupItem>(10).data.itemId.value = 0x11;
+    comp<gen::DynamicRuntimePickupItem>(10);
     comp<gen::DefaultInventory>(10);
     tpl<gen::DestroyOnLoot>(10);  // a template part
     comp<gen::AreaLootOverride>(10).exclude = true;
@@ -108,6 +101,7 @@ TEST_CASE("sweep glue: a mushroom as the game has it: its pickup item, exclude, 
     CHECK(t.offer_id == 7);
     CHECK(t.offered);
     CHECK(t.pickup);
+    CHECK(t.item_id == 0x11);
     CHECK(t.item == "Food_T1_raw_mushroom_Mushroom_brown");
     CHECK(t.default_inv);
     CHECK(t.destroy_on_loot);
@@ -172,7 +166,7 @@ TEST_CASE("sweep glue: things near the players: offers and barrels within reach;
     Rig r;
     at(40, 3, 0, 0);  // a drop near
     comp<gen::InteractionOfferRuntime>(40);
-    comp<gen::PickupItem>(40).item = tagged_guid(0x33);
+    comp<gen::DynamicRuntimePickupItem>(40).data.itemId.value = 0x33;
     comp<gen::DestroyOnLoot>(40);
     at(41, 50, 0, 0);  // a drop far
     comp<gen::InteractionOfferRuntime>(41);
@@ -401,15 +395,50 @@ TEST_CASE("sweep glue: a pickup's item id and category; a plant's loot reference
     Rig r;
     at(10, 1, 0, 0);
     comp<gen::InteractionOfferRuntime>(10);
-    auto& pick = comp<gen::PickupItem>(10);
-    pick.item = tagged_guid(0x33);
+    // what `give` and a dropped stack leave (the game's generic pickup, seen in game): the template's
+    // RuntimePickupItem is all zeros, the entity's DynamicRuntimePickupItem has the item
+    tpl<gen::RuntimePickupItem>(10);
+    auto& pick = comp<gen::DynamicRuntimePickupItem>(10).data;
+    pick.itemId.value = 0x33;
     pick.pickupAmount = 4;
-    const auto cats = [](uint32_t item) { return item == tagged_id(0x33) ? 9 : -1; };
+    const auto cats = [](uint32_t item) { return item == 0x33 ? 9 : -1; };
     sweep::Thing t = sweep::read_thing(r.w(), 10, names, {}, cats);
-    CHECK(t.item_id == tagged_id(0x33));
+    CHECK(t.pickup);
+    CHECK(t.item_id == 0x33);
+    CHECK(t.item == "Material_T1_Metal_Scraps");
     CHECK(t.item_category == 9);
     CHECK(t.pickup_amount == 4);
     CHECK(sweep::read_thing(r.w(), 10, names).item_category == -1);  // no category lookup given
+    // twigs on the ground (seen in game): the item and amount in the template's RuntimePickupItem; the entity's
+    // DynamicRuntimePickupItem names no item
+    at(12, 1, 0, 1);
+    comp<gen::InteractionOfferRuntime>(12);
+    auto& twigs = tpl<gen::RuntimePickupItem>(12).data;
+    twigs.itemId.value = 0x11;
+    twigs.pickupAmount = 3;
+    comp<gen::DynamicRuntimePickupItem>(12);
+    t = sweep::read_thing(r.w(), 12, names, {}, cats);
+    CHECK(t.pickup);
+    CHECK(t.item_id == 0x11);
+    CHECK(t.pickup_amount == 3);
+    g_comps.erase({gen::DynamicRuntimePickupItem::kHash, 12});  // the template's part alone makes it a pickup
+    t = sweep::read_thing(r.w(), 12, names, {}, cats);
+    CHECK(t.pickup);
+    CHECK(t.item_id == 0x11);
+    // a RuntimePickupItem of its own comes before its template's
+    comp<gen::RuntimePickupItem>(12).data.itemId.value = 0x22;
+    CHECK(sweep::read_thing(r.w(), 12, names).item_id == 0x22);
+    // a pickup the game names no item for yet is still a pickup
+    at(13, 1, 0, 2);
+    comp<gen::DynamicRuntimePickupItem>(13);
+    t = sweep::read_thing(r.w(), 13, names, {}, cats);
+    CHECK(t.pickup);
+    CHECK(t.item_id == 0);
+    CHECK(t.item.empty());
+    // the 20-byte PickupItem of before that build makes no pickup: no entity carries it any more
+    at(14, 1, 0, 3);
+    comp<gen::PickupItem>(14);
+    CHECK_FALSE(sweep::read_thing(r.w(), 14, names).pickup);
     // a plant: its DefaultInventory on its template only, then its own component too (that one counts)
     at(11, 2, 0, 0);
     comp<gen::InteractionOfferRuntime>(11);

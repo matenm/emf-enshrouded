@@ -225,6 +225,20 @@ TEST_CASE("grave: grave.adopt (admin) gives the nearest tombstone within 10 m to
     CHECK_FALSE(adopt_players);
 }
 
+TEST_CASE("grave: a loose pickup is never a tombstone: a DynamicRuntimePickupItem or a RuntimePickupItem (its own or its template's)") {
+    GraveRig k;
+    // since game build 8d78244d73c3 a pickup carries these, no PickupItem (seen in game)
+    add_tombstone(k.r.fake, 2800, 3, 10, 4, {{kLogs, 5}});
+    component<ecs::DynamicRuntimePickupItem>(k.r.fake, 2800);
+    add_tombstone(k.r.fake, 2810, 3, 10, 3, {{kLogs, 5}});
+    template_component<ecs::RuntimePickupItem>(k.r.fake, 2810);
+    add_tombstone(k.r.fake, 2820, 3, 10, 2, {{kLogs, 5}});
+    component<ecs::RuntimePickupItem>(k.r.fake, 2820);
+    k.reply("grave.adopt");
+    k.seconds(1);
+    CHECK(k.reply("grave.adopt").rfind("No tombstone within 10 m of you", 0) == 0);
+}
+
 TEST_CASE("grave: a fresh tombstone (its stacks in linked inventories, as seen in game) is claimed stack by stack; gear stays") {
     GraveRig k;
     deliver(k.r.fake, "EntityDiedEvent", died_event(1));

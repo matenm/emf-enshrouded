@@ -1,14 +1,14 @@
 {
   "id": "grave",
   "name": "Grave Keeper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Find your tombstone and bring its items back from a distance: /grave.where says how far and which way, /grave.claim sends its stacks to you (within a range, after a cooldown, at an optional cost). Only your own: the tombstone that appears where you died. Host or dedicated server; players who join need nothing. A Lua mod. Installed switched off.",
   "authors": ["EMF"],
   "enabled": false,
   "emf": 14,
   "side": "server",
   "main": "main.lua",
-  "depends": {"lua": ">=1.4"},
+  "depends": {"lua": ">=1.8"},
   "settings": [
     {"key": "claim", "type": "bool", "default": true, "label": "Players may claim their tombstone", "live": true,
      "group": "Claim", "help": "Off: /grave.where still finds it; the items have to be fetched."},

@@ -8,12 +8,20 @@
 
 namespace lootscale {
 
+// A loose pickup. Since game build 8d78244d73c3 (seen in game) it carries a DynamicRuntimePickupItem of its own and a
+// RuntimePickupItem on its template (twigs, stones: the item is there), and no PickupItem.
+inline bool is_pickup(emf::World w, uint32_t id) {
+    namespace gen = emf::gen::ecs;
+    return w.get<gen::DynamicRuntimePickupItem>(id) || w.get<gen::RuntimePickupItem>(id) ||
+           w.get_template<gen::RuntimePickupItem>(id);
+}
+
 inline SourceInfo read_source(emf::World w, uint32_t id) {
     namespace gen = emf::gen::ecs;
     SourceInfo s;
     if (!id || !w.get<gen::CurrentTransform>(id)) return s;
     s.exists = true;
-    s.pickup = w.get<gen::PickupItem>(id) != nullptr;
+    s.pickup = is_pickup(w, id);
     s.inventory = w.get<gen::Inventory>(id) || w.get<gen::InventorySetup>(id);
     s.default_inventory = w.get<gen::DefaultInventory>(id) != nullptr;
     s.health = w.get<gen::Health>(id) || w.get<gen::PlayerState>(id);

@@ -217,6 +217,14 @@ Seen with API v6:
 Seen with API v5 and the sample mod:
 - **Item registry reading works.** `g38_items::ItemRegistry` (server world) held 4207 items once the world loaded; the map at `+0x38` (keys `+0x60`, `ItemInfo*` values `+0x78`) and `ItemInfo` `+0` id, `+4` GUID, `+0x14` maxStackSize read as documented. **Debug names ship with the game:** `ItemInfo.debugName` (`+0x820`) is a BlobString `{u32 offset from the field itself, u32 length}` (e.g. `Material_T1_Wood_Logs`, stack 250).
 - **Giving an item as a pickup works.** Spawning `Base_LootPickup_Generic_Gravity` with only `CurrentTransform` + `PickupItem{itemId, item GUID, level 0, rarity 0, amount 5}` (no Velocity or ModelDynamic) 1 m above the player: the game's loot code collected it within ~80 ms (`PickupEvent` 5 × `0x2b0cf1d5` by player 1, through `on_event`), and the backpack showed "Wood Logs ×5, level 1, common".
+- **Since game build 8d78244d73c3 a loose pickup carries no `PickupItem`** (seen on build 1317040 with the console's
+  `inspect` on live entities). It carries `DynamicRuntimePickupItem` (its own, 8 B, hash `0xc6bfba33`) and
+  `RuntimePickupItem` (its template's, 8 B, hash `0x334f689a`); each is one `PickupItemData` (`itemId` u32, `level`
+  u8 +4, `rarity` +5, `pickupAmount` u16 +6). A natural pickup (twigs) had the item in the template's part
+  (`2f 3c a4 25 00 00 03 00`: item `0x25a43c2f`, amount 3; another one `a5 24 7e 3c 00 00 00 00`: amount 0). The
+  generic pickup (`Base_LootPickup_Generic_Gravity`) has zeros in the template's part and the item in its own
+  `DynamicRuntimePickupItem`; the game makes no entity for a spawn with a `PickupItem` or a `RuntimePickupItem`, so
+  `give_item` spawns with the Dynamic one.
 
 ## Confirmed in game: on_event (a local test world)
 Seen with API v4 and the `event_log` mod:

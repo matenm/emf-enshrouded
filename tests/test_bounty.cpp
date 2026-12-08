@@ -128,10 +128,10 @@ size_t starters_in(const std::string& text) {
 }
 }  // namespace
 
-TEST_CASE("bounty: mod.json 1.2.2 has the board settings with the approved defaults") {
+TEST_CASE("bounty: mod.json 1.2.3 has the board settings with the approved defaults") {
     const auto m = emf::core::parse_manifest(slurp((std::filesystem::path(EMF_SOURCE_DIR) / "mods/bounty/mod.json").wstring()));
     REQUIRE_MESSAGE(m.manifest, m.error);
-    CHECK(m.manifest->version_text == "1.2.2");
+    CHECK(m.manifest->version_text == "1.2.3");
     std::map<std::string, emf::core::SettingDef> s;
     for (const auto& d : m.manifest->settings) {
         CAPTURE(d.key);
@@ -236,7 +236,7 @@ TEST_CASE("bounty: gathering counts what a player picks up from the world, never
     b.reply("bounty.give gather_wood");
     component<ecs::InventorySetup>(b.r.fake, 4000);             // a chest
     add_tombstone(b.r.fake, 4001, 1, 10, 0, {{kLogs, 50}});      // a tombstone (an Inventory, no Health)
-    component<ecs::PickupItem>(b.r.fake, 4002);                  // a loose drop lying in the world ...
+    component<ecs::DynamicRuntimePickupItem>(b.r.fake, 4002);    // a loose drop lying in the world ...
     component<ecs::Inventory>(b.r.fake, 4002);                   // ... that holds its item in an Inventory
     component<ecs::Inventory>(b.r.fake, 4003);                   // a plant or rock whose loot sits in an Inventory
     deliver(b.r.fake, "PickupEvent", pickup_event(1, 0, kLogs, 20));      // a tree's logs
@@ -451,12 +451,15 @@ TEST_CASE("bounty: loose drops a mod made are no gathering: this mod's reward dr
     put.cb(kServer, put.entity, put.item, put.count, 0, put.user);
     REQUIRE(b.r.fake.gives.size() == 1);
     const uint32_t drop = 900;  // the pickup entity the fake's give_item makes
-    component<ecs::PickupItem>(b.r.fake, drop);
+    // a pickup as the game makes one since build 8d78244d73c3 (seen in game): the generic pickup's template has a
+    // RuntimePickupItem of zeros, the entity a DynamicRuntimePickupItem with the item
+    template_component<ecs::RuntimePickupItem>(b.r.fake, drop);
+    component<ecs::DynamicRuntimePickupItem>(b.r.fake, drop).data.itemId.value = kFur;
     place(b.r.fake, drop, 0, 11, 0);
     b.seconds(30);  // the player makes room and picks them up later
     deliver(b.r.fake, "PickupEvent", pickup_event(1, drop, kFur, 6));
     CHECK(b.board().find("Gather 10 Fur: 0/10") != std::string::npos);
-    component<ecs::PickupItem>(b.r.fake, 4010);  // fur lying in the world, dropped by a creature
+    component<ecs::DynamicRuntimePickupItem>(b.r.fake, 4010);  // fur lying in the world, dropped by a creature
     place(b.r.fake, 4010, 60, 10, 0);
     deliver(b.r.fake, "PickupEvent", pickup_event(1, 4010, kFur, 2));
     CHECK(b.board().find("Gather 10 Fur: 2/10") != std::string::npos);
@@ -467,16 +470,24 @@ TEST_CASE("bounty: loose drops a mod made are no gathering: this mod's reward dr
     place(b.r.fake, 4000, 5, 10, 5);
     deliver(b.r.fake, "PickupEvent", pickup_event(4000, 0, kLogs, 30));
     b.seconds(20);
-    component<ecs::PickupItem>(b.r.fake, 4011);
+    component<ecs::DynamicRuntimePickupItem>(b.r.fake, 4011);
     place(b.r.fake, 4011, 8, 10, 2);  // beside the chest
     deliver(b.r.fake, "PickupEvent", pickup_event(1, 4011, kLogs, 7));
     CHECK(b.board().find("Gather 60 Wood logs: 0/60") != std::string::npos);
-    component<ecs::PickupItem>(b.r.fake, 4012);
+    template_component<ecs::RuntimePickupItem>(b.r.fake, 4014);  // a pickup by its template's part alone
+    place(b.r.fake, 4014, 7, 10, 3);
+    deliver(b.r.fake, "PickupEvent", pickup_event(1, 4014, kLogs, 2));
+    CHECK(b.board().find("Gather 60 Wood logs: 0/60") != std::string::npos);
+    component<ecs::RuntimePickupItem>(b.r.fake, 4015);  // or by a RuntimePickupItem of its own
+    place(b.r.fake, 4015, 7, 10, 4);
+    deliver(b.r.fake, "PickupEvent", pickup_event(1, 4015, kLogs, 2));
+    CHECK(b.board().find("Gather 60 Wood logs: 0/60") != std::string::npos);
+    component<ecs::DynamicRuntimePickupItem>(b.r.fake, 4012);
     place(b.r.fake, 4012, 80, 10, 0);  // logs dropped far from that chest: gathered
     deliver(b.r.fake, "PickupEvent", pickup_event(1, 4012, kLogs, 3));
     CHECK(b.board().find("Gather 60 Wood logs: 3/60") != std::string::npos);
     b.seconds(120);  // long after the chest was filled, a drop beside it counts again
-    component<ecs::PickupItem>(b.r.fake, 4013);
+    component<ecs::DynamicRuntimePickupItem>(b.r.fake, 4013);
     place(b.r.fake, 4013, 6, 10, 6);
     deliver(b.r.fake, "PickupEvent", pickup_event(1, 4013, kLogs, 5));
     CHECK(b.board().find("Gather 60 Wood logs: 8/60") != std::string::npos);
