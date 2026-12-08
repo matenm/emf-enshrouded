@@ -1687,8 +1687,11 @@ bool damage_now(EmfWorld* w, uint32_t attacker, uint32_t target, int32_t amount)
     // An entity without CombatFlags takes hits (the game's applyHitToEntity); with them, only while handleHits is on.
     const ComponentRef flags = get_component(g_state->get_component, raw(w), ecs::CombatFlags::kHash, target);
     if (flags.ptr) {
+        // only the head both layouts share: immune +0, handleHits +2 (12 bytes through build 1287369, 13 from 1317040,
+        // whose new field is at +11)
         ecs::CombatFlags cf{};
-        if (flags.size != sizeof cf || !seh_read(flags.ptr, &cf, sizeof cf) || !cf.handleHits) {
+        constexpr size_t kHead = offsetof(ecs::CombatFlags, handleHits) + 1;
+        if (flags.size < kHead || flags.size > sizeof cf || !seh_read(flags.ptr, &cf, kHead) || !cf.handleHits) {
             refuse_limited(what + " refused: the target takes no hits (CombatFlags.handleHits is off)");
             return false;
         }
@@ -2853,7 +2856,8 @@ HitClass hit_env_classify(uint32_t id, void* ctx) {
 bool hit_env_applies(uint32_t id, void* ctx) {
     const ComponentRef r = get_component(g_state->get_component, raw(env_world(ctx)), ecs::CombatFlags::kHash, id);
     ecs::CombatFlags cf{};
-    if (!r.ptr || r.size < sizeof cf || !seh_read(r.ptr, &cf, sizeof cf)) return true;  // no CombatFlags: applied
+    constexpr size_t kHead = offsetof(ecs::CombatFlags, handleHits) + 1;  // 12 bytes through 1287369, 13 from 1317040
+    if (!r.ptr || r.size < kHead || !seh_read(r.ptr, &cf, kHead)) return true;  // no CombatFlags: applied
     return cf.handleHits;
 }
 

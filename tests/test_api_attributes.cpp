@@ -592,6 +592,46 @@ TEST_CASE("attribute_add: a stamina heal stops at max stamina; without a readabl
     CHECK(logged("maximum"));
 }
 
+TEST_CASE("damage: CombatFlags of 12 bytes (through build 1287369) and of 13 (1317040) are read alike: immune +0, handleHits +2") {
+    for (const size_t size : {size_t(12), size_t(13)}) {
+        CAPTURE(size);
+        Fixture f;
+        auto flags = [&](uint32_t entity, bool immune, bool handle) {
+            std::vector<uint8_t> b(size, 0);
+            b[0] = immune;
+            b[2] = handle;
+            g_comps[{ecs::CombatFlags::kHash, entity}] = b;
+        };
+        for (const uint32_t id : {6808u, 42u, 43u}) {
+            put_health(id, kHealthRoot, 900, 900);
+            put_position(id, 10, 0, 0);
+        }
+        put_position(1, 0, 0, 0);
+        flags(6808, false, true);
+        flags(42, false, false);
+        flags(43, true, true);
+        bool ok = false, off = true, immune = true;
+        f.in_callback([&](EmfWorld* w) {
+            ok = api_table()->damage(w, 1, 6808, 250);
+            off = api_table()->damage(w, 1, 42, 250);
+            immune = api_table()->damage(w, 1, 43, 250);
+        });
+        CHECK(ok);
+        CHECK_FALSE(off);
+        CHECK_FALSE(immune);
+        CHECK(f.state.damage_queue.waiting() == 1);
+    }
+    // too short to hold handleHits: not a CombatFlags EMF knows, refused
+    Fixture f;
+    put_health(6808, kHealthRoot, 900, 900);
+    put_position(6808, 10, 0, 0);
+    put_position(1, 0, 0, 0);
+    g_comps[{ecs::CombatFlags::kHash, 6808}] = std::vector<uint8_t>(2, 1);
+    bool ok = true;
+    f.in_callback([&](EmfWorld* w) { ok = api_table()->damage(w, 1, 6808, 250); });
+    CHECK_FALSE(ok);
+}
+
 TEST_CASE("damage: refuses a target with CombatFlags.immune") {
     Fixture f;
     put_health(42, kHealthRoot, 900, 900);

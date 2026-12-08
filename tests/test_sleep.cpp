@@ -40,6 +40,14 @@ TEST_CASE("sleep: game time between two times of day follows the day and night p
     CHECK(game_ns_between(c, 23 * kHourNs, 1 * kHourNs) == 2 * kMin);        // 2 h of night = 2 min
 }
 
+TEST_CASE("sleep: the Daytime's fields count as checked on EMF's known builds through 1287369 only") {
+    CHECK(clock_checked(true, 1273043u));
+    CHECK(clock_checked(true, 1287369u));
+    CHECK_FALSE(clock_checked(true, 1317040u));  // known to EMF, but its Daytime was not read again: idle there
+    CHECK_FALSE(clock_checked(false, 0u));       // a build EMF does not know
+    CHECK_FALSE(clock_checked(false, 1287369u));
+}
+
 TEST_CASE("sleep: the clock is trusted only with plausible numbers; day is dayStart <= tod < nightStart") {
     CHECK(sane(clock_at(12)));
     Clock bad = clock_at(12);

@@ -138,9 +138,9 @@ extern "C" __declspec(dllexport) bool emf_mod_load(const EmfApi* api) {
         EMF_LOG(kMod, "needs EMF API v17 or newer");
         return false;
     }
-    if (const auto b = emf::game_build(); b && !b->known) {
+    if (const auto b = emf::game_build(); b && !sleep::clock_checked(b->known != 0, b->number)) {
         g_known = false;
-        EMF_LOG(kMod, "a game build EMF does not know: the day clock's layout is not checked there, so Sleep Through the Day stays idle");
+        EMF_LOG(kMod, "the day clock's layout is not checked on this game build, so Sleep Through the Day stays idle");
     }
     read_settings();
     emf::on_setting_changed(kMod, [](emf::World, const std::string& key) {

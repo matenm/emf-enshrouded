@@ -585,6 +585,12 @@ TEST_CASE("daytime: set_time_of_day passes the absolute time and resets the weat
     CHECK(layers[6] == 0);
 }
 
+TEST_CASE("daytime: the weather layers are reset only on a build whose WeatherSystem EMF read (not yet 1317040's)") {
+    for (const uint32_t n : {1269579u, 1273043u, 1283531u, 1285601u, 1287369u}) CHECK(weather_layout_checked(n));
+    CHECK_FALSE(weather_layout_checked(1317040u));  // a known build, but its WeatherSystem was not read: no write there
+    CHECK_FALSE(weather_layout_checked(0));         // an unknown build
+}
+
 TEST_CASE("builtin commands: time on an unknown build skips the weather; unconfirmed tick fields refuse it") {
     BFixture f;  // the fixture is an unknown build
     FakeWorld w;

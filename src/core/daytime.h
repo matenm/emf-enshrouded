@@ -23,6 +23,10 @@ struct TimeOfDayResult {
     int layers_reset = 0;
 };
 
+// The WeatherSystem's layer array was read on this build (the menu's "Build version"; 0 = a build EMF does not know):
+// EMF's known builds through 1287369. Build 1317040 is known, but its WeatherSystem was not read again: no write there.
+constexpr bool weather_layout_checked(uint32_t build_number) { return build_number != 0 && build_number <= 1287369u; }
+
 // Sets the time of day to `hours` (0..24) and, with reset_weather, lets the server weather roll again (a write into the
 // WeatherSystem's layer array: only on a known build, whose layout is checked). weather may be NULL.
 TimeOfDayResult set_time_of_day(uint8_t* daytime, uint8_t* weather, SetTimeOfDayFn fn, int64_t ecs_now_ns, double hours,

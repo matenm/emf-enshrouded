@@ -1260,14 +1260,16 @@ void cmd_time(EmfWorld* w, int argc, const char* const* argv, void* u) {
         command_reply_line("time: the world's tick fields are not confirmed on this game build");
         return;
     }
-    const bool known = st && st->known_build;
+    const bool known = st && st->known_build && weather_layout_checked(st->exe.build_number);
     const auto r = set_time_of_day(daytime, weather, fn, c.api->ecs_time_ns(w), hours, known);
     if (!r.ok) {
         command_reply_line("time: setTimeOfDay faulted");
         return;
     }
     command_reply_line(fmt("time of day is now %.2f h (was %.2f h)%s", r.new_tod / 3600e9, r.old_tod / 3600e9,
-                           known ? "" : "; weather not reset (a game build EMF does not know)"));
+                           known ? ""
+                           : st && st->known_build ? "; weather not reset (its layout is not checked on this game build yet)"
+                                                   : "; weather not reset (a game build EMF does not know)"));
 }
 
 // perf: how long each world step took since the last perf (or the start): the game's own steps, EMF's wait for the
