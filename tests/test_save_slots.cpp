@@ -220,6 +220,9 @@ TEST_CASE("save slots: the slot records are known on 1273043's and 1283531's gam
     CHECK_FALSE(slot_records_known(emf::known_build_index(1285601, true)));
     CHECK(slot_records_known(emf::known_build_index(1287369)));  // the update of 2026-11-04: the same offsets
     CHECK_FALSE(slot_records_known(emf::known_build_index(1287369, true)));
+    REQUIRE(emf::known_build_index(1317040) >= 0);  // a known build whose slot records are not read yet: off
+    CHECK_FALSE(slot_records_known(emf::known_build_index(1317040)));
+    CHECK_FALSE(slot_records_known(emf::known_build_index(1317040, true)));
     CHECK_FALSE(slot_records_known(emf::known_build_index(1273043, true)));  // the servers have no menu
     CHECK_FALSE(slot_records_known(emf::known_build_index(1283531, true)));
     CHECK_FALSE(slot_records_known(emf::known_build_index(1269579)));

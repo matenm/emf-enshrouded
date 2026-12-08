@@ -36,7 +36,8 @@ namespace emf::core {
 // header filled) or NULL when the buffer is full (re_teleport.md 1.2).
 using QueuePushFn = uint8_t* (*)(void* cmdbuf, void* buf, uint8_t kind, uint32_t size, uint32_t entity);
 
-// ---- the engine's layouts (re_teleport.md 1.2, 1.3; confirmed live on build 1273043, game and dedicated server) ----
+// ---- the engine's layouts (re_teleport.md 1.2, 1.3; confirmed live on build 1273043, game and dedicated server; read
+// again in the code of both exes of 1317040, unchanged) ----
 constexpr size_t kJobCmdBuf = 0x08;                           // ProgramContext -> job; cmdbuf = *(job + 8)
 constexpr size_t kCmdBufQueue = 0x10;                         // the record buffer inside the command buffer
 constexpr size_t kCmdBufCapacity = 0x18, kCmdBufUsed = 0x20;  // u64 capacity (1 MiB live), u32 bytes used
@@ -76,7 +77,7 @@ constexpr uint32_t kTpOffTarget = 0x01;  // moved, but farther than kOffTargetM 
 constexpr uint32_t kTpRawTarget = 0x02;  // FIND_GROUND found no walkable cell: the game used the target as it was
 
 // The command-buffer and record layouts were checked on this known build (index into known_builds()): QueuePush has a
-// checked RVA there (1273043, game and dedicated server). Elsewhere teleport stays off.
+// checked RVA there (from 1273043 on, game and dedicated server). Elsewhere teleport stays off.
 bool teleport_layouts_checked(int build);
 
 // ---- pure helpers (tested) ----

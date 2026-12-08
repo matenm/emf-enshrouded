@@ -30,10 +30,10 @@ TEST_CASE("resolve_one: the expected RVA is the detected build's own") {
     CHECK(is_usable(resolve_one(text, 0x1000, 0x0, kDef, -1), false));  // ...but a unique match is still usable
 }
 
-TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601 and 1287369, and the dedicated servers of 1273043, 1283531, 1285601 and 1287369, by sha256") {
+TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601, 1287369 and 1317040, and the dedicated servers of 1273043, 1283531, 1285601, 1287369 and 1317040, by sha256") {
     auto builds = known_builds();
     REQUIRE(builds.size() == kKnownBuildCount);
-    REQUIRE(kKnownBuildCount == 9);
+    REQUIRE(kKnownBuildCount == 11);
     CHECK(builds[0].number == 1269579u);
     CHECK_FALSE(builds[0].server);
     CHECK(builds[1].number == 1273043u);
@@ -52,6 +52,10 @@ TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601 and 1287369, 
     CHECK_FALSE(builds[7].server);
     CHECK(builds[8].number == 1287369u);
     CHECK(builds[8].server);
+    CHECK(builds[9].number == 1317040u);  // the update of 2026-12-02 (game git 8d78244d73c3)
+    CHECK_FALSE(builds[9].server);
+    CHECK(builds[10].number == 1317040u);
+    CHECK(builds[10].server);
     CHECK(find_known_build("82e5020a8736348cd0374f004b2f5e5ef456b5bd27aa5420df34c7dd241cfeeb") == 0);
     CHECK(find_known_build("d64966e23b1a458ee6f147bcbceac0b577fa7e39a212f371287d8cc119817882") == 1);
     CHECK(find_known_build("d7baa768eb00aa895d9f5a1cd8747ccf66858c7b542f50983092b2e3261588ee") == 2);
@@ -61,6 +65,8 @@ TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601 and 1287369, 
     CHECK(find_known_build("c5c9fe50c6398d2adedd98923c2d04bf9d9b4af64c1447ac167cdf8f874ff84f") == 6);
     CHECK(find_known_build("5d9ef2f140b8ed49e30dbee655841b89d08baec20f799a1817e171a18a850c77") == 7);
     CHECK(find_known_build("f0d824be7fcd48ebfe2458ff5c28da26060c2074e3ec1fcac587e5a1d508aeb2") == 8);
+    CHECK(find_known_build("12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33") == 9);
+    CHECK(find_known_build("3eda8e4e573afc5cea38620d1cc00edfc9944ccab1dc2a9fe8360dfe7c3ed956") == 10);
     CHECK(find_known_build("") == -1);
     CHECK(find_known_build("D64966E23B1A458EE6F147BCBCEAC0B577FA7E39A212F371287D8CC119817882") == 1);  // any case
     CHECK(find_known_build("0000000000000000000000000000000000000000000000000000000000000000") == -1);
@@ -72,6 +78,8 @@ TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601 and 1287369, 
     CHECK(known_build_index(1285601, true) == 6);
     CHECK(known_build_index(1287369) == 7);
     CHECK(known_build_index(1287369, true) == 8);
+    CHECK(known_build_index(1317040) == 9);
+    CHECK(known_build_index(1317040, true) == 10);
     CHECK(known_build_index(1269579, true) == -1);
     CHECK(known_build_index(1) == -1);
 }
@@ -124,6 +132,122 @@ TEST_CASE("signature table: build 1283531's RVAs, game and dedicated server, as 
         CHECK(d.rva[static_cast<size_t>(client)] != kRvaUnchecked);
         CHECK(d.rva[static_cast<size_t>(server)] != kRvaUnchecked);
     }
+}
+
+TEST_CASE("signature table: build 1317040's RVAs, game and dedicated server (the update of 2026-12-02)") {
+    struct Want {
+        const char* name;
+        uint32_t client, server;
+    } const want[] = {
+        // as emf_sigcheck found them
+        {"SimStep", 0xa33170u, 0x6ccde0u},          {"GetComponent", 0x9b9890u, 0x652ae0u},
+        {"RegisterProgram", 0x9e9860u, 0x682bc0u},  {"Save2WriteWorld", 0xe399b0u, 0x7334d0u},
+        {"ClientWorldSetup", 0x3aaae0u, 0u},        {"QueueChatMessage", 0xd8c680u, 0u},
+        // attributes, damage and hits (private research build_1317040/hits_attributes.md section 1)
+        {"AttrFind", 0x1269ac0u, 0x9a3700u},        {"AttrAdd", 0x3f47e0u, 0x1939f0u},
+        {"AllocPendingHit", 0x1264150u, 0x99dd40u}, {"ApplyHitToEntity", 0x3f4f80u, 0x194190u},
+        {"IterNext", 0x9c9170u, 0x6623c0u},         {"CurrentEntityId", 0x9c63d0u, 0x65f620u},
+        {"XpRequired", 0xeb8250u, 0x9501b0u},       {"MaxPlayerLevel", 0xeb9f80u, 0x951f00u},
+        // the HUD and the UI scopes (build_1317040/hud_ui.md section 5), client only
+        {"UiFrame", 0xdbbb50u, 0u},                 {"UiScopeOpen", 0xa43620u, 0u},
+        {"UiScopeClose", 0xa46b90u, 0u},            {"UiPushTransform", 0x11f34a0u, 0u},
+        {"UiPopTransform", 0x11f1250u, 0u},         {"PlayerVitalBar", 0xc91fa0u, 0u},
+        {"PanelLayerOpen", 0xa433c0u, 0u},          {"UiCameraBlock", 0xd099cfu, 0u},
+        {"MapMarkerSliceClear", 0x3078ffu, 0u},     {"MapMarkerEntryLayout", 0x319b34u, 0u},
+        {"MapMarkerEntryLabel", 0x319e4du, 0u},     {"MapCanvasDraw", 0xd96080u, 0u},
+        {"UiPushClip", 0x11f2430u, 0u},             {"UiPopClip", 0x11f1010u, 0u},
+        {"HudScreenRead", 0xcf51ecu, 0u},
+        // path queries, voxel edits, teleport and the settings resync (build_1317040/path_voxel_teleport.md section 0)
+        {"QueuePush", 0x964bc0u, 0x5fdad0u},        {"SendServerInfo", 0xe86b90u, 0x7ccf90u},
+        {"CreatePathQuery", 0x9661b0u, 0x5ff0c0u},  {"DestroyPathQuery", 0x966ac0u, 0x5ff9d0u},
+        {"GetPathQueryResult", 0x9bdef0u, 0x657140u}, {"PathQueryDefaults", 0x989130u, 0x622380u},
+        {"PathGridRegister", 0x9e95a0u, 0x682900u}, {"PathGridBoxToCells", 0x97ba00u, 0x614c50u},
+        {"PathGridNodePos", 0x96f870u, 0x608840u},  {"PathGridCellList", 0x9e97b2u, 0x682b12u},
+        {"BlockKernel", 0x49c290u, 0x231660u},      {"VoxelRegionRead", 0x10da150u, 0x8413e0u},
+        {"VoxelDamageGet", 0x4af760u, 0x245fa0u},   {"TerrainConfigFind", 0xebfed0u, 0x957e50u},
+        {"VoxelBoxFillAir", 0xaa1640u, 0xa57600u},
+    };
+    const int client = known_build_index(1317040), server = known_build_index(1317040, true);
+    REQUIRE(client >= 0);
+    REQUIRE(server >= 0);
+    for (const auto& w : want) {
+        const std::string name = w.name;
+        CAPTURE(name);
+        const SigDef* d = find_signature(w.name);
+        REQUIRE(d != nullptr);
+        CHECK(d->rva[static_cast<size_t>(client)] == w.client);
+        CHECK(d->rva[static_cast<size_t>(server)] == w.server);
+    }
+    // the main menu's five are not recorded for this build: the code of four changed (their commands' ids and the
+    // character field moved), and PostStart's pattern still matches once but at another poster (command 0x28 is no
+    // longer "start" there), so its place must never count as checked. Unchecked on the game exe, absent on the
+    // server. Every other signature has its RVA on both exes.
+    for (const auto& d : all_signatures()) {
+        CAPTURE(d.name);
+        const bool waits = d.id == Sig::PostSelectWorld || d.id == Sig::PostSessionArea || d.id == Sig::PostJoinPending ||
+                           d.id == Sig::CharacterSelected || d.id == Sig::PostStart;
+        CHECK((d.rva[static_cast<size_t>(client)] == kRvaUnchecked) == waits);
+        CHECK(rva_checked(d, client) == !waits);
+        CHECK(d.rva[static_cast<size_t>(server)] != kRvaUnchecked);
+        if (waits) CHECK(d.rva[static_cast<size_t>(server)] == 0u);
+    }
+}
+
+namespace {
+// The pattern's bytes with each ?? filled from `fill` (in order), in a buffer that holds them once.
+std::vector<uint8_t> pattern_bytes(const char* pattern, const std::vector<uint8_t>& fill) {
+    const Pattern p = parse_pattern(pattern);
+    std::vector<uint8_t> out = p.bytes;
+    size_t k = 0;
+    for (size_t i = 0; i < out.size(); ++i)
+        if (!p.mask[i]) out[i] = k < fill.size() ? fill[k++] : uint8_t(0);
+    return out;
+}
+size_t found_in(const char* pattern, const std::vector<uint8_t>& code) {
+    std::vector<uint8_t> buf(32, 0xCC);
+    buf.insert(buf.end(), code.begin(), code.end());
+    buf.insert(buf.end(), 32, 0xCC);
+    return scan(buf, 0x1000, parse_pattern(pattern)).count;
+}
+std::vector<uint8_t> hex(const char* text) { return parse_pattern(text).bytes; }
+}  // namespace
+
+TEST_CASE("signatures: the patterns build 1317040 broke match its code and the older builds' (the moved bytes are wildcards)") {
+    // PlayerVitalBar: the three style offsets (FbUiBundle.hud moved by +0x5d0); the data offsets stay fixed
+    const char* bar = find_signature("PlayerVitalBar")->pattern;
+    const auto bar_old = pattern_bytes(bar, {0xF8, 0xDB, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x58, 0xDC, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x28, 0xDC});
+    const auto bar_new = pattern_bytes(bar, {0xC8, 0xE1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x28, 0xE2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF8, 0xE1});
+    CHECK(found_in(bar, bar_old) == 1);
+    CHECK(found_in(bar, bar_new) == 1);
+    CHECK(std::vector<uint8_t>(bar_old.begin(), bar_old.begin() + 7) == hex("4C 8D 86 F8 DB 00 00"));
+    CHECK(std::vector<uint8_t>(bar_new.begin(), bar_new.begin() + 7) == hex("4C 8D 86 C8 E1 00 00"));
+    // PanelLayerOpen: healthColors.frameColor's offset in the bundle
+    const char* panel = find_signature("PanelLayerOpen")->pattern;
+    CHECK(found_in(panel, hex("4C 8B 88 C8 00 00 00 48 8D 44 24 40 48 89 44 24 28 C6 44 24 20 01 4D 8B 89 F8 DB 00 00 E8")) == 1);
+    CHECK(found_in(panel, hex("4C 8B 88 C8 00 00 00 48 8D 44 24 40 48 89 44 24 28 C6 44 24 20 01 4D 8B 89 C8 E1 00 00 E8")) == 1);
+    // ApplyHitToEntity: impact_hit_conclusion's frame (hit copy, ctx, propagate byte)
+    const char* hit = find_signature("ApplyHitToEntity")->pattern;
+    CHECK(found_in(hit, hex("4C 8D 8D 40 02 00 00 48 8B D0 4C 8D 85 70 01 00 00 4C 8B F0 48 8D 8D E8 03 00 00 E8")) == 1);
+    CHECK(found_in(hit, hex("4C 8D 8D 60 02 00 00 48 8B D0 4C 8D 85 C0 01 00 00 4C 8B F0 48 8D 8D 08 04 00 00 E8")) == 1);
+    // not the terrain and building calls of the same function (mov rdx, rax without mov r14, rax)
+    CHECK(found_in(hit, hex("4C 8D 8D 60 02 00 00 48 8B D0 4C 8D 85 C0 01 00 00 48 8D 8D 08 04 00 00 E8 00 00 00")) == 0);
+    // VoxelBoxFillAir: the kernel's two frame offsets; the bytes after the call are no longer part of it
+    const char* fill = find_signature("VoxelBoxFillAir")->pattern;
+    CHECK(found_in(fill, hex("0F C6 C0 C9 F3 0F 10 CF 0F C6 C9 C9 0F 29 4D 20 0F 29 4D 60 0F 29 45 10 0F 29 45 50 E8 11 22 33 44 F3 0F 10 3D")) == 1);
+    CHECK(found_in(fill, hex("0F C6 C0 C9 F3 0F 10 CF 0F C6 C9 C9 0F 29 4D 30 0F 29 4D 60 0F 29 45 20 0F 29 45 50 E8 11 22 33 44 B1 01 E9 8E")) == 1);
+    // GetPathQueryResult: the record's stride and field offsets (0x1A0 -> 0x178 bytes); the pattern ends before the
+    // counter and result copies, which differ in length (the result byte's place is read from them: path_result_offset)
+    const char* get = find_signature("GetPathQueryResult")->pattern;
+    const auto get_old = pattern_bytes(get, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xA0, 0x01, 0, 0x20, 0x01, 0, 0, 0, 0x30, 0x01, 0,
+                                             0x28, 0x01, 0x30, 0x01, 0x50, 0x01, 0x58, 0x01});
+    const auto get_new = pattern_bytes(get, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x78, 0x01, 0, 0x08, 0x01, 0, 0, 0, 0x18, 0x01, 0,
+                                             0x10, 0x01, 0x18, 0x01, 0x38, 0x01, 0x40, 0x01});
+    CHECK(found_in(get, get_old) == 1);
+    CHECK(found_in(get, get_new) == 1);
+    const std::string get_text = get;
+    CHECK(get_text.find("48 69 C8 ?? ?? 00 00 48 03 D1") != std::string::npos);  // the stride
+    CHECK(get_text.find("48 8B 58 28") != std::string::npos);                    // the path grid at job+0x28
+    CHECK(get_text.size() > 3 * 150);
 }
 
 TEST_CASE("absent_on: an RVA of 0 marks a function the exe does not have (client-only code on the server)") {
@@ -677,7 +801,10 @@ TEST_CASE("signature table has PlayerVitalBar (the HUD parts): a call site, clie
     CHECK(d->rva[7] == 0xc7fc40u);
     CHECK(d->rva[8] == 0u);  // the dedicated server has no UI
     CHECK(absent_on(*d, 8));
-    CHECK(std::string(d->pattern).find("4C 8D 86 F8 DB 00 00 48 8D 57 18") == 0);
+    CHECK(d->rva[9] == 0xc91fa0u);  // 1317040's
+    CHECK(d->rva[10] == 0u);
+    // the style offsets (bundle+0xdbf8.. on 1287369, +0xe1c8.. on 1317040) are wildcards: the data offsets are pinned
+    CHECK(std::string(d->pattern).find("4C 8D 86 ?? ?? 00 00 48 8D 57 18") == 0);
     CHECK(std::string(d->pattern).find("48 8D 97 F0 00 00 00") != std::string::npos);
     CHECK(std::string(d->pattern).find("48 8D 97 C8 01 00 00") != std::string::npos);
     CHECK(kSigCount == 98);
@@ -710,7 +837,9 @@ TEST_CASE("signature table has ApplyHitToEntity (hits): a call site, both exes o
     CHECK(d->rva[7] == 0x3efd10u);
     CHECK(d->rva[8] == 0x190fb0u);  // the dedicated server applies hits too
     for (size_t b = 0; b < 7; ++b) CHECK(d->rva[b] == kRvaUnchecked);
-    CHECK(std::string(d->pattern).find("4C 8D 8D 40 02 00 00") == 0);
+    CHECK(d->rva[9] == 0x3f4f80u);   // 1317040: the function did not change, its caller's frame did
+    CHECK(d->rva[10] == 0x194190u);
+    CHECK(std::string(d->pattern).find("4C 8D 8D ?? ?? 00 00 48 8B D0 4C 8D 85 ?? ?? 00 00 4C 8B F0 48 8D 8D ?? ?? 00 00 E8") == 0);
     REQUIRE(d->call_target_pattern != nullptr);
     CHECK(std::string(d->call_target_pattern).find("4C 89 44 24 18 48 89 54 24 10") == 0);
     CHECK(kSigCount == 98);
@@ -726,7 +855,9 @@ TEST_CASE("signature table has PanelLayerOpen (the panel colour): a call site, c
     CHECK(d->rva[8] == 0u);  // the dedicated server has no UI
     CHECK(absent_on(*d, 8));
     CHECK(std::string(d->pattern).find("4C 8B 88 C8 00 00 00") == 0);
-    CHECK(std::string(d->pattern).find("4D 8B 89 F8 DB 00 00 E8") != std::string::npos);
+    CHECK(d->rva[9] == 0xa433c0u);  // 1317040's
+    CHECK(d->rva[10] == 0u);
+    CHECK(std::string(d->pattern).find("4D 8B 89 ?? ?? 00 00 E8") != std::string::npos);  // +0xdbf8, +0xe1c8 on 1317040
     REQUIRE(d->call_target_pattern != nullptr);
     CHECK(std::string(d->call_target_pattern).find("4C 8B DC 53 48 81 EC A0 00 00 00") == 0);
     CHECK(kSigCount == 98);

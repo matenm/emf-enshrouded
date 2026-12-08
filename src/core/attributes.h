@@ -13,7 +13,7 @@
 
 namespace emf::core {
 
-// Attribute ids (immediates in the game's code, build 1273043).
+// Attribute ids (immediates in the game's code, build 1273043; still there on both exes of 1317040).
 constexpr uint32_t kAttrHealth = 0x8EB84995u;     // current health (Health component)
 constexpr uint32_t kAttrMaxHealth = 0xDC8358BEu;  // maximum health, computed by the game from its formula
 constexpr uint32_t kAttrStamina = 0x04B6AA8Bu;    // current stamina (Stamina component)
@@ -36,6 +36,8 @@ AttrWrite attribute_write_rule(uint32_t id);
 // Whether the layouts these functions rely on (AttrInfo's slot, attrAdd, the HitCandidate) were checked for this known
 // build (its index in known_builds()): their signatures' RVAs are recorded for it. Unknown builds and builds whose exe
 // was not at hand (kRvaUnchecked) are not: a shifted offset must never turn a damage call into something else.
+// Build 1317040 (game and server): all three functions, AttrInfo, the component header, the pending-hit list and the
+// HitCandidate were read again and are unchanged.
 bool attribute_layouts_checked(int build);
 
 // Components that are an AttributeComponent header (u32 rootId, u16 storageOffset, u8 flags (bit 0 = initialised),

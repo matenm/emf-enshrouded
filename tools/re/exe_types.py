@@ -35,6 +35,8 @@ KNOWN_BUILDS = {
     "c5c9fe50c6398d2adedd98923c2d04bf9d9b4af64c1447ac167cdf8f874ff84f": (1285601, True),
     "5d9ef2f140b8ed49e30dbee655841b89d08baec20f799a1817e171a18a850c77": (1287369, False),
     "f0d824be7fcd48ebfe2458ff5c28da26060c2074e3ec1fcac587e5a1d508aeb2": (1287369, True),
+    "12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33": (1317040, False),
+    "3eda8e4e573afc5cea38620d1cc00edfc9944ccab1dc2a9fe8360dfe7c3ed956": (1317040, True),
 }
 
 # The low byte of a descriptor's kind word. 0x0B is not used by build 1273043 (between float32 and enum).

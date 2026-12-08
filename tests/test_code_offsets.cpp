@@ -372,4 +372,25 @@ TEST_CASE("code offset table: the world's storage and program table on every kno
         CHECK(count.value[static_cast<size_t>(b)] == 0xE16F50u);
         CHECK(stride.value[static_cast<size_t>(b)] == 0x1F28u);
     }
+    // 1317040: the entries grew by 8 bytes again (+0x1C00 once more), as emf_sigcheck reads it on both exes
+    for (int b : {known_build_index(1317040), known_build_index(1317040, true)}) {
+        REQUIRE(b >= 0);
+        CHECK(storage.value[static_cast<size_t>(b)] == 0xE195C0u);
+        CHECK(count.value[static_cast<size_t>(b)] == 0xE18B50u);
+        CHECK(stride.value[static_cast<size_t>(b)] == 0x1F30u);
+    }
+}
+
+TEST_CASE("code offset table: build 1317040's save state, load flag and tick fields, as emf_sigcheck reads them") {
+    const auto all = all_code_offsets();
+    const size_t c = static_cast<size_t>(known_build_index(1317040)), s = static_cast<size_t>(known_build_index(1317040, true));
+    CHECK(all[kResult].value[c] == 0xDC44u);  // the game's save state shrank; result and slot are still 5 bytes apart
+    CHECK(all[kSlot].value[c] == 0xDC3Fu);
+    CHECK(all[kResult].value[s] == 0xECu);
+    CHECK(all[kSlot].value[s] == 0xE7u);
+    for (const size_t b : {c, s}) {
+        CHECK(all[kLoadFlag].value[b] == 0x1756u);
+        CHECK(all[static_cast<size_t>(CodeOffset::StorageTickPeriod)].value[b] == 0x4C0u);
+        CHECK(all[static_cast<size_t>(CodeOffset::StorageTick)].value[b] == 0x4DCu);
+    }
 }

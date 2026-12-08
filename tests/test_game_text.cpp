@@ -207,5 +207,11 @@ TEST_CASE("install_game_text: the pool comes from the game app the pregame hook 
     sigs[static_cast<size_t>(emf::Sig::LocaPoolLookup)] = emf::Resolved{};
     CHECK_FALSE(install_game_text(sigs, true, emf::known_build_index(1287369u), &why));
     CHECK(why.find("LocaPoolLookup") != std::string::npos);
+    // 1317040 is a known build and LocaPoolLookup matches there, but where its game app keeps the text pool is not
+    // read yet: item names stay off (never the older builds' offset)
+    sigs[static_cast<size_t>(emf::Sig::LocaPoolLookup)] = emf::Resolved{reinterpret_cast<uintptr_t>(&fake_lookup), 1, true};
+    REQUIRE(emf::known_build_index(1317040u) >= 0);
+    CHECK_FALSE(install_game_text(sigs, true, emf::known_build_index(1317040u), &why));
+    CHECK(why == "EMF does not know where this game build keeps its text pool");
     set_game_text_for_tests(LocaAccess{});
 }

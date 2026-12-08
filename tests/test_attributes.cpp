@@ -419,6 +419,10 @@ TEST_CASE("attributes: attributes, attribute_add and damage only on a build whos
     CHECK(attribute_layouts_checked(emf::known_build_index(1285601u, true)));
     CHECK(attribute_layouts_checked(emf::known_build_index(1287369u)));  // 1287369: every reflected type unchanged
     CHECK(attribute_layouts_checked(emf::known_build_index(1287369u, true)));
+    // 1317040: attrFind, attrAdd and allocPendingHit, AttrInfo, the component header, the pending-hit list and the
+    // HitCandidate were read again on both exes and did not change (private research build_1317040/hits_attributes.md)
+    CHECK(attribute_layouts_checked(emf::known_build_index(1317040u)));
+    CHECK(attribute_layouts_checked(emf::known_build_index(1317040u, true)));
     CHECK_FALSE(attribute_layouts_checked(emf::known_build_index(1269579u)));  // the exe was not at hand: unchecked
     CHECK_FALSE(attribute_layouts_checked(-1));                                // an unknown build (a game update)
     CHECK_FALSE(attribute_layouts_checked(99));
