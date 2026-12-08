@@ -38,6 +38,13 @@ int check_patterns(const wchar_t* file, const wchar_t* exe) {
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
     const size_t image_size = nt->OptionalHeader.SizeOfImage;
     const auto secs = emf::sections(base);
+    // EMF's own signature of that name, not recorded for this exe's known build: a pattern file may list it (the
+    // shared docs/modding/emf_signatures.patterns does) and it need not be in this exe
+    const int build = emf::find_known_build(emf::sha256_file(exe));
+    const auto unrecorded = [build](const std::string& name) {
+        const emf::SigDef* d = build >= 0 ? emf::find_signature(name) : nullptr;
+        return d && d->rva[static_cast<size_t>(build)] == emf::kRvaUnchecked;
+    };
     size_t ok = 0;
     for (const auto& e : pf.entries) {
         const emf::Section* sec = nullptr;
@@ -53,6 +60,9 @@ int check_patterns(const wchar_t* file, const wchar_t* exe) {
             ++ok;
             std::printf("OK   %-24s rva=0x%llx\n", e.name.c_str(),
                         static_cast<unsigned long long>(r.address - reinterpret_cast<uintptr_t>(base)));
+        } else if (unrecorded(e.name)) {
+            ++ok;
+            std::printf("--   %-24s not found; EMF has not recorded it for this build\n", e.name.c_str());
         } else {
             std::printf("FAIL %-24s line %d: %s\n", e.name.c_str(), e.line, r.error.c_str());
         }
@@ -120,6 +130,12 @@ int wmain(int argc, wchar_t** argv) {
         if (emf::absent_on(defs[i], build) && r.count == 0) {  // client-only code on the server exe: expected
             ++ok;
             std::printf("--   %-20s absent in this exe (as recorded)\n", defs[i].name);
+            continue;
+        }
+        // not recorded for this known build and not in its exe: the features that need it are off there, by record
+        if (known && defs[i].rva[static_cast<size_t>(build)] == emf::kRvaUnchecked && r.count == 0) {
+            ++ok;
+            std::printf("--   %-20s not found; not recorded for this build (what needs it is off)\n", defs[i].name);
             continue;
         }
         const bool good = emf::is_usable(r, known);
