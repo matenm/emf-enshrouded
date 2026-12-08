@@ -83,7 +83,7 @@ The game update of 2026-12-02 (game git 8d78244d73c3, on Steam since 2026-12-03)
 moved code that 11 of EMF's 96 signatures held. EMF 0.6.22 runs on it as an unknown build but: every Lua
 `world:get` of a changed component (`PlayerState`, `DynamicAggro`, ...) raises "has N bytes in the game", the core
 read `PlayerInput` at the old offsets, `give` spawned no pickup and Bounty credited no kill loot. EMF 0.6.23 knows
-the new layouts; it ran this build as an unknown one. The EMF after it knows the build (1317040): see "After 0.6.23"
+the new layouts; it ran this build as an unknown one. The EMF after it knows the build (1317040): see "EMF 0.6.24"
 at the end of this list.
 
 - **Rebuild C++ mods** against the new headers if they use a changed type: among them `ecs::PlayerInput` (1472 ->
@@ -114,7 +114,7 @@ at the end of this list.
   and `attribute_get` / `attribute_add`, teleport, `change_component`, offers, wall breaking, the debug bridge's
   `load_world`, the HUD editor, the save backups' slot names and Sleep Through the Day. `on_save`, `put_items` /
   `take_items` and everything else run.
-- **After 0.6.23: the build is a known one (1317040, game and dedicated server).** EMF read the code of both exes
+- **EMF 0.6.24: the build is a known one (1317040, game and dedicated server).** EMF read the code of both exes
   again for these and switches them back on; none of it is checked in the running game yet:
   - `attribute_get` / `attribute_add`, `damage`, the hit rules and `on_hit_before`, fall, shroud, cold and drowning:
     the game's functions and the hit record did not change, only the place of the hit function's call.

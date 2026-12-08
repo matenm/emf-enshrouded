@@ -7,7 +7,7 @@ while you glide, rest after they fall and then come back by themselves, and are 
 one your own (stronger, tougher, faster, a second wind, an ambush, a guard, a menace, a taunt). Monsters split between
 you and your beasts: a tank beast draws half of them.
 
-Since EMF 0.6.23 Beastmaster is a download of its own, with its three creature packs (the **bear pack**, the **beasts
+Since EMF 0.6.24 Beastmaster is a download of its own, with its three creature packs (the **bear pack**, the **beasts
 pack** and the **wilds pack**, below): install it with EMF.exe ("Install a downloaded file"). It needs EMF with the
 `lua` mod 1.25 or newer (in the EMF zip). EMF's own zips no longer have Beastmaster: an EMF update keeps the copy an
 older EMF installed, as it is, and installing the download takes that copy over (the old files go to `emf\backup\`;

@@ -5,7 +5,7 @@
 # Copies the package's game\ folder next to enshrouded.exe (or enshrouded_server.exe). Your settings in emf\config are never overwritten, so
 # installing a newer EMF over an older one keeps them. Files an older EMF installed that this one no longer ships are
 # removed (emf\installed.txt lists what EMF copied; other mods in emf\mods are left alone), except a mod that moved to a
-# download of its own (Beastmaster from 0.6.23), which stays as it is. Another mod's dinput8.dll
+# download of its own (Beastmaster from 0.6.24), which stays as it is. Another mod's dinput8.dll
 # is renamed and listed in dinput8-chain.ini, and EMF's loader starts it (emf\moved.txt records it for uninstall).
 # Before it changes anything in the game folder it backs up your saves once (the starter backup, "Before EMF", in
 # %LOCALAPPDATA%\EMF\save-backups; docs\saves.md). When that fails it says so and asks whether to go on;

@@ -61,7 +61,7 @@ Included mods:
                  and the bone wolf are in the EMF creature packs download, which EMF builds when the game starts; see
                  game\emf\mods\necromancer\README.md)
 
-Beastmaster (tame beasts, a pack beast, the Stable and Training Grounds) is a download of its own since EMF 0.6.23,
+Beastmaster (tame beasts, a pack beast, the Stable and Training Grounds) is a download of its own since EMF 0.6.24,
 with its creature packs: install it with EMF.exe's "Install a downloaded file". An EMF update keeps the Beastmaster an
 older EMF installed, as it is.
 

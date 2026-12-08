@@ -380,7 +380,7 @@ function Test-InstallScripts([string]$scripts, [string]$gameTree) {
     $rec = Get-Content -LiteralPath (Join-Path $game "emf\installed.txt")
     Check (($rec -contains "emf\emf_core.dll") -and -not ($rec -contains "emf\mods\retired_mod.dll") -and -not ($rec -match "^emf\\config")) "install records what it copied (emf\installed.txt, without config files)"
 
-    # a mod that moved to a download of its own (Beastmaster, from EMF 0.6.23): an EMF update keeps its folder as it is
+    # a mod that moved to a download of its own (Beastmaster, from EMF 0.6.24): an EMF update keeps its folder as it is
     # and no longer lists it; a file of any other mod EMF no longer ships still goes
     if (-not (Test-Path -LiteralPath (Join-Path $gameTree "emf\mods\beastmaster"))) {
         $bm = Join-Path $game "emf\mods\beastmaster"
