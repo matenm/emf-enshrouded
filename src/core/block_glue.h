@@ -55,11 +55,28 @@ struct BlockHandles {
     void* balancing = nullptr;        // BalancingRegistry
 };
 
+// Where the kernel's operation record holds what EMF sets, per game build (the program context at +0x000 and the voxel
+// data at +0x030 on every build). Build 1317040's record lost 0x10 bytes between +0x38 and +0xD8, so everything above
+// moved down by 0x10 (private research build_1317040/path_voxel_teleport.md 2.2: each offset read in the kernel, its
+// snap collect and its clean-up, the same code in the game and the dedicated server). With the older offsets there the
+// kernel finds no snapping system and returns before it touches anything.
+struct BlockOpLayout {
+    uint16_t efficiency, blueprint_items, balancing, snapping, damage_store, editor;
+    uint16_t layer;  // u8: the snapping layer
+};
+inline constexpr BlockOpLayout kBlockOp1287369{0x0F8, 0x100, 0x118, 0x120, 0x128, 0x130, 0x148};
+inline constexpr BlockOpLayout kBlockOp1317040{0x0E8, 0x0F0, 0x108, 0x110, 0x118, 0x120, 0x138};
+// The record's layout on this known build (index into known_builds(); game and dedicated server alike): 1317040's
+// there, the older one on every build before it (as they always had). Null on a build EMF does not know: the record
+// is not known there and breaking stays off.
+const BlockOpLayout* block_op_layout(int build_index);
+
 // The kernel's operation record: only the fields its building path reads (research 7.1); instant: no damage store.
-void fill_block_op(uint8_t op[kBlockOpBytes], const BlockHandles& h, bool instant);
+void fill_block_op(uint8_t op[kBlockOpBytes], const BlockHandles& h, bool instant, const BlockOpLayout& layout);
 
 struct BlockGlueDeps {
     BlockFns fns;
+    const BlockOpLayout* op_layout = nullptr;  // block_op_layout(build); null: breaking is off
     // Runs fn after the server world's next step, on its thread, with that world.
     std::function<void(std::function<void(EmfWorld*)>)> after_step;
     std::function<void(const std::string&)> log;
@@ -70,7 +87,7 @@ struct BlockGlueDeps {
 };
 
 // Sets the feature up (again: everything before is forgotten); the program to add to the server world. Breaking is
-// on when the kernel and the config lookup are there.
+// on when the kernel, the config lookup and the build's operation record layout are there.
 ProgramSpec blocks_setup(BlockGlueDeps deps);
 // Queues a break: its id, or 0 and *why (off, not available on this game version, the request's own check, 64 waiting).
 uint32_t blocks_request(const EmfBreakBlocks& r, EmfBreakCallback cb, void* user, std::string* why);

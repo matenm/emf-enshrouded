@@ -34,6 +34,7 @@ std::vector<float> g_targets;  // target x of each created query
 std::map<uint32_t, std::vector<GamePoint>> g_found;
 std::map<uint32_t, std::vector<uint32_t>> g_door_ids;  // the game's door entity per point (out +0x10 / +0x18)
 bool g_get_faults = false;
+size_t g_game_result_at = 0x24;  // where the fake game writes the result byte (0x24 through 1287369, 0x22 on 1317040)
 
 std::vector<std::vector<uint8_t>> g_query_bytes;  // every created query as the game got it
 uint32_t* f_create(void*, uint32_t* id, const void* q) {
@@ -67,7 +68,7 @@ bool f_get(void*, void* out, uint32_t id, bool dirty) {
         std::memcpy(o + 0x10, &dp, 8);
         std::memcpy(o + 0x18, &dn, 8);
     }
-    o[0x24] = 1;  // PathFound
+    o[g_game_result_at] = 1;  // PathFound
     return true;
 }
 void* f_defaults(void* q) {
@@ -86,7 +87,9 @@ struct Rig {
     FakeProgramCtx ctx;
     alignas(8) uint8_t cmdbuf[0x40] = {};
     ProgramSpec spec;
-    explicit Rig(bool grid_layout = false) : ctx((world.put<uint8_t>(off::kKind, 0), world.p())) {
+    explicit Rig(bool grid_layout = false, size_t game_result_at = 0x24, size_t glue_result_at = 0x24)
+        : ctx((world.put<uint8_t>(off::kKind, 0), world.p())) {
+        g_game_result_at = game_result_at;
         void* cb = cmdbuf;
         std::memcpy(ctx.job + 0x08, &cb, 8);
         g_next_id = 0;
@@ -111,6 +114,7 @@ struct Rig {
         d.log = [](const std::string&) {};
         d.now_ms = [] { return uint64_t(1000); };
         d.grid_layout = grid_layout;
+        d.result_offset = glue_result_at;
         spec = path_setup(d);
     }
     void step() { spec.fn(ctx.p(), spec.user); }
@@ -144,6 +148,70 @@ TEST_CASE("path glue: the emf_path program sends the query, reads the game's ans
     REQUIRE(g_answers.size() == 1u);
     CHECK(g_answers[0] == std::to_string(id) + ":1:3:1:5");  // found, 3 points, reaches, the last one a door
     CHECK(g_destroyed == std::vector<uint32_t>{1});
+}
+
+namespace {
+// getPathQueryResult's end: the counter copy, the result byte's copy into out, mov al, 1 and the epilogue.
+std::vector<uint8_t> result_tail(bool build_1317040) {
+    std::vector<uint8_t> c(0xB0, 0x90);  // the function before it (not looked at)
+    const std::vector<uint8_t> old_end = {0x8B, 0x82, 0x78, 0x01, 0x00, 0x00, 0x89, 0x47, 0x20,        // u32 counter
+                                          0x0F, 0xB6, 0x82, 0x91, 0x01, 0x00, 0x00, 0x88, 0x47, 0x24};  // result -> +0x24
+    const std::vector<uint8_t> new_end = {0x0F, 0xB7, 0x82, 0x60, 0x01, 0x00, 0x00, 0x66, 0x89, 0x47, 0x20,  // u16 counter
+                                          0x0F, 0xB6, 0x82, 0x71, 0x01, 0x00, 0x00, 0x88, 0x47, 0x22};        // -> +0x22
+    const std::vector<uint8_t> epilogue = {0xB0, 0x01, 0x48, 0x8B, 0x5C, 0x24, 0x30, 0x48, 0x8B, 0x74,
+                                           0x24, 0x38, 0x48, 0x83, 0xC4, 0x20, 0x5F, 0xC3};
+    const auto& end = build_1317040 ? new_end : old_end;
+    c.insert(c.end(), end.begin(), end.end());
+    c.insert(c.end(), epilogue.begin(), epilogue.end());
+    return c;
+}
+}  // namespace
+
+TEST_CASE("path glue: the result byte's place in getPathQueryResult's out record is read from the function's own code") {
+    const auto before = result_tail(false);  // through build 1287369
+    const auto after = result_tail(true);    // build 1317040: the counter is a u16, the result byte follows it
+    CHECK(path_result_offset(before.data(), before.size()) == 0x24u);
+    CHECK(path_result_offset(after.data(), after.size()) == 0x22u);
+    // anything else is not a layout EMF knows: path_find stays off there
+    auto other = after;
+    other[other.size() - 19] = 0x26;  // the store's displacement
+    CHECK(path_result_offset(other.data(), other.size()) == 0u);
+    auto twice = after;
+    twice.insert(twice.end(), after.begin(), after.end());
+    CHECK(path_result_offset(twice.data(), twice.size()) == 0u);  // two stores: not this function
+    const std::vector<uint8_t> none(0x100, 0x90);
+    CHECK(path_result_offset(none.data(), none.size()) == 0u);
+    CHECK(path_result_offset(nullptr, 0x100) == 0u);
+    CHECK(path_result_offset(after.data(), 8) == 0u);
+}
+
+TEST_CASE("path glue: build 1317040's result byte at out + 0x22 is read there; older builds keep + 0x24") {
+    for (const size_t at : {size_t(0x24), size_t(0x22)}) {
+        CAPTURE(at);
+        Rig r(false, at, at);
+        REQUIRE(path_service() != nullptr);
+        const uint32_t id = path_service()->request(query(12), 7, on_path, nullptr, 1000, nullptr, nullptr);
+        r.step();
+        g_found[1] = {{4, 50, 0, 0, {}}, {12, 51, 0, 0, {}}};
+        r.step();
+        REQUIRE(g_answers.size() == 1u);
+        CHECK(g_answers[0] == std::to_string(id) + ":1:2:1:0");  // FOUND
+    }
+    // what 0.6.23 did on 1317040: the game writes +0x22, EMF read +0x24 (always 0): a found path answered as OTHER
+    {
+        Rig r(false, 0x22, 0x24);
+        const uint32_t id = path_service()->request(query(12), 7, on_path, nullptr, 1000, nullptr, nullptr);
+        r.step();
+        g_found[1] = {{4, 50, 0, 0, {}}, {12, 51, 0, 0, {}}};
+        r.step();
+        REQUIRE(g_answers.size() == 1u);
+        CHECK(g_answers[0].rfind(std::to_string(id) + ":" + std::to_string(EMF_PATH_OTHER) + ":", 0) == 0);
+    }
+    // a build whose result byte EMF did not find: path_find is off (never a guess)
+    {
+        Rig r(false, 0x22, 0);
+        CHECK(path_service() == nullptr);
+    }
 }
 
 TEST_CASE("path glue: an owner that is gone ends the query cancelled; a fault in a game call turns the feature off") {
@@ -324,6 +392,7 @@ TEST_CASE("path glue (review I2): a fault in a game call stops that step; the op
     Rig r;
     PathGlueDeps d;  // the Rig's deps with a create that faults
     d.fns.create = f_create_maybe_fault;
+    d.result_offset = 0x24;
     d.fns.destroy = f_destroy;
     d.fns.get = f_get;
     d.fns.defaults = f_defaults;
@@ -395,6 +464,7 @@ TEST_CASE("path glue (review M3): a destroy the game refused is tried again next
     PathGlueDeps d;
     d.fns.create = f_create;
     d.fns.destroy = f_destroy_maybe_full;
+    d.result_offset = 0x24;
     d.fns.get = f_get;
     d.fns.defaults = f_defaults;
     d.component = [](uint8_t*, uint32_t, uint32_t) -> const void* { static uint8_t xf[56]; return xf; };

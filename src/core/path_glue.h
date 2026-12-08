@@ -31,10 +31,19 @@ struct PathGlueDeps {
     std::function<void(std::function<void(EmfWorld*)>)> after_step;
     std::function<void(const std::string&)> log;
     std::function<uint64_t()> now_ms;
+    // Where getPathQueryResult writes the PathfindingResult byte in its out record (path_result_offset of the build's
+    // own function): 0x24 or 0x22; anything else: path_find is off.
+    size_t result_offset = 0;
     // path.door: Sig::PathGridRegister, PathGridBoxToCells, PathGridNodePos and PathGridCellList are usable (the grid's layout is the one
     // EMF knows); false: path.door says it is not available on this build
     bool grid_layout = false;
 };
+
+// The out record's offset of the result byte, read from getPathQueryResult's code (`code`: the function's first `size`
+// bytes): its last store before `mov al, 1` and the epilogue is `mov [rdi+disp8], al` after `movzx eax, byte
+// [rdx+disp32]`. 0x24 through build 1287369 (after a u32 counter at +0x20), 0x22 from build 1317040 (the counter is a
+// u16). 0 when that end is not there exactly once or names another place: not a layout EMF knows.
+uint32_t path_result_offset(const uint8_t* code, size_t size);
 
 // Sets the feature up (once, at start); its program to add to the server world.
 ProgramSpec path_setup(PathGlueDeps deps);

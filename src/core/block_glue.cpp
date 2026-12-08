@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "common/seh.h"
+#include "common/signatures.h"
 #include "common/world_view.h"
 #include "core/voxel_read.h"
 
@@ -218,7 +219,7 @@ void blocks_program(void* ctx, void*) {
     e.kernel = [&](const Sphere& s, const float table[256], bool instant, KernelCount* k) -> bool {
         if (!g_on.load()) return false;
         alignas(16) uint8_t op[kBlockOpBytes];
-        fill_block_op(op, h, instant);
+        fill_block_op(op, h, instant, *g_deps.op_layout);
         const FloatSlice t{table, 256};
         const Vec4 c{s.x, s.y, s.z, 0.0f};
         float per[256];
@@ -742,18 +743,24 @@ bool blocks_find_wall(EmfWorld* w, const float from[3], const float to[3], EmfBl
     return true;
 }
 
-void fill_block_op(uint8_t op[kBlockOpBytes], const BlockHandles& h, bool instant) {
+const BlockOpLayout* block_op_layout(int build_index) {
+    if (build_index < 0 || build_index >= static_cast<int>(kKnownBuildCount)) return nullptr;
+    const int from_1317040 = known_build_index(1317040u, false);  // its server follows it in the table
+    return from_1317040 >= 0 && build_index >= from_1317040 ? &kBlockOp1317040 : &kBlockOp1287369;
+}
+
+void fill_block_op(uint8_t op[kBlockOpBytes], const BlockHandles& h, bool instant, const BlockOpLayout& l) {
     std::memset(op, 0, kBlockOpBytes);
     auto put = [&](size_t at, const void* p) { std::memcpy(op + at, &p, 8); };
     put(0x000, h.program_context);
     put(0x030, h.voxel_data);
-    put(0x0F8, h.efficiency);
-    put(0x100, h.blueprint_items);
-    put(0x118, h.balancing);
-    put(0x120, h.snapping);
-    put(0x128, instant ? nullptr : h.damage_store);
-    put(0x130, h.editor);
-    op[0x148] = 1;  // the snapping layer the game's native passes
+    put(l.efficiency, h.efficiency);
+    put(l.blueprint_items, h.blueprint_items);
+    put(l.balancing, h.balancing);
+    put(l.snapping, h.snapping);
+    put(l.damage_store, instant ? nullptr : h.damage_store);
+    put(l.editor, h.editor);
+    op[l.layer] = 1;  // the snapping layer the game's native passes
 }
 
 bool blocks_read_facts(void* efficiency, MaterialFacts out[128]) {
@@ -812,7 +819,7 @@ ProgramSpec blocks_setup(BlockGlueDeps deps) {
     g_base_off = false;
     g_noread_said = g_nobase_said = g_unloaded_said = false;
     g_last_run_ms = now();
-    const bool usable = g_deps.fns.kernel && g_deps.fns.config_find;
+    const bool usable = g_deps.fns.kernel && g_deps.fns.config_find && g_deps.op_layout;
     {
         std::lock_guard<std::mutex> l(g_state_lock);
         g_why = usable ? "" : "not available on this game version";

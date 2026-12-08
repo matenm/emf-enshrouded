@@ -8,7 +8,7 @@
 
 namespace emf::core::hud {
 
-// Build 1287369 (docs/engine_parts/re_ui_scopes.md)
+// Builds 1287369 and 1317040 (docs/engine_parts/re_ui_scopes.md)
 constexpr size_t kNodeWindow = 0x50, kWindowLayer = 0x18, kLayerType = 0x08, kLayerDrawList = 0x6ce0,
                  kLayerClip = 0x21d0, kLayerXforms = 0x21e0, kLayerXformIndex = 0x4208, kLayerXformCount = 0x4210,
                  kXformEntrySize = 16, kDlXformIndex = 0x3522c, kDlXformFlag = 0x352d2;

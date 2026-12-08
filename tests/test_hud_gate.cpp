@@ -56,9 +56,14 @@ TEST_CASE("decide_gate: the fault code is 8 upper-case hex digits") {
     CHECK(decide_gate(in).message.find("(exception 0x000000C0)") != std::string::npos);
 }
 
-TEST_CASE("hud_build_known: only the game exe of 1287369") {
+TEST_CASE("hud_build_known: only the game exes of 1287369 and 1317040") {
     CHECK(hud_build_known(7));
     CHECK_FALSE(hud_build_known(8));
+    // 1317040: every scope, node, window, layer and draw-list offset the editor uses was read again in its code and is
+    // the same (private research build_1317040/hud_ui.md 2.2)
+    CHECK(hud_build_known(emf::known_build_index(1317040u)));
+    CHECK_FALSE(hud_build_known(emf::known_build_index(1317040u, true)));  // the dedicated server has no HUD
+    CHECK_FALSE(hud_build_known(static_cast<int>(emf::kKnownBuildCount)));
     CHECK_FALSE(hud_build_known(5));
     CHECK_FALSE(hud_build_known(-1));
 }

@@ -11,6 +11,7 @@
 #include "core/api.h"
 #include "core/canvas.h"
 #include "core/fog_grid.h"
+#include "common/signatures.h"
 #include "core/minimap_draw.h"
 
 using namespace emf::core;
@@ -233,6 +234,28 @@ TEST_CASE("canvas draw order: what comes before the last MAP command is under th
     CHECK(canvas_first_drawn(plain, true) == 0u);
 }
 
+
+TEST_CASE("minimap: the world size and the map's shader block in UiPlayData, per game build") {
+    const MinimapLayout* a = minimap_layout(emf::known_build_index(1287369u));
+    REQUIRE(a != nullptr);
+    CHECK(a->world_w == 0x36e9d0u);
+    CHECK(a->world_h == 0x36e9d4u);
+    CHECK(a->shader_block == 0x36e9f0u);
+    // 1317040: UiPlayData grew before them (+0x35d0)
+    const MinimapLayout* b = minimap_layout(emf::known_build_index(1317040u));
+    REQUIRE(b != nullptr);
+    CHECK(b->world_w == 0x371fa0u);
+    CHECK(b->world_h == 0x371fa4u);
+    CHECK(b->shader_block == 0x371fc0u);
+    // nowhere else: the dedicated servers draw nothing, and the canvas is not called with guessed offsets
+    CHECK(minimap_layout(emf::known_build_index(1287369u, true)) == nullptr);
+    CHECK(minimap_layout(emf::known_build_index(1317040u, true)) == nullptr);
+    CHECK(minimap_layout(emf::known_build_index(1285601u)) == nullptr);
+    CHECK(minimap_layout(-1) == nullptr);
+    // without a layout the map drawing is off, also with every function there
+    minimap_draw_setup(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+    CHECK_FALSE(minimap_draw_ready());
+}
 
 TEST_CASE("minimap gate (review I2): the game's map is drawn only while the overlay showed the canvases in the last 250 ms") {
     minimap_shown_reset_for_tests();

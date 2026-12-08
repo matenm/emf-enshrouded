@@ -11,6 +11,7 @@
 
 #include "common/fnv.h"
 #include "common/seh.h"
+#include "common/signatures.h"
 #include "core/api.h"
 #include "core/canvas.h"
 #include "core/hud_editor/scale.h"
@@ -21,7 +22,7 @@ namespace emf::core {
 namespace {
 
 constexpr size_t kViewBytes = 0x270;
-constexpr uint32_t kWorldW = 0x36e9d0, kWorldH = 0x36e9d4, kShaderBlock = 0x36e9f0;
+MinimapLayout g_layout = kMinimap1287369;  // set at start (minimap_draw_setup); drawing is off without one
 
 MapCanvasFn g_canvas = nullptr;
 UiPushClipFn g_push = nullptr;
@@ -49,8 +50,8 @@ bool ui_ready(float* world_w, float* world_h) {
     void* sh8 = nullptr;
     if (!g_frame_global || !seh_read(g_frame_global, &frame, 8) || !frame || !seh_read(frame + 0xd0, &root, 8) || !root ||
         !seh_read(root, &root0, 8) || !root0 || !seh_read(root0 + 0x38, &upd, 8) || !upd ||
-        !seh_read(upd + kWorldW, world_w, 4) || !seh_read(upd + kWorldH, world_h, 4) ||
-        !seh_read(upd + kShaderBlock, &sh, 8) || !sh || !seh_read(sh + 8, &sh8, 8) || !sh8)
+        !seh_read(upd + g_layout.world_w, world_w, 4) || !seh_read(upd + g_layout.world_h, world_h, 4) ||
+        !seh_read(upd + g_layout.shader_block, &sh, 8) || !sh || !seh_read(sh + 8, &sh8, 8) || !sh8)
         return false;
     return *world_w > 100 && *world_h > 100 && *world_w < 1e6f && *world_h < 1e6f;
 }
@@ -136,7 +137,16 @@ void draw_one(size_t index, const EmfCanvas& spec, const CanvasCmd& m, float ui_
 
 }  // namespace
 
-void minimap_draw_setup(MapCanvasFn canvas, UiPushClipFn push, UiPopClipFn pop, hud::OpenFn open, hud::CloseFn close) {
+const MinimapLayout* minimap_layout(int build_index) {
+    if (build_index < 0) return nullptr;
+    if (build_index == known_build_index(1287369u, false)) return &kMinimap1287369;
+    if (build_index == known_build_index(1317040u, false)) return &kMinimap1317040;
+    return nullptr;
+}
+
+void minimap_draw_setup(MapCanvasFn canvas, UiPushClipFn push, UiPopClipFn pop, hud::OpenFn open, hud::CloseFn close,
+                        const MinimapLayout* layout) {
+    if (layout) g_layout = *layout;
     g_canvas = canvas;
     g_push = push;
     g_pop = pop;
@@ -151,7 +161,7 @@ void minimap_draw_setup(MapCanvasFn canvas, UiPushClipFn push, UiPopClipFn pop, 
             seh_read(code + 0x21, &disp, 4))
             g_frame_global = reinterpret_cast<uint8_t* const*>(code + 0x25 + disp);
     }
-    const bool ok = g_canvas && g_push && g_pop && g_open && g_close && g_frame_global;
+    const bool ok = g_canvas && g_push && g_pop && g_open && g_close && g_frame_global && layout;
     g_state.store(ok ? 1 : 0);
     set_status(ok ? "on" : "off: the map canvas, the UI clip or the scope functions are not usable on this game build");
 }

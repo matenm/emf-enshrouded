@@ -34,7 +34,8 @@ struct Gate {
 // Precedence: Server, UnknownBuild, HookFailed, Faulted, Disabled, OtherHudMod (unless allowed), On.
 Gate decide_gate(const GateInput& in);
 
-// True only for the game exe of build 1287369 (the node offsets were only checked there).
+// True only for the game exes of builds 1287369 and 1317040: the scope, node, window, layer and draw-list offsets were
+// checked there alone (1317040: every one read again in its code, none moved).
 bool hud_build_known(int build_index);
 // The build is known and both UI scope signatures are usable.
 bool hud_signatures_ready(const std::array<Resolved, kSigCount>& sigs, bool known_build, int build_index);

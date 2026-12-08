@@ -1207,8 +1207,9 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
         if (!emf::core::attribute_layouts_checked(build)) {
             for (const auto s : {emf::Sig::AttrFind, emf::Sig::AttrAdd, emf::Sig::AllocPendingHit, emf::Sig::ApplyHitToEntity})
                 g_state->sigs[static_cast<size_t>(s)].count = 0;
-            emf::logf("attributes: off: attribute_get, attribute_add and damage rely on layouts EMF checked on build 1273043 "
-                      "(game and server) only; this build is %s", known ? "one whose exe was not at hand" : "unknown");
+            emf::logf("attributes: off: attribute_get, attribute_add and damage rely on layouts EMF checked on its known "
+                      "builds from 1273043 on (game and server) only; this build is %s",
+                      known ? "one whose exe was not at hand" : "unknown");
         }
         g_state->attr_find = reinterpret_cast<emf::core::AttrFindFn>(sig(emf::Sig::AttrFind));
         g_state->attr_add = reinterpret_cast<emf::core::AttrAddFn>(sig(emf::Sig::AttrAdd));
@@ -1599,7 +1600,7 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
                     reinterpret_cast<emf::core::MapCanvasFn>(usable(Sig::MapCanvasDraw)),
                     reinterpret_cast<emf::core::UiPushClipFn>(usable(Sig::UiPushClip)),
                     reinterpret_cast<emf::core::UiPopClipFn>(usable(Sig::UiPopClip)), emf::core::hud::scope_open_original(),
-                    emf::core::hud::scope_close_original());
+                    emf::core::hud::scope_close_original(), emf::core::minimap_layout(build));
                 emf::logf("minimap: the game's map in canvases %s", emf::core::minimap_draw_status().c_str());
             } else {
                 mk.world_why = "the UI scope hooks: " + why;
@@ -1680,7 +1681,8 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
         if (!emf::is_usable(qp, known))
             off = "the QueuePush signature is not usable on this game build";
         else if (!emf::core::teleport_layouts_checked(build))
-            off = std::string("its command-buffer layout was checked on build 1273043 (game and server) only; this build is ") +
+            off = std::string("its command-buffer layout was checked on EMF's known builds from 1273043 on (game and "
+                              "server) only; this build is ") +
                   (known ? "one whose exe was not at hand" : "unknown");
         else if (g_state->system_programs.registration_closed())
             off = "mod programs are unavailable";
@@ -1729,9 +1731,19 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
             return emf::is_usable(r, known) ? r.addr : 0;
         };
         std::string off;
+        // where getPathQueryResult puts the result byte in its out record: read from the function's own end (+0x24
+        // through build 1287369, +0x22 from 1317040); not found there: off, never a guess
+        size_t result_offset = 0;
+        if (const uintptr_t get = addr(emf::Sig::GetPathQueryResult)) {
+            uint8_t code[0x100] = {};
+            if (emf::seh_read(reinterpret_cast<const void*>(get), code, sizeof code))
+                result_offset = emf::core::path_result_offset(code, sizeof code);
+        }
         if (!addr(emf::Sig::CreatePathQuery) || !addr(emf::Sig::DestroyPathQuery) ||
             !addr(emf::Sig::GetPathQueryResult) || !addr(emf::Sig::PathQueryDefaults))
             off = "its signatures are not usable on this game build";
+        else if (!result_offset)
+            off = "GetPathQueryResult's code does not show where it puts the result on this game build";
         else if (g_state->system_programs.registration_closed())
             off = "mod programs are unavailable";
         if (off.empty()) {
@@ -1740,6 +1752,7 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
             deps.fns.destroy = reinterpret_cast<decltype(deps.fns.destroy)>(addr(emf::Sig::DestroyPathQuery));
             deps.fns.get = reinterpret_cast<decltype(deps.fns.get)>(addr(emf::Sig::GetPathQueryResult));
             deps.fns.defaults = reinterpret_cast<decltype(deps.fns.defaults)>(addr(emf::Sig::PathQueryDefaults));
+            deps.result_offset = result_offset;
             deps.component = [](uint8_t* world, uint32_t hash, uint32_t entity) -> const void* {
                 return emf::core::api_table()->get_component(reinterpret_cast<EmfWorld*>(world), hash, entity, nullptr);
             };
@@ -1758,7 +1771,8 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
                                addr(emf::Sig::PathGridNodePos) && addr(emf::Sig::PathGridCellList);
             const bool grid_layout = deps.grid_layout;
             if (g_state->system_programs.add(emf::core::path_setup(std::move(deps)), true)) {
-                emf::logf("path_find: on (program %s in the server world)", emf::core::kPathProgramName);
+                emf::logf("path_find: on (program %s in the server world; the result byte at +0x%zx)",
+                          emf::core::kPathProgramName, result_offset);
                 if (!grid_layout)
                     emf::logf("path.door: off (the PathGrid guard signatures are not usable on this game build)");
                 g_state->dispatcher.subscribe_tick([](EmfWorld* w, void*) {
@@ -1780,6 +1794,9 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
             return emf::is_usable(r, known) ? r.addr : 0;
         };
         emf::core::BlockGlueDeps deps;
+        // the kernel's operation record as this build lays it out (null: EMF did not read it there)
+        deps.op_layout = emf::core::block_op_layout(build);
+        const bool op_known = deps.op_layout != nullptr;
         deps.fns.kernel = reinterpret_cast<decltype(deps.fns.kernel)>(addr(emf::Sig::BlockKernel));
         deps.fns.region_read = reinterpret_cast<decltype(deps.fns.region_read)>(addr(emf::Sig::VoxelRegionRead));
         deps.fns.config_find = reinterpret_cast<decltype(deps.fns.config_find)>(addr(emf::Sig::BuildingConfigFind));
@@ -1809,6 +1826,8 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
         std::string off;
         if (!deps.fns.kernel || !deps.fns.config_find)
             off = "the BlockKernel or BuildingConfigFind signature is not usable on this game build";
+        else if (!op_known)
+            off = "the kernel's operation record is not known on this game build";
         else if (!addr(emf::Sig::IterBegin))
             off = "the IterBegin signature is not usable on this game build";
         else if (g_state->system_programs.registration_closed())
@@ -1826,8 +1845,8 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
             }
         }
         if (!off.empty()) {
-            emf::core::blocks_stop(off.find("signature") != std::string::npos ? "not available on this game version"
-                                                                               : "off (" + off + ")");
+            const bool build_lacks = off.find("signature") != std::string::npos || !op_known;
+            emf::core::blocks_stop(build_lacks ? "not available on this game version" : "off (" + off + ")");
             emf::logf("breaking blocks: off (%s)", off.c_str());
         }
     }
@@ -1974,7 +1993,9 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
         gd.log = [](const std::string& line) { emf::logf("%s", line.c_str()); };
         gd.save_file = [](const std::string& text) { return g_ws && g_ws->file.save(text); };
         g_ws->glue = std::make_unique<emf::core::ws::Glue>(g_ws->state, std::move(gd));
-        g_ws->state.require_plausible_base(!known);  // a build EMF does not know: check the struct looks right first
+        // a build EMF does not know: check the struct looks right first. Also on 1317040, whose GameSettings lost a
+        // field (fishingDifficulty) and was not yet seen in game.
+        g_ws->state.require_plausible_base(!known || g_state->exe.build_number == 1317040u);
         g_ws->service = std::make_unique<emf::core::ws::Service>(
             g_ws->state, emf::core::ws::ServiceDeps{&server_game_settings, [] { return g_state->server_session.load(); },
                                                     [] { return g_ws && g_ws->glue->sync_ok(); },

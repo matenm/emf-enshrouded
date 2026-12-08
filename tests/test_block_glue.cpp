@@ -344,6 +344,7 @@ struct Fixture {
         singles.plant(w, "ecs::ServerSnappingSystem", g_snapping);
         w.put<uint8_t>(off::kKind, EMF_WORLD_SERVER);
         BlockGlueDeps d;
+        d.op_layout = block_op_layout(emf::known_build_index(1287369u));
         d.fns.kernel = with_kernel ? f_kernel : nullptr;
         d.fns.config_find = f_config;
         d.fns.region_read = with_region ? f_region : nullptr;
@@ -407,6 +408,88 @@ struct Fixture {
 
 }  // namespace
 
+TEST_CASE("block glue: the kernel's operation record per game build; unknown where EMF did not read it") {
+    // through 1287369 (the older known builds keep what they had)
+    for (const uint32_t n : {1269579u, 1273043u, 1283531u, 1285601u, 1287369u}) {
+        CAPTURE(n);
+        const BlockOpLayout* l = block_op_layout(emf::known_build_index(n));
+        REQUIRE(l != nullptr);
+        CHECK(l->efficiency == 0x0F8);
+        CHECK(l->blueprint_items == 0x100);
+        CHECK(l->balancing == 0x118);
+        CHECK(l->snapping == 0x120);
+        CHECK(l->damage_store == 0x128);
+        CHECK(l->editor == 0x130);
+        CHECK(l->layer == 0x148);
+    }
+    CHECK(block_op_layout(emf::known_build_index(1287369u, true)) == block_op_layout(emf::known_build_index(1287369u)));
+    // 1317040, game and dedicated server: the record lost 0x10 bytes between +0x38 and +0xD8
+    for (const bool server : {false, true}) {
+        const BlockOpLayout* l = block_op_layout(emf::known_build_index(1317040u, server));
+        REQUIRE(l != nullptr);
+        CHECK(l->efficiency == 0x0E8);
+        CHECK(l->blueprint_items == 0x0F0);
+        CHECK(l->balancing == 0x108);
+        CHECK(l->snapping == 0x110);
+        CHECK(l->damage_store == 0x118);
+        CHECK(l->editor == 0x120);
+        CHECK(l->layer == 0x138);
+    }
+    // a build EMF does not know: no layout, breaking is off there (the kernel must never get a guessed record)
+    CHECK(block_op_layout(-1) == nullptr);
+    CHECK(block_op_layout(static_cast<int>(emf::kKnownBuildCount)) == nullptr);
+}
+
+TEST_CASE("block glue: without the build's operation record breaking is off, with the kernel's signature found") {
+    BlockGlueDeps d;
+    d.fns.kernel = f_kernel;
+    d.fns.config_find = f_config;
+    d.log = [](const std::string&) {};
+    d.now_ms = [] { return g_now; };
+    blocks_setup(d);  // op_layout stays null
+    CHECK(blocks_unavailable_why() == "not available on this game version");
+    EmfBreakBlocks r{};
+    r.size = sizeof r;
+    std::string why;
+    CHECK(blocks_request(r, nullptr, nullptr, &why) == 0u);
+    CHECK(why == "not available on this game version");
+    blocks_stop();
+}
+
+TEST_CASE("block glue: fill_block_op on build 1317040 writes the fields 0x10 lower") {
+    BlockHandles h;
+    h.program_context = reinterpret_cast<void*>(0x1000);
+    h.voxel_data = reinterpret_cast<void*>(0x2000);
+    h.editor = reinterpret_cast<void*>(0x3000);
+    h.damage_store = reinterpret_cast<void*>(0x4000);
+    h.snapping = reinterpret_cast<void*>(0x5000);
+    h.efficiency = reinterpret_cast<void*>(0x6000);
+    h.blueprint_items = reinterpret_cast<void*>(0x7000);
+    h.balancing = reinterpret_cast<void*>(0x8000);
+    alignas(16) uint8_t op[kBlockOpBytes];
+    std::memset(op, 0xCC, sizeof op);
+    fill_block_op(op, h, false, kBlockOp1317040);
+    CHECK(get<uint64_t>(op, 0x000) == 0x1000);
+    CHECK(get<uint64_t>(op, 0x030) == 0x2000);
+    CHECK(get<uint64_t>(op, 0x0E8) == 0x6000);
+    CHECK(get<uint64_t>(op, 0x0F0) == 0x7000);
+    CHECK(get<uint64_t>(op, 0x108) == 0x8000);
+    CHECK(get<uint64_t>(op, 0x110) == 0x5000);  // the snap collect returns before anything else when this is null
+    CHECK(get<uint64_t>(op, 0x118) == 0x4000);
+    CHECK(get<uint64_t>(op, 0x120) == 0x3000);
+    CHECK(get<uint64_t>(op, 0x128) == 0);  // 1287369's damage store and editor places stay empty
+    CHECK(get<uint64_t>(op, 0x130) == 0);
+    CHECK(op[0x138] == 1);
+    CHECK(op[0x148] == 0);
+    CHECK(op[0x141] == 0);  // the replay flag
+    size_t nonzero = 0;
+    for (size_t i = 0; i < kBlockOpBytes; ++i) nonzero += op[i] != 0;
+    CHECK(nonzero <= 8 * 9 + 1);
+    fill_block_op(op, h, true, kBlockOp1317040);
+    CHECK(get<uint64_t>(op, 0x118) == 0);  // instant: no damage store
+    CHECK(get<uint64_t>(op, 0x120) == 0x3000);
+}
+
 TEST_CASE("block glue: fill_block_op writes exactly the fields the kernel reads") {
     BlockHandles h;
     h.program_context = reinterpret_cast<void*>(0x1000);
@@ -419,7 +502,7 @@ TEST_CASE("block glue: fill_block_op writes exactly the fields the kernel reads"
     h.balancing = reinterpret_cast<void*>(0x8000);
     alignas(16) uint8_t op[kBlockOpBytes];
     std::memset(op, 0xCC, sizeof op);
-    fill_block_op(op, h, false);
+    fill_block_op(op, h, false, kBlockOp1287369);
     CHECK(get<uint64_t>(op, 0x000) == 0x1000);
     CHECK(get<uint64_t>(op, 0x030) == 0x2000);
     CHECK(get<uint64_t>(op, 0x038) == 0);
@@ -436,7 +519,7 @@ TEST_CASE("block glue: fill_block_op writes exactly the fields the kernel reads"
     size_t nonzero = 0;
     for (size_t i = 0; i < kBlockOpBytes; ++i) nonzero += op[i] != 0;
     CHECK(nonzero <= 8 * 9 + 1);  // the nine pointers and the layer byte, nothing else
-    fill_block_op(op, h, true);
+    fill_block_op(op, h, true, kBlockOp1287369);
     CHECK(get<uint64_t>(op, 0x128) == 0);  // instant: no damage store
 }
 

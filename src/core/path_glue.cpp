@@ -12,6 +12,7 @@
 
 #include "common/offsets.h"
 #include "common/seh.h"
+#include "common/sigscan.h"
 #include "core/path_grid.h"
 
 namespace emf::core {
@@ -20,7 +21,8 @@ namespace {
 constexpr size_t kJobCmdBuffer = 0x08;    // ProgramContext -> job; cmdbuf = *(job + 8)
 constexpr size_t kResultBytes = 0x28;     // getPathQueryResult's out: points +0, count +8, door entities +0x10,
                                           // their count +0x18 (one u32 per point; private path_doors_2026-11-14.md
-                                          // section 6), result +0x24
+                                          // section 6), a counter +0x20 (u32; u16 from build 1317040), the
+                                          // result byte +0x24 (+0x22 from 1317040): g_deps.result_offset
 constexpr size_t kGamePointBytes = 0x10;  // float x, y, z, u8 move at +0xC
 constexpr size_t kMaxGamePoints = 4096;   // read at most (the service keeps 512)
 
@@ -214,7 +216,7 @@ void path_program(void* ctx, void*) {
         }
         if (!ok) return a;
         a.done = true;
-        a.game_result = out[0x24];
+        a.game_result = out[g_deps.result_offset];
         const uint8_t* pts = nullptr;
         uint64_t count = 0;
         std::memcpy(&pts, out, 8);
@@ -255,10 +257,24 @@ void path_program(void* ctx, void*) {
 }
 }  // namespace
 
+uint32_t path_result_offset(const uint8_t* code, size_t size) {
+    // movzx eax, byte [rdx+disp32]; mov [rdi+disp8], al; mov al, 1; mov rbx, [rsp+30h]; mov rsi, [rsp+38h];
+    // add rsp, 20h; pop rdi; ret
+    static const Pattern tail = parse_pattern(
+        "0F B6 82 ?? ?? 00 00 88 47 ?? B0 01 48 8B 5C 24 30 48 8B 74 24 38 48 83 C4 20 5F C3");
+    constexpr size_t kStoreDisp = 9;
+    if (!code || size < tail.bytes.size()) return 0;
+    const ScanResult r = scan(std::span<const uint8_t>(code, size), 0, tail);
+    if (r.count != 1) return 0;
+    const uint8_t at = code[r.first + kStoreDisp];
+    return at == 0x24 || at == 0x22 ? at : 0;
+}
+
 ProgramSpec path_setup(PathGlueDeps deps) {
     g_deps = std::move(deps);
     g_service = std::make_unique<PathService>();
-    g_on = g_deps.fns.create && g_deps.fns.destroy && g_deps.fns.get && g_deps.fns.defaults;
+    g_on = g_deps.fns.create && g_deps.fns.destroy && g_deps.fns.get && g_deps.fns.defaults &&
+           (g_deps.result_offset == 0x24 || g_deps.result_offset == 0x22);
     g_last_run_ms = 0;
     g_waiting_since = 0;
     g_watchdog_said = false;

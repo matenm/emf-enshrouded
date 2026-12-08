@@ -16,9 +16,22 @@ using MapCanvasFn = void (*)(void* scope, const void* view);
 using UiPushClipFn = void (*)(void* layer, const float* rect, char intersect);
 using UiPopClipFn = void (*)(void* layer);
 
-// Start-up: the functions (null: no map drawing on this build) and the UI frame context's global (read from
-// MapCanvasDraw's code at +0x1e: mov r8, [rip + disp32]).
-void minimap_draw_setup(MapCanvasFn canvas, UiPushClipFn push, UiPopClipFn pop, hud::OpenFn open, hud::CloseFn close);
+// What the canvas reads in UiPlayData without a check of its own, per game build: the world's size (two floats) and
+// the map's shader block. Build 1317040's UiPlayData grew before them (+0x35d0; private research
+// build_1317040/hud_ui.md section 4).
+struct MinimapLayout {
+    uint32_t world_w, world_h, shader_block;
+};
+inline constexpr MinimapLayout kMinimap1287369{0x36e9d0, 0x36e9d4, 0x36e9f0};
+inline constexpr MinimapLayout kMinimap1317040{0x371fa0, 0x371fa4, 0x371fc0};
+// The layout on this known build's game exe (index into known_builds()), or null: the builds whose UiPlayData EMF did
+// not read, the dedicated servers, an unknown build.
+const MinimapLayout* minimap_layout(int build_index);
+
+// Start-up: the functions and the build's layout (null: no map drawing on this build) and the UI frame context's
+// global (read from MapCanvasDraw's code at +0x1e: mov r8, [rip + disp32]).
+void minimap_draw_setup(MapCanvasFn canvas, UiPushClipFn push, UiPopClipFn pop, hud::OpenFn open, hud::CloseFn close,
+                        const MinimapLayout* layout);
 bool minimap_draw_ready();
 // The UI thread, inside doPlayStateUi() just before its close.
 void minimap_draw_in_play_ui();

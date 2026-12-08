@@ -15,7 +15,7 @@
 
 namespace emf::core::hud {
 
-// Build 1287369: the bars' data in the widget (health, mana, stamina), and the game's gap between two bars (units).
+// Builds 1287369 and 1317040: the bars' data in the widget (health, mana, stamina), and the game's gap between two bars (units).
 constexpr uintptr_t kBarDataFirst = 0x18, kBarDataStride = 0xd8;
 constexpr float kBarGap = 6.0f;
 
