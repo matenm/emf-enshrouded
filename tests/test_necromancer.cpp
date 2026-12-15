@@ -718,6 +718,47 @@ TEST_CASE("necromancer: a bone golem keeps 2x the game's base health") {
     CHECK(h.dataStorage[3] == 120);  // 120 + 120 = 2 x 120
 }
 
+// ---- kinds (the undead pack): the ten undead on game bodies ----
+TEST_CASE("necromancer: each of the undead pack's ten humanoids is its own kind, raised by id or name, saved and on the wheel") {
+    struct Kind { const char* id; const char* name; const char* title; const char* plural; const char* guid; int cap; int mana; };
+    const Kind kinds[] = {
+        {"hulk", "grave hulk", "Grave Hulk", "Grave Hulks", "97371de7-9180-4303-979c-64dc62fc3eed", 1, 60},
+        {"barrow", "barrow giant", "Barrow Giant", "Barrow Giants", "7cfac059-fdd4-42c4-a3bc-ba0b9344025d", 1, 60},
+        {"ghoul", "ghoul", "Ghoul", "Ghouls", "38824674-bd20-43c4-bad1-2b637f37607f", 2, 30},
+        {"draugr", "draugr", "Draugr", "Draugar", "3e78e1f6-f7e0-4135-b497-779ecf28e4fd", 2, 35},
+        {"mummy", "mummy", "Mummy", "Mummies", "a101e950-e417-4b38-b07c-bba76e117333", 1, 40},
+        {"revenant", "revenant", "Revenant", "Revenants", "f5f1452c-3ce1-463f-ad45-3a7447aebab4", 1, 40},
+        {"deathknight", "death knight", "Death Knight", "Death Knights", "219b8da9-1952-4323-9de6-7effbbaea829", 1, 70},
+        {"warden", "grave warden", "Grave Warden", "Grave Wardens", "38260a97-aaa8-43f8-a5f2-5562b14eec4f", 1, 70},
+        {"banshee", "banshee", "Banshee", "Banshees", "a28d8513-4e9a-4b0a-a36e-a427d7261d8c", 1, 40},
+        {"hag", "grave hag", "Grave Hag", "Grave Hags", "ace4bf3b-6efc-4469-96c9-3d814abe58e8", 1, 40},
+    };
+    for (const Kind& k : kinds) {
+        CAPTURE(k.id);
+        NecroRig n;
+        n.spawnable(4);
+        const std::string rises = std::string("A ") + k.name + " rises (1/" + std::to_string(k.cap) + ")";
+        const std::string raise = n.reply(std::string("necromancer.raise ") + k.id);
+        CHECK_MESSAGE(raise.find(rises) != std::string::npos, raise);
+        REQUIRE(n.r.fake.spawns.size() == 1);
+        CHECK(guid_of(n.r.fake.spawns[0].guid) == k.guid);
+        CHECK(n.added(1, EMF_ATTR_MANA, -k.mana));
+        CHECK(n.faction(1234) == kAlly);
+        const std::string list = n.reply("necromancer.list");
+        CHECK_MESSAGE(list.find(std::string(k.plural) + " 1/" + std::to_string(k.cap)) != std::string::npos, list);
+        n.seconds(2);
+        CHECK(n.saved().find(std::string("k 0x00000000000000aa ") + k.id + " 1") != std::string::npos);
+        press_key(n, VK_F2);
+        REQUIRE(n.r.fake.wheels.size() == 1);
+        const std::string item = std::string("Raise ") + k.title + " (1/" + std::to_string(k.cap) + ")";
+        CHECK(item_at(n.r.fake.wheels[0].items, item.c_str()) >= 0);
+        CHECK(item_at(n.r.fake.wheels[0].items, (std::string("Dismiss ") + k.title).c_str()) >= 0);
+        const std::string gone = n.reply(std::string("necromancer dismiss ") + k.name);  // by its name, two words for some
+        CHECK_MESSAGE(gone.find("Dismiss what?") == std::string::npos, gone);
+        CHECK(n.reply("necromancer.list").find(std::string(k.plural) + " 0/" + std::to_string(k.cap)) != std::string::npos);
+    }
+}
+
 // ---- kinds (the undead pack): the Bone Wolf ----
 namespace {
 constexpr const char* kBoneWolf = "a6cec2a9-fc9e-4e40-8ea5-bef4aa716603";

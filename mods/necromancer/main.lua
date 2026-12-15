@@ -1,4 +1,4 @@
--- Necromancer: raise skeleton warriors (and, with the undead pack, a lich, a bone golem and bone wolves) that stay and
+-- Necromancer: raise skeleton warriors (and, with the undead pack, a lich, a bone golem, bone wolves and ten more undead) that stay and
 -- follow you; cast raging spirits that rush your foe.
 -- Tests: tests/test_necromancer.cpp.
 local minions_mod = require("minions")
@@ -11,6 +11,16 @@ local SKELETON = "b3e66f3b-7b13-4fa0-a68c-d2a41d8c84d9"  -- Enemy_Skeleton_Melee
 local LICH = "c4e1a7d2-6b3f-4d8e-9a10-5f2b7c3d9e02"      -- Necromancer_Lich (emf_necromancer_undead: a skeleton mage copy)
 local GOLEM = "e7b3c9d1-2a4f-4e6b-8c15-9d2f4a6b8e02"     -- Necromancer_BoneGolem (the undead pack: a heavy skeleton copy)
 local BONE_WOLF = "a6cec2a9-fc9e-4e40-8ea5-bef4aa716603" -- Necromancer_BoneWolf (the undead pack: a wolf copy)
+local GRAVE_HULK = "97371de7-9180-4303-979c-64dc62fc3eed"  -- Necromancer_GraveHulk (the undead pack: a Vukah elite copy)
+local BARROW_GIANT = "7cfac059-fdd4-42c4-a3bc-ba0b9344025d"  -- Necromancer_BarrowGiant (the undead pack: a Vukah elite copy)
+local GHOUL = "38824674-bd20-43c4-bad1-2b637f37607f"  -- Necromancer_Ghoul (the undead pack: a scavenger bully copy)
+local DRAUGR = "3e78e1f6-f7e0-4135-b497-779ecf28e4fd"  -- Necromancer_Draugr (the undead pack: a scavenger bully copy)
+local MUMMY = "a101e950-e417-4b38-b07c-bba76e117333"  -- Necromancer_Mummy (the undead pack: a scavenger bully copy)
+local REVENANT = "f5f1452c-3ce1-463f-ad45-3a7447aebab4"  -- Necromancer_Revenant (the undead pack: a scavenger bully copy)
+local DEATH_KNIGHT = "219b8da9-1952-4323-9de6-7effbbaea829"  -- Necromancer_DeathKnight (the undead pack: a skeleton knight copy)
+local GRAVE_WARDEN = "38260a97-aaa8-43f8-a5f2-5562b14eec4f"  -- Necromancer_GraveWarden (the undead pack: a skeleton knight copy)
+local BANSHEE = "a28d8513-4e9a-4b0a-a36e-a427d7261d8c"  -- Necromancer_Banshee (the undead pack: a skeleton mage copy)
+local GRAVE_HAG = "ace4bf3b-6efc-4469-96c9-3d814abe58e8"  -- Necromancer_GraveHag (the undead pack: a skeleton mage copy)
 local SPIRIT = "442ac9a3-ea47-4129-878d-73659f94f9d4"    -- Player_Companion_FlyingSkull
 local SPIRIT_AIM_M, SPIRIT_NEAR_M = 30, 12
 local ATTACK_RANGE_M, HIT_MEMORY_S = 40, 10
@@ -46,6 +56,26 @@ local KINDS = {
 	  cap = "golem_cap", mana = "golem_mana_pct", health_mul = 2, pack = "the Necromancer undead pack" },
 	{ id = "wolf", name = "bone wolf", title = "Bone Wolf", plural = "Bone Wolves", template = BONE_WOLF,
 	  cap = "wolf_cap", mana = "wolf_mana_pct", health_mul = 1.5, pack = "the Necromancer undead pack" },
+	{ id = "hulk", name = "grave hulk", title = "Grave Hulk", plural = "Grave Hulks", template = GRAVE_HULK,
+	  cap = "hulk_cap", mana = "hulk_mana_pct", health_mul = 2, pack = "the Necromancer undead pack" },
+	{ id = "barrow", name = "barrow giant", title = "Barrow Giant", plural = "Barrow Giants", template = BARROW_GIANT,
+	  cap = "barrow_cap", mana = "barrow_mana_pct", health_mul = 2, pack = "the Necromancer undead pack" },
+	{ id = "ghoul", name = "ghoul", title = "Ghoul", plural = "Ghouls", template = GHOUL,
+	  cap = "ghoul_cap", mana = "ghoul_mana_pct", health_mul = 1.5, pack = "the Necromancer undead pack" },
+	{ id = "draugr", name = "draugr", title = "Draugr", plural = "Draugar", template = DRAUGR,
+	  cap = "draugr_cap", mana = "draugr_mana_pct", health_mul = 1.5, pack = "the Necromancer undead pack" },
+	{ id = "mummy", name = "mummy", title = "Mummy", plural = "Mummies", template = MUMMY,
+	  cap = "mummy_cap", mana = "mummy_mana_pct", health_mul = 1.5, pack = "the Necromancer undead pack" },
+	{ id = "revenant", name = "revenant", title = "Revenant", plural = "Revenants", template = REVENANT,
+	  cap = "revenant_cap", mana = "revenant_mana_pct", health_mul = 1.5, pack = "the Necromancer undead pack" },
+	{ id = "deathknight", name = "death knight", title = "Death Knight", plural = "Death Knights", template = DEATH_KNIGHT,
+	  cap = "deathknight_cap", mana = "deathknight_mana_pct", pack = "the Necromancer undead pack" },
+	{ id = "warden", name = "grave warden", title = "Grave Warden", plural = "Grave Wardens", template = GRAVE_WARDEN,
+	  cap = "warden_cap", mana = "warden_mana_pct", pack = "the Necromancer undead pack" },
+	{ id = "banshee", name = "banshee", title = "Banshee", plural = "Banshees", template = BANSHEE,
+	  cap = "banshee_cap", mana = "banshee_mana_pct", health_mul = 1.5, pack = "the Necromancer undead pack" },
+	{ id = "hag", name = "grave hag", title = "Grave Hag", plural = "Grave Hags", template = GRAVE_HAG,
+	  cap = "hag_cap", mana = "hag_mana_pct", health_mul = 1.5, pack = "the Necromancer undead pack" },
 }
 
 minions = minions_mod.new({ setting = setting, now = now, tell = tell, save = save, kinds = KINDS })
@@ -179,8 +209,8 @@ local function command(word, help, action)
 	word_list[#word_list + 1] = word
 end
 
-command("raise", "[skeleton|lich|golem|wolf]: raise a skeleton warrior (or, with the undead pack, a lich, a bone golem "
-	.. "or a bone wolf) beside you (mana)", actions.raise)
+command("raise", "[skeleton|lich|golem|wolf|...]: raise a skeleton warrior (or, with the undead pack, one of its undead: "
+	.. "raise ? names them) beside you (mana)", actions.raise)
 command("spirits", ": raging spirits rush the creature you look at, or the nearest foe (mana)", actions.spirits)
 command("list", ": your undead", actions.list)
 command("gather", ": your undead come to you (also after aside)", actions.gather)
@@ -190,7 +220,7 @@ command("aside", ": your undead step aside (leave for now) or come back; while y
 		if not account then return "Your account is not known yet." end
 		return minions:toggle_aside(world, account, player)
 	end)
-command("dismiss", "[skeleton|lich|golem|wolf|all]: one undead of that kind returns to the ground (the newest); nothing or "
+command("dismiss", "[skeleton|lich|golem|wolf|...|all]: one undead of that kind returns to the ground (the newest); nothing or "
 	.. "all: every one", actions.dismiss)
 
 emf.command(emf.id, "<word>: " .. table.concat(word_list, ", "), function(world, args)
