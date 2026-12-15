@@ -163,7 +163,11 @@ for _, c in ipairs(require("creatures")) do
 		{ type = "keen::ecs::AnimationGraphResourceComponent2", value = { animationGraph = "source-graph" } },
 		-- the game wolf's attribute storage (DamageMod: value, base, multiplier, adder; Movement: 18 speeds)
 		{ type = "keen::ecs::DamageMod", value = { dataStorage = { 0, 0.5, 1, 0 } } },
-		{ type = "keen::ecs::Movement", value = { dataStorage = { 0, 1, 0.5, 2.3, 6, 10, 1.8, 0, 2.3, 3.6, 1, 1, 2, 3.5, 2, 3.5, 1, 1 } } } }
+		{ type = "keen::ecs::Movement", value = { dataStorage = { 0, 1, 0.5, 2.3, 6, 10, 1.8, 0, 2.3, 3.6, 1, 1, 2, 3.5, 2, 3.5, 1, 1 } } },
+		-- what the template carries: a helmet on the head and a weapon in the hand
+		{ type = "keen::ecs::SubEntities", value = { subEntities = {
+			{ templateRef = "11111111-1111-4111-8111-111111111111", slot = "Head" },
+			{ templateRef = "22222222-2222-4222-8222-222222222222", slot = "HandR" } } } } }
 	if os.getenv("MOCK_NO_ARSENAL") ~= "1" then
 		comps[#comps + 1] = { type = "keen::ecs::EnemyArsenalReference", value = { arsenal = MOCK_ARSENAL } }
 	end
@@ -245,7 +249,7 @@ local function show_template(t)
 			local text = num(v)
 			if type(v) == "table" then
 				local parts = {}
-				for _, x in ipairs(v) do parts[#parts + 1] = num(x) end
+				for _, x in ipairs(v) do parts[#parts + 1] = type(x) == "table" and tostring(x.templateRef) or num(x) end
 				text = table.concat(parts, " ")
 			end
 			print(string.format("template %s %s %s %s", t.data.name, comp.type, k, text))
