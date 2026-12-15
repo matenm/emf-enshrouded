@@ -893,6 +893,10 @@ TEST_CASE("teleport: QueuePush is a signature with a checked RVA on both exes of
     // 1317040: queuePush, the record header, kinds 3, 4 and 0x10, Teleport, TeleportCount and the Actor ready bit were
     // read again on both exes (private research build_1317040/path_voxel_teleport.md section 3)
     CHECK(d->rva[static_cast<size_t>(emf::known_build_index(1317040u))] == 0x964bc0u);
+    // 1326332 (a hotfix): queuePush is 1317040's instruction for instruction on the server, moved as a whole on the game
+    CHECK(d->rva[static_cast<size_t>(emf::known_build_index(1326332u))] == 0x964ff0u);
+    CHECK(teleport_layouts_checked(emf::known_build_index(1326332u)));
+    CHECK(teleport_layouts_checked(emf::known_build_index(1326332u, true)));
     CHECK(d->rva[static_cast<size_t>(emf::known_build_index(1317040u, true))] == 0x5fdad0u);
     CHECK(teleport_layouts_checked(emf::known_build_index(1317040u)));
     CHECK(teleport_layouts_checked(emf::known_build_index(1317040u, true)));

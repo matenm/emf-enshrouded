@@ -67,7 +67,8 @@ struct BlockOpLayout {
 inline constexpr BlockOpLayout kBlockOp1287369{0x0F8, 0x100, 0x118, 0x120, 0x128, 0x130, 0x148};
 inline constexpr BlockOpLayout kBlockOp1317040{0x0E8, 0x0F0, 0x108, 0x110, 0x118, 0x120, 0x138};
 // The record's layout on this known build (index into known_builds(); game and dedicated server alike): 1317040's
-// there, the older one on every build before it (as they always had). Null on a build EMF does not know: the record
+// there and on every build after it in the table (1326332: the kernel reads the same offsets), the older one on every
+// build before it (as they always had). Null on a build EMF does not know: the record
 // is not known there and breaking stays off.
 const BlockOpLayout* block_op_layout(int build_index);
 

@@ -247,6 +247,9 @@ TEST_CASE("minimap: the world size and the map's shader block in UiPlayData, per
     CHECK(b->world_w == 0x371fa0u);
     CHECK(b->world_h == 0x371fa4u);
     CHECK(b->shader_block == 0x371fc0u);
+    // 1326332 (a hotfix): its code reads and writes the three at the same offsets
+    CHECK(minimap_layout(emf::known_build_index(1326332u)) == b);
+    CHECK(minimap_layout(emf::known_build_index(1326332u, true)) == nullptr);
     // nowhere else: the dedicated servers draw nothing, and the canvas is not called with guessed offsets
     CHECK(minimap_layout(emf::known_build_index(1287369u, true)) == nullptr);
     CHECK(minimap_layout(emf::known_build_index(1317040u, true)) == nullptr);

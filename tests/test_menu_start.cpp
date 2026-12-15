@@ -232,6 +232,9 @@ TEST_CASE("load_world layout: 1273043's and 1283531's game exes; build 1283531's
     REQUIRE(emf::known_build_index(1317040) >= 0);
     CHECK_FALSE(menu_app_layout(emf::known_build_index(1317040)).has_value());
     CHECK_FALSE(menu_app_layout(emf::known_build_index(1317040, true)).has_value());
+    REQUIRE(emf::known_build_index(1326332) >= 0);  // the same on the hotfix after it
+    CHECK_FALSE(menu_app_layout(emf::known_build_index(1326332)).has_value());
+    CHECK_FALSE(menu_app_layout(emf::known_build_index(1326332, true)).has_value());
     // the dedicated servers have no menu; 1269579 and unknown builds were never checked
     CHECK_FALSE(menu_app_layout(emf::known_build_index(1273043, true)).has_value());
     CHECK_FALSE(menu_app_layout(emf::known_build_index(1283531, true)).has_value());

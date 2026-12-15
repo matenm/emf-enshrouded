@@ -30,8 +30,9 @@ struct Clock {
     float scale = 1.0f;          // +0x20 the game's speed (1 by day; the night skip raises it at night)
 };
 
-// The Daytime's fields were checked on this game build: one EMF knows, through 1287369. Build 1317040 (the update of
-// 2026-12-02) is known to EMF, but its Daytime was not read again: the mod stays idle there until it is.
+// The Daytime's fields were checked on this game build: one EMF knows, through 1287369. Builds 1317040 (the update of
+// 2026-12-02) and 1326332 (the game's Hotfix 9) are known to EMF, but their Daytime was not read again: the mod stays
+// idle there.
 inline bool clock_checked(bool known, uint32_t build_number) { return known && build_number != 0 && build_number <= 1287369u; }
 
 // Plausible numbers only (a game update that moved the fields reads nonsense: then the mod does nothing).

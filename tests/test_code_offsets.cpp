@@ -394,3 +394,15 @@ TEST_CASE("code offset table: build 1317040's save state, load flag and tick fie
         CHECK(all[static_cast<size_t>(CodeOffset::StorageTick)].value[b] == 0x4DCu);
     }
 }
+
+TEST_CASE("code offset table: build 1326332 (a hotfix) has 1317040's value in every row, on both exes") {
+    const size_t c40 = static_cast<size_t>(known_build_index(1317040)), s40 = static_cast<size_t>(known_build_index(1317040, true));
+    const int c = known_build_index(1326332), s = known_build_index(1326332, true);
+    REQUIRE(c >= 0);
+    REQUIRE(s >= 0);
+    for (const auto& d : all_code_offsets()) {
+        CAPTURE(d.name);
+        CHECK(d.value[static_cast<size_t>(c)] == d.value[c40]);
+        CHECK(d.value[static_cast<size_t>(s)] == d.value[s40]);
+    }
+}

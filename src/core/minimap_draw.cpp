@@ -141,6 +141,7 @@ const MinimapLayout* minimap_layout(int build_index) {
     if (build_index < 0) return nullptr;
     if (build_index == known_build_index(1287369u, false)) return &kMinimap1287369;
     if (build_index == known_build_index(1317040u, false)) return &kMinimap1317040;
+    if (build_index == known_build_index(1326332u, false)) return &kMinimap1317040;  // a hotfix: the same three
     return nullptr;
 }
 

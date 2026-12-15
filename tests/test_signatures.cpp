@@ -30,10 +30,10 @@ TEST_CASE("resolve_one: the expected RVA is the detected build's own") {
     CHECK(is_usable(resolve_one(text, 0x1000, 0x0, kDef, -1), false));  // ...but a unique match is still usable
 }
 
-TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601, 1287369 and 1317040, and the dedicated servers of 1273043, 1283531, 1285601, 1287369 and 1317040, by sha256") {
+TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601, 1287369, 1317040 and 1326332, and the dedicated servers of 1273043, 1283531, 1285601, 1287369, 1317040 and 1326332, by sha256") {
     auto builds = known_builds();
     REQUIRE(builds.size() == kKnownBuildCount);
-    REQUIRE(kKnownBuildCount == 11);
+    REQUIRE(kKnownBuildCount == 13);
     CHECK(builds[0].number == 1269579u);
     CHECK_FALSE(builds[0].server);
     CHECK(builds[1].number == 1273043u);
@@ -56,6 +56,10 @@ TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601, 1287369 and 
     CHECK_FALSE(builds[9].server);
     CHECK(builds[10].number == 1317040u);
     CHECK(builds[10].server);
+    CHECK(builds[11].number == 1326332u);  // Hotfix 9 of 2026-12-15 (game git 61732d6776e2)
+    CHECK_FALSE(builds[11].server);
+    CHECK(builds[12].number == 1326332u);
+    CHECK(builds[12].server);
     CHECK(find_known_build("82e5020a8736348cd0374f004b2f5e5ef456b5bd27aa5420df34c7dd241cfeeb") == 0);
     CHECK(find_known_build("d64966e23b1a458ee6f147bcbceac0b577fa7e39a212f371287d8cc119817882") == 1);
     CHECK(find_known_build("d7baa768eb00aa895d9f5a1cd8747ccf66858c7b542f50983092b2e3261588ee") == 2);
@@ -67,6 +71,8 @@ TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601, 1287369 and 
     CHECK(find_known_build("f0d824be7fcd48ebfe2458ff5c28da26060c2074e3ec1fcac587e5a1d508aeb2") == 8);
     CHECK(find_known_build("12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33") == 9);
     CHECK(find_known_build("3eda8e4e573afc5cea38620d1cc00edfc9944ccab1dc2a9fe8360dfe7c3ed956") == 10);
+    CHECK(find_known_build("189a2b130a91ebcd87a5735c48e54ec6f6e29f8c91db6d49c3fece672add8478") == 11);
+    CHECK(find_known_build("8fbc801bcbe6645cf0a37f8f98a7d9352e475506bb7118640f55e9037814a427") == 12);
     CHECK(find_known_build("") == -1);
     CHECK(find_known_build("D64966E23B1A458EE6F147BCBCEAC0B577FA7E39A212F371287D8CC119817882") == 1);  // any case
     CHECK(find_known_build("0000000000000000000000000000000000000000000000000000000000000000") == -1);
@@ -80,6 +86,9 @@ TEST_CASE("known builds: client 1269579, 1273043, 1283531, 1285601, 1287369 and 
     CHECK(known_build_index(1287369, true) == 8);
     CHECK(known_build_index(1317040) == 9);
     CHECK(known_build_index(1317040, true) == 10);
+    CHECK(known_build_index(1326332) == 11);
+    CHECK(known_build_index(1326332, true) == 12);
+    CHECK(known_build_index(1321983) == -1);  // the hotfix between the two: its exes were not at hand
     CHECK(known_build_index(1269579, true) == -1);
     CHECK(known_build_index(1) == -1);
 }
@@ -190,6 +199,47 @@ TEST_CASE("signature table: build 1317040's RVAs, game and dedicated server (the
         CHECK(rva_checked(d, client) == !waits);
         CHECK(d.rva[static_cast<size_t>(server)] != kRvaUnchecked);
         if (waits) CHECK(d.rva[static_cast<size_t>(server)] == 0u);
+    }
+}
+
+TEST_CASE("signature table: build 1326332's RVAs, game and dedicated server (Hotfix 9 of 2026-12-15)") {
+    struct Want {
+        const char* name;
+        uint32_t client, server;
+    } const want[] = {
+        // as emf_sigcheck found them
+        {"SimStep", 0xa334b0u, 0x6cccd0u},          {"GetComponent", 0x9b9cc0u, 0x652ac0u},
+        {"RegisterProgram", 0x9e9ba0u, 0x682ab0u},  {"Save2WriteWorld", 0xe39d70u, 0x7333c0u},
+        {"ClientWorldSetup", 0x3aac10u, 0u},        {"QueueChatMessage", 0xd8c9d0u, 0u},
+        {"AttrFind", 0x126a240u, 0x9a3770u},        {"AttrAdd", 0x3f4940u, 0x193a30u},
+        {"ApplyHitToEntity", 0x3f50e0u, 0x1941d0u}, {"BlockKernel", 0x49c940u, 0x2316a0u},
+        {"PlayerVitalBar", 0xc922f0u, 0u},          {"UiScopeOpen", 0xa43960u, 0u},
+        {"MapCanvasDraw", 0xd963d0u, 0u},           {"SendServerInfo", 0xe86f90u, 0x7cce80u},
+        {"VoxelBoxFillAir", 0xaa1980u, 0xa57670u},
+    };
+    const int client = known_build_index(1326332), server = known_build_index(1326332, true);
+    REQUIRE(client >= 0);
+    REQUIRE(server >= 0);
+    for (const auto& w : want) {
+        const std::string name = w.name;
+        CAPTURE(name);
+        const SigDef* d = find_signature(w.name);
+        REQUIRE(d != nullptr);
+        CHECK(d->rva[static_cast<size_t>(client)] == w.client);
+        CHECK(d->rva[static_cast<size_t>(server)] == w.server);
+    }
+    // what is recorded and what is not is 1317040's: the main menu's five wait on the game exe (four do not match,
+    // PostStart matches once at the poster of another command, now at 0xd8c010), and a function the server of 1317040
+    // lacks is absent on this server too
+    const int c40 = known_build_index(1317040), s40 = known_build_index(1317040, true);
+    for (const auto& d : all_signatures()) {
+        CAPTURE(d.name);
+        const bool waits = d.id == Sig::PostSelectWorld || d.id == Sig::PostSessionArea || d.id == Sig::PostJoinPending ||
+                           d.id == Sig::CharacterSelected || d.id == Sig::PostStart;
+        CHECK((d.rva[static_cast<size_t>(client)] == kRvaUnchecked) == waits);
+        CHECK(rva_checked(d, client) == rva_checked(d, c40));
+        CHECK(rva_checked(d, server) == rva_checked(d, s40));
+        CHECK((d.rva[static_cast<size_t>(server)] == 0u) == (d.rva[static_cast<size_t>(s40)] == 0u));
     }
 }
 

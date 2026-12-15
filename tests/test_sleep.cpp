@@ -44,6 +44,7 @@ TEST_CASE("sleep: the Daytime's fields count as checked on EMF's known builds th
     CHECK(clock_checked(true, 1273043u));
     CHECK(clock_checked(true, 1287369u));
     CHECK_FALSE(clock_checked(true, 1317040u));  // known to EMF, but its Daytime was not read again: idle there
+    CHECK_FALSE(clock_checked(true, 1326332u));  // the same on the hotfix after it
     CHECK_FALSE(clock_checked(false, 0u));       // a build EMF does not know
     CHECK_FALSE(clock_checked(false, 1287369u));
 }

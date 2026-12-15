@@ -435,6 +435,9 @@ TEST_CASE("block glue: the kernel's operation record per game build; unknown whe
         CHECK(l->editor == 0x120);
         CHECK(l->layer == 0x138);
     }
+    // 1326332 (a hotfix), game and dedicated server: the kernel, its snap collect and its clean-up read 1317040's record
+    for (const bool server : {false, true})
+        CHECK(block_op_layout(emf::known_build_index(1326332u, server)) == block_op_layout(emf::known_build_index(1317040u)));
     // a build EMF does not know: no layout, breaking is off there (the kernel must never get a guessed record)
     CHECK(block_op_layout(-1) == nullptr);
     CHECK(block_op_layout(static_cast<int>(emf::kKnownBuildCount)) == nullptr);

@@ -213,5 +213,8 @@ TEST_CASE("install_game_text: the pool comes from the game app the pregame hook 
     REQUIRE(emf::known_build_index(1317040u) >= 0);
     CHECK_FALSE(install_game_text(sigs, true, emf::known_build_index(1317040u), &why));
     CHECK(why == "EMF does not know where this game build keeps its text pool");
+    REQUIRE(emf::known_build_index(1326332u) >= 0);  // the same on the hotfix after it
+    CHECK_FALSE(install_game_text(sigs, true, emf::known_build_index(1326332u), &why));
+    CHECK(why == "EMF does not know where this game build keeps its text pool");
     set_game_text_for_tests(LocaAccess{});
 }

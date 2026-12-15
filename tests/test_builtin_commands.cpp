@@ -588,6 +588,7 @@ TEST_CASE("daytime: set_time_of_day passes the absolute time and resets the weat
 TEST_CASE("daytime: the weather layers are reset only on a build whose WeatherSystem EMF read (not yet 1317040's)") {
     for (const uint32_t n : {1269579u, 1273043u, 1283531u, 1285601u, 1287369u}) CHECK(weather_layout_checked(n));
     CHECK_FALSE(weather_layout_checked(1317040u));  // a known build, but its WeatherSystem was not read: no write there
+    CHECK_FALSE(weather_layout_checked(1326332u));  // the same on the hotfix after it
     CHECK_FALSE(weather_layout_checked(0));         // an unknown build
 }
 

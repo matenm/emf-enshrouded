@@ -67,7 +67,8 @@ Gate decide_gate(const GateInput& in) {
 
 bool hud_build_known(int build_index) {
     return build_index >= 0 &&
-           (build_index == known_build_index(1287369u, false) || build_index == known_build_index(1317040u, false));
+           (build_index == known_build_index(1287369u, false) || build_index == known_build_index(1317040u, false) ||
+            build_index == known_build_index(1326332u, false));
 }
 
 bool hud_signatures_ready(const std::array<Resolved, kSigCount>& sigs, bool known_build, int build_index) {

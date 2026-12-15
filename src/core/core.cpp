@@ -1993,9 +1993,9 @@ extern "C" __declspec(dllexport) void emf_core_start(const wchar_t* game_dir) {
         gd.log = [](const std::string& line) { emf::logf("%s", line.c_str()); };
         gd.save_file = [](const std::string& text) { return g_ws && g_ws->file.save(text); };
         g_ws->glue = std::make_unique<emf::core::ws::Glue>(g_ws->state, std::move(gd));
-        // a build EMF does not know: check the struct looks right first. Also on 1317040, whose GameSettings lost a
-        // field (fishingDifficulty) and was not yet seen in game.
-        g_ws->state.require_plausible_base(!known || g_state->exe.build_number == 1317040u);
+        // a build EMF does not know: check the struct looks right first. Also from 1317040 on, whose GameSettings lost
+        // a field (fishingDifficulty) and was not yet seen in game (1326332 has 1317040's).
+        g_ws->state.require_plausible_base(!known || g_state->exe.build_number >= 1317040u);
         g_ws->service = std::make_unique<emf::core::ws::Service>(
             g_ws->state, emf::core::ws::ServiceDeps{&server_game_settings, [] { return g_state->server_session.load(); },
                                                     [] { return g_ws && g_ws->glue->sync_ok(); },
