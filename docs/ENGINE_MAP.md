@@ -74,6 +74,53 @@ Seen with the drop-down console:
 - **Keys and the mouse with the console open (build 1273043):** closing the console with Esc in the world does not open the pause menu; ten repeated make codes of the console key (auto-repeat) toggle it once and type nothing; Shift+Tab opens the Steam overlay while the console is open and closes it again; moving the mouse with the console open leaves the camera where it was (it turns with the console closed).
 - **Text chat is off in an offline session:** the game binds "Open Text Chat" to Enter, but Enter opens nothing in the offline local world (matches the session's `isTextChatEnabled` gate in `docs/engine_parts/re_chat.md`). Chat commands therefore need an online session to test; they were checked on the dedicated server (`docs/engine_parts/re_chat.md`).
 
+## Game update: build 1326332 of 2026-12-15 (Hotfix 9, v1.0.2.5, game git 61732d6776e2, a known build)
+The Steam update of 2026-12-15 (Steam build id 27410447; the main menu's "Build version" reads 1326332) brought
+`enshrouded.exe` sha256 `189a2b130a91ebcd87a5735c48e54ec6f6e29f8c91db6d49c3fece672add8478` and
+`enshrouded_server.exe` sha256 `8fbc801bcbe6645cf0a37f8f98a7d9352e475506bb7118640f55e9037814a427` (Steam build id
+27410843). The hotfix before it, 1321983 (Steam build ids 27234833 / 27235125), is not in EMF's table: its exes were
+not at hand, so EMF runs it on signatures only, as any build it does not know.
+
+What moved: only code addresses. Every function EMF uses moved as a whole (by +0x50 to +0x780 on the game exe, -0x110
+to +0x70 on the server). Read in both exes:
+- **The dedicated server against 1317040's**, function by function (instructions compared with their addresses taken
+  out): 69 of the 71 server functions EMF records are the same instruction for instruction. The other two:
+  `RegisterAllPrograms` registers one program more (five instructions added at its end), and `ChatReceive` differs only
+  in the addresses of its jump tables.
+- **The game exe** (1317040's game exe was no longer on hand): the instructions the notes of the 1317040 update cite as
+  evidence for each offset (the building kernel's operation record, its snap collect and clean-up, the HUD's scope,
+  node, window, layer and draw-list offsets, the three style offsets, the minimap's UiPlayData offsets, the path
+  query's result record, queuePush, attrFind, allocPendingHit, the hit record) are at their moved places with the same
+  registers and offsets.
+- The 10 code offsets read the same values as on 1317040 on both exes (`emf_sigcheck`).
+- **Types**: one reflected type is new (`ecs::ClientLogicLauncher`, 40 bytes); no other reflected type changed.
+
+What EMF does on it: the same as on 1317040, with the new addresses. Both exes are known builds; the four main-menu
+signatures and `PostStart` stay unrecorded on the game exe (PostStart's one match, now at 0xd8c010, is still the
+poster of command 0x28), so the main menu's hooks, the save-slot recorder, the game's text pool, the weather reset of
+`time` and Sleep Through the Day stay off, as on 1317040. Breaking blocks, the minimap, the HUD editor and the world
+settings' plausibility check take 1317040's layouts.
+
+RVAs on build 1326332 (game / dedicated server; every signature's is in `src/common/signatures.cpp`):
+
+| Signature | Game | Server |
+|---|---|---|
+| SimStep | `0xa334b0` | `0x6cccd0` |
+| GetComponent | `0x9b9cc0` | `0x652ac0` |
+| RegisterProgram | `0x9e9ba0` | `0x682ab0` |
+| AttrFind | `0x126a240` | `0x9a3770` |
+| AttrAdd | `0x3f4940` | `0x193a30` |
+| ApplyHitToEntity | `0x3f50e0` | `0x1941d0` |
+| BlockKernel | `0x49c940` | `0x2316a0` |
+| SendServerInfo | `0xe86f90` | `0x7cce80` |
+| UiScopeOpen | `0xa43960` | (client only) |
+| MapCanvasDraw | `0xd963d0` | (client only) |
+
+`emf_sigcheck` on the new exes: "all signatures OK: 98 of 98 signatures and 10 of 10 code offsets OK on build
+1326332" on both (on the server the 27 client-only ones are absent, as recorded; on the game exe the four main-menu
+signatures are "not found; not recorded for this build (what needs it is off)", and PostStart is OK with
+expected=unchecked).
+
 ## Game update: build 1317040 of 2026-12-02 (game git 8d78244d73c3, a known build)
 The Steam update of 2026-12-02 (Steam build id 27093864; the main menu's "Build version" reads 1317040) brought
 `enshrouded.exe` sha256 `12360f808cd3116e4169269e7f8ffd012cdb37ed38956c8dbfebf3bc0bb4bc33` and
