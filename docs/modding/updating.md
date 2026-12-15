@@ -3,8 +3,8 @@
 EMF finds the engine functions it needs (the "signatures") and a few data offsets inside `enshrouded.exe` (or
 `enshrouded_server.exe`). A game update moves code around, so EMF checks which build it is running in at every start:
 
-- **A known build** (its SHA-256 is in EMF's table: 1269579, 1273043, 1283531, 1285601, 1287369 and 1317040, and the
-  dedicated servers of 1273043, 1283531, 1285601, 1287369 and 1317040):
+- **A known build** (its SHA-256 is in EMF's table: 1269579, 1273043, 1283531, 1285601, 1287369, 1317040 and 1326332,
+  and the dedicated servers of 1273043, 1283531, 1285601, 1287369, 1317040 and 1326332):
   every signature has a recorded address, and the data offsets are the recorded ones. The log says
   `game sha256 ... (known build 1273043)` and `signatures: 38 of 38 usable` (on the server
   `... usable (N not in this exe)`: client-only functions, such as the client world's setup, are not in the server exe).
@@ -76,6 +76,22 @@ If a feature you need is off after an update, the useful information is the firs
 `<game>\emf\emf_core.log` (build hash, signature counts, what was turned off) and `emf_sigcheck`'s output. Adding a
 new build means recording its addresses in `src/common/signatures.cpp` (and the code offsets in
 `src/common/code_offsets.cpp`); `README_EMF.md` in the EMF source has the steps.
+
+## Game build 1326332 (EMF 0.6.25, the last EMF release): what changed
+
+The game's Hotfix 9 of 2026-12-15 (v1.0.2.5, build 1326332) moved code only: every function EMF uses moved as a
+whole, and no type a mod reads changed (one new type, `ecs::ClientLogicLauncher`). EMF 0.6.24 runs it as
+an unknown build; EMF 0.6.25 knows it, game and dedicated server, and turns on there what 0.6.24 turned on for
+1317040. What stayed off on 1317040 stays off: the debug bridge's `load_world` and join, the save backups' slot names,
+the game's own item names, Sleep Through the Day and the weather reset of `time`. The hotfix before it (1321983) is
+not in EMF's table: EMF runs it on signatures only. Nothing to change in a mod.
+
+**EMF 0.6.25 is the last EMF release.** After the next game update, EMF runs on signatures only, with the features
+above off. EMF's mods go on in [Kiln](https://frostdev.io/kiln/download), which runs EMF's Lua and C++ mods (API
+version 49, the same as EMF 0.6.22 to 0.6.25) next to its own and is updated for new game builds. Kiln's installer takes
+the place of EMF's loader and runs the mods in `emf\mods` itself, with their settings: see Kiln's
+[EMF page](https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/emf.md). EMF's source stays here, and its mods'
+sources too.
 
 ## Game build 8d78244d73c3 (EMF 0.6.23): what changed
 

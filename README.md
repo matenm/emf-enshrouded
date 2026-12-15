@@ -7,6 +7,12 @@ EMF is a fan-made modding framework and mod manager for [Enshrouded](https://ens
 
 EMF is unofficial and not affiliated with Keen Games.
 
+> **EMF 0.6.25 is the last EMF release.** It knows the game up to Hotfix 9 (build 1326332). After the next game
+> update EMF runs with fewer features and gets no fix. Move to [Kiln](https://frostdev.io/kiln/download): it runs
+> EMF's mods (Lua and C++) with their settings, next to Kiln's own mods, and is updated for new game builds. Installing
+> Kiln replaces EMF's loader; your saves and EMF's save backups stay where they are. How Kiln runs EMF mods:
+> [Kiln's EMF page](https://github.com/frostdev-ops/kiln/blob/main/docs/kiln/emf.md).
+
 ## Players
 
 1. Download EMF from its [Nexus Mods page](https://www.nexusmods.com/enshrouded/mods/246). There are two files:

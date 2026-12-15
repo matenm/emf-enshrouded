@@ -1,6 +1,11 @@
 EMF - Enshrouded Modding Framework
 ==================================
 
+THE LAST EMF RELEASE: EMF 0.6.25 knows the game up to Hotfix 9 (build 1326332). After the next game update EMF runs
+with fewer features and gets no fix. Move to Kiln (https://frostdev.io/kiln/download): it runs EMF's mods (Lua and
+C++) with their settings, next to Kiln's own mods, and is updated for new game builds. Installing Kiln replaces EMF's
+loader; your saves and EMF's save backups stay where they are.
+
 FOR PLAYERS
 -----------
 1. Extract this zip into a folder first (right-click > Extract All...). The scripts do not work from inside the zip.
