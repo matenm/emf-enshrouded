@@ -256,40 +256,66 @@ local function picked_own(world, choice)
 end
 
 -- Short labels: a name of at most 20 characters, a detail in brackets of at most 13 (the wheel's slices are narrow).
-local function wheel_items(world)
+-- More than FOLD_OVER kinds to raise, or to dismiss, are one item that opens a second wheel with them: the first wheel
+-- stays one page, with Gather and Attack on it.
+local FOLD_OVER = 3
+
+-- The kinds that can be raised and the kinds that are out: {label, entry} each, the label without its verb.
+local function kind_items(world)
 	local account = world:account(emf.local_player())
-	local labels, entries = {}, {}
+	local raise, dismiss, total = {}, {}, 0
 	for _, k in ipairs(KINDS) do
 		local cap = setting(k.cap)
-		if cap > 0 then
-			local n = account and minions:count(account, k.id) or 0
-			labels[#labels + 1] = string.format("Raise %s (%d/%d)", k.title, n, cap)
-			entries[#entries + 1] = { "raise", { k.id } }
-		end
-	end
-	local rest = {
-		{ string.format("Raging Spirits (%d %% mana)", setting("spirit_mana_pct")), "spirits" },
-		{ account and minions.aside:by_command(account) and "Come back" or "Gather", "gather" },  -- Gather ends an aside
-		{ "Attack", "attack" },
-	}
-	for _, r in ipairs(rest) do
-		labels[#labels + 1] = r[1]
-		entries[#entries + 1] = { r[2], {} }
-	end
-	local total = 0
-	for _, k in ipairs(KINDS) do
 		local n = account and minions:count(account, k.id) or 0
+		if cap > 0 then
+			raise[#raise + 1] = { string.format("%s (%d/%d)", k.title, n, cap), { "raise", { k.id } } }
+		end
 		if n > 0 then
 			total = total + n
-			labels[#labels + 1] = "Dismiss " .. k.title
-			entries[#entries + 1] = { "dismiss", { k.id } }
+			dismiss[#dismiss + 1] = { k.title, { "dismiss", { k.id } } }
 		end
 	end
-	if total > 1 then
-		labels[#labels + 1] = "Dismiss all"
-		entries[#entries + 1] = { "dismiss", { "all" } }
+	if total > 1 then dismiss[#dismiss + 1] = { "all", { "dismiss", { "all" } } } end
+	return raise, dismiss, account
+end
+
+local function wheel_items(world)
+	local raise, dismiss, account = kind_items(world)
+	local labels, entries = {}, {}
+	local function add(label, entry)
+		labels[#labels + 1] = label
+		entries[#entries + 1] = entry
 	end
+	local function group(verb, items, kinds)
+		if kinds > FOLD_OVER then
+			add(verb .. " ...", { "menu", { verb } })
+		else
+			for _, it in ipairs(items) do add(verb .. " " .. it[1], it[2]) end
+		end
+	end
+	group("Raise", raise, #raise)
+	add(string.format("Raging Spirits (%d %% mana)", setting("spirit_mana_pct")), { "spirits", {} })
+	add(account and minions.aside:by_command(account) and "Come back" or "Gather", { "gather", {} })  -- Gather ends an aside
+	add("Attack", { "attack", {} })
+	group("Dismiss", dismiss, #dismiss > 1 and #dismiss - 1 or #dismiss)  -- "all" is no kind
 	return labels, entries
+end
+
+-- The second wheel behind "Raise ..." or "Dismiss ...": the kinds as they are when it opens, picked with a click.
+local menu_entries = {}
+local function picked_menu(world, choice)
+	pending = choice and menu_entries[choice] or nil
+end
+
+local function open_menu(world, verb)
+	local raise, dismiss = kind_items(world)
+	local labels, entries = {}, {}
+	for _, it in ipairs(verb == "Raise" and raise or dismiss) do
+		labels[#labels + 1] = it[1] == "all" and "All" or it[1]
+		entries[#entries + 1] = it[2]
+	end
+	menu_entries = entries
+	if #labels > 0 then emf.wheel(verb, labels, "", picked_menu) end
 end
 
 local function publish(world)
@@ -363,8 +389,12 @@ emf.on_tick(function(world)
 	if pending then
 		local action, args = pending[1], pending[2]
 		pending = nil
-		local player = emf.local_player()
-		emf.notify(actions[action](world, player, world:account(player), args))
+		if action == "menu" then
+			open_menu(world, args[1])
+		else
+			local player = emf.local_player()
+			emf.notify(actions[action](world, player, world:account(player), args))
+		end
 	end
 	update_hud(world)
 end)
