@@ -308,7 +308,8 @@ function on.wheel(self, world, msg)
 	end)
 end
 
--- The beast line (checked: a head, at most 16 parts of a name and a state, a rest of 0..3600 s).
+-- The beast line (checked: a head, at most 16 parts of a name and a state, a rest of 0..3600 s; a reason for "aside"
+-- that this version does not know is left out).
 function on.line(self, world, msg)
 	if type(msg.head) ~= "string" or #msg.head > 64 or type(msg.parts) ~= "table" then return "bad" end
 	local parts = {}
@@ -320,7 +321,8 @@ function on.line(self, world, msg)
 			if type(p.rest) ~= "number" or p.rest ~= p.rest or p.rest < 0 or p.rest > 3600 then return "bad" end
 			rest = p.rest
 		end
-		parts[i] = { name = p.name, state = p.state, rest = rest }
+		local why = p.state == "aside" and type(p.why) == "string" and beast_line.WHY[p.why] and p.why or nil
+		parts[i] = { name = p.name, state = p.state, rest = rest, why = why }
 	end
 	self.line = { head = msg.head, parts = parts, at = self.env.now(world) }
 end

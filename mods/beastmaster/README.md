@@ -64,16 +64,26 @@ the aurochs, the snakes and the wilds pack's animals are simply not there.
    reload the world, and they come back beside you, free of mana.
 9. **Building:** the game most likely does not let you build or place things next to a creature that runs the enemy
    AI (that is what its code suggests; not yet seen in game), and your beasts are such creatures. So while you, or
-   another player within 20 m of them, hold something to build or place, your beasts that are out **step aside**:
-   they leave for a moment and come back beside you, free, a few seconds after the building stops (the first time a
-   note says so). **Beasts step aside while someone builds next to them** (`make_room`) turns this off.
-   `/beastmaster aside` sends them away by hand, for example when they stand where you want to work; **Come back** on
-   the wheel, `/beastmaster aside` again, calling or taming a beast, or sending the last one home ends it.
-   `/beastmaster list` shows them as "aside".
-10. **In the air:** beasts cannot glide, so while you are on the glider (or falling for more than 1.5 s, not a jump)
-    your beasts step aside too, and come back beside you, free, a second after you land (the first time a note says
-    so). A fall counts once you dropped 6 m, a glide while your height changes. Before 1.18.0 a beast far from you was brought to your side while you glided, in the air, and fell to its
-    death.
+   another player within 10 m of you or of them (20 m before 1.23.0), hold something to build or place for a second,
+   your beasts that are out **step aside**: they leave for a moment and come back behind you, free, a few seconds after
+   the building stops (the first time a note says so). Holding a building item only for a moment, such as scrolling
+   past one on the hotbar, does not count (1.23.0). **Beasts step aside while someone builds next to them**
+   (`make_room`) turns this off. `/beastmaster aside` sends them away by hand, for example when they stand where you
+   want to work; **Come back** on the wheel, `/beastmaster aside` again, calling or taming a beast, or sending the
+   last one home ends it. `/beastmaster list` shows them as "aside"; the line at the bottom left says why ("Wolf
+   (aside, building)", "(aside, a player builds near)", "(aside, in the air)"), and the server's log has a line each
+   time they go and come back (1.23.0).
+10. **In the air:** beasts cannot glide, so while you are on the glider for half a second (or falling for more than
+    1.5 s, not a jump) your beasts step aside too, and come back behind you, free, a second after you land (the first
+    time a note says so). A fall counts once you dropped 6 m, a glide while your height changes. Before 1.18.0 a beast
+    far from you was brought to your side while you glided, in the air, and fell to its death.
+11. **Where they come to you (1.23.0):** a called beast, one that comes back after stepping aside or after its rest,
+    and one the leash brings back stand **behind you**: on ground you walked over a moment before, 2.5 to 6 m back,
+    unless that lies where your camera looks; else 2.5 m behind you, opposite your camera. A second, third or fourth
+    beast stands 1.5 m to either side of the first. Before 1.23.0 they came 2 m east of you, which was sometimes in
+    front of you, in the way of your blows and the foe's.
+12. **Falls (1.23.0):** your beasts out take no fall damage, so a beast that jumps after you off a cliff lands unhurt.
+    **Beasts take fall damage** (`fall_damage`) turns the game's fall damage back on.
 
 ## The stable
 
@@ -431,7 +441,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Aggressive beasts go at foes within (`aggro_m`) | 25 m | |
 | You get your beasts' kills (`xp_credit`) | on | XP and loot for the owner |
 | Beasts leave small critters alone (`spare_critters`) | on | rats in houses and ruins: beasts neither go after them nor fight them, unless one bites you or a beast (then for 30 s); Attack on one is still your call (1.21.0). A rat can also be tamed as a beast with red berries |
-| Beasts step aside while someone builds next to them (`make_room`) | on | while you, or a player within 20 m of them, hold something to build or place, your beasts leave and come back after |
+| Beasts step aside while someone builds next to them (`make_room`) | on | while you, or a player within 10 m of you or them, hold something to build or place, your beasts leave and come back after (1.23.0; before: 20 m) |
+| Beasts take fall damage (`fall_damage`) | off | off: a beast that jumps after you off a cliff lands unhurt (1.23.0) |
 | Beasts pass the time while you stand still (`idle`) | on | off: they keep following you as before (see When you stand still) |
 | After you stand still for (`idle_s`) | 10 s | 5-60 |
 | Beasts draw monsters to them (`threat`) | on | off: monsters pick their targets as the game does |

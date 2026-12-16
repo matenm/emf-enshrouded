@@ -761,7 +761,8 @@ Full details and 52 verified signatures: [`engine_parts/world_building_daytime.m
   zone, and the placement check (`server_cursor_no_prediction` `0x140292bd0`, which reads `BuildZoneSystem` and other
   entities' `Faction` and colliders) would refuse building next to it. A player of 0.3.2 reported "with a skeleton
   following, I could not build or place a bed". The zone's range and whether the placement check uses list 2 were not
-  traced. Both mods make their summons step aside while a player within 20 m builds (`mods/beastmaster/aside.lua`). A
+  traced. Both mods make their summons step aside while a player near them builds (`mods/beastmaster/aside.lua`: 10 m,
+  the cursor held for 1 s; Necromancer's copy: 20 m, at once). A
   player holds something to build or place while `ServerCursor.currentBuildingItemInstance.itemId` (written by the
   building programs) or `NetworkCursor.currentBuildingItemId` (its copy) is non-zero (Medium, from the program table).
 - Not found: the "may I build here" check, the exact arguments for calling `VoxelWorld_placeBlueprint` without a building context, where the flame-altar level is stored.

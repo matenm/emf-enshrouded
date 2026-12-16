@@ -11,6 +11,7 @@
 local species = require("species")
 local loyalty = require("loyalty")
 local aside_mod = require("aside")
+local beside_mod = require("beside")
 local talents = require("talents")
 local fight_mod = require("fight")
 local threat_mod = require("threat")
@@ -39,7 +40,7 @@ local STRAY_CHECKS = 3  -- a beast that guards someone else this many checks (se
 local REFUSALS = 3      -- a pack beast's call-back refused this many checks in a row: its pack is not in this game
 
 function M.new(env)
-	local p = setmetatable({ env = env, aside = aside_mod.new({ setting = env.setting }) }, P)
+	local p = setmetatable({ env = env, aside = aside_mod.new({ setting = env.setting }), beside = beside_mod.new() }, P)
 	p.threat = threat_mod.new({
 		now = env.now,
 		setting = env.setting,
@@ -103,6 +104,8 @@ function P:reset()
 	self.present = nil   -- account -> player entity, for the players in the world (as of the last check)
 	self.called = {}     -- entity id -> when Beastmaster spawned it (idle.lua's clock: its SpawnTime is the game's then)
 	self.back = {}       -- beast -> true: it fell and comes back after its rest (its owner hears when it is back)
+	self.stepped = {}    -- account -> {at, why}: when and why its beasts stepped aside (logged when they come back)
+	self.beside = beside_mod.new()
 	self.aside:reset()
 	self.fight:reset()
 	self.threat:reset()
@@ -243,16 +246,26 @@ function P:out_count(account)
 	return n
 end
 
--- Puts the beast into the world beside its owner, as their ally at their level. Returns the id, or nil, why and
--- whether the game refused the spawn (rather than the owner having no position yet).
+-- The beast's number among its owner's beasts out (1 for the first, in list order): where it stands (beside.lua).
+function P:number(account, beast)
+	local n = 0
+	for _, b in ipairs(self.env.beasts():list(account)) do
+		if b == beast then return n + 1 end
+		if b.out then n = n + 1 end
+	end
+	return n + 1
+end
+
+-- Puts the beast into the world behind its owner (beside.lua), as their ally at their level. Returns the id, or nil,
+-- why and whether the game refused the spawn (rather than the owner having no position yet).
 function P:spawn(world, owner, account, beast)
 	local sp = species.by_id(beast.species)
 	if not sp then return nil, "unknown species " .. tostring(beast.species) end
-	local x, y, z = world:position(owner)
+	local x, y, z = self.beside:spot(world, owner, self:number(account, beast))
 	if not x then return nil, "your position is not known" end
 	if self.env.leave_home then self.env.leave_home(world, beast) end  -- out of the Large Stable first
 	local size = loyalty.spawn_size(sp, beast.points, self.env.setting("loyalty_pace"))
-	local id = emf.spawn(world, sp.template, x + 2, y + 0.5, z, size)
+	local id = emf.spawn(world, sp.template, x, y + 0.5, z, size)
 	if not id or id == 0 then
 		if sp.pack then return nil, no_pack(sp), true end
 		return nil, "the game refused the call (see the log)", true
@@ -510,6 +523,12 @@ end
 -- Aside now (by the command, or while building): the HUD and the list say so.
 function P:is_aside(account)
 	return self.aside:is_aside(account)
+end
+
+-- Why `account`'s beasts are aside now ("build", "near", "air", "command"), or nil: the line at the bottom left says it.
+function P:aside_why(account)
+	if not self.aside:is_aside(account) then return nil end
+	return self.aside:why(account) or "command"
 end
 
 -- Aside by the command: the wheel offers Come back.
@@ -776,9 +795,9 @@ function P:on_died(id, world)
 	self.env.save()
 end
 
--- Brings a beast that strayed back beside its owner: beyond leash_m for 3 s, or beyond leash_far_m at once. Through
--- the game's own teleport (ground search); when that is refused, the beast is called again beside its owner.
-function P:leash(world, owner, b, now)
+-- Brings a beast that strayed back behind its owner (beside.lua): beyond leash_m for 3 s, or beyond leash_far_m at
+-- once. Through the game's own teleport (ground search); when that is refused, the beast is called again.
+function P:leash(world, owner, b, now, account)
 	local ox, oy, oz = world:position(owner)
 	local bx, by, bz = world:position(b.entity)
 	if not ox or not bx then return end
@@ -800,7 +819,8 @@ function P:leash(world, owner, b, now)
 	if now - (self.moved[b.entity] or -math.huge) < 3 then return end  -- a teleport takes a moment: no repeats
 	self.moved[b.entity] = now
 	self.far[b.entity] = nil
-	if emf.teleport(world, b.entity, ox + 2, oy + 0.5, oz, { ground = true }) then
+	local tx, ty, tz = self.beside:spot(world, owner, self:number(account, b))
+	if emf.teleport(world, b.entity, tx, ty + 0.5, tz, { ground = true }) then
 		-- it drops its chase and guards its owner again (seen: a wolf brought back from a far hare chase stood
 		-- still); the recall window keeps it calm while it lands
 		self.recall[b.entity] = now + RECALL_S
@@ -808,14 +828,10 @@ function P:leash(world, owner, b, now)
 		calm(world, b.entity)
 		emf.emit("server", "StartGuardingEvent", { guardingEntityId = b.entity, guardedEntityId = owner })
 	else
-		local account
-		for id, e in pairs(self.ids) do
-			if id == b.entity then account = e.account end
-		end
 		emf.destroy(world, b.entity)
 		self.ids[b.entity] = nil
 		b.entity = nil
-		if account then self:spawn(world, owner, account, b) end
+		self:spawn(world, owner, account, b)
 	end
 end
 
@@ -826,6 +842,31 @@ function P:stranger(world, id)
 	local s = world:get("SpawnTime", id)
 	local now_t = s and s.spawnTime or 0
 	return now_t > 0 and now_t ~= t
+end
+
+-- A beast out takes no fall damage while the setting fall_damage is off (a player's report: beasts died jumping after
+-- their owner off a cliff). While the game counts a fall (DynamicFallDamage.wasFalling) its start height follows the
+-- beast down each step, so the fall the game measures when it lands is one step's. Never up: a jump keeps its start.
+-- (A component of another size, after a game update, is no error that pauses the mod: falls then hurt as the game's.)
+local function soften_fall(world, id)
+	local ok, f = pcall(function() return world:get("DynamicFallDamage", id) end)
+	if not (ok and f and f.wasFalling) then return end
+	local _, y = world:position(id)
+	if y and y < f.fallStartAltitude then f.fallStartAltitude = y end
+end
+
+-- Why `account`'s beasts stepped aside, for the log.
+local function aside_text(self, account, owner, why)
+	if why == "build" then return "they build" end
+	if why == "near" then
+		local p, d = self.aside:near_by(account)
+		return string.format("player %s builds near (%.0f m)", tostring(p), d or 0)
+	end
+	if why == "air" then
+		return string.format("they are in the air (movement state %s)", tostring((self.aside:movement(owner))))
+	end
+	if why == "command" then return "the aside command" end
+	return tostring(why)
 end
 
 -- account text -> player entity, for every player in the world
@@ -894,7 +935,9 @@ function P:step(world)
 	-- every step: passive beasts (unless Attack sent them) and beasts coming back from a chase fight nothing; the others
 	-- nothing the game keeps pacified, but for the creature an order sent them at
 	local spared = function(e) return self:spared(world, e, now) end
+	local falls_hurt = self.env.setting("fall_damage") == true
 	for id, e in pairs(self.ids) do
+		if not falls_hurt then soften_fall(world, id) end
 		local passive = self.env.mode and self.env.mode(e.account) == "passive" and now >= (self.sent[id] or 0)
 		local carrier = e.beast ~= nil and species.is_carrier(e.beast.species)  -- a pack beast never fights: always calm
 		if passive or carrier or now < (self.recall[id] or 0) then
@@ -912,6 +955,11 @@ function P:step(world)
 	self.threat:step(world)
 	self.idle:step(world, self.present or {})
 	if self.aside:watch(world, now) then self.next_check = now end  -- someone started building: step aside now
+	for _, pl in ipairs(self.aside:present()) do  -- the ground they walk over: where their beasts come to them
+		local x, y, z = world:position(pl)
+		local _, off = self.aside:movement(pl)
+		self.beside:note(pl, x, y, z, not off)
+	end
 	if now < self.next_check then return end
 	self.next_check = now + 1
 	-- hits on foes that did not die within KILL_HIT_S count for nothing any more
@@ -928,6 +976,9 @@ function P:step(world)
 	self.present = present
 	self.threat:scan(world, present)
 	self.aside:set_players(present)
+	local here = {}
+	for _, pl in pairs(present) do here[pl] = true end
+	self.beside:keep(here)
 	for _, e in ipairs(self.fallen) do
 		local owner = present[e.account]
 		if owner then
@@ -1013,7 +1064,7 @@ function P:step(world)
 						b.out = false
 						self.env.save()
 					else
-						if not moving then self:leash(world, owner, b, now) end
+						if not moving then self:leash(world, owner, b, now, account) end
 						if b.entity then self:keep_order(world, b.entity, now) end
 						-- its level follows its owner's (a level up while it is out); the leash may have let it go
 						local lvl, mine = b.entity and world:get("Level", b.entity), level_of(world, owner)
@@ -1061,6 +1112,16 @@ function P:step(world)
 		end
 		if owner and not away and self.env.mode and self.env.mode(account) == "aggressive" and #self:spots(account) > 0 then
 			self:hunt(world, account, owner)
+		end
+		-- the server's log says each time why they went and how long they stayed away
+		if stepped and not self.stepped[account] then
+			self.stepped[account] = { at = now, why = why }
+			emf.log(string.format("beasts of player %s step aside: %s", tostring(owner), aside_text(self, account, owner, why)))
+		elseif owner and not away and self.stepped[account] then
+			local s = self.stepped[account]
+			self.stepped[account] = nil
+			emf.log(string.format("beasts of player %s come back after %.0f s aside (%s)", tostring(owner), now - s.at,
+				tostring(s.why)))
 		end
 		if stepped and why == "build" and self.aside:first(account, why) then
 			self.env.tell(world, owner, "Your beasts step aside while you build (the game most likely blocks building "

@@ -1002,7 +1002,7 @@ remote = remote_mod.new({
 	end,
 	wheel_items = wheel_items,
 	line = function(world, account)
-		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:is_aside(account))
+		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:aside_why(account))
 	end,
 	run = function(world, player, account, entry) return actions[entry.action](world, player, account, entry.key) end,
 	tell = function(world, player, text) tell(world, player, text) end,
@@ -1033,7 +1033,7 @@ local function update_hud(world)
 	if now_s < next_hud then return end
 	next_hud = now_s + 1
 	local account = world:account(emf.local_player())
-	local parts = account and beast_line.parts(beasts:list(account), pack:is_aside(account)) or {}
+	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account)) or {}
 	emf.hud("out", beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0), "bottom_left")
 	window:refresh(world)
 	remote:step(world)

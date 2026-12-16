@@ -3132,7 +3132,7 @@ TEST_CASE("beastmaster: beasts step aside while their owner builds and come back
     CHECK(std::find(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), 1234u) != b.r.fake.destroyed.end());
     CHECK(notes_with(b.r.fake, "step aside while you build") == 1);
     CHECK(b.reply("beastmaster.list").find("Wolf - wolf, loyalty 1, aside") != std::string::npos);  // still out: it comes back
-    CHECK(b.hud("out").find("Wolf (aside)") != std::string::npos);
+    CHECK(b.hud("out").find("Wolf (aside, building)") != std::string::npos);
     b.seconds(11);
     CHECK(b.r.fake.spawns.size() == 1);  // not while building
     CHECK(b.reply("beastmaster.call Boar").find("while you build") != std::string::npos);
@@ -3176,11 +3176,11 @@ TEST_CASE("beastmaster: beasts step aside while their owner glides and come back
     REQUIRE(b.r.fake.spawns.size() == 1);
     moving_as(b.r.fake, 1, 4);  // the glider out, 50 m up
     place(b.r.fake, 1, 0, 60, 0);
-    b.seconds(1);
+    b.seconds(2);  // half a second in the glider's state
     CHECK(contains(b.r.fake.destroyed, 1234));
     CHECK(notes_with(b.r.fake, "step aside while you are in the air") == 1);
     CHECK(b.reply("beastmaster.list").find("Wolf - wolf, loyalty 1, aside") != std::string::npos);  // still out
-    CHECK(b.hud("out").find("Wolf (aside)") != std::string::npos);
+    CHECK(b.hud("out").find("Wolf (aside, in the air)") != std::string::npos);
     CHECK(b.reply("beastmaster.call Boar").find("once you land") != std::string::npos);
     for (int i = 1; i <= 10; ++i) {  // a long glide, 8 m a second
         place(b.r.fake, 1, 8.0 * i, 60.0 - i, 0);
@@ -3202,7 +3202,7 @@ TEST_CASE("beastmaster: beasts step aside while their owner glides and come back
     // a second glide: no second note
     moving_as(b.r.fake, 1, 4);
     place(b.r.fake, 1, 100, 40, 0);
-    b.seconds(1);
+    b.seconds(2);
     CHECK(contains(b.r.fake.destroyed, 1235));
     CHECK(notes_with(b.r.fake, "step aside while you are in the air") == 1);
 }
@@ -3249,7 +3249,7 @@ TEST_CASE("beastmaster: beastmaster.air prints each player's movement state and 
     b.seconds(1);  // seen on the ground first
     moving_as(b.r.fake, 1, 4);
     place(b.r.fake, 1, 0, 60, 0);
-    b.seconds(1);
+    b.seconds(2);
     const std::string text = b.reply("beastmaster.air");
     CHECK(text.find("player 1: movement state 4") != std::string::npos);
     CHECK(text.find("height 60.0, in the air true") != std::string::npos);
@@ -3282,6 +3282,219 @@ TEST_CASE("beastmaster: an air state while walking on flat ground (a state the g
     place(b.r.fake, 1, 24, 7, 0);
     b.seconds(1);
     CHECK(!contains(b.r.fake.destroyed, 1234));
+}
+
+// ---- short moments (1.23): a player's report from a dedicated server, beasts stepped aside now and then in a fight and
+// on a road, with no building, jump or glide ----
+TEST_CASE("beastmaster (1.23): a building item held for a moment (the hotbar scrolled past it) does not send the beasts aside; 1 s does") {
+    BeastRig b;
+    wolf_out(b);
+    b.seconds(1);
+    building(b.r.fake, 1, true);
+    b.seconds(1);
+    building(b.r.fake, 1, false);
+    b.seconds(4);
+    CHECK(!contains(b.r.fake.destroyed, 1234));
+    building(b.r.fake, 1, true);
+    b.seconds(2);
+    CHECK(contains(b.r.fake.destroyed, 1234));
+}
+
+TEST_CASE("beastmaster (1.23): a glider state for a moment (one step) does not send the beasts aside; half a second does") {
+    BeastRig b;
+    wolf_out(b);
+    b.seconds(1);
+    moving_as(b.r.fake, 1, 4);
+    place(b.r.fake, 1, 0, 12, 2);
+    b.seconds(1);
+    moving_as(b.r.fake, 1, 0);
+    place(b.r.fake, 1, 0, 10, 4);
+    b.seconds(3);
+    CHECK(!contains(b.r.fake.destroyed, 1234));
+    moving_as(b.r.fake, 1, 3);  // Flying, the same
+    place(b.r.fake, 1, 0, 12, 6);
+    b.seconds(1);
+    CHECK(!contains(b.r.fake.destroyed, 1234));
+    place(b.r.fake, 1, 0, 14, 8);
+    b.seconds(1);
+    CHECK(contains(b.r.fake.destroyed, 1234));
+}
+
+TEST_CASE("beastmaster (1.23): another player builds near only within 10 m of the owner or a beast") {
+    BeastRig b;
+    wolf_out(b);  // at (2, 10.5, 0)
+    b.seconds(1);
+    place(b.r.fake, 2, 14, 10, 0);  // 12 m from the wolf, 14 m from its owner
+    building(b.r.fake, 2, true);
+    b.seconds(4);
+    CHECK(!contains(b.r.fake.destroyed, 1234));
+    place(b.r.fake, 2, 11, 10, 0);  // 9 m from the wolf
+    b.seconds(2);
+    CHECK(contains(b.r.fake.destroyed, 1234));
+}
+
+// ---- where a beast comes to its owner (1.23). A player's report from a dedicated server: beasts brought back 2 m east
+// of their owner stood in front of them now and then, took their blows or the foe's, and fell at once ----
+TEST_CASE("beastmaster (1.23): a called beast comes behind its owner, opposite where their camera looks") {
+    BeastRig b;
+    b.reply("beastmaster.give wolf");
+    b.spawnable(1);
+    b.look(1, 0, 11.6, 0, 0);  // the camera looks along +z
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    REQUIRE(b.r.fake.spawns.size() == 1);
+    CHECK(b.r.fake.spawns[0].x == doctest::Approx(0.0));
+    CHECK(b.r.fake.spawns[0].z == doctest::Approx(-2.5));
+    CHECK(b.r.fake.spawns[0].y == doctest::Approx(10.5));
+}
+
+TEST_CASE("beastmaster (1.23): a beast that comes back stands on ground its owner just walked over, behind them") {
+    BeastRig b;
+    wolf_out(b);
+    b.spawnable(1);
+    b.look(1, 0, 21.6, 0, 90);  // the camera looks along +x; the owner walks along +z, downhill
+    for (int i = 1; i <= 6; ++i) {
+        place(b.r.fake, 1, 0, 20.0 - i, 2.0 * i);
+        b.seconds(1);
+    }
+    // at (0, 14, 12) now: the newest ground they stood on 2.5 to 6 m back is (0, 16, 8)
+    building(b.r.fake, 1, true);
+    b.seconds(2);
+    REQUIRE(contains(b.r.fake.destroyed, 1234));
+    building(b.r.fake, 1, false);
+    b.seconds(5);
+    REQUIRE(b.r.fake.spawns.size() == 2);
+    CHECK(b.r.fake.spawns[1].x == doctest::Approx(0.0));
+    CHECK(b.r.fake.spawns[1].z == doctest::Approx(8.0));
+    CHECK(b.r.fake.spawns[1].y == doctest::Approx(16.5));
+}
+
+TEST_CASE("beastmaster (1.23): ground walked over that lies where the camera looks is not taken; nor ground walked in the air") {
+    BeastRig b;
+    wolf_out(b);
+    b.spawnable(2);
+    b.look(1, 0, 11.6, 0, 180);  // the owner walks backwards along +z, the camera looking back along the way (-z)
+    for (int i = 1; i <= 6; ++i) {
+        place(b.r.fake, 1, 0, 10, 2.0 * i);
+        b.seconds(1);
+    }
+    building(b.r.fake, 1, true);
+    b.seconds(2);
+    REQUIRE(contains(b.r.fake.destroyed, 1234));
+    building(b.r.fake, 1, false);
+    b.seconds(5);
+    REQUIRE(b.r.fake.spawns.size() == 2);
+    CHECK(b.r.fake.spawns[1].x == doctest::Approx(0.0));
+    CHECK(b.r.fake.spawns[1].z == doctest::Approx(14.5));  // 2.5 m behind them instead, opposite the camera
+    // on the glider over a valley: what lies under them is no ground they stood on
+    moving_as(b.r.fake, 1, 4);
+    b.look(1, 0, 11.6, 12, 0);
+    for (int i = 1; i <= 3; ++i) {
+        place(b.r.fake, 1, 0, 30.0 - i, 12.0 + 3.0 * i);
+        b.seconds(1);
+    }
+    moving_as(b.r.fake, 1, 0);  // landed at (0, 27, 21): no ground of theirs 2.5 to 6 m back
+    b.seconds(3);
+    REQUIRE(b.r.fake.spawns.size() == 3);
+    CHECK(b.r.fake.spawns[2].z == doctest::Approx(18.5));
+    CHECK(b.r.fake.spawns[2].y == doctest::Approx(27.5));
+}
+
+TEST_CASE("beastmaster (1.23): a second beast out stands beside the first, both behind; the leash brings a beast behind too") {
+    BeastRig b;
+    b.reply("beastmaster.give wolf");
+    b.reply("beastmaster.give boar");
+    b.spawnable(2);
+    b.look(1, 0, 11.6, 0, 0);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    b.seconds(11);
+    REQUIRE(b.reply("beastmaster.call Boar").find("comes") != std::string::npos);
+    REQUIRE(b.r.fake.spawns.size() == 2);
+    CHECK(b.r.fake.spawns[1].z == doctest::Approx(-2.5));
+    CHECK(std::abs(b.r.fake.spawns[1].x) == doctest::Approx(1.5));
+    place(b.r.fake, 1234, 130, 10, 0);  // the wolf far away: brought back at once
+    b.seconds(1);
+    REQUIRE(teleports_of(b.r.fake, 1234) == 1);
+    const EmfTeleport& t = b.r.fake.teleports.back();
+    CHECK(t.x == doctest::Approx(0.0));
+    CHECK(t.z == doctest::Approx(-2.5));
+}
+
+// ---- falls (1.23): the same report asked for beasts that do not die of a fall (one that jumped after its owner off a
+// cliff) ----
+namespace {
+// Entity `id`'s DynamicFallDamage, made (zeroed) only the first time.
+ecs::DynamicFallDamage& fall_of(Fake& f, uint32_t id) {
+    auto& v = f.components[{ecs::DynamicFallDamage::kHash, id}];
+    if (v.size() != sizeof(ecs::DynamicFallDamage)) v.assign(sizeof(ecs::DynamicFallDamage), 0);
+    return *reinterpret_cast<ecs::DynamicFallDamage*>(v.data());
+}
+}  // namespace
+
+TEST_CASE("beastmaster (1.23): a beast out takes no fall damage: its fall's start follows it down; with fall_damage on the game's own") {
+    BeastRig b;
+    wolf_out(b);
+    b.beast(60, kWolfGraph, 5, 5, kWildBeast, 100, 100);  // a wild wolf falls too
+    for (uint32_t id : {1234u, 60u}) {
+        fall_of(b.r.fake, id).wasFalling = true;
+        fall_of(b.r.fake, id).fallStartAltitude = 50.0f;
+    }
+    place(b.r.fake, 1234, 2, 30, 0);
+    place(b.r.fake, 60, 5, 30, 5);
+    b.seconds(1);
+    CHECK(fall_of(b.r.fake, 1234).fallStartAltitude == doctest::Approx(30.0));
+    CHECK(fall_of(b.r.fake, 60).fallStartAltitude == doctest::Approx(50.0));  // not ours: the game's own
+    // not while it does not fall, and never up
+    fall_of(b.r.fake, 1234).wasFalling = false;
+    fall_of(b.r.fake, 1234).fallStartAltitude = 50.0f;
+    b.seconds(1);
+    CHECK(fall_of(b.r.fake, 1234).fallStartAltitude == doctest::Approx(50.0));
+    fall_of(b.r.fake, 1234).wasFalling = true;
+    fall_of(b.r.fake, 1234).fallStartAltitude = 20.0f;  // it jumped up from 20 m
+    b.seconds(1);
+    CHECK(fall_of(b.r.fake, 1234).fallStartAltitude == doctest::Approx(20.0));
+    // the setting on: falls hurt as the game makes them
+    b.r.fake.settings["beastmaster.fall_damage"] = "1";
+    fall_of(b.r.fake, 1234).fallStartAltitude = 50.0f;
+    b.seconds(1);
+    CHECK(fall_of(b.r.fake, 1234).fallStartAltitude == doctest::Approx(50.0));
+}
+
+// ---- why they stepped aside (1.23): the line at the bottom left and the log say it every time ----
+TEST_CASE("beastmaster (1.23): the line says why the beasts stepped aside, and the log says when they go and come back") {
+    BeastRig b;
+    wolf_out(b);
+    b.spawnable(4);
+    b.seconds(1);
+    building(b.r.fake, 1, true);
+    b.seconds(2);
+    CHECK(b.hud("out").find("Wolf (aside, building)") != std::string::npos);
+    CHECK(logged(b.r.fake, "step aside: they build") == 1);
+    building(b.r.fake, 1, false);
+    b.seconds(5);
+    CHECK(b.hud("out").find("Wolf (out)") != std::string::npos);
+    CHECK(logged(b.r.fake, "come back after") == 1);
+    place(b.r.fake, 2, 15, 10, 0);
+    building(b.r.fake, 2, true);  // player 2 builds 15 m from player 1 (13 m from the wolf): too far
+    b.seconds(3);
+    CHECK(b.hud("out").find("Wolf (out)") != std::string::npos);
+    place(b.r.fake, 2, 8, 10, 0);  // 8 m away
+    b.seconds(2);
+    CHECK(b.hud("out").find("Wolf (aside, a player builds near)") != std::string::npos);
+    CHECK(logged(b.r.fake, "step aside: player 2 builds near") == 1);
+    building(b.r.fake, 2, false);
+    b.seconds(5);
+    moving_as(b.r.fake, 1, 4);
+    place(b.r.fake, 1, 0, 60, 0);
+    b.seconds(2);
+    CHECK(b.hud("out").find("Wolf (aside, in the air)") != std::string::npos);
+    CHECK(logged(b.r.fake, "step aside: they are in the air (movement state 4)") == 1);
+    moving_as(b.r.fake, 1, 0);
+    place(b.r.fake, 1, 0, 10, 0);
+    b.seconds(3);
+    CHECK(b.reply("beastmaster.aside").find("step aside") != std::string::npos);
+    b.seconds(2);
+    CHECK(b.hud("out").find("Wolf (aside)") != std::string::npos);
+    CHECK(logged(b.r.fake, "step aside: the aside command") == 1);
 }
 
 TEST_CASE("beastmaster: /beastmaster aside sends the beasts away until typed again; calling one brings them back") {
@@ -3336,7 +3549,7 @@ TEST_CASE("beastmaster: an aside by the command ends with the last beast gone ho
     CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
     b.seconds(5);
     CHECK(std::find(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), 51u) == b.r.fake.destroyed.end());
-    CHECK(b.hud("out").find("(aside)") == std::string::npos);
+    CHECK(b.hud("out").find("(aside") == std::string::npos);
     CHECK(b.r.fake.spawns.size() == 2);  // the boar's first call, and the wolf back
 }
 
@@ -3367,7 +3580,7 @@ TEST_CASE("beastmaster: while aside by the command the wheel has Come back and t
     CHECK(b.reply("beastmaster.list").find("Wolf - wolf, loyalty 1, out") != std::string::npos);
 }
 
-TEST_CASE("beastmaster: beasts also step aside while another player builds within 20 m of them, and come back when that player is gone") {
+TEST_CASE("beastmaster: beasts also step aside while another player builds within 10 m of them, and come back when that player is gone") {
     BeastRig b;
     b.reply("beastmaster.give wolf");
     b.spawnable(3);
@@ -3376,7 +3589,7 @@ TEST_CASE("beastmaster: beasts also step aside while another player builds withi
     building(b.r.fake, 2, true);  // the guest builds 30 m away: too far
     b.seconds(3);
     CHECK(std::find(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), 1234u) == b.r.fake.destroyed.end());
-    place(b.r.fake, 2, 12, 10, 0);  // now 10 m from the wolf
+    place(b.r.fake, 2, 11, 10, 0);  // now 9 m from the wolf
     b.seconds(2);
     CHECK(std::find(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), 1234u) != b.r.fake.destroyed.end());
     CHECK(notes_with(b.r.fake, "a player builds near them") == 1);
@@ -3389,14 +3602,19 @@ TEST_CASE("beastmaster: beasts also step aside while another player builds withi
     CHECK(b.r.fake.spawns.size() == 2);  // the wolf is back
 }
 
-TEST_CASE("beastmaster: building is noticed in the step it starts; aside off while still building says when they come") {
+TEST_CASE("beastmaster: building is noticed in the step it has lasted 1 s, not at the next check; aside off while still building says when they come") {
     BeastRig b;
     b.reply("beastmaster.give wolf");
     b.spawnable(3);
     CHECK(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
     b.seconds(2);
     building(b.r.fake, 1, true);
-    b.r.fake.tick += 1;  // the next game step (1/60 s later), not the next second
+    for (int add : {1, 59}) {  // the next game step (1/60 s later), then the next second's check: held less than 1 s
+        b.r.fake.tick += add;
+        b.host->tick(kServer);
+    }
+    CHECK(!contains(b.r.fake.destroyed, 1234));
+    b.r.fake.tick += 2;  // held just over 1 s, between two checks
     b.host->tick(kServer);
     CHECK(std::find(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), 1234u) != b.r.fake.destroyed.end());
     CHECK(b.reply("beastmaster.aside").find("step aside") != std::string::npos);
@@ -6956,6 +7174,15 @@ TEST_CASE("beastmaster net: a joined player's game shows their beast line and co
     CHECK(b.hud("out") == "Beasts (defending): Grey (rests 1:10)");
     client_steps(b, 10 * 60);  // 80 - 19.02 s
     CHECK(b.hud("out") == "Beasts (defending): Grey (rests 1:00)");
+}
+
+TEST_CASE("beastmaster net (1.23): a joined player's line says why their beasts stepped aside; a reason it does not know is left out") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    from_server(b, R"({"t":"line","head":"Beasts (defending): ","parts":[{"name":"Grey","state":"aside","why":"air"},)"
+                   R"({"name":"Tusk","state":"aside","why":"near"},{"name":"Fang","state":"aside","why":"later"}]})");
+    client_steps(b, 181);
+    CHECK(b.hud("out") == "Beasts (defending): Grey (aside, in the air), Tusk (aside, a player builds near), Fang (aside)");
 }
 
 TEST_CASE("beastmaster net: the line goes away on a joined player's game when the server no longer answers") {

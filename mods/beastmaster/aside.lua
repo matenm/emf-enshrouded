@@ -5,14 +5,22 @@
 -- there. While their owner is in the air (on the glider, or a fall of AIR_FALL_S): one brought back beside them stood in
 -- the air (the game's ground search reaches about 10 m) and fell (a player's report: a wolf died at every glide). And
 -- after the aside command, until it is typed again, a summons is called up, or none is left.
--- (A copy of mods/necromancer/aside.lua: each mod ships on its own.)
+-- Building counts once the cursor held a building item for BUILD_HOLD_S, the glider's states once they lasted GLIDE_S:
+-- a moment of either (the hotbar scrolled past a placeable item, a state read for a step) sent the beasts aside in a
+-- fight or on a road (a player's report from a dedicated server, 1.23).
+-- (Necromancer ships its own copy of this rule: mods/necromancer/aside.lua.)
 -- M.new(env) where env has setting(key); the setting "make_room" switches stepping aside while building on and off.
 local M = {}
 local A = {}
 A.__index = A
 
 local GRACE_S = 3   -- they come back this long after the building stopped (the hammer goes back and forth)
-local NEAR_M = 20   -- another player building this close to the summons, or to their owner, counts too
+local BUILD_HOLD_S = 1  -- the building cursor holds an item this long before it counts as building
+local NEAR_M = 10   -- another player building this close to the summons, or to their owner, counts too
+local SPREAD_M = 7  -- and while they are aside for it, that player within NEAR_M + SPREAD_M of the owner keeps them
+                    -- aside: summons come back up to about this far from their owner (beside.lua), so they do not come
+                    -- back within NEAR_M of the builder and go again
+local GLIDE_S = 0.5     -- the glider's states (and the other flying ones) count once they lasted this long
 local AIR_FALL_S = 1.5  -- a fall (or a hook swing) this long is being in the air; a jump is not
 local AIR_DROP_M = 6    -- and the owner dropped this far since it began (1.5 s of falling is about 11 m; a slide is not)
 local AIR_LAND_S = 1    -- they come back this long after their owner landed
@@ -34,12 +42,15 @@ end
 function A:reset()
 	self.manual = {}   -- account -> true: stepped aside by the command
 	self.seen = {}     -- player entity -> when it was last seen building
+	self.held = {}     -- player entity -> since when its building cursor holds an item
 	self.players = {}  -- the player entities present at the last check (their cursors are read every step)
 	self.away = {}     -- account -> why its summons are aside ("build", "near", "air", "command"), as of the last check
+	self.near = {}     -- account -> {player, metres}: who builds near, for "near"
 	self.told = {}     -- "account why" -> true: told once
-	self.air = {}      -- player entity -> {x, y, z, moved, vy, vmoved, since, since_y, up}: where they were, when they
-	                   -- last moved AIR_MOVE_M (and up or down), since when (and from which height) they are off the
-	                   -- ground and moving, when they were last counted in the air
+	self.air = {}      -- player entity -> {x, y, z, moved, vy, vmoved, since, since_y, up, state, off}: where they were,
+	                   -- when they last moved AIR_MOVE_M (and up or down), since when (and from which height) they are
+	                   -- off the ground and moving, when they were last counted in the air, their movement state at the
+	                   -- last step and whether it was one of the air states
 end
 
 -- The player holds something to build or place: the game's building cursor has an item (ServerCursor, which the
@@ -49,6 +60,20 @@ function M.building(world, player)
 	if c and c.currentBuildingItemInstance.itemId ~= 0 then return true end
 	local n = world:get("NetworkCursor", player)
 	return n ~= nil and n.currentBuildingItemId ~= 0
+end
+
+-- The player builds: their cursor has held an item for BUILD_HOLD_S.
+function A:builds(world, player, now)
+	if not M.building(world, player) then
+		self.held[player] = nil
+		return false
+	end
+	local since = self.held[player]
+	if not since or now < since then
+		since = now
+		self.held[player] = now
+	end
+	return now - since >= BUILD_HOLD_S
 end
 
 local function recent(t, now)
@@ -78,13 +103,15 @@ function A:watch_air(world, p, now)
 	-- a component of another size (a game update) is no error that pauses the mod: just no air
 	local ok, loc = pcall(function() return world:get("DynamicLocomotion", p) end)
 	local state = ok and loc and loc.state or nil
+	a.state, a.off = state, GLIDE[state] or FALL[state] or false
 	local moving = a.moved ~= nil and now - a.moved <= AIR_STILL_S
-	if not (GLIDE[state] or FALL[state]) or not moving then  -- on the ground, or a state left over while standing still
+	if not a.off or not moving then  -- on the ground, or a state left over while standing still
 		a.since = nil
 		return false
 	end
 	if not a.since then a.since, a.since_y = now, y end
 	if GLIDE[state] then
+		if now - a.since < GLIDE_S then return false end
 		if not a.vmoved or now - a.vmoved > AIR_STILL_S then return false end  -- its height does not change: no glide
 	elseif now - a.since < AIR_FALL_S or not y or a.since_y - y < AIR_DROP_M then
 		return false
@@ -103,11 +130,11 @@ function A:watch(world, now)
 		if self:watch_air(world, p, now) then started = true end
 	end
 	if not self.env.setting("make_room") then
-		self.seen = {}
+		self.seen, self.held = {}, {}
 		return started
 	end
 	for _, p in ipairs(self.players) do
-		if M.building(world, p) then
+		if self:builds(world, p, now) then
 			if not recent(self.seen[p], now) then started = true end
 			self.seen[p] = now
 		end
@@ -120,6 +147,19 @@ function A:in_air(p, now)
 	return in_air(self.air[p], now)
 end
 
+-- Player `p`'s movement state at the last step (DynamicLocomotion.state, nil: none read), and whether it was one of the
+-- air states (gliding, flying, falling, on the hook), however short.
+function A:movement(p)
+	local a = self.air[p]
+	if not a then return nil, false end
+	return a.state, a.off == true
+end
+
+-- The players present at the last check (entities).
+function A:present()
+	return self.players
+end
+
 -- At each check: the players present now (account -> entity), whose cursors watch reads.
 function A:set_players(present)
 	local list, here = {}, {}
@@ -128,42 +168,45 @@ function A:set_players(present)
 		here[e] = true
 	end
 	self.players = list
-	for e in pairs(self.seen) do
-		if not here[e] then self.seen[e] = nil end
-	end
-	for e in pairs(self.air) do
-		if not here[e] then self.air[e] = nil end
+	for _, t in ipairs({ self.seen, self.held, self.air }) do
+		for e in pairs(t) do
+			if not here[e] then t[e] = nil end
+		end
 	end
 end
 
-local function within(world, a, x, y, z)
+-- The distance from entity `a` to (x, y, z) when it is within `reach` metres, else nil.
+local function within(world, a, x, y, z, reach)
 	local ax, ay, az = world:position(a)
-	return ax ~= nil and math.sqrt((ax - x) ^ 2 + (ay - y) ^ 2 + (az - z) ^ 2) <= NEAR_M
+	if ax == nil then return nil end
+	local d = math.sqrt((ax - x) ^ 2 + (ay - y) ^ 2 + (az - z) ^ 2)
+	return d <= reach and d or nil
 end
 
 -- Whether `account`'s summons stay aside now, and why: "build" (their owner builds, or stopped less than GRACE_S ago),
 -- "near" (another player does, within NEAR_M of the owner, where they come back, or of one of `spots`, the summons'
--- entity ids in the world), "air" (their owner is in the air, or landed less than AIR_LAND_S ago), "command" (the aside
+-- entity ids in the world; while they are aside for it, within NEAR_M + SPREAD_M of the owner), "air" (their owner is in the air, or landed less than AIR_LAND_S ago), "command" (the aside
 -- command).
 function A:check(world, account, owner, now, spots)
 	local why
+	local reach = self.away[account] == "near" and NEAR_M + SPREAD_M or NEAR_M
+	self.near[account] = nil
 	if self.env.setting("make_room") and owner then
-		if M.building(world, owner) then self.seen[owner] = now end
+		if self:builds(world, owner, now) then self.seen[owner] = now end
 		if recent(self.seen[owner], now) then
 			why = "build"
 		else
 			for _, p in ipairs(self.players) do
 				if p ~= owner and recent(self.seen[p], now) then
 					local x, y, z = world:position(p)
-					local close = x ~= nil and within(world, owner, x, y, z)
+					local close = x ~= nil and within(world, owner, x, y, z, reach)
 					for _, id in ipairs(x and not close and spots or {}) do
-						if within(world, id, x, y, z) then
-							close = true
-							break
-						end
+						close = within(world, id, x, y, z, NEAR_M)
+						if close then break end
 					end
 					if close then
 						why = "near"
+						self.near[account] = { p, close }
 						break
 					end
 				end
@@ -174,6 +217,13 @@ function A:check(world, account, owner, now, spots)
 	if not why and self.manual[account] then why = "command" end
 	self.away[account] = why
 	return why ~= nil, why
+end
+
+-- For "near" at the last check: the player who builds and how far (metres) from the owner or the summons; else nil.
+function A:near_by(account)
+	local n = self.near[account]
+	if not n then return nil end
+	return n[1], n[2]
 end
 
 -- Building or being in the air keeps them aside now ("build", "near" or "air"), whatever the command says: a call or
