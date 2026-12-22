@@ -26,6 +26,8 @@ pack.json:
                                                       #   material_mipNN.png (blender/material_maps.py)
         "template_add": [{"type": "ScaleComponent", "value": {"uniformScale": 1.4}}],  # optional: whole components
         "template_set": {"DamageMod": {"dataStorage[2]": {"mul": 1.5}}},  # optional: fields (a value or {"mul": n})
+        "template_drop_sub_entities": ["<template guid>"],  # optional: sub-entities of the source template (a
+                                                      #   weapon in the hand) the creature does not get
         "attacks": {                                  # optional: its own copy of the source template's arsenal
           "arsenal_guid": "...",                      #   FIXED forever
           "sequences": {"<attack sequence guid>": {   #   attacks that play a copy of their sequence, every event
@@ -596,6 +598,21 @@ for _, c in ipairs(require("creatures")) do
 		end
 		if not replaced then table.insert(tpl.components, add) end
 	end
+	for _, ref in ipairs(c.template_drop_sub_entities or {}) do
+		local dropped = false
+		for _, comp in ipairs(tpl.components) do
+			if comp.type == "keen::ecs::SubEntities" then
+				local kept = {}
+				for _, sub in ipairs(comp.value.subEntities) do
+					if tostring(sub.templateRef):lower() == ref then dropped = true else kept[#kept + 1] = sub end
+				end
+				if dropped then comp.value.subEntities = kept end
+			end
+		end
+		if not dropped then
+			log(c.name .. ": the template has no sub-entity " .. ref .. " (the game changed?): none left out")
+		end
+	end
 	for _, e in ipairs(c.template_set or {}) do
 		local done = false
 		for _, comp in ipairs(tpl.components) do
@@ -746,6 +763,9 @@ def shared_geometry(creatures):
     return shared
 
 
+GUID_TEXT = re.compile(r"^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
+
+
 def listing_entry(c):
     """What the generated mod.lua needs to know about one creature (creatures.lua)."""
     entry = {k: c[k] for k in ("name", "model_guid", "template_guid", "source_model_guid",
@@ -762,6 +782,11 @@ def listing_entry(c):
     if c.get("template_set"):
         entry["template_set"] = [set_entry(component_type(comp), field_path(f), v)
                                  for comp, fields in c["template_set"].items() for f, v in fields.items()]
+    if "template_drop_sub_entities" in c:
+        refs = c["template_drop_sub_entities"]
+        if not (isinstance(refs, list) and refs and all(isinstance(r, str) and GUID_TEXT.match(r) for r in refs)):
+            raise SystemExit("%s: template_drop_sub_entities is a list of template GUIDs" % c["name"])
+        entry["template_drop_sub_entities"] = [r.lower() for r in refs]
     if c.get("attacks") is not None:
         entry["attacks"] = attacks_entry(c["name"], c["attacks"])
     if c.get("own_proportions"):

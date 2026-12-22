@@ -1,7 +1,7 @@
 {
   "id": "emf_necromancer_undead",
   "title": "Necromancer: new undead",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "out": "../../../analysis/models/mods/emf_necromancer_undead",
   "description": "New undead for the Necromancer mod, made with Meshy: a Lich (a robed sorcerer that casts bolts, on the game's skeleton mage), a Bone Golem (a 3 m brute of fused bones, on the game's Vukah elite) and a Bone Wolf (a wolf's skeleton with a horned skull, on the game's wolf). Raise them with the Necromancer's wheel or /necromancer raise lich | golem.",
   "authors": [
@@ -12,7 +12,9 @@
     "The GUIDs are fixed forever: mods/necromancer/minions.lua and players' saves refer to them.",
     "Lich: Meshy preview 01a17d27-93bc-71d6-9384-47273a6382b8, refine 01a17d29-80c9-7359-9b8b-8f5b481bce0a; fitted with blender/fit_humanoid.py --keep-uvs --skirt 0.06 onto char_enemy_skeleton_mage_01 (its robe below the knees follows the thighs) (skeleton 5a4d9d98); a copy of Enemy_Skeleton_Mage01 with DamageMod_Multiplier x1.3 (health x1.5 comes from Necromancer at runtime).",
     "Bone Golem: Meshy preview 01a17d4a-d5ab-73b2-8fde-5eda7bccb1b4, refine 01a17d4c-6e3e-743a-bd7a-a2aae07fc22a; albedo lightened (texture_mips.py --tint 1.85,1.85,1.9 --add 0.03,0.03,0.04); fitted with blender/fit_humanoid.py --keep-uvs --material 1 --height-scale 0.95 onto char_enemy_vukah_elite_01 (main chains only: no helper bones) (the Vukah elite: hunched, long arms, fists; body material 1); a copy of Enemy_Vukah_Melee_Elite_Armored (health x2 comes from Necromancer at runtime). Earlier on the heavy skeleton knight, whose greatsword moves and own effects did not suit it.",
-    "Bone Wolf: made in the game wolf's own rest pose, so its joints sit where the wolf's skeleton bends (a first Meshy text-to-3D skeleton stood with its thighs sloping forward and its tail drooping: the hips and tail tore in the game's clips). The wolf's body mesh (without its fur cards) rendered from the side and three-quarter (blender/render_views.py), each turned into a skeleton picture by Meshy image-to-image gpt-image-2 (tasks 01a1e5dc-5a4e-7038-934c-d41a4afc47a3, 01a1e5dd-8bbf-7017-bbf4-2d5cccb088db; the side picture as the second reference of the other), then Meshy multi-image-to-3D 01a1e5df-7002-7290-ad3f-741bce5895ca from the two; albedo brought to the golem's bone colour (texture_mips.py --tint 1.08,1.17,1.15: mean 0.64,0.59,0.49 to 0.69,0.69,0.56); fitted with blender/fit_to_game_skeleton.py --keep-uvs --sides --own-proportions onto char_enemy_wolf_01 (body material 0); its own proportions on a copy of the wolf skeleton with the wolf's clips retargeted (reference: the wolf's idle b1dd8590); a copy of Enemy_Wildbeast_wolf_earlygame (canGuardPlayer)."
+    "Bone Wolf: made in the game wolf's own rest pose, so its joints sit where the wolf's skeleton bends (a first Meshy text-to-3D skeleton stood with its thighs sloping forward and its tail drooping: the hips and tail tore in the game's clips). The wolf's body mesh (without its fur cards) rendered from the side and three-quarter (blender/render_views.py), each turned into a skeleton picture by Meshy image-to-image gpt-image-2 (tasks 01a1e5dc-5a4e-7038-934c-d41a4afc47a3, 01a1e5dd-8bbf-7017-bbf4-2d5cccb088db; the side picture as the second reference of the other), then Meshy multi-image-to-3D 01a1e5df-7002-7290-ad3f-741bce5895ca from the two; albedo brought to the golem's bone colour (texture_mips.py --tint 1.08,1.17,1.15: mean 0.64,0.59,0.49 to 0.69,0.69,0.56); fitted with blender/fit_to_game_skeleton.py --keep-uvs --sides --own-proportions onto char_enemy_wolf_01 (body material 0); its own proportions on a copy of the wolf skeleton with the wolf's clips retargeted (reference: the wolf's idle b1dd8590); a copy of Enemy_Wildbeast_wolf_earlygame (canGuardPlayer).",
+    "Ten undead of 1.2.0, each made in its game base's rest pose (the base body rendered front and three-quarter with blender/render_views.py, Meshy image-to-image gpt-image-2 per picture, Meshy multi-image-to-3D at 15000 polygons, blender/fit_humanoid.py --keep-uvs --material 0 straight onto the game skeleton: the base's own clips, graph and AI): Grave Hulk and Barrow Giant on char_enemy_vukah_elite_01 (Enemy_Vukah_Melee_Elite_Armored); Ghoul, Draugr, Mummy and Revenant on char_enemy_scavenger_bully_01 (Enemy_Scavenger_Melee_Bully; the weight of its hood bones j046/j047 moved to the head above the head joint and to the chest below); Death Knight and Grave Warden on char_enemy_skeleton_elite_02 (Enemy_Skeleton_Heavy_Hero_Dungeon; body on material slot 1, the game model's own greatsword kept as slot 2 on the weapon bone j044); Banshee and Grave Hag on char_enemy_skeleton_mage_01 (Enemy_Skeleton_Mage01; --skirt 0.06). Meshy multi-image tasks: banshee 01a27110-30e0-7026-870e-7f8e1fe27762, grave hag 01a27110-3ca5-7123-8877-5b41a778d58c; the others are in the local model folders' multi_task.txt.",
+    "1.2.1: the Ghoul and the Mummy fight with bare hands: their templates leave out the bully's halberd (its SubEntities entry Enemy_Scavenger_Weapon_Halberd a62e95f8 on the HandR slot); the Draugr and the Revenant keep it."
   ],
   "creatures": [
     {
@@ -80,6 +82,182 @@
       },
       "model_guid": "11697086-cffd-410d-8602-6b0dd50a603a",
       "template_guid": "a6cec2a9-fc9e-4e40-8ea5-bef4aa716603"
+    },
+    {
+      "name": "necromancer_grave_hulk",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/hulk.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_vukah_elite_01.hierarchy.json",
+      "source_model_guid": "852427b1-c66e-491c-a0a8-fafcb4c4c0c3",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_vukah_elite_01.json",
+      "source_template": "Enemy_Vukah_Melee_Elite_Armored",
+      "template_name": "Necromancer_GraveHulk",
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_hulk",
+        "slot": 0,
+        "flat_size": 128,
+        "material_guid": "1e09acbc-e989-428c-8cdd-95b8b40fae28"
+      },
+      "model_guid": "323a30ce-ed3c-48dc-94fd-45471d934cf8",
+      "template_guid": "97371de7-9180-4303-979c-64dc62fc3eed"
+    },
+    {
+      "name": "necromancer_barrow_giant",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/barrow.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_vukah_elite_01.hierarchy.json",
+      "source_model_guid": "852427b1-c66e-491c-a0a8-fafcb4c4c0c3",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_vukah_elite_01.json",
+      "source_template": "Enemy_Vukah_Melee_Elite_Armored",
+      "template_name": "Necromancer_BarrowGiant",
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_barrow",
+        "slot": 0,
+        "flat_size": 128,
+        "material_guid": "f6c6d245-f593-467f-9b67-660764d6bfdb"
+      },
+      "model_guid": "11701628-abaa-4c22-84fb-ff0524731a17",
+      "template_guid": "7cfac059-fdd4-42c4-a3bc-ba0b9344025d"
+    },
+    {
+      "name": "necromancer_ghoul",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/ghoul.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_scavenger_bully_01.hierarchy.json",
+      "source_model_guid": "5b9d4636-3058-441a-b26c-49528fb23788",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_scavenger_bully_01.json",
+      "source_template": "Enemy_Scavenger_Melee_Bully",
+      "template_name": "Necromancer_Ghoul",
+      "template_drop_sub_entities": [
+        "a62e95f8-c4f8-4291-9128-526a2b92b394"
+      ],
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_ghoul",
+        "slot": 0,
+        "flat_size": 128,
+        "material_guid": "987da962-6414-48d3-9a23-1b63c922385b"
+      },
+      "model_guid": "c5e3a5ed-feb4-47fd-b1fc-02dfd8738c65",
+      "template_guid": "38824674-bd20-43c4-bad1-2b637f37607f"
+    },
+    {
+      "name": "necromancer_draugr",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/draugr.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_scavenger_bully_01.hierarchy.json",
+      "source_model_guid": "5b9d4636-3058-441a-b26c-49528fb23788",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_scavenger_bully_01.json",
+      "source_template": "Enemy_Scavenger_Melee_Bully",
+      "template_name": "Necromancer_Draugr",
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_draugr",
+        "slot": 0,
+        "flat_size": 128,
+        "material_guid": "804c8efa-cf5d-45c5-9652-deab202ea471"
+      },
+      "model_guid": "98038268-1380-4e38-a645-d069ee0e2f87",
+      "template_guid": "3e78e1f6-f7e0-4135-b497-779ecf28e4fd"
+    },
+    {
+      "name": "necromancer_mummy",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/mummy.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_scavenger_bully_01.hierarchy.json",
+      "source_model_guid": "5b9d4636-3058-441a-b26c-49528fb23788",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_scavenger_bully_01.json",
+      "source_template": "Enemy_Scavenger_Melee_Bully",
+      "template_name": "Necromancer_Mummy",
+      "template_drop_sub_entities": [
+        "a62e95f8-c4f8-4291-9128-526a2b92b394"
+      ],
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_mummy",
+        "slot": 0,
+        "flat_size": 128,
+        "material_guid": "54773c6f-ee55-4cd7-9bbd-af59fe199250"
+      },
+      "model_guid": "5808d124-0c9c-48c6-85ec-642a43014e54",
+      "template_guid": "a101e950-e417-4b38-b07c-bba76e117333"
+    },
+    {
+      "name": "necromancer_revenant",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/revenant.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_scavenger_bully_01.hierarchy.json",
+      "source_model_guid": "5b9d4636-3058-441a-b26c-49528fb23788",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_scavenger_bully_01.json",
+      "source_template": "Enemy_Scavenger_Melee_Bully",
+      "template_name": "Necromancer_Revenant",
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_revenant",
+        "slot": 0,
+        "flat_size": 128,
+        "material_guid": "2d39ee60-b737-4496-87d2-2dea09a47fba"
+      },
+      "model_guid": "6412b9eb-b317-4a81-88d0-4106793d19f7",
+      "template_guid": "f5f1452c-3ce1-463f-ad45-3a7447aebab4"
+    },
+    {
+      "name": "necromancer_death_knight",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/deathknight.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_skeleton_elite_02.hierarchy.json",
+      "source_model_guid": "c96e44aa-3b23-480b-b69c-441b7b8ae3b7",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_skeleton_elite_02.json",
+      "source_template": "Enemy_Skeleton_Heavy_Hero_Dungeon",
+      "template_name": "Necromancer_DeathKnight",
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_deathknight",
+        "slot": 1,
+        "flat_size": 128,
+        "material_guid": "d4fe7c52-6f4e-48be-b4f0-7ad20b91d565"
+      },
+      "model_guid": "224e71c3-016d-40ec-b97d-3d1168d57ae4",
+      "template_guid": "219b8da9-1952-4323-9de6-7effbbaea829"
+    },
+    {
+      "name": "necromancer_grave_warden",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/wraithknight.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_skeleton_elite_02.hierarchy.json",
+      "source_model_guid": "c96e44aa-3b23-480b-b69c-441b7b8ae3b7",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_skeleton_elite_02.json",
+      "source_template": "Enemy_Skeleton_Heavy_Hero_Dungeon",
+      "template_name": "Necromancer_GraveWarden",
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_wraithknight",
+        "slot": 1,
+        "flat_size": 128,
+        "material_guid": "beed5402-a735-483a-90bc-e3eeb42ce7ca"
+      },
+      "model_guid": "b2154abd-947d-454e-9a0e-a000f2892893",
+      "template_guid": "38260a97-aaa8-43f8-a5f2-5562b14eec4f"
+    },
+    {
+      "name": "necromancer_banshee",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/banshee.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_skeleton_mage_01.hierarchy.json",
+      "source_model_guid": "b191f148-f819-4046-b7e4-ff092b799cda",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_skeleton_mage_01.json",
+      "source_template": "Enemy_Skeleton_Mage01",
+      "template_name": "Necromancer_Banshee",
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_banshee",
+        "slot": 0,
+        "flat_size": 128,
+        "material_guid": "ae93b34c-6254-44d2-9f2d-b7d74afa1ad7"
+      },
+      "model_guid": "8930282e-10a8-42e4-87c6-244425786a49",
+      "template_guid": "a28d8513-4e9a-4b0a-a36e-a427d7261d8c"
+    },
+    {
+      "name": "necromancer_grave_hag",
+      "glb": "../../../analysis/models/style/posed_batch/borrow/hag.glb",
+      "hierarchy": "../../../analysis/model_survey/dump/char_enemy_skeleton_mage_01.hierarchy.json",
+      "source_model_guid": "b191f148-f819-4046-b7e4-ff092b799cda",
+      "source_model_json": "../../../analysis/model_survey/dump/char_enemy_skeleton_mage_01.json",
+      "source_template": "Enemy_Skeleton_Mage01",
+      "template_name": "Necromancer_GraveHag",
+      "texture": {
+        "albedo_dir": "../../../analysis/models/tex/necro_hag",
+        "slot": 0,
+        "flat_size": 128,
+        "material_guid": "04304b52-1ed9-42de-a927-9877b9ae43a4"
+      },
+      "model_guid": "2ddd255a-4c4c-4900-a056-b1713078bfd9",
+      "template_guid": "ace4bf3b-6efc-4469-96c9-3d814abe58e8"
     }
   ]
 }

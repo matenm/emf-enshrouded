@@ -17,7 +17,8 @@ def landmarks(points):
     front / back: the y of the front and the hind feet. They are found as clusters of low points along y: the first
     one, and the biggest of the others (two legs are more than a tail's tip), so a rest pose that holds one pair of
     feet lower than the other (the game sabretooth's front paws are 0.35 m below its hind ones) or a tail that droops
-    behind as low as the feet (some big cats') does not confuse them.
+    behind as low as the feet (some big cats') does not confuse them. A first cluster that stands higher than the next
+    one and is less than half as wide (a mammoth's trunk curling down in front of its legs) is passed over.
     ground_front / ground_back: each pair's lowest point; ground: the lowest of all. top and width: within the band
     between the feet; belly: the lowest point of the middle half of that band."""
     zmin = min(p.z for p in points)
@@ -32,6 +33,16 @@ def landmarks(points):
             clusters.append([p])
         else:
             clusters[-1].append(p)
+    def lowest(cluster):
+        return min(p.z for p in cluster)
+
+    def span(cluster):
+        return max(p.x for p in cluster) - min(p.x for p in cluster)
+    # a cluster in front that stands higher than the next one and is less than half as wide is no pair of feet but
+    # a part hanging low in front of them (a mammoth's trunk, a tusk)
+    while len(clusters) > 2 and lowest(clusters[0]) > lowest(clusters[1]) + FOOT * h \
+            and span(clusters[0]) < 0.5 * span(clusters[1]):
+        clusters.pop(0)
     if len(clusters) > 1:
         front_c = clusters[0]
         back_c = max(clusters[1:], key=len)

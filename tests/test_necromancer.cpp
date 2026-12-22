@@ -275,25 +275,79 @@ int item_at(const std::vector<std::string>& items, const std::string& start) {
         if (items[i].rfind(start, 0) == 0) return static_cast<int>(i);
     return -1;
 }
+// The second wheel behind an item of the first ("Raise ...", "Dismiss ..."): picks the item and returns what opened.
+Fake::Wheel behind(ModRig& m, const Fake::Wheel& w, const std::string& item) {
+    const size_t before = m.r.fake.wheels.size();
+    const int at = item_at(w.items, item);
+    REQUIRE_MESSAGE(at >= 0, item);
+    w.cb(kClient, at, w.user);
+    m.seconds(1);
+    REQUIRE(m.r.fake.wheels.size() == before + 1);
+    return m.r.fake.wheels.back();
+}
 constexpr const char* kWolfTemplate = "478381c5-585f-4264-b373-dbb1ea596eca";
 }  // namespace
 
-TEST_CASE("necromancer: F2 opens the summons wheel with the Undead section; Raise Skeleton picked raises one; the HUD counts them") {
+TEST_CASE("necromancer: F2 opens the summons wheel with the Undead section; Raise ... opens the kinds, Skeleton picked raises one; the HUD counts them") {
     NecroRig n;
     n.spawnable(1);
     press_key(n, VK_F2);
     REQUIRE(n.r.fake.wheels.size() == 1);
     const auto w = n.r.fake.wheels[0];
     CHECK(w.hold == VK_F2);
-    for (const char* a : {"Raise Skeleton (0/3)", "Raging Spirits", "Gather", "Attack"})
-        CHECK_MESSAGE(item_at(w.items, a) >= 0, a);
-    CHECK(item_at(w.items, "Dismiss") < 0);  // no undead: nothing to dismiss
-    w.cb(kClient, item_at(w.items, "Raise Skeleton"), w.user);  // the wheel answers on the client world
-    n.seconds(1);                                               // the raise runs on the server's next step
+    CHECK(w.items == std::vector<std::string>{"Raise ...", "Raging Spirits (8 % mana)", "Gather", "Attack"});  // one page
+    const auto kinds = behind(n, w, "Raise ...");  // the wheel answers on the client world; the second opens on the server's step
+    CHECK(kinds.title == "Raise");
+    CHECK(kinds.hold == 0);  // picked with a click
+    CHECK(kinds.items.size() == 14);
+    for (const char* a : {"Skeleton (0/3)", "Lich (0/1)", "Bone Golem (0/1)", "Grave Hag (0/1)"})
+        CHECK_MESSAGE(item_at(kinds.items, a) >= 0, a);
+    kinds.cb(kClient, item_at(kinds.items, "Skeleton"), kinds.user);
+    n.seconds(1);  // the raise runs on the server's next step
     CHECK(n.spawned(kSkeleton) == 1);
     CHECK(n.noted("A skeleton rises (1/3)"));
     n.seconds(1);
     CHECK(n.hud("out").find("Skeletons 1/3") != std::string::npos);
+}
+
+TEST_CASE("necromancer: up to three kinds to raise or dismiss are items of the wheel itself; more are behind Raise ... and Dismiss ...") {
+    std::map<std::string, std::string> off;
+    for (const char* k : {"wolf", "hulk", "barrow", "ghoul", "draugr", "mummy", "revenant", "deathknight", "warden", "banshee", "hag"})
+        off[std::string(k) + "_cap"] = "0";
+    {
+        NecroRig few(off);
+        few.spawnable(1);
+        press_key(few, VK_F2);
+        REQUIRE(few.r.fake.wheels.size() == 1);
+        CHECK(few.r.fake.wheels[0].items == std::vector<std::string>{"Raise Skeleton (0/3)", "Raise Lich (0/1)", "Raise Bone Golem (0/1)",
+                                                                      "Raging Spirits (8 % mana)", "Gather", "Attack"});
+        few.r.fake.wheels[0].cb(kClient, 0, few.r.fake.wheels[0].user);
+        few.seconds(1);
+        CHECK(few.spawned(kSkeleton) == 1);
+        CHECK(few.r.fake.wheels.size() == 1);  // no second wheel
+    }
+
+    NecroRig n({{"raise_cooldown_s", "0"}, {"lich_mana_pct", "0"}, {"golem_mana_pct", "0"}, {"ghoul_mana_pct", "0"}});
+    n.spawnable(5);
+    for (const char* k : {"skeleton", "lich", "golem", "ghoul"}) CHECK(n.reply(std::string("necromancer.raise ") + k).find("rises") != std::string::npos);
+    n.seconds(2);
+    press_key(n, VK_F2);
+    REQUIRE(n.r.fake.wheels.size() == 1);
+    CHECK(n.r.fake.wheels[0].items == std::vector<std::string>{"Raise ...", "Raging Spirits (8 % mana)", "Gather", "Attack", "Dismiss ..."});
+    const auto out = behind(n, n.r.fake.wheels[0], "Dismiss ...");
+    CHECK(out.title == "Dismiss");
+    CHECK(out.items == std::vector<std::string>{"Skeleton", "Lich", "Bone Golem", "Ghoul", "All"});
+    out.cb(kClient, item_at(out.items, "Ghoul"), out.user);
+    n.seconds(1);
+    CHECK(n.noted("A ghoul returns to the ground (0/2)"));
+    press_key(n, VK_F2);  // three kinds out: their items are on the wheel again
+    const auto again = n.r.fake.wheels.back();
+    for (const char* a : {"Dismiss Skeleton", "Dismiss Lich", "Dismiss Bone Golem", "Dismiss all"})
+        CHECK_MESSAGE(item_at(again.items, a) >= 0, a);
+    CHECK(item_at(again.items, "Dismiss ...") < 0);
+    again.cb(kClient, item_at(again.items, "Dismiss all"), again.user);
+    n.seconds(1);
+    CHECK(n.reply("necromancer.list").find("Skeletons 0/3") != std::string::npos);
 }
 
 TEST_CASE("beastmaster + necromancer: one wheel with both sections; a pick in either runs that mod; shared_wheel off keeps a mod's own") {
@@ -305,7 +359,7 @@ TEST_CASE("beastmaster + necromancer: one wheel with both sections; a pick in ei
     press_key(n, VK_F2);
     REQUIRE(n.r.fake.wheels.size() == 1);
     const auto w = n.r.fake.wheels[0];
-    CHECK(item_at(w.items, "Undead: Raise Skeleton") >= 0);
+    CHECK(item_at(w.items, "Undead: Raise ...") >= 0);
     const int wolf = item_at(w.items, "Beasts: Call Wolf");
     REQUIRE(wolf >= 0);
     w.cb(kClient, wolf, w.user);
@@ -315,21 +369,21 @@ TEST_CASE("beastmaster + necromancer: one wheel with both sections; a pick in ei
     press_key(n, VK_F3);
     REQUIRE(n.r.fake.wheels.size() == 2);
     CHECK(n.r.fake.wheels[1].hold == VK_F3);
-    CHECK(item_at(n.r.fake.wheels[1].items, "Undead: Raise Skeleton") >= 0);
-    n.r.fake.wheels[1].cb(kClient, item_at(n.r.fake.wheels[1].items, "Undead: Raise Skeleton"), n.r.fake.wheels[1].user);
+    const auto kinds = behind(n, n.r.fake.wheels[1], "Undead: Raise ...");
+    kinds.cb(kClient, item_at(kinds.items, "Skeleton"), kinds.user);
     n.seconds(1);
     CHECK(n.spawned(kSkeleton) == 1);  // Necromancer ran it
     // Necromancer's own wheel: its key shows only its section, and Beastmaster's wheel no longer shows it
     n.r.fake.settings["necromancer.shared_wheel"] = "false";
     n.seconds(2);
     press_key(n, VK_F2);
-    REQUIRE(n.r.fake.wheels.size() == 3);
-    CHECK(item_at(n.r.fake.wheels[2].items, "Raise Skeleton") >= 0);
-    CHECK(item_at(n.r.fake.wheels[2].items, "Beasts:") < 0);
-    press_key(n, VK_F3);
     REQUIRE(n.r.fake.wheels.size() == 4);
-    CHECK(item_at(n.r.fake.wheels[3].items, "Undead:") < 0);
-    CHECK(item_at(n.r.fake.wheels[3].items, "Tame") >= 0);
+    CHECK(item_at(n.r.fake.wheels[3].items, "Raise ...") >= 0);
+    CHECK(item_at(n.r.fake.wheels[3].items, "Beasts:") < 0);
+    press_key(n, VK_F3);
+    REQUIRE(n.r.fake.wheels.size() == 5);
+    CHECK(item_at(n.r.fake.wheels[4].items, "Undead:") < 0);
+    CHECK(item_at(n.r.fake.wheels[4].items, "Tame") >= 0);
 }
 
 TEST_CASE("beastmaster + necromancer: the wheel's labels are short and every line fits its slice (a page of 8, the overlay's font)") {
@@ -497,11 +551,12 @@ TEST_CASE("necromancer: a wheel pick runs the item that was shown, though its la
     press_key(n, VK_F2);
     REQUIRE(n.r.fake.wheels.size() == 1);
     const auto w = n.r.fake.wheels[0];
-    const int raise = item_at(w.items, "Raise Skeleton (0/3)");
+    const auto kinds = behind(n, w, "Raise ...");
+    const int raise = item_at(kinds.items, "Skeleton (0/3)");
     REQUIRE(raise >= 0);
     CHECK(n.reply("necromancer.raise").find("rises (1/3)") != std::string::npos);  // the label is "(1/3)" now
     n.seconds(2);
-    w.cb(kClient, raise, w.user);
+    kinds.cb(kClient, raise, kinds.user);
     n.seconds(1);
     CHECK(n.spawned(kSkeleton) == 2);
 }
@@ -686,7 +741,8 @@ TEST_CASE("necromancer: a bone golem is its own kind (cap 1, 60 % mana), raised 
     CHECK(n.saved().find("k 0x00000000000000aa golem 1") != std::string::npos);
     press_key(n, VK_F2);
     REQUIRE(n.r.fake.wheels.size() == 1);
-    CHECK(item_at(n.r.fake.wheels[0].items, "Raise Bone Golem (1/1)") >= 0);  // its own section only: no "Undead: " prefix
+    CHECK(item_at(n.r.fake.wheels[0].items, "Raise ...") >= 0);  // its own section only: no "Undead: " prefix
+    CHECK(item_at(behind(n, n.r.fake.wheels[0], "Raise ...").items, "Bone Golem (1/1)") >= 0);
     CHECK(n.reply("necromancer.raise dragon").find("Raise what?") != std::string::npos);
 }
 
@@ -720,6 +776,47 @@ TEST_CASE("necromancer: a bone golem keeps 2x the game's base health") {
     CHECK(h.dataStorage[3] == 120);  // 120 + 120 = 2 x 120
 }
 
+// ---- kinds (the undead pack): the ten undead on game bodies ----
+TEST_CASE("necromancer: each of the undead pack's ten humanoids is its own kind, raised by id or name, saved and on the wheel") {
+    struct Kind { const char* id; const char* name; const char* title; const char* plural; const char* guid; int cap; int mana; };
+    const Kind kinds[] = {
+        {"hulk", "grave hulk", "Grave Hulk", "Grave Hulks", "97371de7-9180-4303-979c-64dc62fc3eed", 1, 60},
+        {"barrow", "barrow giant", "Barrow Giant", "Barrow Giants", "7cfac059-fdd4-42c4-a3bc-ba0b9344025d", 1, 60},
+        {"ghoul", "ghoul", "Ghoul", "Ghouls", "38824674-bd20-43c4-bad1-2b637f37607f", 2, 30},
+        {"draugr", "draugr", "Draugr", "Draugar", "3e78e1f6-f7e0-4135-b497-779ecf28e4fd", 2, 35},
+        {"mummy", "mummy", "Mummy", "Mummies", "a101e950-e417-4b38-b07c-bba76e117333", 1, 40},
+        {"revenant", "revenant", "Revenant", "Revenants", "f5f1452c-3ce1-463f-ad45-3a7447aebab4", 1, 40},
+        {"deathknight", "death knight", "Death Knight", "Death Knights", "219b8da9-1952-4323-9de6-7effbbaea829", 1, 70},
+        {"warden", "grave warden", "Grave Warden", "Grave Wardens", "38260a97-aaa8-43f8-a5f2-5562b14eec4f", 1, 70},
+        {"banshee", "banshee", "Banshee", "Banshees", "a28d8513-4e9a-4b0a-a36e-a427d7261d8c", 1, 40},
+        {"hag", "grave hag", "Grave Hag", "Grave Hags", "ace4bf3b-6efc-4469-96c9-3d814abe58e8", 1, 40},
+    };
+    for (const Kind& k : kinds) {
+        CAPTURE(k.id);
+        NecroRig n;
+        n.spawnable(4);
+        const std::string rises = std::string("A ") + k.name + " rises (1/" + std::to_string(k.cap) + ")";
+        const std::string raise = n.reply(std::string("necromancer.raise ") + k.id);
+        CHECK_MESSAGE(raise.find(rises) != std::string::npos, raise);
+        REQUIRE(n.r.fake.spawns.size() == 1);
+        CHECK(guid_of(n.r.fake.spawns[0].guid) == k.guid);
+        CHECK(n.added(1, EMF_ATTR_MANA, -k.mana));
+        CHECK(n.faction(1234) == kAlly);
+        const std::string list = n.reply("necromancer.list");
+        CHECK_MESSAGE(list.find(std::string(k.plural) + " 1/" + std::to_string(k.cap)) != std::string::npos, list);
+        n.seconds(2);
+        CHECK(n.saved().find(std::string("k 0x00000000000000aa ") + k.id + " 1") != std::string::npos);
+        press_key(n, VK_F2);
+        REQUIRE(n.r.fake.wheels.size() == 1);
+        const std::string item = std::string(k.title) + " (1/" + std::to_string(k.cap) + ")";
+        CHECK(item_at(behind(n, n.r.fake.wheels[0], "Raise ...").items, item.c_str()) >= 0);
+        CHECK(item_at(n.r.fake.wheels[0].items, (std::string("Dismiss ") + k.title).c_str()) >= 0);
+        const std::string gone = n.reply(std::string("necromancer dismiss ") + k.name);  // by its name, two words for some
+        CHECK_MESSAGE(gone.find("Dismiss what?") == std::string::npos, gone);
+        CHECK(n.reply("necromancer.list").find(std::string(k.plural) + " 0/" + std::to_string(k.cap)) != std::string::npos);
+    }
+}
+
 // ---- kinds (the undead pack): the Bone Wolf ----
 namespace {
 constexpr const char* kBoneWolf = "a6cec2a9-fc9e-4e40-8ea5-bef4aa716603";
@@ -745,7 +842,7 @@ TEST_CASE("necromancer: a bone wolf is its own kind (cap 2, 35 % mana, 1.5x heal
     CHECK(n.saved().find("k 0x00000000000000aa wolf 2") != std::string::npos);
     press_key(n, VK_F2);
     REQUIRE(n.r.fake.wheels.size() == 1);
-    CHECK(item_at(n.r.fake.wheels[0].items, "Raise Bone Wolf (2/2)") >= 0);
+    CHECK(item_at(behind(n, n.r.fake.wheels[0], "Raise ...").items, "Bone Wolf (2/2)") >= 0);
 }
 
 // ---- stepping aside: the game keeps a no-build zone around every creature with the enemy AI (add_no_buildzones_enemy),

@@ -11,7 +11,7 @@ download: install it with EMF.exe and EMF builds it when the game starts, no EML
 
 ## How it goes
 
-1. **Raise Skeleton** (wheel, or `/necromancer raise`): a skeleton warrior rises beside you for 25 % of your maximum
+1. **Raise Skeleton** (the wheel's **Raise ...**, or `/necromancer raise`): a skeleton warrior rises beside you for 25 % of your maximum
    mana, 1 s apart. At most 3 at a time. It is your ally at your level, guards you and follows you.
    **Raise Lich** (wheel, or `/necromancer raise lich`; needs the undead pack, below): a robed sorcerer that casts
    bolts, for 40 % of your maximum mana. At most 1. It has 1.5x a skeleton mage's health and 1.3x its damage.
@@ -21,6 +21,17 @@ download: install it with EMF.exe and EMF builds it when the game starts, no EML
    At most 1.
    **Raise Bone Wolf** (wheel, or `/necromancer raise wolf`; the undead pack): a wolf's skeleton with a horned skull
    that runs and bites with the game wolf's moves, with 1.5x its health, for 35 % of your maximum mana. At most 2.
+   **Ten more undead** (wheel, or `/necromancer raise <kind>`; the undead pack 1.2.0), each on a game creature's
+   body and moves:
+
+   | Kind (`raise` word) | Fights like | Mana | At most | Health |
+   |---|---|---|---|---|
+   | Grave Hulk (`hulk`), Barrow Giant (`barrow`) | the Vukah elite (fists) | 60 % | 1 each | 2x |
+   | Ghoul (`ghoul`) | the scavenger bully | 30 % | 2 | 1.5x |
+   | Draugr (`draugr`) | the scavenger bully | 35 % | 2 | 1.5x |
+   | Mummy (`mummy`), Revenant (`revenant`) | the scavenger bully | 40 % | 1 each | 1.5x |
+   | Death Knight (`deathknight`), Grave Warden (`warden`) | the heavy skeleton knight (greatsword) | 70 % | 1 each | the knight's |
+   | Banshee (`banshee`), Grave Hag (`hag`) | the skeleton mage (spells) | 40 % | 1 each | 1.5x |
 2. **Your undead stay** until they fall. A fallen one is gone (raise a new one); its body goes a second later, so our
    own minions never drop loot. When you reload the world, the undead you had come back beside you, free of mana.
 3. **Raging Spirits** (wheel, or `/necromancer spirits`): two flaming skulls for 8 % of your maximum mana. They rush
@@ -29,8 +40,8 @@ download: install it with EMF.exe and EMF builds it when the game starts, no EML
    6 s, at most 10 at a time (the oldest go first). Spirits are never saved.
 4. **Attack** sends your undead at the creature you look at (within 40 m), or at what hit you in the last 10 s.
    **Gather** calls them to you.
-5. **Dismiss:** **Dismiss Skeleton** (or Lich, Bone Golem, Bone Wolf) on the wheel returns one of that kind to the ground, the
-   newest; **Dismiss all** (with two or more) returns every one. In the chat: `/necromancer dismiss skeleton` (or
+5. **Dismiss:** **Dismiss Skeleton** (or another kind; behind **Dismiss ...** with more than three kinds out) on the
+   wheel returns one of that kind to the ground, the newest; **Dismiss all** (with two or more) returns every one. In the chat: `/necromancer dismiss skeleton` (or
    `lich`, `golem`, `wolf`) and `/necromancer dismiss` for all. A dismissed one is gone: raise a new one when you need it.
 6. **Kills:** when a minion's or a spirit's hit leaves a foe at 25 % health or less, you land the killing blow (XP and
    loot are yours). Never on bosses, mini-bosses or players.
@@ -46,10 +57,12 @@ download: install it with EMF.exe and EMF builds it when the game starts, no EML
    too, and come back beside you, free, a second after you land (the first time a note says so). Before 1.3.0 one far
    from you was brought to your side while you glided, in the air, and fell.
 
-**The wheel (hold F2):** Raise Skeleton (n/3), Raise Lich (n/1), Raise Bone Golem (n/1), Raise Bone Wolf (n/2), Raging Spirits, Gather
-(**Come back** while they stepped aside by `/necromancer aside`), Attack, then **Dismiss <kind>** for each kind you
-have (and **Dismiss all** with two or more). The labels are short so they fit the wheel; the mouse wheel turns the
-page when there are more than 8 items. With Beastmaster installed and **One wheel** on in both mods, F2 and F3 open
+**The wheel (hold F2):** **Raise ...**, Raging Spirits, Gather (**Come back** while they stepped aside by
+`/necromancer aside`), Attack and, with undead out, **Dismiss ...**. Raise ... opens a second wheel with every kind
+you can raise, "Skeleton (n/3)", "Lich (n/1)" and so on (8 items a page: Left/Right or the mouse wheel turn the
+pages): click one. Dismiss ... opens one with the kinds you have and **All**. With three kinds or fewer to raise (set
+a kind's "at most" to 0 to take it off) or to dismiss, their items are on the first wheel itself: **Raise Skeleton
+(n/3)**, **Dismiss Lich**, **Dismiss all**. With Beastmaster installed and **One wheel** on in both mods, F2 and F3 open
 the same "Summons" wheel: "Undead: ..." and "Beasts: ..." items. Turn **One wheel** off in a mod to give it its own
 wheel again. A line at the bottom left: "Undead: Skeletons 2/3, Liches 1/1, Spirits 2", and "Undead (aside): ..."
 while they step aside.
@@ -65,10 +78,11 @@ All of these work from the game's chat for every player (`/necromancer <word>`) 
 | `/necromancer raise lich` | raise a lich beside you (the undead pack) |
 | `/necromancer raise golem` | raise a bone golem beside you (the undead pack) |
 | `/necromancer raise wolf` | raise a bone wolf beside you (the undead pack) |
+| `/necromancer raise hulk` (or `barrow`, `ghoul`, `draugr`, `mummy`, `revenant`, `deathknight`, `warden`, `banshee`, `hag`) | raise that undead beside you (the undead pack 1.2.0) |
 | `/necromancer spirits` | raging spirits at what you look at (else the nearest foe) |
 | `/necromancer attack` | your undead attack what you look at (else what hit you) |
 | `/necromancer gather` | your undead come to you |
-| `/necromancer dismiss skeleton` (or `lich`, `golem`, `wolf`) | one undead of that kind returns to the ground (the newest) |
+| `/necromancer dismiss skeleton` (or any other kind's word) | one undead of that kind returns to the ground (the newest) |
 | `/necromancer dismiss` (or `dismiss all`) | all your undead return to the ground |
 | `/necromancer list` | how many undead of each kind you have |
 | `/necromancer aside` | your undead step aside (leave for now), or come back; they do it on their own while someone builds next to them |
@@ -88,6 +102,8 @@ All of these work from the game's chat for every player (`/necromancer <word>`) 
 | Mana to raise a bone golem (`golem_mana_pct`) | 60 % | |
 | Bone wolves at once (`wolf_cap`) | 2 | 0-4; 0 = none |
 | Mana to raise a bone wolf (`wolf_mana_pct`) | 35 % | |
+| At once, for each of the ten more undead (`hulk_cap`, `barrow_cap`, `ghoul_cap`, `draugr_cap`, `mummy_cap`, `revenant_cap`, `deathknight_cap`, `warden_cap`, `banshee_cap`, `hag_cap`) | 1 (ghoul, draugr: 2) | 0 = none: the kind leaves the wheel |
+| Mana to raise each (`hulk_mana_pct`, ... `hag_mana_pct`) | as in the table above | 0-90 % |
 | Mana for raging spirits (`spirit_mana_pct`) | 8 % | |
 | Spirits per cast (`spirits_per_cast`), A spirit lasts (`spirit_life_s`) | 2, 6 s | |
 | Spirits at once (`spirit_cap`) | 10 | the oldest go first |
@@ -104,7 +120,11 @@ those creatures' animations and AI:
   (`Enemy_Vukah_Melee_Elite_Armored`), as tall as it (3 m);
 - the Bone Wolf, `Necromancer_BoneWolf` (template `a6cec2a9-fc9e-4e40-8ea5-bef4aa716603`), on the game wolf
   (`Enemy_Wildbeast_wolf_earlygame`): a copy of the wolf's skeleton fitted to the bone wolf's own proportions, with
-  the wolf's animations made for it.
+  the wolf's animations made for it;
+- since 1.2.0 ten undead on game bodies: the Grave Hulk and the Barrow Giant on the Vukah elite, the Ghoul, the
+  Draugr, the Mummy and the Revenant on the scavenger bully (`Enemy_Scavenger_Melee_Bully`), the Death Knight and the
+  Grave Warden on the heavy skeleton knight (`Enemy_Skeleton_Heavy_Hero_Dungeon`, with its greatsword), the Banshee
+  and the Grave Hag on the skeleton mage.
 
 It is in the **EMF creature packs** download on EMF's Nexus page. Install it with EMF.exe ("Install a downloaded
 file") or put its folder in the `mods` folder next to the game; EMF builds it when the game starts (it is EML content:
@@ -133,4 +153,4 @@ instructions that copy and change the game's skeleton mage, Vukah elite and wolf
 - Your undead are taken out of the world while their owner is away, and come back when they return.
 - Old saves (version 1.0) load as they were: their skeletons come back as skeleton warriors.
 - Raising and casting work with the wheel or the chat command; there are no spell items for them. The undead you can
-  raise are the skeleton warrior, the lich, the bone golem and the bone wolf.
+  raise are the skeleton warrior, the lich, the bone golem, the bone wolf and the ten undead in the table above.

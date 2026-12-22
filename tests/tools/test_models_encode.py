@@ -349,6 +349,38 @@ class MakeModTests(unittest.TestCase):
             self.assertIn("model m-2 name beast_bear_snow", out.stdout)
             self.assertIn("model m-1 name beast_bear", out.stdout.replace("beast_bear_snow", ""))
 
+    def test_sub_entities_to_leave_out_are_named_by_their_template(self):
+        guid = "A62E95F8-c4f8-4291-9128-526a2b92b394"
+        entry = make_mod.listing_entry(dict(BEAR, template_drop_sub_entities=[guid]))
+        self.assertEqual(entry["template_drop_sub_entities"], [guid.lower()])
+        self.assertNotIn("template_drop_sub_entities", make_mod.listing_entry(dict(BEAR)))
+        for bad in ("halberd", ["halberd"], [guid, 3], []):
+            with self.assertRaises(SystemExit, msg=str(bad)):
+                make_mod.listing_entry(dict(BEAR, template_drop_sub_entities=bad))
+
+    @unittest.skipUnless(shutil.which("lua"), "needs lua 5.4 on PATH")
+    def test_the_generated_mod_leaves_a_sub_entity_out_of_the_creatures_template(self):
+        """The copy loses the named sub-entity (a weapon in the hand); the others and the game's template stay."""
+        weapon, gone = "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+        with tempfile.TemporaryDirectory() as d:
+            make_mod.write_scripts(d, {"id": "test_pack", "title": "Test"},
+                                   [make_mod.listing_entry(dict(BEAR, template_drop_sub_entities=[weapon, gone]))], [])
+            with open(os.path.join(d, "beast_bear_data.lua"), "w", encoding="utf-8") as f:
+                f.write(STUB_DATA)
+            with open(os.path.join(d, "beast_bear_blob.lua"), "w", encoding="utf-8") as f:
+                f.write('return "blob"\n')
+            mock = os.path.join(HERE, "..", "..", "tools", "models", "mock_eml.lua")
+            out = subprocess.run(["lua", mock, d], capture_output=True, text=True, timeout=60)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            lines = out.stdout.splitlines()
+            helmet = "11111111-1111-4111-8111-111111111111"
+            self.assertIn("template Beast_Bear keen::ecs::SubEntities subEntities " + helmet, lines)
+            self.assertIn("template Enemy_Wildbeast_wolf_earlygame keen::ecs::SubEntities subEntities %s %s"
+                          % (helmet, weapon), lines)
+            self.assertIn("beast_bear: the template has no sub-entity %s (the game changed?): none left out" % gone,
+                          out.stdout)
+            self.assertNotIn("no sub-entity " + weapon, out.stdout)
+
     def test_a_texture_without_extra_maps_names_none(self):
         """write_maps returns no optional maps for a folder with only albedo levels: the listing then names none."""
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as tex:
