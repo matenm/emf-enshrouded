@@ -62,6 +62,18 @@ class LandmarkTests(unittest.TestCase):
         self.assertAlmostEqual(m["ground_back"], 0.0, delta=1e-6)
         self.assertAlmostEqual(m["ground"], -0.35, delta=1e-6)
 
+    def test_a_trunk_hanging_in_front_is_not_the_front_feet(self):
+        """A mammoth's trunk curls down in front of its front legs, low but not to the ground and narrow, off to one
+        side."""
+        pts = quadruped()
+        for i, z in enumerate(frange(0.15, 1.0)):
+            for x in (-0.12, -0.06):
+                pts.append(P(x, -1.5 - 0.005 * i, z))
+        m = ql.landmarks(pts)
+        self.assertAlmostEqual(m["front"], -0.8, delta=0.03)
+        self.assertAlmostEqual(m["back"], 0.7, delta=0.03)
+        self.assertAlmostEqual(m["ground_front"], 0.0, delta=1e-6)
+
     def test_a_tail_that_droops_lower_than_the_feet_is_not_the_hind_feet(self):
         m = ql.landmarks(quadruped(back_ground=0.02, tail_to=0.0))
         self.assertAlmostEqual(m["back"], 0.7, delta=0.03)
