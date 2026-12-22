@@ -125,8 +125,7 @@ end
 local function no_pack(sp)
 	return string.format("%s come with Beastmaster's creature packs (in its download)", sp.plural or (sp.id .. "s"))
 end
-local INSTALL = "Install them with EMF.exe (Install a downloaded file) and restart the game; EMF.exe's EML content " ..
-	"card says whether they were built."
+local INSTALL = "Install Beastmaster's download with Kiln, leave its creature packs switched on and restart the game."
 
 -- What Attack may send beasts at: a living creature, never a player, an automated player, an ally (a beast) or a farm
 -- animal (a player's), nor one with no side; a wild animal is fine (when the player looks right at it).
