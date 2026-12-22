@@ -1,6 +1,7 @@
 -- Taming: by defeat (a beast at or under tame_health_pct, a tame_channel_s channel while you stay within
 -- tame_range_m) or by bait (feed_count baits within feed_window_s, one taken from you each time).
--- M.new(env) where env has: setting(key), now(world), tell(world, player, text), on_tamed(world, player, id, species).
+-- M.new(env) where env has: setting(key), now(world), tell(world, player, text), on_tamed(world, player, id, species),
+-- and optionally creatures(world) (census.lua's: the creatures a target is looked for among; without it every entity).
 -- One channel per player: a new tame or feed ends the one before (its calmed beast turns wild again).
 -- The beast is held for the channel (a beaten beast that flees can run out of range though calmed): its Movement
 -- multiplier at 0, given back when the channel ends any way, and a teleport back to where it was held when it still
@@ -79,13 +80,14 @@ end
 -- goes after any other kind.
 function T:target(world, player, weak_first)
 	local range = self.env.setting("tame_range_m")
-	local id = aim.pick(world, player, range, function(e) return M.species_of(world, e) ~= nil end)
+	local ids = self.env.creatures and self.env.creatures(world)
+	local id = aim.pick(world, player, range, function(e) return M.species_of(world, e) ~= nil end, nil, ids)
 	if id then return id end
 	local px, py, pz = world:position(player)
 	if not px then return nil end
 	local pct = self.env.setting("tame_health_pct")
 	local best, best_d, best_weak, best_small
-	for _, e in ipairs(world:entities()) do
+	for _, e in ipairs(ids or world:entities()) do
 		if e ~= player then
 			local x, y, z = world:position(e)
 			if x then

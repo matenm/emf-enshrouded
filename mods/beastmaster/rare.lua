@@ -16,8 +16,10 @@ M.GEAR = "Weapon_T1_1H_SwordEpic_01"
 local PLAYER_ALLY = 11
 local NEAREST_M = 60
 
-function M.new()
-	return setmetatable({ last = {} }, R)
+-- M.new(env) where env (optional) has players(world) (census.lua's: account -> player entity; without it every entity
+-- of the world is looked at for the nearest player).
+function M.new(env)
+	return setmetatable({ last = {}, env = env or {} }, R)
 end
 
 -- A new world (or a reload): ids from before mean nothing now.
@@ -41,11 +43,17 @@ function R:on_hit(world, source, target)
 	if source ~= 0 and world:get("PlayerState", source) and kind(world, target) then self.last[target] = source end
 end
 
-local function nearest_player(world, id)
+local function nearest_player(world, id, players)
 	local x, y, z = world:position(id)
 	if not x then return nil end
 	local best, best_d = nil, NEAREST_M
-	for _, p in ipairs(world:entities()) do
+	local list = {}
+	if players then
+		for _, p in pairs(players(world)) do list[#list + 1] = p end
+	else
+		list = world:entities()
+	end
+	for _, p in ipairs(list) do
 		if world:get("PlayerState", p) then
 			local px, py, pz = world:position(p)
 			if px then
@@ -83,7 +91,7 @@ function R:on_died(world, id)
 	self.last[id] = nil
 	local sp = kind(world, id)
 	if not sp then return end
-	if not slayer or not world:position(slayer) then slayer = nearest_player(world, id) end
+	if not slayer or not world:position(slayer) then slayer = nearest_player(world, id, self.env.players) end
 	if not slayer then return end
 	local l = world:get("Level", slayer)
 	local level = l and l.dataStorage[1] or 1

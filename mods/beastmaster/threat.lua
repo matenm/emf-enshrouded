@@ -15,7 +15,8 @@
 -- with Taunt ready roars: every monster of that player's fight within its radius is held on it for its hold time, over
 -- the shares; then they pick as usual. A roar that turns no monster is not one (no note, no cooldown).
 -- M.new(env) where env has: now(world), setting(key), tell(world, player, text), ids() (the beasts out: entity id ->
--- {account, beast}), mode(account), hostile(world, id) (a living hostile creature, not a player), boss(world, id).
+-- {account, beast}), mode(account), hostile(world, id) (a living hostile creature, not a player), boss(world, id),
+-- creatures(world) (optional: the creatures to look at, census.lua's; without it every entity of the world).
 local species = require("species")
 local talents = require("talents")
 
@@ -262,7 +263,7 @@ function T:taunt(world, hitter, account, player)
 		if e.account == account then side[id] = true end
 	end
 	local turn = {}
-	for _, m in ipairs(world:entities()) do
+	for _, m in ipairs(self.env.creatures and self.env.creatures(world) or world:entities()) do
 		if not side[m] and self.env.hostile(world, m) and world:get("DynamicAggro", m) and world:get("SelectedTargets", m) then
 			local d = dist(world, best, m)
 			local h = self.held[m]
@@ -321,7 +322,7 @@ function T:scan(world, present)
 		end
 	end
 	if next(side) == nil then return end
-	for _, m in ipairs(world:entities()) do
+	for _, m in ipairs(self.env.creatures and self.env.creatures(world) or world:entities()) do
 		if not self.held[m] and not side[m] and self.env.hostile(world, m) then
 			local s = world:get("SelectedTargets", m)
 			local account = s and s.targets and side[s.targets[1].targetEntityId]

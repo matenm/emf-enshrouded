@@ -17,6 +17,7 @@ local fight_mod = require("fight")
 local threat_mod = require("threat")
 local idle_mod = require("idle")
 local stable_mod = require("stable")
+local perf = require("perf")
 
 local M = {}
 local P = {}
@@ -49,6 +50,7 @@ function M.new(env)
 		mode = function(account) return env.mode and env.mode(account) or "defending" end,
 		hostile = function(world, id) return M.hostile(world, id) end,
 		boss = function(world, id) return M.boss(world, id) end,
+		creatures = env.census and function(world) return env.census:creatures(world) end or nil,
 	})
 	p.fight = fight_mod.new({
 		now = env.now,
@@ -643,12 +645,12 @@ function P:keep_order(world, id, now)
 end
 
 -- The nearest living hostile creature (HOSTILE) within `range` metres of `owner`, never a boss, a player or one
--- `skip(id)` says (a spared critter); nil when there is none.
-local function nearest_foe(world, owner, range, skip)
+-- `skip(id)` says (a spared critter); nil when there is none. `ids`: the creatures to look at (the census's).
+local function nearest_foe(world, owner, range, skip, ids)
 	local ox, oy, oz = world:position(owner)
 	if not ox then return nil end
 	local best, best_d
-	for _, id in ipairs(world:entities()) do
+	for _, id in ipairs(ids or world:entities()) do
 		local f = world:get("Faction", id)
 		if f and HOSTILE[f.faction] and not world:get("PlayerState", id) and not M.pacified(world, id) then
 			local x, y, z = world:position(id)
@@ -666,7 +668,8 @@ end
 -- Aggressive beasts: every beast of `account` that is out goes at the nearest hostile creature near its owner.
 function P:hunt(world, account, owner)
 	local now = self.env.now(world)
-	local foe = nearest_foe(world, owner, self.env.setting("aggro_m"), function(id) return self:spared(world, id, now) end)
+	local foe = nearest_foe(world, owner, self.env.setting("aggro_m"), function(id) return self:spared(world, id, now) end,
+		self.env.census and self.env.census:creatures(world))
 	if foe then self:attack(world, account, foe, true) end
 end
 
@@ -868,8 +871,9 @@ local function aside_text(self, account, owner, why)
 	return tostring(why)
 end
 
--- account text -> player entity, for every player in the world
-local function players(world)
+-- account text -> player entity, for every player in the world (the census's when there is one: census.lua)
+local function players(world, census)
+	if census then return census:players(world) end
 	local out = {}
 	for _, id in ipairs(world:entities()) do
 		if world:get("PlayerState", id) then
@@ -882,6 +886,7 @@ end
 
 -- The entity of the player with `account` in the world, or nil.
 function P:owner(world, account)
+	if self.env.census then return self.env.census:player(world, account) end
 	return players(world)[account]
 end
 
@@ -950,10 +955,10 @@ function P:step(world)
 	for id in pairs(self.speeds) do
 		if not self.ids[id] then self:give_back_speed(world, id) end
 	end
-	self.fight:step(world, self.ids)
-	self.threat:step(world)
-	self.idle:step(world, self.present or {})
-	if self.aside:watch(world, now) then self.next_check = now end  -- someone started building: step aside now
+	perf.run("pack: fight", self.fight.step, self.fight, world, self.ids)
+	perf.run("pack: threat", self.threat.step, self.threat, world)
+	perf.run("pack: idle", self.idle.step, self.idle, world, self.present or {})
+	if perf.run("pack: aside watch", self.aside.watch, self.aside, world, now) then self.next_check = now end  -- someone started building: step aside now
 	for _, pl in ipairs(self.aside:present()) do  -- the ground they walk over: where their beasts come to them
 		local x, y, z = world:position(pl)
 		local _, off = self.aside:movement(pl)
@@ -971,9 +976,9 @@ function P:step(world)
 	for id, until_s in pairs(self.provoked) do
 		if now >= until_s then self.provoked[id] = nil end
 	end
-	local present = players(world)
+	local present = perf.run("pack: players", players, world, self.env.census)
 	self.present = present
-	self.threat:scan(world, present)
+	perf.run("pack: threat scan", self.threat.scan, self.threat, world, present)
 	self.aside:set_players(present)
 	local here = {}
 	for _, pl in pairs(present) do here[pl] = true end

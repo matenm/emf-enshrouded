@@ -2670,7 +2670,8 @@ TEST_CASE("beastmaster: a pack beast that cannot come says it comes with Beastma
     b.r.fake.spawn_fails = true;  // no bear in this game: no pack, or its content was not built
     const std::string call = b.reply("beastmaster.call Bear");
     CHECK(call.find("Beastmaster's creature packs (in its download)") != std::string::npos);
-    CHECK(call.find("Install them with EMF.exe") != std::string::npos);
+    CHECK(call.find("Install Beastmaster's download with Kiln, leave its creature packs switched on") != std::string::npos);
+    CHECK(call.find("EMF.exe") == std::string::npos);  // Kiln installs them (1.22.1)
     CHECK(call.find("need EML") == std::string::npos);  // EMF builds the packs itself (0.4.0)
     CHECK(call.find("Install EML") == std::string::npos);
     CHECK(call.find("emf_beastmaster") == std::string::npos);  // no folder names
@@ -8666,3 +8667,69 @@ TEST_CASE("pack beast (review): a second press while the harness is taken does n
     CHECK_FALSE(b.noted("You have no pack beast"));
 }
 
+// census.lua: a big world (more entities than its SLICE of 3000 a step) is looked at a slice per step; the rig's
+// seconds() is one step each.
+namespace {
+void crowd(BeastRig& b, uint32_t n) {
+    for (uint32_t i = 0; i < n; ++i) b.r.fake.entities.push_back(100000 + i);  // props and the rest: no Faction
+}
+}  // namespace
+
+TEST_CASE("census: in a big world a joined player's beast is still leashed back to them, and a fight's hits walk no entities") {
+    BeastRig b;
+    crowd(b, 10000);
+    CHECK(b.reply("beastmaster.as #2 give wolf") == "added Wolf (wolf) to your collection");
+    b.spawnable(1);
+    REQUIRE(b.reply("beastmaster.call Wolf", 2, 0xBB).find("comes") != std::string::npos);
+    b.seconds(6);                       // two passes of 4 steps at most: player 2 is known
+    place(b.r.fake, 1234, 170, 10, 0);  // 140 m from player 2: back at once
+    b.seconds(2);
+    REQUIRE(teleports_of(b.r.fake, 1234) >= 1);
+    const EmfTeleport& tp = b.r.fake.teleports.back();
+    CHECK(std::abs(tp.x - 30.0) + std::abs(tp.z - 0.0) <= 9.0);  // beside player 2 at (30, 10, 0)
+    place(b.r.fake, 1234, 32, 10, 0);  // it arrived
+    // a monster at 20 % that the wolf bites 40 times in one step: the hits look up the owner, never the whole world
+    b.beast(60, "00000000-0000-0000-0000-000000000099", 30, 6, 4, 20, 100);
+    b.seconds(1);
+    const size_t walks = b.r.fake.for_each_calls;
+    for (int i = 0; i < 40; ++i) deliver(b.r.fake, "HitEvent", hit_event(1234, 60));
+    b.seconds(1);
+    CHECK(b.r.fake.for_each_calls - walks <= 2);  // the census's own pass and one other slice walk at most
+    REQUIRE(b.r.fake.damages.size() == 1);        // the killing blow is still its owner's
+    CHECK(b.r.fake.damages[0] == std::make_tuple(2u, 60u, 20));
+}
+
+TEST_CASE("census: in a big world taming finds a beast once a pass saw it, also one that came after the world loaded") {
+    BeastRig b;
+    crowd(b, 10000);
+    b.look(1, 0, 10.5, 0, 0);
+    b.seconds(6);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);  // came after the passes so far
+    b.seconds(10);                                       // the pass under way, and the next (4 steps each)
+    const std::string tame = b.reply("beastmaster.tame");
+    INFO(tame);
+    CHECK(tame.find("Taming") != std::string::npos);
+}
+
+TEST_CASE("census: in a small world a creature counts at once, as before") {
+    BeastRig b;
+    b.look(1, 0, 10.5, 0, 0);
+    b.seconds(2);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+    CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+}
+
+TEST_CASE("beastmaster.perf: times each part of the world step while on") {
+    BeastRig b;
+    CHECK(b.reply("beastmaster.perf").find("No timings yet") != std::string::npos);
+    CHECK(b.reply("beastmaster.perf on").find("are on") != std::string::npos);
+    b.seconds(3);
+    const std::string t = b.reply("beastmaster.perf off");
+    INFO(t);
+    CHECK(t.find("Beastmaster's timings over") != std::string::npos);
+    CHECK(t.find("\nwhole step: worst") != std::string::npos);  // first, then the 8 slowest parts (a reply has room)
+    CHECK(std::count(t.begin(), t.end(), '\n') == 9);
+    CHECK(t.find(": worst") != t.rfind(": worst"));
+    b.seconds(1);
+    CHECK(b.reply("beastmaster.perf").find("(off;") != std::string::npos);
+}

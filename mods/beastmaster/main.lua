@@ -22,6 +22,8 @@ local remote_mod = require("remote")
 local client_mod = require("client")
 local beast_line = require("beast_line")
 local markers_mod = require("markers")
+local perf = require("perf")
+local census_mod = require("census")
 
 emf.emits({ "StartGuardingEvent" })
 
@@ -55,6 +57,11 @@ end
 local function now(world)
 	return world:tick() / 60
 end
+
+-- the players and creatures of the server world, found a slice of entities per step (census.lua)
+local census = census_mod.new({ now = now })
+local function players_now(world) return census:players(world) end
+local function creatures_now(world) return census:creatures(world) end
 
 -- the stables in the world (built ones and the host's marks; the marks are kept with the world)
 local stables = stable_mod.new({ now = now, log = emf.log, on_found = function(world) on_first_stable(world) end,
@@ -103,11 +110,13 @@ local trainees  -- the beasts in training shown at their Training Grounds (made 
 -- the pack llama's bag (bag.lua): kept with the world, put back when it comes
 bag = require("bag").new({
 	now = now,
+	players = players_now,
 	tell = tell,
 	save = function() save() end,
 })
 local pack = pack_mod.new({
 	bag = bag,
+	census = census,
 	setting = setting,
 	now = now,
 	tell = tell,
@@ -141,6 +150,8 @@ home = home_mod.new({
 	tell = tell,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	others = function(id) return trainees ~= nil and trainees:has(id) end,
+	creatures = creatures_now,
+	creatures_ready = function() return census:ready() end,
 })
 
 -- the beasts in training at a Training Grounds (1.21, the beasts pack's)
@@ -168,11 +179,14 @@ trainees = home_mod.new({
 	tell = tell,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	others = function(id) return home:has(id) end,
+	creatures = creatures_now,
+	creatures_ready = function() return census:ready() end,
 }, grounds_mod.place(function() return stables:grounds() end, function() return training:room() end,
 	function(h) return training:key_of(h) end))
 
 -- rare wild bears, aurochs and snakes (with their content packs)
-local wild = wild_mod.new({ setting = setting, now = now, on_spawn = spawned })
+local wild = wild_mod.new({ setting = setting, now = now, on_spawn = spawned, players = players_now,
+	altars = function() return stables.altars end })
 
 -- our animals now and then in place of the game's wolves, sabretooths and goats (the wilds pack); taming asks it first
 -- (the server cannot tell its fox from a wolf by anything else)
@@ -181,7 +195,7 @@ local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawn
 tame_mod.known = function(world, id) return replace:species_of(world, id) end
 
 -- the slayer's bonus for a wild rare snake
-local rare = rare_mod.new()
+local rare = rare_mod.new({ players = players_now })
 
 emf.on_world_data(function(world, text)
 	beasts = roster.parse(text)
@@ -191,6 +205,7 @@ emf.on_world_data(function(world, text)
 	window:reset()
 	if remote then remote:reset() end
 	release_asked = {}
+	census:reset()
 	pack:reset()
 	markers:reset()
 	home:reset()
@@ -204,6 +219,10 @@ emf.on_world_data(function(world, text)
 	next_hud = 0
 	loaded = true
 end)
+
+-- A player who joins counts at once (the census finds them at its next pass too). Both are false on an older core.
+if emf.on_player_joined then emf.on_player_joined(function(world, p) census:on_joined(p.account, p.player) end) end
+if emf.on_player_left then emf.on_player_left(function(world, p) census:on_left(p.account) end) end
 
 local as_player = nil  -- beastmaster.as: the player a word runs as (who answers them while it runs)
 
@@ -421,6 +440,7 @@ emf.command("species", "<animation graph guid> <faction number> [scale]: which b
 taming = tame_mod.new({
 	setting = setting,
 	calm = pack_mod.calm,
+	creatures = creatures_now,
 	now = now,
 	tell = tell,
 	on_tamed = function(world, player, id, sp)
@@ -623,9 +643,11 @@ function actions.attack(world, player, account)
 	if not account then return "Your account is not known yet." end
 	local function foe(id) return pack_mod.fightable(world, id) end
 	-- the creature under the crosshair (an animal too); else the nearest monster where you look; else what hit you
-	local target = aim.pick(world, player, ATTACK_RANGE_M, foe)
+	local ids = census:creatures(world)
+	local target = aim.pick(world, player, ATTACK_RANGE_M, foe, nil, ids)
 	if not target then
-		target = aim.cone(world, player, ATTACK_RANGE_M, ATTACK_CONE_DEG, function(id) return pack_mod.hostile(world, id) end)
+		target = aim.cone(world, player, ATTACK_RANGE_M, ATTACK_CONE_DEG, function(id) return pack_mod.hostile(world, id) end,
+			ids)
 	end
 	local h = last_hit[player]
 	if not target and h and now(world) - h.at <= HIT_MEMORY_S and foe(h.id) then
@@ -1049,7 +1071,7 @@ emf.on_setting_changed(function(key)
 	end
 end)
 
-emf.on_event("HitEvent", function(world, e)
+local function on_hit_event(world, e)
 	pack:on_hit(world, e.rootSourceId, e.targetId, e.healthChange)
 	home:on_hit(world, e.rootSourceId, e.targetId)
 	trainees:on_hit(world, e.rootSourceId, e.targetId)
@@ -1057,16 +1079,18 @@ emf.on_event("HitEvent", function(world, e)
 	if e.rootSourceId ~= 0 and e.rootSourceId ~= e.targetId and world:get("PlayerState", e.targetId) then
 		last_hit[e.targetId] = { id = e.rootSourceId, at = now(world) }
 	end
-end)
+end
+emf.on_event("HitEvent", function(world, e) perf.run("hit event", on_hit_event, world, e) end)
 
-emf.on_event("EntityDiedEvent", function(world, e)
+local function on_died_event(world, e)
 	taming:on_died(e.deadEntityId)
 	pack:on_died(e.deadEntityId, world)
 	home:on_died(world, e.deadEntityId)
 	trainees:on_died(world, e.deadEntityId)
 	rare:on_died(world, e.deadEntityId)
 	replace:on_died(e.deadEntityId)
-end)
+end
+emf.on_event("EntityDiedEvent", function(world, e) perf.run("died event", on_died_event, world, e) end)
 
 local client_steps = 0  -- client world steps since the server world's last (more than stable_mod.CLIENT_STEPS: joined)
 emf.on_tick(function(world)
@@ -1083,17 +1107,20 @@ emf.on_tick(function(world)
 		return
 	end
 	client_steps = 0
-	stables:step(world)
-	taming:step(world)
-	pack:step(world)
-	bag:step(world)
-	markers:step(world, pack.present, pack.ids, stables.stables)
-	home:step(world)
-	trainees:step(world)
-	training:step(world)
-	wild:step(world)
-	replace:step(world)
-	health:step(world)
+	local t0 = perf.on and os.clock()
+	local run = perf.run
+	run("census", census.step, census, world)
+	run("stables", stables.step, stables, world)
+	run("taming", taming.step, taming, world)
+	run("pack", pack.step, pack, world)
+	run("bag", bag.step, bag, world)
+	run("markers", markers.step, markers, world, pack.present, pack.ids, stables.stables)
+	run("home", home.step, home, world)
+	run("trainees", trainees.step, trainees, world)
+	run("training", training.step, training, world)
+	run("wild", wild.step, wild, world)
+	run("replace", replace.step, replace, world)
+	run("health", health.step, health, world)
 	if pending then
 		local p = pending
 		pending = nil
@@ -1101,8 +1128,24 @@ emf.on_tick(function(world)
 		local account = world:account(player)
 		emf.notify(actions[p.action](world, player, account, p.key))
 	end
-	update_hud(world)
+	run("hud", update_hud, world)
+	if t0 then perf.add("whole step", (os.clock() - t0) * 1000) end
 end)
+
+-- Beastmaster's own timings (for a report: the host pauses a mod whose call runs longer than 250 ms).
+emf.command("perf", " [on|off]: time each part of Beastmaster's world step; nothing: the timings so far",
+	function(world, args)
+		local a = args[1]
+		if a == "on" then
+			perf.start()
+			emf.reply("Beastmaster's timings are on: beastmaster.perf shows them, beastmaster.perf off ends them.")
+		elseif a == "off" then
+			perf.stop()
+			emf.reply(perf.text())
+		else
+			emf.reply(perf.text())
+		end
+	end)
 
 -- The world's first stable (found or marked; kept with the world): from now on only active beasts are called. Each
 -- player's active slots fill with the beasts out, then the first in list order (a player not in the world: one slot).

@@ -397,7 +397,7 @@ TEST_CASE("beastmaster + necromancer: the wheel keys are not the game's own keys
         keys.push_back(vk);
     }
     CHECK(keys[0] != keys[1]);  // each mod's key (one wheel or two)
-    // the player docs (the zip's README.txt too) name the new keys, and that EMF builds the packs (no EML needed)
+    // the player docs (the zip's README.txt too) name the new keys, and who builds the packs (no EML needed)
     for (const char* doc : {"README_EMF.md", "package/README.txt", "mods/beastmaster/README.md", "mods/necromancer/README.md"}) {
         std::string text = slurp((std::filesystem::path(EMF_SOURCE_DIR) / doc).wstring());
         std::transform(text.begin(), text.end(), text.begin(), [](char c) { return static_cast<char>(std::tolower(c)); });
@@ -405,7 +405,9 @@ TEST_CASE("beastmaster + necromancer: the wheel keys are not the game's own keys
             CHECK_MESSAGE(text.find(old) == std::string::npos, (std::string(doc) + ": " + old));
         CHECK_MESSAGE(text.find("f3") != std::string::npos, std::string(doc));
         CHECK_MESSAGE(text.find("f2") != std::string::npos, std::string(doc));
-        CHECK_MESSAGE(text.find("emf builds") != std::string::npos, std::string(doc));
+        // Beastmaster's own README is Kiln's since 1.22.1 (Kiln applies the packs); EMF's docs say EMF builds them
+        const bool kiln = std::string(doc) == "mods/beastmaster/README.md";
+        CHECK_MESSAGE(text.find(kiln ? "kiln applies the packs" : "emf builds") != std::string::npos, std::string(doc));
         for (const char* old : {"install eml or shroudforge first", "install eml (or shroudforge) first", "which need eml",
                                 "eml (or shroudforge) installed first", "install eml first"})
             CHECK_MESSAGE(text.find(old) == std::string::npos, (std::string(doc) + ": " + old));

@@ -404,6 +404,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `beastmaster.threat` | **console:** the monsters held on you or your beasts now, and for how long |
 | `beastmaster.idle` | **console:** what your beasts do while you stand still now (their scenes), or how long you have stood still |
 | `beastmaster.home` | **console:** where your beasts at home are (in a Large Stable) and whether they stroll or rest |
+| `beastmaster.perf [on\|off]` | **console:** how long each part of Beastmaster's world step takes (the worst call and the average, in ms) since `on`; for a world where Beastmaster stops answering (1.23.0) |
 | `beastmaster.air` | **console:** each player's movement state as this world sees it, and whether their beasts count them in the air (on a dedicated server: whether a joined player's glide reaches the server) |
 | `beastmaster.spawn <species>` | **console, admin:** puts a wild beast of that species 5 m in front of you, to try taming it. Since 1.16.1 a beast being tamed stops fighting you, a tamed beast loses its debuffs (a bleed no longer kills it after taming), and a beast brought back from far away drops its chase and follows you again |
 | `beastmaster.loyalty <name or number> <1-10>` | **host console only:** set a beast's loyalty (tests); the reply says its talent points |
@@ -570,6 +571,7 @@ does not ship this file. A beast added here has no picture on its tab (the pictu
 - A stable's prompt is on the stable's entity in the world the host or the server runs; Beastmaster offers it again at
   every search of the world (every 30 s), so one the game dropped (the bed streamed out of view) comes back. With
   EMF's Lua 1.15 it also sees when EMF dropped it (`emf.offered`): the E key opens the window there meanwhile.
+- **Big worlds (1.23.0):** Beastmaster finds players and creatures a slice of the world per step (3000 entities a step, a whole pass in a few seconds in the biggest bases), not the whole world at once. Before 1.23.0 it looked at every entity of the world in one step in several places, and in a big world (a large base, a long-played server) one such step could run past the 250 ms a Lua mod may take: Kiln (and EMF) then pause the whole mod until its files change, so beasts could no longer be called or petted and the stable and Training Grounds windows did not open, also after a relog. Kiln's log (`kiln\logs\kiln.log` in the game folder) says "ran longer than 250 ms" then, with the file and line. A creature that just came into a big world counts for taming and attacks within a few seconds.
 - Your collection is kept with the world, per player (by Steam account).
 - The picture on a beast's tab: EMF draws one of each kind from your own game files when the game starts (the
   `portraits` list in `mod.json`; EMF 0.5.2 or newer). The first start after installing shows a short splash while it

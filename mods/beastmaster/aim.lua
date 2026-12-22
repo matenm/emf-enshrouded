@@ -19,15 +19,16 @@ function M.ray(world, player)
 		dx = fx / len, dy = fy / len, dz = fz / len }
 end
 
--- The entity under the player's crosshair for which filter(id) is true, or nil.
-function M.pick(world, player, range, filter, max_ray)
+-- The entity under the player's crosshair for which filter(id) is true, or nil. `ids` (optional): the entities to look
+-- at (census.lua's creatures); without it every entity of the world.
+function M.pick(world, player, range, filter, max_ray, ids)
 	local ray = M.ray(world, player)
 	if not ray then return nil end
 	local px, py, pz = world:position(player)
 	if not px then return nil end
 	max_ray = max_ray or 1.5
 	local best, best_perp, best_t
-	for _, id in ipairs(world:entities()) do
+	for _, id in ipairs(ids or world:entities()) do
 		if id ~= player then
 			local x, y, z = world:position(id)
 			if x then
@@ -52,15 +53,15 @@ function M.pick(world, player, range, filter, max_ray)
 end
 
 -- The nearest entity (to the player) within `range` of them for which filter(id) is true, seen from the camera at most
--- `half_deg` degrees off where it looks; nil when there is none.
-function M.cone(world, player, range, half_deg, filter)
+-- `half_deg` degrees off where it looks; nil when there is none. `ids` (optional): as M.pick's.
+function M.cone(world, player, range, half_deg, filter, ids)
 	local ray = M.ray(world, player)
 	if not ray then return nil end
 	local px, py, pz = world:position(player)
 	if not px then return nil end
 	local min_cos = math.cos(math.rad(half_deg))
 	local best, best_d
-	for _, id in ipairs(world:entities()) do
+	for _, id in ipairs(ids or world:entities()) do
 		if id ~= player then
 			local x, y, z = world:position(id)
 			if x then

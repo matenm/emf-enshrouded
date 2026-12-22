@@ -4,7 +4,8 @@
 -- saved by the game). Gear (a stack with its own item entity) keeps its level and rarity; its wear is mended.
 --
 -- M.new(env) where env has: now(world), tell(world, player, text), save(), and (set once the pack exists)
--- owns(id, account): `id` is still that account's pack beast out in the world.
+-- owns(id, account): `id` is still that account's pack beast out in the world; players(world) (optional, census.lua's:
+-- account -> player entity; without it every entity of the world is looked at).
 local M = {}
 local B = {}
 B.__index = B
@@ -87,10 +88,19 @@ function B:guard(world, id, l, now)
 	local x, y, z = world:position(id)
 	if not x then return end
 	local other = false
-	for _, p in ipairs(world:entities()) do
-		if world:get("PlayerState", p) and world:account(p) ~= l.account then
-			local px, py, pz = world:position(p)
-			if px and (px - x) ^ 2 + (py - y) ^ 2 + (pz - z) ^ 2 <= GUARD_M * GUARD_M then other = true end
+	if self.env.players then  -- the census's (census.lua): account -> player entity
+		for account, p in pairs(self.env.players(world)) do
+			if account ~= l.account then
+				local px, py, pz = world:position(p)
+				if px and (px - x) ^ 2 + (py - y) ^ 2 + (pz - z) ^ 2 <= GUARD_M * GUARD_M then other = true end
+			end
+		end
+	else
+		for _, p in ipairs(world:entities()) do
+			if world:get("PlayerState", p) and world:account(p) ~= l.account then
+				local px, py, pz = world:position(p)
+				if px and (px - x) ^ 2 + (py - y) ^ 2 + (pz - z) ^ 2 <= GUARD_M * GUARD_M then other = true end
+			end
 		end
 	end
 	if other then

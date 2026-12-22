@@ -39,7 +39,10 @@
 -- id, sp, health_mul) (optional: the health watch), tell(world, player, text) and gain(world, account, beast) (a
 -- loyalty point; both optional: a pet then only settles the beast).
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
--- Training Grounds). env.others(id) (optional): an entity another place module shows (its sweep leaves it alone): name, log, room(env), spots (frame metres {x, z}), floor(lx, lz), spawn_y, roam_m, places(env)
+-- Training Grounds). env.others(id) (optional): an entity another place module shows (its sweep leaves it alone).
+-- env.creatures(world) and env.creatures_ready() (optional, census.lua's): the creatures its sweep looks at, once a
+-- pass over the world is done (without them every entity of the world, at once). The place has: name, log, room(env),
+-- spots (frame metres {x, z}), floor(lx, lz), spawn_y, roam_m, places(env)
 -- (the places now), on(env) (shown at all), belongs(b) (a beast that may be shown at such a place), fits(b, key) (at
 -- that place), key(h), scene(home, world, e, h, now, x, z) (optional: the place's own scenes instead of the stroll and
 -- the rest), yaw(h, e) (optional: where a beast faces when put back), words(e) (optional: what it does, for text).
@@ -397,7 +400,7 @@ end
 -- there before its reload.
 function H:sweep(world, homes)
 	local n = 0
-	for _, id in ipairs(world:entities()) do
+	for _, id in ipairs(self.env.creatures and self.env.creatures(world) or world:entities()) do
 		if not self.ids[id] and not (self.env.others and self.env.others(id)) and ours(world, id)
 			and not get(world, "PlayerState", id) then
 			local x, y, z = world:position(id)
@@ -563,7 +566,7 @@ function H:check(world, now)
 	end
 	local homes = self.p.on(self.env) and self.p.places(self.env) or {}
 	local present = self.env.present() or {}
-	if not self.swept and #homes > 0 then
+	if not self.swept and #homes > 0 and not (self.env.creatures_ready and not self.env.creatures_ready()) then
 		self.swept = true
 		self:sweep(world, homes)
 	end

@@ -5,7 +5,9 @@
 -- beast (species.lua knows a pack beast by its graph, or its graph and scale). A snake is now and then one of the rare
 -- snakes (species.variant: each its own chance). A pack the game does not have (no template): that beast is skipped
 -- for the session, with one log line (a rare snake an older pack lacks: a snake comes instead).
--- M.new(env) where env has: setting(key), now(world), and optionally on_spawn(world, id, species).
+-- M.new(env) where env has: setting(key), now(world), and optionally on_spawn(world, id, species), players(world)
+-- (census.lua's: account -> player entity) and altars() (stable.lua's flame altars: {x, z} each); without the last two
+-- every entity of the world is looked at.
 local species = require("species")
 
 local M = {}
@@ -84,10 +86,17 @@ local function near_base(bases, x, z)
 end
 
 -- A spot 50-70 m from a random player out in the open, away from every base; nil when there is none this time.
-local function spot(world)
-	local bases = altars(world)
+local function spot(world, env)
+	local bases = env.altars and {} or altars(world)
+	for _, a in ipairs(env.altars and env.altars() or {}) do bases[#bases + 1] = { a.x, a.z } end
+	local list = {}
+	if env.players then
+		for _, p in pairs(env.players(world)) do list[#list + 1] = p end
+	else
+		list = players(world)
+	end
 	local open = {}
-	for _, p in ipairs(players(world)) do
+	for _, p in ipairs(list) do
 		local x, _, z = world:position(p)
 		if x and not near_base(bases, x, z) then open[#open + 1] = p end
 	end
@@ -121,7 +130,7 @@ function W:step(world)
 	if about(world, self.id, self.sp) then return end
 	local pool = candidates(self.off)
 	if #pool == 0 then return end
-	local p, x, y, z = spot(world)
+	local p, x, y, z = spot(world, self.env)
 	if not p then return end
 	local tries = {}
 	for _, c in ipairs(pool) do
