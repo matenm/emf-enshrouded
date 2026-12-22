@@ -712,9 +712,10 @@ local MODE_SAYS = {
 }
 local NEXT_MODE = { defending = "aggressive", aggressive = "passive", passive = "defending" }
 
-function actions.mode(world, player, account)
+-- `word`: the mode to set (the wheel's Mode ring); nothing: the next one in turn.
+function actions.mode(world, player, account, word)
 	if not account then return "Your account is not known yet." end
-	local m = NEXT_MODE[beasts:mode(account)]
+	local m = MODE_SAYS[word] and word or NEXT_MODE[beasts:mode(account)]
 	beasts:set_mode(account, m)
 	pack:end_orders(world, account)
 	save()
@@ -918,14 +919,34 @@ local pending = nil       -- the host's pick, run on the server world's next ste
 local recent = {}       -- label -> {entry, at}: what each label published in the last 2 minutes meant
 local own_entries = {}  -- the own wheel's entries as they were when it opened
 
--- A pick on the shared wheel: by the label that was shown (the list may have moved since the wheel opened).
-local function picked(world, choice, label)
+local tree_does = {}    -- with rings: what each entry without sub-entries does, by its path ("5,2"): {entry, label}
+local own_does = {}     -- the own wheel's, as they were when it opened
+
+-- A wheel with rings (Lua 1.44 on Kiln 1.0): entries can have sub-entries, shown as a ring outside them.
+local function rings()
+	return emf.wheel_rings ~= nil and emf.wheel_rings() >= 3
+end
+
+-- A pick on the shared wheel: by the label that was shown (the list may have moved since the wheel opened). With
+-- rings `path` says where the pick was: it counts when the entry there still has that label.
+local function picked(world, choice, label, path)
+	if path and next(tree_does) then
+		local d = tree_does[table.concat(path, ",")]
+		local r = label and recent[label]
+		pending = d and d.label == label and d.entry or (r and not r.twice and r.entry) or nil
+		return
+	end
 	local r = label and recent[label]
 	pending = r and r.entry or (choice and wheel_entries[choice]) or nil
 end
 
 -- A pick on Beastmaster's own wheel: by its place in the list as it was when the wheel opened.
-local function picked_own(world, choice)
+local function picked_own(world, choice, path)
+	if path and next(own_does) then
+		local d = own_does[table.concat(path, ",")]
+		pending = d and d.entry or nil
+		return
+	end
 	pending = choice and own_entries[choice] or nil
 end
 
@@ -977,10 +998,92 @@ local function wheel_items(world, player)
 	return labels, entries
 end
 
+-- The same for a wheel with rings: the modes, the beasts to call and the beasts to dismiss are each one entry with a
+-- ring of its own, so every beast fits (no six-call limit) and the first ring stays short. Returns the entries for
+-- emf.wheel and emf.wheel_section (texts, and tables with a label and sub-entries) and what each pick does by its path.
+local MODES = { "passive", "defending", "aggressive" }
+local function wheel_tree(world, player)
+	local account = player and world:account(player)
+	local tree, does = {}, {}
+	local function leaf(list, at, label, entry)
+		list[#list + 1] = label
+		does[at .. #list] = { entry = entry, label = label }
+	end
+	local function group(label)
+		local g = { label = label }
+		tree[#tree + 1] = g
+		return g, #tree .. ","
+	end
+	leaf(tree, "", "Tame (weakened)", { action = "tame" })
+	leaf(tree, "", "Feed (bait)", { action = "feed" })
+	leaf(tree, "", "Attack", { action = "attack" })
+	if account then
+		local mode = beasts:mode(account)
+		local g, at = group("Mode (" .. mode .. ")")
+		for _, m in ipairs(MODES) do
+			local name = m:gsub("^%l", string.upper)
+			leaf(g, at, m == mode and name .. " (now)" or name, { action = "mode", key = m })
+		end
+	end
+	if stables:count() == 0 then
+		leaf(tree, "", stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
+	end
+	if account and pack:aside_by_command(account) then leaf(tree, "", "Come back", { action = "come_back" }) end
+	local list = account and beasts:list(account) or {}
+	local function rests(b)
+		return b.rest > 0 and string.format(" (rests %d:%02d)", math.floor(b.rest / 60), math.floor(b.rest % 60)) or nil
+	end
+	local stabled = beasts:stabled()
+	local out, home = {}, {}
+	for _, b in ipairs(list) do
+		if b.out then
+			out[#out + 1] = b
+		elseif b.active or not stabled or species.is_carrier(b.species) then
+			home[#home + 1] = b
+		end
+	end
+	-- a beast's name with what the player wants to know of it: its rest, or its species when the name does not say it
+	local function named(b)
+		if rests(b) then return b.name .. rests(b) end
+		if b.name:lower():find(species.word(b.species), 1, true) == 1 then return b.name end
+		return string.format("%s (%s)", b.name, species.word(b.species))
+	end
+	if #home == 1 then
+		leaf(tree, "", "Call " .. named(home[1]), { action = "call", key = home[1].name })
+	elseif #home > 1 then
+		local g, at = group("Call (" .. #home .. " at home)")
+		for _, b in ipairs(home) do leaf(g, at, named(b), { action = "call", key = b.name }) end
+	end
+	if #out == 1 then
+		leaf(tree, "", "Dismiss " .. out[1].name .. (rests(out[1]) or ""), { action = "dismiss", key = out[1].name })
+	elseif #out > 1 then
+		local g, at = group("Dismiss (" .. #out .. " out)")
+		for _, b in ipairs(out) do leaf(g, at, b.name .. (rests(b) or ""), { action = "dismiss", key = b.name }) end
+		leaf(g, at, "All", { action = "dismiss", key = "all" })
+	end
+	return tree, does
+end
+
 -- The "summons" wheel group (lua 1.9): with shared_wheel on, Beastmaster's section is on the one wheel that every class
 -- mod's key opens (Necromancer's too); off, it keeps its own wheel and is not on the shared one.
 local GROUP = "summons"
 local function publish(world)
+	if rings() then
+		local tree, does = wheel_tree(world, emf.local_player())
+		tree_does = does
+		local t = now(world)
+		local seen = {}
+		for _, d in pairs(does) do
+			recent[d.label] = { entry = d.entry, at = t, twice = seen[d.label] }  -- twice: the label alone does not say which
+			seen[d.label] = true
+		end
+		for l, r in pairs(recent) do
+			if t - r.at > 120 or t < r.at then recent[l] = nil end
+		end
+		emf.wheel_section(GROUP, "Beasts", setting("shared_wheel") and tree or nil, picked)
+		return tree
+	end
+	tree_does = {}
 	local labels, entries = wheel_items(world, emf.local_player())
 	wheel_entries = entries
 	local t = now(world)
@@ -1005,7 +1108,7 @@ emf.on_key("wheel_key", function(world)
 	if setting("shared_wheel") then
 		emf.wheel_group(GROUP, "Summons", emf.setting("wheel_key"))
 	else
-		own_entries = wheel_entries
+		own_entries, own_does = wheel_entries, tree_does
 		emf.wheel("Beasts", labels, emf.setting("wheel_key"), picked_own)
 	end
 end)
