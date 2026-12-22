@@ -249,7 +249,14 @@ again while the beast is out), **Reset talents**, and Make active, Store and Rel
 **Dismiss <name>** for each beast that is out (and **Dismiss all** with two or more out), then **Call <name>** for up
 to 6 beasts that are at home or resting (once your world has a stable: the active ones); a resting one shows its time
 left. The labels are short so they fit the
-wheel; the mouse wheel turns the page when there are more than 8 items. With **Necromancer** installed too, F3 and F2
+wheel; the mouse wheel turns the page when there are more than 8 items.
+
+**On a Kiln whose wheel has rings (1.24.0):** the wheel is shorter. **Mode** opens a ring with Passive, Defending and
+Aggressive (the one in use says "now"), **Call** a ring with every beast you can call (no limit of 6), and **Dismiss**
+a ring with the beasts that are out and **All**. With one beast to call or to dismiss it stays a single entry
+("Call Wolf"). Point at an entry to open its ring, then click the choice or let go of F3 on it. If you prefer one
+ring, switch "Wheel rings" off in the Kiln Launcher's Settings: the same choices show as "Call: Wolf". On a Kiln
+without rings the wheel is the one described above. With **Necromancer** installed too, F3 and F2
 open one "Summons" wheel with "Beasts: ..." and "Undead: ..." items; turn **One wheel** (`shared_wheel`) off to keep
 Beastmaster's own wheel. A line at the bottom left lists your beasts that are out, aside or resting: "Beasts: Wolf
 (out), Bear (rests 1:20)".
@@ -333,7 +340,7 @@ each beast does now.
 
 Beastmaster runs where the world runs (the host, or a dedicated server). A player who joins:
 
-- **with EMF and Beastmaster switched on in their own game** gets everything the host gets, drawn on their own screen:
+- **with Kiln and Beastmaster switched on in their own game** gets everything the host gets, drawn on their own screen:
   the Beasts window (E at a stable), the beast wheel (hold F3, their own key), the beast line at the bottom left, and
   the news as notes at the top of the screen. The beast's turning picture is drawn from their own game. The server
   decides everything: their game only shows what the server sends and passes clicks back, so nothing can happen that
@@ -343,9 +350,8 @@ Beastmaster runs where the world runs (the host, or a dedicated server). A playe
   opening it on them; while it is open, their game counts its rests down itself (with 1.15.0 on their side they move
   every 15 s).
 - **without it** plays as before: the stable's commands and everything else with `/beastmaster` in the chat, the news
-  as chat lines. When they join, EMF's greeting may show in their chat, at most twice: "This server runs EMF mods. Get
-  EMF to see their windows; you can play without it." Only they see it. (On a server with content mods, such as the
-  creature packs, or one that refuses games without its mods, it says they need EMF and the same mods.)
+  as chat lines. (A server with the creature packs needs every player to have Kiln and the same packs: the creatures
+  are game content that all players' games must have.)
 
 **For server owners:** a dedicated server has no models to see a stable by, so the games of players with Beastmaster
 tell it where the stables they see are (a Stable, a Large Stable or an animal bed within 80 m of a flame altar). Those
@@ -369,7 +375,7 @@ world's stables show on the map and, within 200 m, in the world. Both are **off*
 - The settings are the world's (the host's or the server's). Each player can choose for themselves:
   `/beastmaster markers on|off` and `/beastmaster stable_markers on|off` (kept with the world for that player).
 - You see only your own beasts; the stables are everyone's.
-- Players who joined need EMF on their own game (EMF draws the markers there); Beastmaster on their game is not needed.
+- Players who joined need Kiln on their own game (it draws the markers there); Beastmaster on their game is not needed.
 - The markers hide while a menu or the map shows its own screen, and while EMF's console is open.
 
 ## Commands
@@ -385,7 +391,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
 | `/beastmaster release <name or number>` | within 10 m of a stable: let a beast go for good (the same command again within 10 s) |
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |
-| `/beastmaster talent <name or number> <talent>` | within 10 m of a stable: spend a talent point (strength, toughness, swiftness, second wind, ambush or guard) |
+| `/beastmaster talent <name or number> <talent>` | within 10 m of a stable: spend a talent point (strength, toughness, swiftness, second wind, ambush, guard, menace or taunt) |
 | `/beastmaster talents <name or number> reset` | within 10 m of a stable: every talent point back, free |
 | `/beastmaster rename <name or number> <new name>` | rename a beast (1-20 characters, not a name your collection has) |
 | `/beastmaster train <name or number>` | send a beast that is not out to the nearest Training Grounds with room; no name: where your beasts train |
@@ -587,8 +593,8 @@ does not ship this file. A beast added here has no picture on its tab (the pictu
   their own path to a foe.
 - The bear's and the aurochs' health boost needs Beastmaster to spawn them: one made another way (the `spawn` console
   command) has a wolf's or a boar's health.
-- Beasts are called with the wheel or the chat command; there are no spell items for it. The species are the six
-  above.
+- Beasts are called with the wheel or the chat command; there are no spell items for it. The species are the ones
+  listed above.
 - Second Wind and Guard work through the game's minimum health of the beast (as the 5 s after a taming do); Swiftness
   through its Movement multiplier, the one value `SPEED_ENTRIES` in `talents.lua` names.
 - A monster's target is held through its `SelectedTargets` pick, written every server step with its target switches

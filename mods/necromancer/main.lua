@@ -245,13 +245,33 @@ local own_entries = {}  -- the own wheel's entries as they were when it opened
 
 -- A pick on the shared wheel: by the label that was shown (the list may have moved since the wheel opened: a raise or a
 -- fall adds or takes away a Dismiss item).
-local function picked(world, choice, label)
+local tree_does = {}    -- with rings: what each entry without sub-entries does, by its path ("1,2"): {entry, label}
+local own_does = {}     -- the own wheel's, as they were when it opened
+
+-- A wheel with rings (Lua 1.44 on Kiln): entries can have sub-entries, shown as a ring outside them.
+local function rings()
+	return emf.wheel_rings ~= nil and emf.wheel_rings() >= 3
+end
+
+-- With rings `path` says where the pick was: it counts when the entry there still has that label.
+local function picked(world, choice, label, path)
+	if path and next(tree_does) then
+		local d = tree_does[table.concat(path, ",")]
+		local r = label and recent[label]
+		pending = d and d.label == label and d.entry or (r and not r.twice and r.entry) or nil
+		return
+	end
 	local r = label and recent[label]
 	pending = r and r.entry or (choice and wheel_entries[choice]) or nil
 end
 
 -- A pick on Necromancer's own wheel: by its place in the list as it was when the wheel opened.
-local function picked_own(world, choice)
+local function picked_own(world, choice, path)
+	if path and next(own_does) then
+		local d = own_does[table.concat(path, ",")]
+		pending = d and d.entry or nil
+		return
+	end
 	pending = choice and own_entries[choice] or nil
 end
 
@@ -318,7 +338,50 @@ local function open_menu(world, verb)
 	if #labels > 0 then emf.wheel(verb, labels, "", picked_menu) end
 end
 
+-- The same for a wheel with rings: the kinds to raise are one entry with a ring of its own, and so are the kinds to
+-- dismiss (no second wheel). Returns the entries for emf.wheel and emf.wheel_section and what each pick does by its path.
+local function wheel_tree(world)
+	local raise, dismiss, account = kind_items(world)
+	local tree, does = {}, {}
+	local function leaf(list, at, label, entry)
+		list[#list + 1] = label
+		does[at .. #list] = { entry = entry, label = label }
+	end
+	local function group(verb, items)
+		if #items == 1 then
+			leaf(tree, "", verb .. " " .. items[1][1], items[1][2])
+		elseif #items > 1 then
+			local g = { label = verb }
+			tree[#tree + 1] = g
+			local at = #tree .. ","
+			for _, it in ipairs(items) do leaf(g, at, it[1] == "all" and "All" or it[1], it[2]) end
+		end
+	end
+	group("Raise", raise)
+	leaf(tree, "", string.format("Raging Spirits (%d %% mana)", setting("spirit_mana_pct")), { "spirits", {} })
+	leaf(tree, "", account and minions.aside:by_command(account) and "Come back" or "Gather", { "gather", {} })
+	leaf(tree, "", "Attack", { "attack", {} })
+	group("Dismiss", dismiss)
+	return tree, does
+end
+
 local function publish(world)
+	if rings() then
+		local tree, does = wheel_tree(world)
+		tree_does = does
+		local t = now(world)
+		local seen = {}
+		for _, d in pairs(does) do
+			recent[d.label] = { entry = d.entry, at = t, twice = seen[d.label] }  -- twice: the label alone does not say which
+			seen[d.label] = true
+		end
+		for l, r in pairs(recent) do
+			if t - r.at > 120 or t < r.at then recent[l] = nil end
+		end
+		emf.wheel_section(GROUP, "Undead", setting("shared_wheel") and tree or nil, picked)
+		return tree
+	end
+	tree_does = {}
 	local labels, entries = wheel_items(world)
 	wheel_entries = entries
 	local t = now(world)
@@ -343,7 +406,7 @@ emf.on_key("wheel_key", function(world)
 	if setting("shared_wheel") then
 		emf.wheel_group(GROUP, "Summons", emf.setting("wheel_key"))
 	else
-		own_entries = wheel_entries
+		own_entries, own_does = wheel_entries, tree_does
 		emf.wheel("Undead", labels, emf.setting("wheel_key"), picked_own)
 	end
 end)

@@ -32,6 +32,8 @@ download: install it with EMF.exe and EMF builds it when the game starts, no EML
    | Mummy (`mummy`), Revenant (`revenant`) | the scavenger bully | 40 % | 1 each | 1.5x |
    | Death Knight (`deathknight`), Grave Warden (`warden`) | the heavy skeleton knight (greatsword) | 70 % | 1 each | the knight's |
    | Banshee (`banshee`), Grave Hag (`hag`) | the skeleton mage (spells) | 40 % | 1 each | 1.5x |
+   On a Kiln whose wheel has rings, **Raise** and **Dismiss** are one entry each: pointing at it opens a ring with
+   the kinds (no second wheel).
 2. **Your undead stay** until they fall. A fallen one is gone (raise a new one); its body goes a second later, so our
    own minions never drop loot. When you reload the world, the undead you had come back beside you, free of mana.
 3. **Raging Spirits** (wheel, or `/necromancer spirits`): two flaming skulls for 8 % of your maximum mana. They rush
