@@ -380,5 +380,44 @@ test("no knowledge resource at all (a dedicated server without one) costs only t
 	assert(ok, err)
 end)
 
+test("an item's picture of its own: the levels are encoded in the record's format, smallest ones as one block", function()
+	local ITEM = "5e3a1f4c-2b7d-4e8a-9c61-7f0d2a4b8e51"
+	resources["keen::UiTextureResource|" .. ITEM] = {data = {hash = "old"}, size = {x = 256, y = 256},
+		format = "BC7_unorm_block", levelCount = 9}
+	local encoded = {}
+	_G.buffer = {
+		wrap = function(s) return s end,
+		create = function()
+			local parts = {}
+			return {write_string = function(_, s) parts[#parts + 1] = s end, parts = parts}
+		end,
+	}
+	_G.image = {
+		decode = function(s, kind)
+			eq(kind, "png", "decoded as png")
+			local w = tonumber(s)
+			return {width = w, height = w, get_pixel = function() return 1, 2, 3, 4 end}
+		end,
+		create = function(w, h) return {width = w, height = h, set_pixel = function() end} end,
+		encode_texture = function(img, format)
+			encoded[#encoded + 1] = img.width .. "x" .. img.height .. ":" .. format
+			return {to_string = function() return "<" .. img.width .. ">" end}
+		end,
+	}
+	game.assets.create_content = function(buf) return {made_from = table.concat(buf.parts)} end
+	M.set_icon(ITEM, {"8", "4", "2", "1"})
+	local tex = resources["keen::UiTextureResource|" .. ITEM]
+	eq(tex.data.hash.made_from, "<8><4><4><4>", "the levels in order; 2x2 and 1x1 as a 4x4 block")
+	eq(encoded[1], "8x8:BC7_unorm_block", "the record's format")
+	eq(tex.size.x, 8, "width"); eq(tex.size.y, 8, "height"); eq(tex.levelCount, 4, "levels")
+	local ok, err = pcall(M.set_icon, ITEM, {"8", "2"})
+	assert(not ok and tostring(err):find("half the one before", 1, true), tostring(err))
+	ok, err = pcall(M.set_icon, "5e3a1f4c-2b7d-4e8a-9c61-7f0d2a4b8e52", {"8"})
+	assert(not ok and tostring(err):find("no icon", 1, true), tostring(err))
+	loader.is_server = true
+	M.set_icon("5e3a1f4c-2b7d-4e8a-9c61-7f0d2a4b8e52", {"8"})  -- a server has no icons: nothing to do, no error
+	loader.is_server = false
+end)
+
 io.write(string.format("%d of %d passed\n", ran - failures, ran))
 os.exit(failures == 0 and 0 or 1)

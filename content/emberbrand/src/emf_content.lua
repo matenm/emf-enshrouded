@@ -210,6 +210,37 @@ function M.add_item(def)
 	return id
 end
 
+-- Gives an item added with add_item a picture of its own instead of the copied item's.
+--   levels: the bytes of PNG files, largest first: square, each half the one before, down to 1x1 (256 to 1 for the
+--   game's own item pictures). They are stored in the copied picture's format.
+function M.set_icon(item_guid, levels)
+	if loader.is_server then return end
+	local res = game.assets.get_resource(item_guid, "keen::UiTextureResource")
+	if not res then fail("set_icon: no icon on %s (add the item first)", item_guid) end
+	if type(levels) ~= "table" or #levels < 1 then fail("set_icon: levels is a list of PNG files' bytes") end
+	local tex = res.data
+	local chain, first, last = buffer.create(), nil, nil
+	for i, png in ipairs(levels) do
+		local img = image.decode(buffer.wrap(png), "png")
+		if img.width ~= img.height then fail("set_icon: level %d is %dx%d, not square", i, img.width, img.height) end
+		if last and img.width * 2 ~= last and not (img.width == 1 and last == 1) then
+			fail("set_icon: level %d is %d wide: each level is half the one before", i, img.width)
+		end
+		first, last = first or img.width, img.width
+		if img.width < 4 then  -- one block, as the game stores such a level
+			local big = image.create(4, 4)
+			for y = 0, 3 do
+				for x = 0, 3 do big:set_pixel(x, y, img:get_pixel(x % img.width, y % img.height)) end
+			end
+			img = big
+		end
+		chain:write_string(image.encode_texture(img, tex.format):to_string())
+	end
+	tex.data.hash = game.assets.create_content(chain)
+	tex.size.x, tex.size.y = first, first
+	tex.levelCount = #levels
+end
+
 -- ---- placeable objects ----
 
 local ZERO_GUID = "00000000-0000-0000-0000-000000000000"
