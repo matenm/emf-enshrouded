@@ -2,8 +2,8 @@
 #   package_mod.ps1 -Mod <id> [-Packs <pack folder>[,<pack folder>...]] [-Out build\package]
 # The zip <Name>-<version>.zip (the mod.json's name and version) holds, in a top folder of the same name, emf\mods\<id>\
 # (the mod's folder from mods\<id>\), mods\<pack>\ for each pack (named one by one, each with mod.json and
-# src\mod.lua, as in package_packs.ps1) and README.txt: what is in it, what it needs and how to install it. That is
-# the layout EMF.exe's "Install a downloaded file" installs part by part, each as an install of its own.
+# src\mod.lua, as in package_packs.ps1) and README.txt: what is in it, what it needs and how to install it with Kiln.
+# Kiln's launcher (Add mods) imports that layout as one entry per part; so did EMF.exe's "Install a downloaded file".
 # A C++ mod is refused: its DLL is built with EMF and ships in EMF's own zips.
 param(
     [Parameter(Mandatory = $true)][string]$Mod,
@@ -27,7 +27,7 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "-Mod: $Mod's version must be 
 $title = if ($m.name) { "$($m.name)" } else { $Mod }
 $by = (@($m.authors) | Where-Object { $_ }) -join ", "
 if (-not $by) { $by = "EMF contributors" }
-$emfVersion = "$(Get-Content -LiteralPath (Join-Path $repo "VERSION") -TotalCount 1)".Trim()
+$kilnMin = "1.0"  # the Kiln the README asks for: kiln.nexus's "Install with Kiln" and Kiln's own Lua host (EMF's 1.43.0)
 
 $found = @()
 foreach ($pack in @($Packs | ForEach-Object { $_ -split "," })) {  # powershell -File passes a list as one string
@@ -51,15 +51,15 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $zip = Join-Path $Out "$name.zip"
 try {
     Copy-Item -LiteralPath $modDir -Destination (Join-Path $root "emf\mods\$Mod") -Recurse
-    $lines = @("$title $version", "", "An EMF mod (Enshrouded Modding Framework). What it does: emf\mods\$Mod\README.md.", "",
-               "It needs EMF in the game folder (it was made with EMF $emfVersion)")
+    $lines = @("$title $version", "", "A mod for Enshrouded that runs on Kiln (https://kiln.nexus). What it does: emf\mods\$Mod\README.md.", "",
+               "It needs Kiln $kilnMin or newer. Kiln runs it itself, with the Lua host it needs built in: you do not need EMF")
     $needs = @()
     if ($m.depends) {
         foreach ($d in $m.depends.PSObject.Properties) {
-            $needs += if ($d.Name -eq "lua") { "lua $($d.Value) (EMF's Lua mod, in EMF's own download)" } else { "$($d.Name) $($d.Value)" }
+            if ($d.Name -ne "lua") { $needs += "$($d.Name) $($d.Value)" }  # lua: the host Kiln bundles
         }
     }
-    if ($needs) { $lines[-1] += ", and these EMF mods: " + ($needs -join ", ") + "." } else { $lines[-1] += "." }
+    if ($needs) { $lines[-1] += ". It also needs these mods: " + ($needs -join ", ") + "." } else { $lines[-1] += "." }
     $lines += @("", "In this download:", "- $title $version (emf\mods\$Mod)")
     foreach ($p in $found) {
         New-Item -ItemType Directory -Force -Path (Join-Path $root "mods") | Out-Null
@@ -67,20 +67,21 @@ try {
         $pm = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $p.FullName "mod.json") | ConvertFrom-Json
         $pt = if ($pm.name) { $pm.name } else { $p.Name }
         $pv = if ($pm.version) { " $($pm.version)" } else { "" }
-        $lines += "- $pt$pv (mods\$($p.Name)): an EML content pack, which EMF builds at the game's start (EML or ShroudForge too)"
+        $lines += "- $pt$pv (mods\$($p.Name)): a creature pack, which Kiln applies when the game starts"
     }
-    $lines += @("", "Install:",
-                "- With EMF.exe: Mods tab, ""Install a downloaded file"", pick this zip. $title goes to emf\mods\$Mod next to the game")
-    if ($found) { $lines += "  and each creature pack to the mods folder next to the game; each one is an install of its own." }
-    $lines += @("  Then switch $title on (EMF.exe's Mods tab or the in-game Mods list) if it is off.",
-                "- By hand: copy emf\mods\$Mod into the emf\mods folder next to enshrouded.exe. On Linux or a Steam Deck this",
-                "  is the way.")
-    if ($found) {
-        $lines += @("  Copy the folders inside mods\ into the mods folder next to enshrouded.exe (not into emf\mods), and start",
-                    "  the game: EMF builds them.",
-                    "Every player in a world that uses these creatures needs the same packs.")
-    }
-    $lines += @("", "Uninstall: Uninstall in EMF.exe's Mods tab, or delete the folders.", "",
+    $parts = if ($found.Count -eq 1) { "$title and its creature pack" } elseif ($found) { "$title and its $($found.Count) creature packs" } else { $title }
+    $shown = if ($found) { "$($found.Count + 1) entries appear: $parts." } else { "$title appears as one entry." }
+    $lines += @("", "Install with Kiln:",
+                "- From kiln.nexus: press ""Install with Kiln"" on $title's page. The Kiln Launcher opens and adds $parts.",
+                "- From this zip: in the Kiln Launcher, on the Play page, press ""Add mods"" and pick the zip (do not unpack",
+                "  it), or drop the zip on the launcher window. $shown",
+                "Leave $(if ($found) { 'them' } else { 'it' }) switched on and press Play.")
+    if ($found) { $lines += "Every player in a world that uses these creatures needs the same packs: the simplest way is that everyone installs the same version." }
+    $lines += @("", "Settings: Kiln's menu in the game (Settings, $title) or the launcher.",
+                "Update: install the new version the same way.",
+                "Uninstall: switch the entries off, or remove them, in the launcher.",
+                "Coming from EMF: install $title with Kiln as above. What you made with it is in your world save and stays, and",
+                "Kiln takes $title's settings from EMF's at its first start.", "",
                 "Licence and credits:",
                 "- $title is by $by, under the MIT licence (LICENSE.txt), as EMF itself.")
     if ($found) {

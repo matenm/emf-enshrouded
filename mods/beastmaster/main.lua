@@ -1310,7 +1310,7 @@ local function open_as(world, player, name)
 		if remote:open_window(world, player, name) then return "Opened the Beasts window on that player's game." end
 		return "The Beasts window could not be sent to that player's game."
 	end
-	return "That player's game has no Beastmaster window (it needs EMF with Beastmaster 1.15 or newer switched on)."
+	return "That player's game has no Beastmaster window (it needs Beastmaster 1.15 or newer switched on)."
 end
 
 local AS_WORDS = { give = give_command, loyalty = loyalty_command }

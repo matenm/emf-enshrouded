@@ -7,14 +7,14 @@ while you glide, rest after they fall and then come back by themselves, and are 
 one your own (stronger, tougher, faster, a second wind, an ambush, a guard, a menace, a taunt). Monsters split between
 you and your beasts: a tank beast draws half of them.
 
-Since EMF 0.6.24 Beastmaster is a download of its own, with its three creature packs (the **bear pack**, the **beasts
-pack** and the **wilds pack**, below): install it with EMF.exe ("Install a downloaded file"). It needs EMF with the
-`lua` mod 1.25 or newer (in the EMF zip). EMF's own zips no longer have Beastmaster: an EMF update keeps the copy an
-older EMF installed, as it is, and installing the download takes that copy over (the old files go to `emf\backup\`;
-your beasts and settings stay). It starts **switched off**: switch it on in the Mods tab (the key under Esc) or in
-EMF.exe, then restart the game. EMF builds the packs when the game starts (no EML needed; with EML or ShroudForge
-installed, the card on EMF.exe's EMF page says who applies them). Without them everything else works and the bear,
-the aurochs, the snakes and the wilds pack's animals are simply not there.
+Beastmaster runs on **Kiln** (1.0 or newer), which has the Lua host it needs built in: you do not need EMF. Its download
+comes with three creature packs (the **bear pack**, the **beasts pack** and the **wilds pack**, below). Install it with
+Kiln: **Install with Kiln** on its kiln.nexus page, or in the Kiln Launcher **Add mods** on the Play page with the zip
+(or drop the zip on the launcher window). Beastmaster and each pack are an entry of their own: leave them switched on
+and press Play. Kiln applies the packs when the game starts. Without them everything else works and the bear, the
+aurochs, the snakes and the wilds pack's animals are simply not there. Its settings are in Kiln's menu in the game
+(Settings, Beastmaster) and in the launcher. Coming from EMF: your beasts and stables are in the world save and stay,
+and Kiln takes Beastmaster's settings from EMF's at its first start.
 
 ## How it goes
 
@@ -402,7 +402,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `beastmaster.as <#k or player entity> <word> [...]` | **host or server console only:** run a word as that player (#2: the second player, lowest entity id first): `give`, `loyalty`, `open [name]` (their Beasts window, on that beast's tab), or any `/beastmaster` word; for tests on a dedicated server |
 | `beastmaster.species <graph guid> <faction> [scale]` | for modders: which beast a creature is, by the animation graph its template runs, its faction number and its scale (render models are not on the server world; the bear its own copy of the wolf's graph at 1.4x (the bear pack 1.0's: the wolf's graph at 1.4x), the aurochs the boar's at 1.3x, the snake and each rare snake its own copy of the wolf's graph) |
 
-## Settings (Mods tab, EMF.exe, or `set beastmaster <key> <value>`)
+## Settings (Kiln's menu in the game, the launcher, or `emf.set beastmaster <key> <value>`)
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -448,10 +448,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 An EML data patch that adds one new creature, `Beastmaster_Bear` (template `b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02`). Since
 3.0 it is the wilds pack's broad brown bear, made in the game's style and fitted straight onto the game sabretooth, so
 it moves and fights with the sabretooth's own animations and AI; the earlier bear (on a skeleton of its own) is gone,
-and the bears you tamed come as this one, with the same name, loyalty and talents. It is in Beastmaster's download
-(up to EMF 0.6.22, the **EMF creature packs** download). Install it with EMF.exe ("Install a downloaded file") or put
-its folder in the `mods` folder next to the game; EMF builds it when the game starts (it is EML content: EML or
-ShroudForge can apply it too). The template sets the size (`ScaleComponent` 1.4, which is also how Beastmaster tells a
+and the bears you tamed come as this one, with the same name, loyalty and talents. It is in Beastmaster's download and
+installs with it; Kiln applies it when the game starts (it is EML content). The template sets the size (`ScaleComponent` 1.4, which is also how Beastmaster tells a
 bear from a sabretooth). The health (x2.5) comes from Beastmaster when it spawns a bear.
 
 To rebuild it from its sources (for modders; the sources are not in the repository): `python -I
