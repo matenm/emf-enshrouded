@@ -5,8 +5,10 @@
 -- is in the air, or after beastmaster.aside).
 -- Posts (1.25): a beast out can be told to Stay or to Guard a spot (P:post) and to Follow again (P:follow). A beast on
 -- a post guards an invisible mark at its spot instead of its owner (the game's own guard order, as EMF's move orders
--- give it on their waypoints), is not brought back to its owner, and keeps its active slot. Stay: it fights nothing
--- unless something hit it in the last HURT_S. Guard: it goes at the nearest hostile creature within guard_m of its
+-- give it on their waypoints), has its AI's home there, is not brought back to its owner, and keeps its active slot.
+-- Stay: it fights nothing unless something hit it in the last HURT_S, and within LIE_M of its spot it is held still in
+-- the game's Sleep state, as an idle scene holds a beast (idle.lua: it lies down when its kind can; seen in game: a
+-- beast that only guards its mark wanders about 10 m around it). Guard: it goes at the nearest hostile creature within guard_m of its
 -- spot, whatever its owner's mode, and drops a chase that leads farther than twice that from the spot. Attack and the
 -- aggressive mode's hunt leave a beast on a post alone. A post ends when the beast is called to Follow, sent home,
 -- falls, its owner leaves the world, or its owner is farther than post_far_m from the spot (it goes home then).
@@ -46,10 +48,13 @@ local LOST_TRIES = 3    -- removed this many times in a row that soon: the beast
 local KILL_HIT_S = 30   -- a foe a beast hit this long before it dies counts as its kill (a loyalty point)
 local STRAY_CHECKS = 3  -- a beast that guards someone else this many checks (seconds) in a row is not ours any more
 local REFUSALS = 3      -- a pack beast's call-back refused this many checks in a row: its pack is not in this game
--- A post's mark: the game's Base_Door_Collision (no model, no health, not saved; grounds.lua's dummy target is one too)
-M.POST_MARK = "217bfc46-d4c4-4732-b097-0e8564cb57bc"
+-- A post's mark: the game's TestTransform (a place and nothing else, not saved), the waypoint EMF's move orders have
+-- creatures guard. Seen in game (2026-12-23): a beast told to guard a Base_Door_Collision walked back to where it was
+-- called, its AI's home; so the post is written as its home too (homeZonePosition), as a finished move order does.
+M.POST_MARK = "6d71f70d-602c-4d55-9de2-73e5b84133b5"
 local HURT_S = 10        -- a beast told to Stay fights back this long after something hit it
 local STAY_M = 12        -- a beast told to Stay is sent back to its spot from this far
+local LIE_M = 4          -- and held still (the game's Sleep state) within this of it
 local POST_SLACK_M = 5   -- a beast on Guard is sent back from twice guard_m plus this
 local POST_FAR_M = 20    -- and one this much farther still, for 3 s, is put back on its spot
 M.POSTS = { stay = true, guard = true }
@@ -83,7 +88,12 @@ function M.new(env)
 		held = function(account) return p.threat:holds(account) end,
 		building = function(world, account, owner) return aside_mod.building(world, owner) or p.aside:is_aside(account) end,
 		called_at = function(id) return p.called[id] end,
-		kept = function(id) return env.at_home ~= nil and env.at_home(id) end,
+		kept = function(id)  -- held asleep by another part: a beast at home, or one told to Stay
+			if env.at_home ~= nil and env.at_home(id) then return true end
+			local e = p.ids[id]
+			local post = e and p.posts[e.beast]
+			return post ~= nil and post.sc ~= nil and post.sc.held == true
+		end,
 	})
 	p:reset()
 	return p
@@ -282,6 +292,7 @@ function P:spawn(world, owner, account, beast)
 	local x, y, z
 	if post then  -- back on its spot (after it stepped aside)
 		x, y, z = post.x, post.y, post.z
+		post.sc = {}  -- a new creature: nothing holds it yet
 	else
 		x, y, z = self.beside:spot(world, owner, self:number(account, beast))
 	end
@@ -739,6 +750,8 @@ function P:on_hit(world, source, target, change)
 	if self.ids[target] then
 		self.fought[target] = now
 		self.hurt[target] = now
+		local post = self.posts[self.ids[target].beast]
+		if post and post.sc then idle_mod.wake(world, target, post.sc) end  -- one told to Stay gets up at once
 	end
 	local f = self.ids[source] and world:get("Faction", target)
 	if f and HOSTILE[f.faction] and not world:get("PlayerState", target) then
@@ -848,6 +861,7 @@ function P:unpost(world, beast)
 	local post = self.posts[beast]
 	if not post then return false end
 	self.posts[beast] = nil
+	if beast.entity and post.sc then idle_mod.wake(world, beast.entity, post.sc) end  -- one held still gets up
 	if post.mark then
 		local x, y, z = world:position(post.mark)
 		if x and math.abs(x - post.x) < 0.5 and math.abs(y - post.y) < 0.5 and math.abs(z - post.z) < 0.5 then
@@ -857,10 +871,28 @@ function P:unpost(world, beast)
 	return true
 end
 
+-- The beast's AI lives at its post: where the game walks it back to when it has nothing else to do.
+local function home_at(world, id, post)
+	local ai = world:get("DynamicEnemy01BehaviorState", id)
+	local h = ai and ai.homeZonePosition
+	if h and (h.x ~= post.x or h.y ~= post.y or h.z ~= post.z) then
+		h.x, h.y, h.z = post.x, post.y, post.z
+	end
+end
+
 -- "stay" or "guard" while the beast is on a post, else nil.
 function P:posted(beast)
 	local post = self.posts[beast]
 	return post and post.kind or nil
+end
+
+-- How far (m) a beast on a post is from its spot now, or nil (on none, or it has no creature now).
+function P:off_post(world, beast)
+	local post = self.posts[beast]
+	local x, y, z = nil, nil, nil
+	if post and beast.entity then x, y, z = world:position(beast.entity) end
+	if not x then return nil end
+	return math.sqrt((post.x - x) ^ 2 + (post.y - y) ^ 2 + (post.z - z) ^ 2)
 end
 
 -- Stay or Guard here (`kind`): the beast keeps the spot it stands on. Returns true and the kind it got (a pack beast
@@ -872,7 +904,7 @@ function P:post(world, account, beast, kind)
 	if kind == "guard" and species.is_carrier(beast.species) then kind = "stay" end
 	local x, y, z = world:position(id)
 	self:unpost(world, beast)
-	local post = { kind = kind, x = x, y = y, z = z }
+	local post = { kind = kind, x = x, y = y, z = z, sc = {} }  -- sc: what holds it still (idle.lua's scene record)
 	local mark = self:mark(world, post)
 	if not mark then return false, "the game refused the spot (see the log)" end
 	self.posts[beast] = post
@@ -880,6 +912,7 @@ function P:post(world, account, beast, kind)
 	self:end_order(world, id)
 	calm(world, id)
 	self.far[id] = nil
+	home_at(world, id, post)
 	emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = mark })
 	return true, kind
 end
@@ -903,9 +936,20 @@ function P:hold(world, b, post, mark, now)
 	local id = b.entity
 	local bx, by, bz = world:position(id)
 	if not bx then return end
+	home_at(world, id, post)
 	local d = math.sqrt((post.x - bx) ^ 2 + (post.y - by) ^ 2 + (post.z - bz) ^ 2)
 	local guard_m = self.env.setting("guard_m") or 15
 	local limit = post.kind == "guard" and guard_m * 2 + POST_SLACK_M or STAY_M
+	if post.kind == "stay" then
+		local hurt = now - (self.hurt[id] or -math.huge) <= HURT_S
+		if hurt or d > LIE_M or not species.stays(species.by_id(b.species)) then
+			idle_mod.wake(world, id, post.sc)
+		elseif post.sc.held then
+			self.idle:renew(world, id, post.sc, now)
+		else
+			self.idle:lie(world, id, post.sc, now)  -- false while the game's time is not known yet: tried again
+		end
+	end
 	local function back()
 		self.recall[id] = now + RECALL_S
 		self:end_order(world, id)

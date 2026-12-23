@@ -8737,7 +8737,7 @@ TEST_CASE("beastmaster.perf: times each part of the world step while on") {
 
 // ---- orders (1.25): Stay, Guard here, Follow; inspect ----
 namespace {
-constexpr const char* kPostMark = "217bfc46-d4c4-4732-b097-0e8564cb57bc";
+constexpr const char* kPostMark = "6d71f70d-602c-4d55-9de2-73e5b84133b5";
 bool was_destroyed(const Fake& f, uint32_t entity) {
     return std::find(f.destroyed.begin(), f.destroyed.end(), entity) != f.destroyed.end();
 }
@@ -8860,7 +8860,7 @@ TEST_CASE("beastmaster inspect: a wild wolf can be tamed and takes its bait; you
     CHECK(wild.find("LeanMeat (3 times)") != std::string::npos);
     CHECK(wild.find("Health 50 %") != std::string::npos);
 CHECK_FALSE(game_bindings::is_game_key(game_bindings::manifest_default("mods/beastmaster/mod.json", "inspect_key")));
-        press(b, VK_INSERT);  // the inspect key (Insert: the game, Kiln and the other mods leave it free) says the same on screen
+        press(b, VK_HOME);  // the inspect key (Home: the game, Kiln (Insert is its menu) and the other mods leave it free) says the same on screen
     CHECK(b.noted("Wolf: can be tamed"));
 
     place(b.r.fake, 50, 0, 10, -30);  // behind the player now

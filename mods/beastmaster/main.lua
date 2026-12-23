@@ -425,8 +425,10 @@ command("list", ": your beasts", function(world, args)
 	local lines = { head }
 	local aside = pack:is_aside(account)
 	for i, b in ipairs(list) do
-		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s", i, b.name, b.species, loyalty_of(b),
-			state_text(b, aside), (beasts:stabled() and b.active) and ", active" or "")
+		local off = pack:off_post(world, b)  -- on Stay or Guard: how far from its spot it is now
+		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, b.name, b.species, loyalty_of(b),
+			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
+			(beasts:stabled() and b.active) and ", active" or "")
 	end
 	if pack:aside_by_command(account) then
 		lines[#lines + 1] = "They stepped aside: Come back on the wheel or /beastmaster aside brings them back."
@@ -1160,10 +1162,13 @@ local function wheel_tree(world, player)
 		tree[#tree + 1] = g
 		return g, #tree .. ","
 	end
-	leaf(tree, "", "Tame (weakened)", { action = "tame" })
-	leaf(tree, "", "Feed (bait)", { action = "feed" })
+	do  -- what you do to a wild creature is one entry, so the first ring stays at eight or fewer (one page)
+		local g, at = group("Tame")
+		leaf(g, at, "Tame (weakened)", { action = "tame" })
+		leaf(g, at, "Feed (bait)", { action = "feed" })
+		leaf(g, at, "Inspect", { action = "inspect" })
+	end
 	leaf(tree, "", "Attack", { action = "attack" })
-	leaf(tree, "", "Inspect", { action = "inspect" })
 	if account then
 		local mode = beasts:mode(account)
 		local g, at = group("Mode (" .. mode .. ")")

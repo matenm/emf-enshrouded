@@ -251,7 +251,8 @@ to 6 beasts that are at home or resting (once your world has a stable: the activ
 left. The labels are short so they fit the
 wheel; the mouse wheel turns the page when there are more than 8 items.
 
-**On a Kiln whose wheel has rings (1.24.0):** the wheel is shorter. **Mode** opens a ring with Passive, Defending and
+**On a Kiln whose wheel has rings (1.24.0):** the wheel is shorter. **Tame** opens a ring with Tame, Feed and Inspect
+(1.25.0), **Mode** opens a ring with Passive, Defending and
 Aggressive (the one in use says "now"), **Call** a ring with every beast you can call (no limit of 6), and **Dismiss**
 a ring with the beasts that are out and **All**. With one beast to call or to dismiss it stays a single entry
 ("Call Wolf"). Point at an entry to open its ring, then click the choice or let go of F3 on it. If you prefer one
@@ -265,18 +266,21 @@ Beastmaster's own wheel. A line at the bottom left lists your beasts that are ou
 your beasts and choose the order on the wheel, or type `/beastmaster stay`, `/beastmaster guard` or
 `/beastmaster follow` (with a name or number for one beast; with nothing and no beast under your crosshair, every
 beast that is out).
-- **Stay:** it stays where it stands and fights only what hits it (for 10 s after a hit).
-- **Guard here:** it stays and goes at monsters that come within 15 m of its spot (`guard_m`), whatever your mode, and
-  drops one that leads it more than twice that far from the spot.
+- **Stay:** it stays where it stands, lying down if its kind can, and fights only what hits it (for 10 s after a
+  hit).
+- **Guard here:** it keeps to its spot, wandering up to about 10 m around it, and goes at monsters that come within
+  15 m of the spot (`guard_m`), whatever your mode; it drops one that leads it more than twice that far away.
 - **Follow:** it comes along again. Calling it, or sending it home, ends its order too.
 
 A beast on Stay or Guard keeps its active slot, and Attack and the aggressive mode leave it on its spot. It goes home
 by itself when you are more than 100 m from the spot (`post_far_m`), and comes back beside you after it fell or after
 you left the world and came back. While you build next to it it steps aside like the others and is back on its spot
-after. The line at the bottom left says "Wolf (stays)" or "Wolf (guards)". On a wheel with rings the three orders are
+after. The line at the bottom left says "Wolf (stays)" or "Wolf (guards)", and `/beastmaster list` how far from its
+spot it is now. On a wheel with rings the three orders are
 a ring under **Orders**; on a wheel without, one entry names the next order (Stay, then Guard here, then Follow).
 
-**Inspect (1.25.0):** look at a creature and press Insert (`inspect_key`), choose **Inspect** on the wheel, or type
+**Inspect (1.25.0):** look at a creature and press Home (`inspect_key`), choose **Inspect** on the wheel (under
+**Tame** when the wheel has rings), or type
 `/beastmaster inspect`: a note says what it is, whether you can tame it, at what health and with what bait, and its
 health now. On one of your own beasts it says its loyalty and whether it follows, stays or guards. (The key works on
 the host's game; a player who joined uses the wheel or the command.)
@@ -448,7 +452,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Setting | Default | What it does |
 |---|---|---|
 | Beast wheel (`wheel_key`) | F3 | hold it for the wheel (any key the game does not use; B is its backpack key) |
-| Inspect the creature you look at (`inspect_key`) | Insert | a note about the creature under your crosshair (the host's game) |
+| Inspect the creature you look at (`inspect_key`) | Home | a note about the creature under your crosshair (the host's game) |
 | Beasts window (at a stable without the prompt) (`stable_key`) | E | a stable has the game's E Open prompt; this key opens the window only at a stable without the prompt (a marked prop with its own E use or no collider, a prompt the game or EMF dropped), under your crosshair within 4 m; elsewhere E does what the game does |
 | Active slot 2, 3, 4 at level (`slot2_level`, `slot3_level`, `slot4_level`) | 10, 20, 30 | 0: that slot never opens |
 | Beasts at home live in a Large Stable (`home_beasts`) | on | off: the Large Stable stays empty, like the Stable |
