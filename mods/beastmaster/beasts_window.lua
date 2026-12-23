@@ -13,13 +13,16 @@
 -- M.new(env, screen): where the window is drawn (nil: M.host_screen(), EMF's overlay in this game); a screen has
 -- open(world, def, on_event) -> bool, update(world, def) -> bool (false: it is closed) and picture(sp) -> the fields a
 -- picture row of kind `sp` gets, or nil (none). def = {title, width, place, rows}. A screen with counts_down = true
--- counts the rows' countdowns down itself: a change of them alone does not draw the window again.
+-- counts the rows' countdowns down itself: a change of them alone does not draw the window again. A screen with
+-- wants_model = true gets def.model too (W:model: the same window as a list and a card, for a screen that lays it out
+-- itself: kiln_screen.lua), and a "rename" event ({kind = "rename", text}) renames the selected beast (env.rename).
 local species = require("species")
 local loyalty = require("loyalty")
 local slots = require("slots")
 local talents = require("talents")
 local threat = require("threat")
 local pack_mod = require("pack")
+local kiln_screen = require("kiln_screen")
 
 local M = {}
 M.ID = "stable"
@@ -73,6 +76,40 @@ end
 -- from this game at the start (mod.json "portraits", key beastmaster.<id>), asked once per kind (the cache only changes
 -- at a start; no emf.image (Lua before 1.15, whose windows refuse a picture row): none).
 function M.host_screen()
+	local plain = M.plain_screen()
+	local kiln = kiln_screen.new(emf.libraries, emf.log)
+	if not kiln then return plain end
+	-- Beastmaster Window draws it when that mod is there; else, and when it cannot after all, the plain window.
+	local s = { wants_model = true }
+	local now = plain
+	local function plain_def(def)
+		local d = {}
+		for k, v in pairs(def) do if k ~= "model" then d[k] = v end end
+		return d
+	end
+	function s.open(world, def, on_event)
+		now = kiln
+		if kiln.open(world, def, on_event, function(w)
+			now = plain
+			if not plain.open(w, plain_def(def), on_event) then on_event(w, { kind = "closed", reason = "core" }) end
+		end) then
+			return true
+		end
+		now = plain
+		return plain.open(world, plain_def(def), on_event)
+	end
+	function s.update(world, def)
+		if now == kiln then return kiln.update(world, def) end
+		return plain.update(world, plain_def(def))
+	end
+	function s.picture(sp)
+		return plain.picture(sp)
+	end
+	return s
+end
+
+-- EMF's own window (emf.window): rows, top to bottom.
+function M.plain_screen()
 	local portraits = {}  -- species id -> picture handle (0: none)
 	local s = {}
 	local function full(def)
@@ -140,19 +177,25 @@ local function tabs(rows, sel, on_beast)
 end
 
 -- Make active, Store and Release for the selection, and the line saying what the last click did.
-function W:action_rows(rows, sel)
-	rows[#rows + 1] = { button = "make_active", text = "Make active", disabled = not (sel and not sel.active) }
-	rows[#rows + 1] = { button = "store", text = "Store", same_line = true, disabled = not (sel and sel.active) }
-	rows[#rows + 1] = { button = "release", text = "Release", same_line = true, disabled = not sel,
-		tooltip = "Let the beast go for good (click twice)" }
+function W:actions(sel)
+	local out = {}
+	out[#out + 1] = { key = "make_active", text = "Make active", off = not (sel and not sel.active) }
+	out[#out + 1] = { key = "store", text = "Store", off = not (sel and sel.active) }
+	out[#out + 1] = { key = "release", text = "Release", off = not sel, tip = "Let the beast go for good (click twice)" }
 	if self.env.can_train and self.env.can_train() then
 		if sel and sel.training then
-			rows[#rows + 1] = { button = "untrain", text = "Back to the stable", same_line = true }
+			out[#out + 1] = { key = "untrain", text = "Back to the stable", off = false }
 		else
-			rows[#rows + 1] = { button = "train", text = "Send to training", same_line = true,
-				disabled = not sel or sel.out == true,
-				tooltip = "It trains at the nearest Training Grounds and earns loyalty by the game's clock" }
+			out[#out + 1] = { key = "train", text = "Send to training", off = not sel or sel.out == true,
+				tip = "It trains at the nearest Training Grounds and earns loyalty by the game's clock" }
 		end
+	end
+	return out
+end
+
+function W:action_rows(rows, sel)
+	for i, a in ipairs(self:actions(sel)) do
+		rows[#rows + 1] = { button = a.key, text = a.text, same_line = i > 1 and true or nil, disabled = a.off, tooltip = a.tip }
 	end
 	if self.note then rows[#rows + 1] = { text = self.note } end
 end
@@ -161,65 +204,81 @@ local function mmss(s)
 	return string.format("%d:%02d", math.floor(s / 60), math.floor(s % 60))
 end
 
--- The selected beast's tab: its picture (turning), its stats (kind, level, loyalty, what its role, loyalty and talents
--- make of its health, damage and speed, where it is), its talents with a + each and Reset talents, and its actions.
-function W:beast_rows(world, rows, b)
+-- What the window says about beast `b`: its kind and level, loyalty, what its role, loyalty and talents make of its
+-- health, damage and speed, the monsters it draws, where it is, and its talents (each {key, text, off, spend_tip, tip}).
+-- The selected beast's tab (W:beast_rows: its picture (turning), these, a + per talent, Reset talents and its actions)
+-- and the model's card show the same.
+function W:facts(world, b)
 	local env = self.env
 	local pace = env.setting("loyalty_pace")
 	local sp = species.by_id(b.species)
 	local role_health, role_damage = species.role(sp)
 	local lvl = self:loyalty_of(b)
 	local f = loyalty.factor(lvl)
-	rows[#rows + 1] = { heading = b.name }
-	local pic = self.screen.picture(sp)
-	if pic then
-		local row = { height = PORTRAIT_LINES, fps = PORTRAIT_FPS }
-		for k, v in pairs(pic) do row[k] = v end
-		rows[#rows + 1] = row
-	end
+	local out = {}
 	local level = env.level(world, self.player)
 	local kind = sp and sp.name or tostring(b.species)
-	rows[#rows + 1] = { text = level > 0 and string.format("%s, level %d", kind, level) or kind }
+	out.kind = level > 0 and string.format("%s, level %d", kind, level) or kind
 	if lvl >= loyalty.MAX then
-		rows[#rows + 1] = { text = string.format("Loyalty %d (the highest)", lvl) }
+		out.loyalty = string.format("Loyalty %d (the highest)", lvl)
 	else
 		local kills = loyalty.points_for(lvl + 1, pace) - (b.points or 0)
-		rows[#rows + 1] = { text = string.format("Loyalty %d: %d kill%s to loyalty %d", lvl, kills, kills == 1 and "" or "s",
-			lvl + 1), tooltip = "A kill is a hostile creature it hit that dies within 30 s" }
+		out.loyalty = string.format("Loyalty %d: %d kill%s to loyalty %d", lvl, kills, kills == 1 and "" or "s", lvl + 1)
+		out.loyalty_tip = "A kill is a hostile creature it hit that dies within 30 s"
 	end
 	local health, damage = pack_mod.strength(env.setting)
-	rows[#rows + 1] = { text = string.format("Health x%.2f, damage x%.2f, speed x%.2f", role_health * f * talents.health(b) * health,
-		role_damage * f * talents.damage(b) * damage, talents.speed(b)),
-		tooltip = "Its role, loyalty and talents together, with the Beast health and Beast damage settings" }
+	out.strength = string.format("Health x%.2f, damage x%.2f, speed x%.2f", role_health * f * talents.health(b) * health,
+		role_damage * f * talents.damage(b) * damage, talents.speed(b))
+	out.strength_tip = "Its role, loyalty and talents together, with the Beast health and Beast damage settings"
 	if not env.setting("threat") then
-		rows[#rows + 1] = { text = "Draws no monsters (Beasts draw monsters is off)" }
+		out.threat = "Draws no monsters (Beasts draw monsters is off)"
 	elseif env.mode(self.account) == "passive" then
-		rows[#rows + 1] = { text = "Draws no monsters (passive mode)" }
+		out.threat = "Draws no monsters (passive mode)"
 	else
-		rows[#rows + 1] = { text = string.format("Draws %d %% of the monsters in a fight",
-			math.floor(threat.share(b, env.setting) * 100 + 0.5)),
-			tooltip = "All your beasts together at most " .. env.setting("beasts_share_max_pct") .. " %, of a boss at most " ..
-				env.setting("boss_share_max_pct") .. " %" }
+		out.threat = string.format("Draws %d %% of the monsters in a fight", math.floor(threat.share(b, env.setting) * 100 + 0.5))
+		out.threat_tip = "All your beasts together at most " .. env.setting("beasts_share_max_pct") .. " %, of a boss at most " ..
+			env.setting("boss_share_max_pct") .. " %"
 	end
 	local state = env.state(b, self.account)
-	rows[#rows + 1] = { text = state:sub(1, 1):upper() .. state:sub(2) .. (b.active and ", active" or ", in the stable") }
-	rows[#rows + 1] = { separator = true }
-	rows[#rows + 1] = { heading = "Talents: " .. talents.summary(b, pace) }
+	out.state = state:sub(1, 1):upper() .. state:sub(2) .. (b.active and ", active" or ", in the stable")
+	out.talents_head = "Talents: " .. talents.summary(b, pace)
+	out.talents = {}
 	local left = talents.left(b, pace)
 	for _, t in ipairs(talents.LIST) do
 		local n = talents.rank(b, t.id)
-		rows[#rows + 1] = { button = "talent." .. t.id, text = "+", disabled = n >= t.max or left <= 0,
-			tooltip = "Spend a point on " .. t.name }
 		local text = talents.row_text(b, t)
 		if t.heal and n > 0 and b.out then
 			local wait = env.wind_left(world, b)
 			text = text .. (wait > 0 and string.format(" (again in %s)", mmss(wait)) or " (ready)")
 		end
-		rows[#rows + 1] = { text = text, same_line = true,
-			tooltip = string.format("%s: %s (at most %d)", t.name, talents.effect(t, 0), t.max) }
+		out.talents[#out.talents + 1] = { key = "talent." .. t.id, text = text, off = n >= t.max or left <= 0,
+			spend_tip = "Spend a point on " .. t.name, tip = string.format("%s: %s (at most %d)", t.name, talents.effect(t, 0), t.max) }
 	end
-	rows[#rows + 1] = { button = "reset_talents", text = "Reset talents", disabled = talents.spent(b) == 0,
-		tooltip = "Every point back, free" }
+	out.reset_off = talents.spent(b) == 0
+	return out
+end
+
+function W:beast_rows(world, rows, b)
+	local f = self:facts(world, b)
+	rows[#rows + 1] = { heading = b.name }
+	local pic = self.screen.picture(species.by_id(b.species))
+	if pic then
+		local row = { height = PORTRAIT_LINES, fps = PORTRAIT_FPS }
+		for k, v in pairs(pic) do row[k] = v end
+		rows[#rows + 1] = row
+	end
+	rows[#rows + 1] = { text = f.kind }
+	rows[#rows + 1] = { text = f.loyalty, tooltip = f.loyalty_tip }
+	rows[#rows + 1] = { text = f.strength, tooltip = f.strength_tip }
+	rows[#rows + 1] = { text = f.threat, tooltip = f.threat_tip }
+	rows[#rows + 1] = { text = f.state }
+	rows[#rows + 1] = { separator = true }
+	rows[#rows + 1] = { heading = f.talents_head }
+	for _, t in ipairs(f.talents) do
+		rows[#rows + 1] = { button = t.key, text = "+", disabled = t.off, tooltip = t.spend_tip }
+		rows[#rows + 1] = { text = t.text, same_line = true, tooltip = t.tip }
+	end
+	rows[#rows + 1] = { button = "reset_talents", text = "Reset talents", disabled = f.reset_off, tooltip = "Every point back, free" }
 	rows[#rows + 1] = { separator = true }
 	self:action_rows(rows, b)
 	return rows
@@ -293,8 +352,82 @@ function W:rows(world)
 	return rows
 end
 
+-- The same window for a screen that lays it out itself (wants_model): the list on the left (`rows`: the active slots,
+-- the pack beast, the stable; each `title`, `sub`, `trail`, `badge`, `pic` (its portrait's key), `sel`, and a beast's
+-- `key`; `off`: not clickable; `counter`: how full the slots and the stable are) and the selected beast's
+-- card on the right (`card`: `name`, `caption`, `pic`, `fps`, `loyalty` 0..1 to the next loyalty, `lines` of {k, v, tip},
+-- `talents_head`, `talents` of {key, text, off, tip}, `reset_off`), the `actions` ({key, text, off, tip}), the pack
+-- beast's button (`pack`: {text, off}) and the `note`. A click sends the key back, as a row's or a button's does.
+function W:model(world)
+	local env = self.env
+	local pace = env.setting("loyalty_pace")
+	local list = env.beasts():list(self.account)
+	local active = self:active_list()
+	local open = self:open_slots(world)
+	local sel = self:selection()
+	local m = { title = "Beasts", note = self.note, rows = {}, actions = self:actions(sel) }
+	local rows = m.rows
+	local function pic(b)
+		local sp = species.by_id(b.species)
+		return sp and ("beastmaster." .. sp.id) or nil
+	end
+	local function beast_row(key, b)
+		return { key = key, title = b.name, sub = string.format("%s, loyalty %d", species.word(b.species), self:loyalty_of(b)),
+			trail = env.state(b, self.account), pic = pic(b), sel = b == sel or nil }
+	end
+	local locked = false
+	for i = 1, slots.MAX do
+		local unlock = slots.level_for(i, env.setting)
+		if i <= open then
+			local b = active[i]
+			local row = b and beast_row("active." .. i, b)
+				or { title = "Empty slot", sub = "Select a beast and Make active", off = true }
+			row.badge = "Active"
+			rows[#rows + 1] = row
+		elseif unlock and not locked then  -- the next slot to open
+			locked = true
+			rows[#rows + 1] = { title = "Locked slot", sub = string.format("Opens at character level %d", unlock), off = true }
+		end
+	end
+	for _, b in ipairs(list) do
+		if species.is_carrier(b.species) then
+			rows[#rows + 1] = { title = b.name, sub = species.word(b.species), badge = "Pack beast", trail = env.state(b, self.account), pic = pic(b), off = true }
+			m.pack = { text = b.out and "Send home" or "Call", off = env.pack == nil }
+			break
+		end
+	end
+	local stored = {}
+	for _, b in ipairs(list) do
+		if not b.active and not species.is_carrier(b.species) then stored[#stored + 1] = b end
+	end
+	m.counter = string.format("Active %d/%d, stable %d/%d", #active, open, #stored, env.setting("collection_max"))
+	for _, b in ipairs(stored) do rows[#rows + 1] = beast_row("beast." .. b.name, b) end
+	if #list == 0 then m.empty = "No beasts yet: tame one (beat it down, or feed it its bait)." end
+	if sel then
+		local f = self:facts(world, sel)
+		local lvl = self:loyalty_of(sel)
+		local frac = 1
+		if lvl < loyalty.MAX then
+			local from, to = loyalty.points_for(lvl, pace), loyalty.points_for(lvl + 1, pace)
+			frac = to > from and math.max(0, math.min(1, ((sel.points or 0) - from) / (to - from))) or 0
+		end
+		local card = { name = sel.name, caption = f.kind, pic = pic(sel), fps = PORTRAIT_FPS, loyalty = frac,
+			lines = { { k = "Loyalty", v = f.loyalty, tip = f.loyalty_tip }, { k = "Strength", v = f.strength, tip = f.strength_tip },
+				{ k = "Monsters", v = f.threat, tip = f.threat_tip }, { k = "State", v = f.state } },
+			talents_head = f.talents_head, talents = {}, reset_off = f.reset_off }
+		for i, t in ipairs(f.talents) do 
+			-- "Strength 0/5" on the card, the whole line ("...: +4 % damage a point") when pointed at
+			card.talents[i] = { key = t.key, text = t.text:match("^[^:(]+"):gsub("%s+$", ""), off = t.off, tip = t.text }
+		end
+		m.card = card
+	end
+	return m
+end
+
 function W:def(world)
-	return { title = "Beasts", width = 30, place = "centre", rows = self:rows(world) }
+	local def = { title = "Beasts", width = 30, place = "centre", rows = self:rows(world) }
+	if self.screen.wants_model then def.model = self:model(world) end
+	return def
 end
 
 -- The rows as one text: the window is drawn again only when this changed (`counts_down`: apart from the countdowns).
@@ -312,6 +445,30 @@ local function signature(rows, counts_down)
 		parts[#parts + 1] = "|"
 	end
 	return table.concat(parts, ";")
+end
+
+-- The model as one text, for the same (a screen that lays the window out itself shows more than the open tab's rows).
+local function model_signature(v, counts_down, parts)
+	parts = parts or {}
+	if type(v) == "table" then
+		local keys = {}
+		for k in pairs(v) do keys[#keys + 1] = k end
+		table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+		for _, k in ipairs(keys) do
+			parts[#parts + 1] = tostring(k) .. "{"
+			model_signature(v[k], counts_down, parts)
+			parts[#parts + 1] = "}"
+		end
+	else
+		parts[#parts + 1] = (counts_down and type(v) == "string") and masked(v) or tostring(v)
+	end
+	return parts
+end
+
+local function def_signature(def, counts_down)
+	local sig = signature(def.rows, counts_down)
+	if def.model then sig = sig .. "#" .. table.concat(model_signature(def.model, counts_down)) end
+	return sig
 end
 
 -- Opens the window for `player` (the screen's player), on beast `name`'s tab when given; not while it is open (one E
@@ -335,8 +492,8 @@ function W:show(world, player, name)
 		return false
 	end
 	self.open = true
-	self.drawn = signature(def.rows, self.screen.counts_down)
-	self.drawn_full = signature(def.rows)
+	self.drawn = def_signature(def, self.screen.counts_down)
+	self.drawn_full = def_signature(def)
 	self.drawn_at = self.env.now(world)
 	return true
 end
@@ -347,8 +504,8 @@ function W:refresh(world, force)
 	if not self.open then return end
 	local def = self:def(world)
 	local counts = self.screen.counts_down
-	local sig = signature(def.rows, counts)
-	local full = signature(def.rows)
+	local sig = def_signature(def, counts)
+	local full = def_signature(def)
 	local now = self.env.now(world)
 	if not force and sig == self.drawn then
 		if not counts or full == self.drawn_full then return end
@@ -386,6 +543,16 @@ end
 function W:on_event(world, ev)
 	if ev.kind == "closed" then
 		self.open = false
+		return
+	end
+	if ev.kind == "rename" and self.open then  -- a screen with a name box (kiln_screen.lua)
+		local b = self:selection()
+		if b and self.env.rename then
+			self.confirm = nil
+			self.note = self.env.rename(world, self.account, b, ev.text)
+			self.selected = b.name
+			self:refresh(world, true)
+		end
 		return
 	end
 	if ev.kind ~= "click" or not self.open then return end

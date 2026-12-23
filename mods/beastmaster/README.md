@@ -124,6 +124,15 @@ the stable (with the setting `make_room`; back 5 s after the building stops: the
 creatures), or the setting `home_beasts` is off. The small Stable and the animal beds stay empty. `beastmaster.home` (console) says where yours
 are and what they do.
 
+**The Beasts window in the game's look (1.26.0):** with **Beastmaster Window** installed (a small second mod in the
+same download, `kiln\mods\beastmaster-window`), the host and a single player get the window as a game screen: your
+beasts as a list on the left (the active slots first, then the pack beast and the stable, each with its portrait and
+where it is), the selected beast's card on the right (its turning portrait, loyalty, strength, talents with a **+**
+each, a box to **rename** it, and Make active, Store, Release and Send to training), and what the last click did at
+the bottom. It only draws: every rule is Beastmaster's own, so both windows do the same. Without it, for players who
+joined, and when it cannot show the screen, the window below is used. It is built on Kiln's game-look kit, which
+Kiln still marks experimental: a new Kiln may need a new Beastmaster Window (the plain window then opens instead).
+
 **The Beasts window:** every stable shows the game's own **E Open** prompt; press E there (the host). Where a stable has
 no prompt (a marked prop with an E use of its own, a prop without a collider, or one whose prompt the game dropped
 until the next search), E opens the window too, looking at it within 4 m. It has two tabs at the top: **Stable**

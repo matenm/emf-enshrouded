@@ -8874,3 +8874,118 @@ CHECK_FALSE(game_bindings::is_game_key(game_bindings::manifest_default("mods/bea
     REQUIRE(b.reply("beastmaster.stay").find("Wolf stays here") != std::string::npos);  // the one looked at
     CHECK(b.reply("beastmaster.inspect").find("stays here") != std::string::npos);
 }
+
+// ---- the Beasts window drawn by Beastmaster Window (a C# mod on Kiln), over emf.libraries ----
+namespace {
+// Beastmaster with a stand-in for Kiln's bridge to C# mods: ui.show calls are kept (answered by `kiln answer`, or
+// refused as when the C# mod is not there), ui.action is told by `kiln act`.
+struct KilnRig : BeastRig {
+    KilnRig() {
+        edit_main("local wild_mod = require(\"wild\")\n",
+                  "KILN = { n = 0, absent = false }\n"
+                  "emf.libraries = {\n"
+                  "  subscribe = function(name, v, fn, side) KILN.sub = name .. ' ' .. v .. ' ' .. side; KILN.fn = fn; return 1 end,\n"
+                  "  call = function(world, name, v, value, cb)\n"
+                  "    if KILN.absent then return nil, 'unavailable' end\n"
+                  "    KILN.n = KILN.n + 1; KILN.name = name; KILN.last = value; KILN.cb = cb\n"
+                  "    return true\n"
+                  "  end,\n"
+                  "}\n"
+                  "emf.command(\"kiln\", \"test\", function(w, a)\n"
+                  "  if a[1] == 'absent' then KILN.absent = true\n"
+                  "  elseif a[1] == 'answer' then KILN.cb(w, a[2] == 'ok' and { ok = true } or { ok = false, error = 'no ui' })\n"
+                  "  elseif a[1] == 'act' then KILN.fn(w, { opening = tonumber(a[2]), kind = a[3], key = a[4], text = a[4] })\n"
+                  "  else\n"
+                  "    local m = KILN.last and KILN.last.model\n"
+                  "    local rows = {}\n"
+                  "    for _, r in ipairs(m and m.rows or {}) do\n"
+                  "      rows[#rows + 1] = (r.key or '-') .. '=' .. r.title .. (r.sel and '*' or '') .. (r.pic and ('@' .. r.pic) or '') .. (r.badge and ('!' .. r.badge) or '')\n"
+                  "    end\n"
+                  "    local acts = {}\n"
+                  "    for _, x in ipairs(m and m.actions or {}) do acts[#acts + 1] = x.key .. (x.off and '-' or '+') end\n"
+                  "    emf.reply(string.format('%s|n %d|%s|opening %s|%s|%s|card %s|%s|note %s', tostring(KILN.sub), KILN.n, tostring(KILN.name),\n"
+                  "      tostring(KILN.last and KILN.last.opening), tostring(m and m.counter), table.concat(rows, ','), tostring(m and m.card and m.card.name),\n"
+                  "      table.concat(acts, ','), tostring(m and m.note)))\n"
+                  "  end\n"
+                  "end)\n");
+    }
+    std::string kiln(const std::string& what = "state") { return reply("beastmaster.kiln " + what); }
+};
+bool kiln_has(const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; }
+}  // namespace
+
+TEST_CASE("kiln window: with Beastmaster Window there, E at a stable sends it the window's model and EMF's own window stays shut") {
+    KilnRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    CHECK(b.r.fake.windows.empty());
+    const std::string s = b.kiln();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "beastmaster-window:ui.action 1 server|n 1|beastmaster-window:ui.show|opening 1|"));
+    CHECK(kiln_has(s, "|Active 1/2, stable 2/8|active.1=Fang@beastmaster.wolf!Active,-=Empty slot!Active,-=Locked slot,beast.Tusk="));
+    CHECK(kiln_has(s, "beast.Tusk=Tusk@beastmaster.boar,beast.Rex=Rex@beastmaster.hound|card nil|make_active-,store-,release-"));
+    b.kiln("answer ok");
+    CHECK(b.r.fake.windows.empty());
+}
+
+TEST_CASE("kiln window: its clicks select, store and rename a beast; closed lets E open it again") {
+    KilnRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    b.kiln("answer ok");
+    b.kiln("act 1 click beast.Tusk");
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    std::string s = b.kiln();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "|n 2|"));
+    CHECK(kiln_has(s, "beast.Tusk=Tusk*@beastmaster.boar"));
+    CHECK(kiln_has(s, "|card Tusk|make_active+,store-,release+"));
+    b.kiln("act 1 click make_active");
+    s = b.kiln();
+    CHECK(kiln_has(s, "active.2=Tusk*@beastmaster.boar!Active"));
+    CHECK(kiln_has(s, "make_active-,store+"));
+    b.kiln("act 1 rename Gore");
+    s = b.kiln();
+    CHECK(kiln_has(s, "active.2=Gore*"));
+    CHECK(kiln_has(s, "|card Gore|"));
+    CHECK(kiln_has(s, "note Tusk is now called Gore."));
+    b.kiln("act 1 rename Fang");  // taken
+    CHECK(kiln_has(b.kiln(), "note The name Fang is taken."));
+    b.kiln("act 7 click store");  // another opening's click: not ours
+    CHECK(kiln_has(b.kiln(), "make_active-,store+"));
+    b.kiln("act 1 closed");
+    press(b, kE);
+    CHECK(kiln_has(b.kiln(), "|opening 2|"));
+    CHECK(b.r.fake.windows.empty());
+}
+
+TEST_CASE("kiln window: without Beastmaster Window, and when it cannot show the window, EMF's own window opens") {
+    SUBCASE("the C# mod is not there") {
+        KilnRig b;
+        three_beasts(b);
+        at_stable(b);
+        b.kiln("absent");
+        press(b, kE);
+        REQUIRE(b.r.fake.windows.size() == 1u);
+        CHECK(b.r.fake.windows.back().title == "Beasts");
+        click(b, "beast.Tusk");
+        CHECK(shows(shown(b), "Boar, level 10"));
+    }
+    SUBCASE("it answers that it cannot") {
+        KilnRig b;
+        three_beasts(b);
+        at_stable(b);
+        press(b, kE);
+        CHECK(b.r.fake.windows.empty());
+        b.kiln("answer no");
+        REQUIRE(b.r.fake.windows.size() == 1u);
+        click(b, "beast.Tusk");
+        CHECK(shows(shown(b), "Boar, level 10"));
+        click(b, "", EMF_UI_CLOSED);
+        press(b, kE);  // not asked again: the plain window at once
+        CHECK(b.r.fake.windows.size() == 2u);
+        CHECK(kiln_has(b.kiln(), "|n 1|"));
+    }
+}

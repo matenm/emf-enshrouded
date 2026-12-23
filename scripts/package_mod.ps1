@@ -1,13 +1,16 @@
 # One Lua mod as a download of its own (Beastmaster's own Nexus page), with the prebuilt creature packs it uses:
-#   package_mod.ps1 -Mod <id> [-Packs <pack folder>[,<pack folder>...]] [-Out build\package]
+#   package_mod.ps1 -Mod <id> [-Packs <pack folder>[,<pack folder>...]] [-Kiln <built mod folder>[,...]] [-Out build\package]
 # The zip <Name>-<version>.zip (the mod.json's name and version) holds, in a top folder of the same name, emf\mods\<id>\
 # (the mod's folder from mods\<id>\), mods\<pack>\ for each pack (named one by one, each with mod.json and
 # src\mod.lua, as in package_packs.ps1) and README.txt: what is in it, what it needs and how to install it with Kiln.
+# -Kiln: a built C# mod for Kiln that goes with it (the folder with its kiln.mod.json and DLL, as dotnet build leaves it
+# in bin\Release\net10.0): kiln\mods\<its id>\ in the zip, without the .pdb.
 # Kiln's launcher (Add mods) imports that layout as one entry per part; so did EMF.exe's "Install a downloaded file".
 # A C++ mod is refused: its DLL is built with EMF and ships in EMF's own zips.
 param(
     [Parameter(Mandatory = $true)][string]$Mod,
     [string[]]$Packs = @(),
+    [string[]]$Kiln = @(),
     [string]$Out = ""
 )
 $ErrorActionPreference = "Stop"
@@ -43,6 +46,16 @@ foreach ($pack in @($Packs | ForEach-Object { $_ -split "," })) {  # powershell 
     $found += $p
 }
 
+$kilnMods = @()
+foreach ($k in @($Kiln | ForEach-Object { $_ -split "," })) {
+    if (-not $k) { continue }
+    $km = Join-Path $k "kiln.mod.json"
+    if (-not (Test-Path -LiteralPath $km -PathType Leaf)) { throw "-Kiln: $k has no kiln.mod.json (name the built mod's folder)" }
+    $kj = Get-Content -Raw -Encoding UTF8 -LiteralPath $km | ConvertFrom-Json
+    if ("$($kj.id)" -notmatch '^[a-z0-9][a-z0-9._-]{0,63}$') { throw "-Kiln: $km has no usable id" }
+    $kilnMods += [pscustomobject]@{ Dir = (Get-Item -LiteralPath $k).FullName; Id = "$($kj.id)"; Name = "$($kj.name)"; Version = "$($kj.version)" }
+}
+
 $name = (($title -replace '[^A-Za-z0-9]+', '-').Trim('-')) + "-$version"
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("emf_mod_" + [guid]::NewGuid().ToString("N"))
 $root = Join-Path $stage $name
@@ -68,6 +81,12 @@ try {
         $pt = if ($pm.name) { $pm.name } else { $p.Name }
         $pv = if ($pm.version) { " $($pm.version)" } else { "" }
         $lines += "- $pt$pv (mods\$($p.Name)): a creature pack, which Kiln applies when the game starts"
+    }
+    foreach ($k in $kilnMods) {
+        $dest = Join-Path $root "kiln\mods\$($k.Id)"
+        New-Item -ItemType Directory -Force -Path $dest | Out-Null
+        Get-ChildItem -LiteralPath $k.Dir -File | Where-Object { $_.Extension -ne ".pdb" } | Copy-Item -Destination $dest
+        $lines += "- $($k.Name) $($k.Version) (kiln\mods\$($k.Id)): draws $title's window in the game's look; $title works without it"
     }
     $parts = if ($found.Count -eq 1) { "$title and its creature pack" } elseif ($found) { "$title and its $($found.Count) creature packs" } else { $title }
     $shown = if ($found) { "$($found.Count + 1) entries appear: $parts." } else { "$title appears as one entry." }

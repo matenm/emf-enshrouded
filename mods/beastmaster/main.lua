@@ -367,6 +367,13 @@ local window_env = {
 	pack = function(world, player, account) return actions.pack(world, player, account) end,
 	train = function(world, account, player, b) return actions.train(world, player, account, b.name) end,
 	untrain = function(world, account, b) return actions.untrain(world, nil, account, b.name) end,
+	rename = function(world, account, b, name)
+		local old = b.name
+		local ok, why = beasts:rename(account, b, name)
+		if not ok then return why end
+		save()
+		return string.format("%s is now called %s.", old, b.name)
+	end,
 }
 window = window_mod.new(window_env)
 

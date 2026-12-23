@@ -1,0 +1,15 @@
+<Project Sdk="Kiln.Sdk/0.2.0-dev.33.28">
+  <PropertyGroup>
+    <KilnModId>beastmaster-window</KilnModId>
+    <KilnModName>Beastmaster Window</KilnModName>
+    <Description>Draws Beastmaster's Beasts window in the game's look. It only draws: Beastmaster itself decides everything.</Description>
+    <Authors>EMF contributors</Authors>
+    <Version>1.0.0</Version>
+    <KilnSide>both</KilnSide>
+    <KilnClients>none</KilnClients>
+    <KilnServices>Ui</KilnServices>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <!-- Kiln's game-look kit is experimental (KILNX033): this mod is rebuilt when it changes. -->
+    <NoWarn>$(NoWarn);KILN150;KILNX033</NoWarn>
+  </PropertyGroup>
+</Project>
