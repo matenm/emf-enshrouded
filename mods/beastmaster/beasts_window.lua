@@ -23,6 +23,7 @@ local talents = require("talents")
 local threat = require("threat")
 local pack_mod = require("pack")
 local kiln_screen = require("kiln_screen")
+local game_screen = require("game_screen")
 
 local M = {}
 M.ID = "stable"
@@ -77,9 +78,11 @@ end
 -- at a start; no emf.image (Lua before 1.15, whose windows refuse a picture row): none).
 function M.host_screen()
 	local plain = M.plain_screen()
+	local game = game_screen.new()
 	local kiln = kiln_screen.new(emf.libraries, emf.log)
-	if not kiln then return plain end
-	-- Beastmaster Window draws it when that mod is there; else, and when it cannot after all, the plain window.
+	if not kiln and not game then return plain end
+	-- The loader draws it in the game's look where it can (emf.window's look = "game", Kiln 1.0); else Beastmaster
+	-- Window does when that mod is there; else, and when that cannot after all, the plain window.
 	local s = { wants_model = true }
 	local now = plain
 	local function plain_def(def)
@@ -88,6 +91,12 @@ function M.host_screen()
 		return d
 	end
 	function s.open(world, def, on_event)
+		if game and game.shown() then
+			now = game
+			if game.open(world, M.ID, def, on_event) then return true end
+		end
+		now = plain
+		if not kiln then return plain.open(world, plain_def(def), on_event) end
 		now = kiln
 		if kiln.open(world, def, on_event, function(w)
 			now = plain
@@ -100,6 +109,7 @@ function M.host_screen()
 	end
 	function s.update(world, def)
 		if now == kiln then return kiln.update(world, def) end
+		if now == game then return game.update(world, def) end
 		return plain.update(world, plain_def(def))
 	end
 	function s.picture(sp)

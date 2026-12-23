@@ -1,0 +1,95 @@
+-- The Beasts window in the game's look, drawn by the mod loader itself (emf.window with look = "game", Lua 1.45: Kiln
+-- 1.0). It is the same window as beasts_window's model (W:model): the list on the left, the selected beast's card on
+-- the right, the actions under the card. Every rule stays in beasts_window; this file only lays the model out as rows.
+--   M.new() -> a screen for beasts_window (open, update, picture, wants_model, shown), or nil on a host without the look
+--   M.def(model, image) -> the emf.window definition (`image(key)`: a portrait's picture handle, or nil)
+local M = {}
+M.NAME_MAX = 20  -- roster.lua's rule for a name
+
+local function button(key, text, off, tip)
+	return { button = key, text = text, disabled = off or nil, tooltip = tip }
+end
+
+function M.def(m, image)
+	image = image or function() return nil end
+	local def = { title = m.title, look = "game", counter = m.counter, rows = {}, detail = {}, actions = {} }
+	for _, r in ipairs(m.rows) do
+		local row = { text = r.title, subtitle = r.sub, trailing = r.trail, badge = r.badge, icon = r.pic and image(r.pic) or nil,
+			selected = r.sel }
+		if r.key and not r.off then row.row = r.key else row.disabled = true end
+		def.rows[#def.rows + 1] = row
+	end
+	if m.empty then def.rows[#def.rows + 1] = { text = m.empty, dim = true } end
+	if m.pack then def.rows[#def.rows + 1] = button("pack", "Pack beast: " .. m.pack.text, m.pack.off) end
+	local d = def.detail
+	local c = m.card
+	-- The answer to the last click stands right under the heading: the card scrolls, and at its end nobody would see it.
+	local function note()
+		if m.note and m.note ~= "" then d[#d + 1] = { text = m.note } end
+	end
+	if c then
+		d[#d + 1] = { heading = c.name, subtitle = c.caption, icon = c.pic and image(c.pic) or nil, fps = c.fps }
+		note()
+		d[#d + 1] = { bar = "", value = c.loyalty }
+		for _, l in ipairs(c.lines) do d[#d + 1] = { text = l.k, trailing = l.v, tooltip = l.tip } end
+		d[#d + 1] = { separator = true, text = "Talents", trailing = c.talents_head and (c.talents_head:gsub("^Talents: ", "")) }
+		for _, t in ipairs(c.talents) do
+			d[#d + 1] = { text = t.text, tooltip = t.tip }
+			d[#d + 1] = { button = t.key, text = "+", same_line = true, disabled = t.off or nil, tooltip = t.tip }
+		end
+		d[#d + 1] = button("reset_talents", "Reset talents", c.reset_off)
+		d[#d + 1] = { separator = true, text = "Name" }
+		d[#d + 1] = { input = "name", text = c.name, hint = "A new name, then Enter", max = M.NAME_MAX }
+	else
+		d[#d + 1] = { heading = m.title, subtitle = "No beast selected" }
+		note()
+		d[#d + 1] = { text = "Select a beast in the list.", dim = true }
+	end
+	for _, a in ipairs(m.actions) do def.actions[#def.actions + 1] = button(a.key, a.text, a.off, a.tip) end
+	return def
+end
+
+function M.new()
+	if not (emf.window_looks and emf.window_looks().game) then return nil end
+	local portraits = {}  -- portrait key -> picture handle (0: none)
+	local function image(key)
+		if not emf.image then return nil end
+		local h = portraits[key]
+		if h == nil then
+			h = emf.image("portrait:" .. key) or 0
+			portraits[key] = h
+		end
+		return h ~= 0 and h or nil
+	end
+	local s = { wants_model = true }
+	local id
+	local function full(def)
+		local d = M.def(def.model, image)
+		d.close_key = emf.setting("stable_key") or ""
+		d.world = "server"
+		return d
+	end
+	-- Whether a window opened now is drawn in the look (false with the loader's drawing off: the plain window is better
+	-- then, it is laid out for that).
+	function s.shown()
+		local _, shown = emf.window_looks()
+		return shown == true
+	end
+	function s.open(world, window_id, def, on_event)
+		id = window_id
+		return emf.window(id, full(def), function(w, ev)
+			if ev.kind == "input" then
+				if ev.key == "name" then on_event(w, { kind = "rename", text = ev.text }) end
+				return
+			end
+			on_event(w, ev)
+		end)
+	end
+	function s.update(world, def)
+		return emf.window_update(id, full(def))
+	end
+	function s.picture() return nil end
+	return s
+end
+
+return M

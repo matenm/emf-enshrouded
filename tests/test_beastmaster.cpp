@@ -8989,3 +8989,114 @@ TEST_CASE("kiln window: without Beastmaster Window, and when it cannot show the 
         CHECK(kiln_has(b.kiln(), "|n 1|"));
     }
 }
+
+// ---- the Beasts window through the loader's own game look (emf.window with look = "game", game_screen.lua) ----
+namespace {
+// A stand-in for a host with Lua 1.45's windows: emf.window_looks, and emf.window / emf.window_update that keep the
+// definition (this repository's host would refuse the new row fields). "beastmaster.look": what was last shown;
+// "beastmaster.look ev <kind> <key or text>": an event from the window; "beastmaster.look hide": the look is known but
+// not drawn (the loader's drawing is off).
+struct LookRig : BeastRig {
+    LookRig() {
+        edit_main("local wild_mod = require(\"wild\")\n",
+                  "LOOK = { n = 0, shown = true }\n"
+                  "emf.window_looks = function() return { game = true }, LOOK.shown end\n"
+                  "local real_window = emf.window\n"
+                  "emf.window = function(id, def, fn)\n"
+                  "  if def.look ~= 'game' then return real_window(id, def, fn) end\n"
+                  "  LOOK.n = LOOK.n + 1; LOOK.id = id; LOOK.def = def; LOOK.fn = fn; LOOK.open = true\n"
+                  "  return true\n"
+                  "end\n"
+                  "local real_update = emf.window_update\n"
+                  "emf.window_update = function(id, def)\n"
+                  "  if def.look ~= 'game' then return real_update(id, def) end\n"
+                  "  if not LOOK.open then return false end\n"
+                  "  LOOK.n = LOOK.n + 1; LOOK.def = def\n"
+                  "  return true\n"
+                  "end\n"
+                  "emf.command(\"look\", \"test\", function(w, a)\n"
+                  "  if a[1] == 'hide' then LOOK.shown = false\n"
+                  "  elseif a[1] == 'ev' then\n"
+                  "    if a[2] == 'closed' then LOOK.open = false end\n"
+                  "    LOOK.fn(w, { kind = a[2], key = a[2] == 'input' and 'name' or a[3], text = a[3], reason = 'player' })\n"
+                  "  else\n"
+                  "    local d = LOOK.def or { rows = {}, detail = {}, actions = {} }\n"
+                  "    if a[1] == 'end' then  -- the card's last rows and the actions (the whole card is too long for one reply)\n"
+                  "      local last = {}\n"
+                  "      for i = math.max(1, #d.detail - 3), #d.detail do last[#last + 1] = d.detail[i] end\n"
+                  "      d = { rows = {}, detail = last, actions = d.actions }\n"
+                  "    end\n"
+                  "    local function list(t)\n"
+                  "      local out = {}\n"
+                  "      for _, r in ipairs(t) do\n"
+                  "        out[#out + 1] = (r.row or r.button or r.input or r.heading and 'H' or r.bar and 'B' or r.separator and 'S' or '-') .. '=' ..\n"
+                  "          tostring(r.heading or r.text or '') .. (r.selected and '*' or '') .. (r.disabled and '~' or '') .. (r.badge and ('!' .. r.badge) or '') ..\n"
+                  "          (r.same_line and '>' or '')\n"
+                  "      end\n"
+                  "      return table.concat(out, ',')\n"
+                  "    end\n"
+                  "    emf.reply(string.format('n %d|%s|%s|%s|%s|rows %s|detail %s|actions %s', LOOK.n, tostring(LOOK.id), tostring(d.look), tostring(d.world),\n"
+                  "      tostring(d.counter), list(d.rows), list(d.detail), list(d.actions)))\n"
+                  "  end\n"
+                  "end)\n");
+    }
+    std::string look(const std::string& what = "state") { return reply("beastmaster.look " + what); }
+};
+}  // namespace
+
+TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts window with look = game: list, card and actions") {
+    LookRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    CHECK(b.r.fake.windows.empty());  // not the plain window
+    std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "n 1|stable|game|server|Active 1/2, stable 2/8|rows active.1=Fang!Active,-=Empty slot~!Active,-=Locked slot~,beast.Tusk=Tusk,beast.Rex=Rex|"));
+    CHECK(kiln_has(s, "|detail H=Beasts,-=Select a beast in the list.|actions make_active=Make active~,"));
+    b.look("ev click beast.Tusk");
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "n 2|"));
+    CHECK(kiln_has(s, "beast.Tusk=Tusk*"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,S=Talents,"));
+    CHECK(kiln_has(s, "S=Talents,-=Strength 0/5,talent.strength=+~>,-=Toughness 0/5,"));
+    s = b.look("end");
+    CAPTURE(s);
+    CHECK(kiln_has(s, "reset_talents=Reset talents~,S=Name,name=Tusk|actions make_active=Make active,"));
+}
+
+TEST_CASE("game look: the name box renames the selected beast; closed lets E open it again") {
+    LookRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    b.look("ev click beast.Tusk");
+    b.look("ev input Tusker");
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "beast.Tusker=Tusker*"));
+    CHECK(kiln_has(s, "|detail H=Tusker,-="));  // the note stands under the heading, not at the end of a scrolling card
+    CHECK_FALSE(kiln_has(s, "|detail H=Tusker,-=Loyalty"));
+    CHECK(kiln_has(b.look("end"), "S=Name,name=Tusker|actions"));
+    b.look("ev closed");
+    press(b, kE);
+    s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "n 4|"));
+    CHECK(b.r.fake.windows.empty());
+}
+
+TEST_CASE("game look: where the look is known but not drawn, the plain window opens as before") {
+    LookRig b;
+    three_beasts(b);
+    at_stable(b);
+    b.look("hide");
+    press(b, kE);
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    CHECK(b.r.fake.windows.back().id == "beastmaster.stable");
+    CHECK(kiln_has(b.look(), "n 0|"));
+}
