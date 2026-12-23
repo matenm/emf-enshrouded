@@ -5,14 +5,18 @@ so a key set with [Environment]::SetEnvironmentVariable works without restarting
 
   python meshy.py balance
   python meshy.py preview "<prompt>" [--polycount 12000] [--pose t-pose|a-pose]    (about 20 credits)
+      the mesh without textures, to look at before paying for them
   python meshy.py refine <preview task id> ["<texture prompt>"]                    (about 10 credits)
+      textures for that mesh (a retexture task); without a texture prompt the preview's own prompt is used
   python meshy.py image <picture> [<picture> ...] [--prompt "<texture prompt>"] [--polycount 12000] [--smart]
       a textured model from 1-4 pictures of one object (png, jpg, webp), e.g. renders of a free rig's rest pose:
-      30 credits; --smart (one picture): Meshy's game-ready Smart Topology mesh, 20 credits
+      30 credits; --smart (one picture): Meshy's game-ready Smart Topology mesh (meshy-t2.5), 15 credits
   python meshy.py retexture <task id> "<texture prompt>" [--keep-uv]
       new textures on a model Meshy made, the same geometry (10 credits); --keep-uv keeps its UV layout
-  python meshy.py status <task id> [--kind text|image|multi|retexture]
-  python meshy.py download <task id> <folder> [--kind text|image|multi|retexture]   (model .glb, textures, thumbnail)
+  python meshy.py status <task id>
+  python meshy.py download <task id> <folder>                                      (model .glb, textures, thumbnail)
+This is Meshy's API v2 (v1 stops on 2027-03-15): every kind of task is read at /v2/tasks/<id>, so --kind, which the
+v1 routes needed, is accepted and ignored. Textures are made by TEXTURE_MODEL.
 Every request is appended to meshy_log.txt next to the downloads folder you pass (or the current folder).
 """
 import base64
@@ -22,7 +26,8 @@ import sys
 import time
 import urllib.request
 
-API = "https://api.meshy.ai/openapi"
+API = "https://api.meshy.ai/openapi/v2"
+TEXTURE_MODEL = "meshy-7"  # v2 wants it named on every textured task; it has no "latest"
 
 
 def api_key():
@@ -47,8 +52,6 @@ def call(method, path, body=None):
         raise SystemExit("Meshy said %d: %s" % (e.code, e.read().decode()[:500]))
 
 
-KINDS = {"text": "/v2/text-to-3d/", "image": "/v1/image-to-3d/", "multi": "/v1/multi-image-to-3d/",
-         "retexture": "/v1/retexture/"}
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 
@@ -62,11 +65,13 @@ def data_uri(path):
         return "data:%s;base64,%s" % (MIME[ext], base64.b64encode(f.read()).decode("ascii"))
 
 
-def task_path(args):
-    kind = args[args.index("--kind") + 1] if "--kind" in args else "text"
-    if kind not in KINDS:
-        raise SystemExit("--kind is text, image, multi or retexture")
-    return KINDS[kind]
+def task_id(r):
+    """The new task's id from a create answer ("id"; text-to-3d also repeats it as "result")."""
+    return r.get("id") or r.get("result")
+
+
+def read_task(task):
+    return call("GET", "/tasks/" + task)
 
 
 def image_task(args):
@@ -88,19 +93,19 @@ def image_task(args):
         raise SystemExit("--smart takes one picture (Meshy's multi-picture models have no Smart Topology)")
     uris = [data_uri(p) for p in pics]
     poly = int(args[args.index("--polycount") + 1]) if "--polycount" in args else 12000
-    body = {"ai_model": "latest", "should_texture": True, "enable_pbr": True, "topology": "triangle",
-            "target_polycount": poly}
+    body = {"ai_model": "latest", "should_texture": True, "texture_model": TEXTURE_MODEL, "enable_pbr": True,
+            "topology": "triangle", "target_polycount": poly, "target_formats": ["glb"]}
     if smart:
-        body.update(model_type="smart-topology", ai_model="meshy-t2.5")
+        body["ai_model"] = "meshy-t2.5"
     else:
         body["should_remesh"] = True
     if "--prompt" in args:
         body["texture_prompt"] = args[args.index("--prompt") + 1]
     if len(uris) == 1:
         body["image_url"] = uris[0]
-        return "/v1/image-to-3d", body, 20 if smart else 30
+        return "/image-to-3d", body, 15 if smart else 30
     body["image_urls"] = uris
-    return "/v1/multi-image-to-3d", body, 30
+    return "/multi-image-to-3d", body, 30
 
 
 def log(line, folder="."):
@@ -113,65 +118,69 @@ def main():
         raise SystemExit(__doc__)
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "balance":
-        print(json.dumps(call("GET", "/v1/balance")))
+        print(json.dumps(call("GET", "/balance")))
     elif cmd == "preview":
         prompt = args[0]
         poly = int(args[args.index("--polycount") + 1]) if "--polycount" in args else 12000
-        body = {"mode": "preview", "prompt": prompt, "ai_model": "latest", "should_remesh": True,
-                "target_polycount": poly, "topology": "triangle"}
+        body = {"prompt": prompt, "ai_model": "latest", "should_texture": False, "should_remesh": True,
+                "target_polycount": poly, "topology": "triangle", "target_formats": ["glb"]}
         if "--pose" in args:
             body["pose_mode"] = args[args.index("--pose") + 1]
-        r = call("POST", "/v2/text-to-3d", body)
-        log("preview %s polycount %d prompt=%r" % (r.get("result"), poly, prompt))
-        print("preview task", r.get("result"))
+        r = call("POST", "/text-to-3d", body)
+        log("preview %s polycount %d prompt=%r" % (task_id(r), poly, prompt))
+        print("preview task", task_id(r))
     elif cmd == "refine":
-        body = {"mode": "refine", "preview_task_id": args[0], "enable_pbr": True, "remove_lighting": True}
-        if len(args) > 1:
-            body["texture_prompt"] = args[1]
-        r = call("POST", "/v2/text-to-3d", body)
-        log("refine %s of %s" % (r.get("result"), args[0]))
-        print("refine task", r.get("result"))
+        prompt = args[1] if len(args) > 1 else (read_task(args[0]).get("input") or {}).get("prompt")
+        if not prompt:
+            raise SystemExit("task %s has no prompt of its own: give a texture prompt" % args[0])
+        body = {"input_task_id": args[0], "texture_prompt": prompt, "texture_model": TEXTURE_MODEL,
+                "enable_pbr": True, "target_formats": ["glb"]}
+        r = call("POST", "/retexture", body)
+        log("refine %s of %s prompt=%r" % (task_id(r), args[0], prompt))
+        print("refine task", task_id(r))
     elif cmd == "image":
         path, body, credits = image_task(args)
         r = call("POST", path, body)
         log("%s %s pictures %d polycount %d prompt=%r (about %d credits)" % (
-            path.rsplit("/", 1)[-1], r.get("result"), len(body.get("image_urls", [1])), body["target_polycount"],
+            path.rsplit("/", 1)[-1], task_id(r), len(body.get("image_urls", [1])), body["target_polycount"],
             body.get("texture_prompt"), credits))
-        print("%s task %s (about %d credits); status/download with --kind %s" % (
-            path.rsplit("/", 1)[-1], r.get("result"), credits, "multi" if "image_urls" in body else "image"))
+        print("%s task %s (about %d credits)" % (
+            path.rsplit("/", 1)[-1], task_id(r), credits))
     elif cmd == "retexture":
         if len(args) < 2:
             raise SystemExit(__doc__)
-        body = {"input_task_id": args[0], "text_style_prompt": args[1], "ai_model": "latest", "enable_pbr": True,
-                "enable_original_uv": "--keep-uv" in args}
-        r = call("POST", "/v1/retexture", body)
-        log("retexture %s of %s prompt=%r (about 10 credits)" % (r.get("result"), args[0], args[1]))
-        print("retexture task %s (about 10 credits); status/download with --kind retexture" % r.get("result"))
+        body = {"input_task_id": args[0], "texture_prompt": args[1], "texture_model": TEXTURE_MODEL,
+                "enable_pbr": True, "uv_mode": "preserve" if "--keep-uv" in args else "regenerate",
+                "target_formats": ["glb"]}
+        r = call("POST", "/retexture", body)
+        log("retexture %s of %s prompt=%r (about 10 credits)" % (task_id(r), args[0], args[1]))
+        print("retexture task %s (about 10 credits)" % task_id(r))
     elif cmd == "status":
-        r = call("GET", task_path(args) + args[0])
-        keep = {k: r.get(k) for k in ("id", "mode", "status", "progress", "task_error")}
+        r = read_task(args[0])
+        keep = {k: r.get(k) for k in ("id", "type", "status", "progress", "consumed_credits", "task_error")}
         print(json.dumps(keep))
     elif cmd == "download":
         task, folder = args[0], args[1]
         os.makedirs(folder, exist_ok=True)
-        r = call("GET", task_path(args) + task)
+        r = read_task(task)
+        out = r.get("output") or {}
         if r.get("status") != "SUCCEEDED":
             raise SystemExit("task is %s (%s%%)" % (r.get("status"), r.get("progress")))
         files = []
-        for fmt, url in (r.get("model_urls") or {}).items():
+        for fmt, url in (out.get("model_urls") or {}).items():
             if fmt == "glb" and url:
                 files.append(("%s.glb" % task, url))
-        for i, tex in enumerate(r.get("texture_urls") or []):
+        for i, tex in enumerate(out.get("texture_urls") or []):
             for kind, url in tex.items():
                 if url:
                     files.append(("%s_tex%d_%s.png" % (task, i, kind), url))
-        if r.get("thumbnail_url"):
-            files.append(("%s_thumb.png" % task, r["thumbnail_url"]))
+        if out.get("thumbnail_url"):
+            files.append(("%s_thumb.png" % task, out["thumbnail_url"]))
         for name, url in files:
             urllib.request.urlretrieve(url, os.path.join(folder, name))
             print("saved", os.path.join(folder, name))
         with open(os.path.join(folder, task + ".json"), "w", encoding="utf-8") as f:
-            json.dump({k: v for k, v in r.items() if k not in ("model_urls", "texture_urls", "thumbnail_url")}, f, indent=2)
+            json.dump({k: v for k, v in r.items() if k != "output"}, f, indent=2)
         log("downloaded %s (%d files)" % (task, len(files)), folder)
     else:
         raise SystemExit(__doc__)
