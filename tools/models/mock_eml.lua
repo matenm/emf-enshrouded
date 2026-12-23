@@ -136,6 +136,20 @@ for _, g in ipairs(server and {} or { "mat-0", "mat-1" }) do
 		{ texture = texture("Material_x_material_map_0", "BC1_RGB_unorm_block", 2048) },
 		{ texture = texture("Material_x_height_map_0", "BC4_unorm_block", 4096) } } } }
 end
+-- emissive images: the models' materials have none (as the game's bows, staffs and wands); MOCK_EMISSIVE=1 gives
+-- mat-0 one. Two materials no model wears: "glow" has one (a donor, as the game's daggers' materials),
+-- "dull" has none
+if not server then
+	local emissive = { texture = texture("Material_x_emissive_map_0", "BC6H_ufloat_block", 1024) }
+	if os.getenv("MOCK_EMISSIVE") == "1" then
+		table.insert(resources["keen::RenderMaterialResource"]["mat-0"].data.images, 1, deepcopy(emissive))
+	end
+	resources["keen::RenderMaterialResource"]["glow"] = { guid = "glow", data = { debugName = "mock_glow", images = {
+		emissive, { texture = texture("Material_y_albedo_map_0", "BC7_srgb_block", 1024) },
+		{ texture = texture("Material_y_normal_map_0", "BC5_unorm_block", 1024) } } } }
+	resources["keen::RenderMaterialResource"]["dull"] = { guid = "dull", data = { debugName = "mock_dull", images = {
+		{ texture = texture("Material_z_albedo_map_0", "BC7_srgb_block", 1024) } } } }
+end
 -- the source templates' attacks: an arsenal in the registry (EML copies a value put into a game array: so does the
 -- mock's array) with a combo (hits at 0.53 s for 0.10 s and 0.92 s for 0.08 s, a sound at 2.5 s) and a kick;
 -- MOCK_NO_ARSENAL=1: templates without an EnemyArsenalReference

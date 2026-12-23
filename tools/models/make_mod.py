@@ -23,8 +23,9 @@ pack.json:
         "faction": "PlayerAlly",                      # optional: another Faction
         "texture": {"albedo_dir": "tex/wolf", "slot": 0, "flat_size": 128},  # optional: our albedo (albedo_mipNN.png)
         "texture_of": "wolf",                         # or: wears the texture of that earlier creature of the pack
-                                                      #   and, where the folder has them, normal_mipNN.png and
-                                                      #   material_mipNN.png (blender/material_maps.py)
+                                                      #   and, where the folder has them, normal_mipNN.png,
+                                                      #   material_mipNN.png (blender/material_maps.py) and
+                                                      #   emissive_mipNN.png; more keys: "A texture's emissive map"
         "template_add": [{"type": "ScaleComponent", "value": {"uniformScale": 1.4}}],  # optional: whole components
         "template_set": {"DamageMod": {"dataStorage[2]": {"mul": 1.5}}},  # optional: fields (a value or {"mul": n})
         "template_drop_sub_entities": ["<template guid>"],  # optional: sub-entities of the source template (a
@@ -74,6 +75,24 @@ pack.json:
     "content_scripts": ["beastmaster_stable.lua"]     # optional: Lua files run after the creatures with EMF's helper
   }
 Relative paths are relative to pack.json. Missing GUIDs are generated and written back into pack.json.
+
+A texture's emissive map (what glows; a creature's or a prop's "texture"):
+  emissive_mipNN.png in albedo_dir       8-bit levels like the other maps: at most 1.0 in linear light (EML reads the
+                                         8 bits as sRGB), a faint glow
+  "emissive_float": "glow_linear.npy"    instead: a linear float picture, values above 1.0 kept (a peak of 3 to 4
+                                         glows by day). A NumPy file of shape (side, side, 3), rows from the bottom
+                                         (as Blender keeps pixels), the side a power of two. make_mod.py box filters
+                                         it and writes every level as BC6H unsigned float blocks (emissive_bc6h.py,
+                                         needs NumPy); the mod puts them into the texture as they are.
+  "emissive_size": 1024                  with emissive_float: the first level's side (default: the file's)
+  "emissive_donor": "<material GUID>"    a game material whose images include an emissive map, or "name:<debugName>".
+                                         Our material is a copy of the source model's material in the slot; where that
+                                         one has no emissive image (the game's bows, staffs and wands), it is a copy of
+                                         the donor instead (seen in game on skinned and chain meshes with the material
+                                         of wpn_dagger_t7_common_01). A source material that has one is used as it is.
+An emissive map on a material without an emissive image and no donor is not written: the mod warns when it is
+applied ("has no emissive image") and the model keeps the source material. The game's emissive images are
+BC6H_ufloat_block; float levels for an image of another format are refused the same way.
 A content script (lowercase letters, digits and _) is copied into the mod as content_<name>.lua with
 content/lib/emf_content.lua (docs/modding/content.md) next to it; one that fails when the mod is applied is logged and
 the creatures stay.
@@ -992,6 +1011,110 @@ def material_slots(who, materials):
     return sorted(slots, key=lambda s: s["slot"])
 
 
+# What a pack with an emissive map adds to mod.lua: (the text of MOD_LUA it is put in place of, the text). A pack
+# without one gets MOD_LUA as it is, so its mod.lua does not change with these.
+EMISSIVE_LUA = (
+    # float levels: a module that is { raw = true, format, width, height, levels } goes into the texture unencoded
+    ('''			local levels = {}
+			for _, png in ipairs(require(c.name .. "_" .. kind)) do
+				table.insert(levels, image.decode(buffer.wrap(png), "png"))
+			end
+			done[#done + 1] = kind .. " " .. write_texture(im.texture, levels)
+''', '''			local source = require(c.name .. "_" .. kind)
+			if source.raw then  -- float levels: blocks encoded by make_mod.py (values above 1.0)
+				done[#done + 1] = kind .. " " .. write_raw_texture(im.texture, source) .. " (" .. #source.levels .. " raw levels)"
+			else
+				local levels = {}
+				for _, png in ipairs(source) do
+					table.insert(levels, image.decode(buffer.wrap(png), "png"))
+				end
+				done[#done + 1] = kind .. " " .. write_texture(im.texture, levels)
+			end
+'''),
+    ('''-- the average colour of a game texture''', '''-- float levels: a texture from blocks that are already in its format (write_texture without the encoding)
+local function write_raw_texture(tex, source)
+	local format = tostring(tex.format)
+	assert(format == source.format, "the raw levels are " .. source.format .. ", the texture is " .. format)
+	local chain, tail = buffer.create(), buffer.create()
+	local starts, sizes, total = {}, {}, 0
+	local w, h = source.width, source.height
+	for i, enc in ipairs(source.levels) do
+		assert(#enc == math.max(w // 4, 1) * math.max(h // 4, 1) * block_bytes(format), "raw level " .. i .. " has the wrong size")
+		starts[i], sizes[i] = total, #enc
+		total = total + #enc
+		chain:write_string(enc)
+		if #enc < 4096 then tail:write_string(enc) end
+		w, h = math.max(w // 2, 1), math.max(h // 2, 1)
+	end
+	local ranges = {}
+	for i = 1, #source.levels do
+		if sizes[i] >= 4096 then table.insert(ranges, { start = starts[i], count = total - starts[i] }) end
+	end
+	tex.width = source.width
+	tex.height = source.height
+	tex.levelCount = #source.levels
+	tex.content.hash = game.assets.create_content(chain)
+	local t = game.assets.create_content(tail)
+	tex.mipTailContent.hash = t
+	tex.mipTailContent.sortKey = t.hash2
+	fill(tex.mipChainContentRanges, ranges)
+	return format
+end
+
+-- the average colour of a game texture'''),
+    # the donor: our material is a copy of a material that has an emissive image
+    ('''-- a copy of the model's material in one slot:''', '''-- an emissive map of ours needs a material with an emissive image to copy. A source material without one (the
+-- game's bow, staff and wand, the chain dagger) is exchanged for the texture's emissive_donor, a game material that
+-- has one (seen in game on skinned and chain meshes: the material of wpn_dagger_t7_common_01, effect "Pbr" as theirs)
+local function has_emissive(mat)
+	for _, im in ipairs(mat.images) do
+		local name = tostring(im.texture.debugName)
+		if not name:find("albedo") and name:match("_([a-z]+)_map") == "emissive" then return true end
+	end
+	return false
+end
+local function emissive_source(c, srcmat)
+	local wanted = false
+	for _, kind in ipairs(c.texture.maps or {}) do wanted = wanted or kind == "emissive" end
+	if not wanted or has_emissive(srcmat.data) then return srcmat end
+	local function refuse(why)  -- a warning (the build's reply lists it), then the texture is left out
+		problem(c.name .. ": " .. why)
+		error(why, 0)
+	end
+	local who = tostring(srcmat.data.debugName)
+	local named = c.texture.emissive_donor_name
+	if not c.texture.emissive_donor and not named then
+		refuse("the source material " .. who .. " has no emissive image: give the texture an \\"emissive_donor\\" (a game material that has one)")
+	end
+	local guid = c.texture.emissive_donor or material_named(named)
+	if not guid then refuse("the emissive donor: no game material is named " .. tostring(named)) end
+	local donor = game.assets.get_resource(guid, "keen::RenderMaterialResource")
+	if not donor then refuse("the emissive donor material " .. guid .. " was not found (the game changed?)") end
+	if not has_emissive(donor.data) then
+		refuse("the emissive donor material " .. tostring(donor.data.debugName) .. " (" .. guid .. ") has no emissive image either")
+	end
+	log(c.name .. ": material copied from the emissive donor " .. tostring(donor.data.debugName) .. " (" .. guid .. ") in place of " .. who)
+	return donor
+end
+
+-- a copy of the model's material in one slot:'''),
+    ('''	assert(srcmat, "the source material was not found")
+''', '''	assert(srcmat, "the source material was not found")
+	srcmat = emissive_source(c, srcmat)
+'''),
+)
+
+
+def with_emissive(lua):
+    """mod.lua's text with the parts a pack with an emissive map needs (EMISSIVE_LUA)."""
+    for old, new in EMISSIVE_LUA:
+        if lua.count(old) != 1:
+            raise SystemExit("make_mod.py: MOD_LUA no longer has the text an emissive part goes in place of: %r"
+                             % old.splitlines()[0])
+        lua = lua.replace(old, new)
+    return lua
+
+
 def write_scripts(src, pack, listing, content_modules=(), props=()):
     """creatures.lua (and props.lua) and mod.lua into the mod's src folder; mod.lua makes the props' models after the
     creatures, then runs `content_modules` (copy_content's names)."""
@@ -1004,8 +1127,11 @@ def write_scripts(src, pack, listing, content_modules=(), props=()):
                     + lua_value(list(props)) + "\n")
     elif os.path.exists(props_file):
         os.remove(props_file)
+    lua = MOD_LUA % {"title": pack.get("title", pack["id"]), "id": pack["id"]}
+    if any("emissive" in e.get("texture", {}).get("maps", ()) for e in list(listing) + list(props)):
+        lua = with_emissive(lua)
     with open(os.path.join(src, "mod.lua"), "w", encoding="utf-8") as f:
-        f.write(MOD_LUA % {"title": pack.get("title", pack["id"]), "id": pack["id"]})
+        f.write(lua)
         if props:
             f.write(PROPS_LUA)
         if content_modules:
@@ -1040,7 +1166,8 @@ def copy_content(src, scripts, base):
     return [n for n, _ in names]
 
 
-GENERATED = ("_data.lua", "_blob.lua", "_albedo.lua", "_normal.lua", "_material.lua", "_skeleton.lua", "_clips.lua")
+GENERATED = ("_data.lua", "_blob.lua", "_albedo.lua", "_normal.lua", "_material.lua", "_emissive.lua", "_skeleton.lua",
+             "_clips.lua")
 
 
 OWN_GENERATED = ("_skeleton.lua", "_clips.lua")
@@ -1059,17 +1186,37 @@ def remove_stale(src, names, own=None):
                 os.remove(os.path.join(src, f))
 
 
-OPTIONAL_MAPS = ("normal", "material")
+OPTIONAL_MAPS = ("normal", "material", "emissive")
 
 
-def write_maps(src, name, folder):
-    """<name>_albedo.lua from the albedo_mipNN.png levels in `folder` (largest first), and <name>_normal.lua and
-    <name>_material.lua from normal_mipNN.png and material_mipNN.png where the folder has them (a map it does not
-    have loses its file). Returns the optional maps written."""
+def write_float_emissive(target, name, source, size):
+    """<name>_emissive.lua from a linear float picture (the texture's "emissive_float"): BC6H unsigned float levels
+    as they go into the texture, from `size` (None: the picture's own side) down to 1x1."""
+    try:
+        import emissive_bc6h
+    except ImportError as e:
+        raise SystemExit("%s: \"emissive_float\" needs NumPy (%s)" % (name, e))
+    if not os.path.isfile(source):
+        raise SystemExit("%s: emissive_float '%s' not found (paths are relative to the pack)" % (name, source))
+    levels, side = emissive_bc6h.encode_levels(emissive_bc6h.load_linear(source), size)
+    with open(target, "w", encoding="ascii", newline="\n") as f:
+        f.write(emissive_bc6h.lua_module(name, levels, side, lua_bytes))
+
+
+def write_maps(src, name, folder, emissive_float=None, emissive_size=None):
+    """<name>_albedo.lua from the albedo_mipNN.png levels in `folder` (largest first), and <name>_normal.lua,
+    <name>_material.lua and <name>_emissive.lua from normal_mipNN.png, material_mipNN.png and emissive_mipNN.png
+    where the folder has them (a map it does not have loses its file). With `emissive_float` (a linear float
+    picture's path) the emissive map is made from that file instead, as float levels, whatever the folder has.
+    Returns the optional maps written."""
     written = []
     for kind in ("albedo",) + OPTIONAL_MAPS:
         pngs = sorted(f for f in os.listdir(folder) if re.match(r"^%s_mip\d+\.png$" % kind, f))
         target = os.path.join(src, "%s_%s.lua" % (name, kind))
+        if kind == "emissive" and emissive_float:
+            write_float_emissive(target, name, emissive_float, emissive_size)
+            written.append(kind)
+            continue
         if not pngs:
             if kind == "albedo":
                 raise SystemExit("%s: no albedo_mipNN.png in %s" % (name, folder))
@@ -1086,6 +1233,39 @@ def write_maps(src, name, folder):
         if kind != "albedo":
             written.append(kind)
     return written
+
+
+def texture_entry(c, src, path, groups):
+    """A creature's or a prop's "texture" for the mod: its map files written into `src`, and (what the generated
+    mod.lua needs to know about it, whether a GUID was added to the pack's entry)."""
+    t, name = c["texture"], c["name"]
+    check_texture_slot(name, int(t.get("slot", 1)), groups)
+    if t.get("emissive_size") is not None and not t.get("emissive_float"):
+        raise SystemExit("%s: \"emissive_size\" goes with \"emissive_float\" (PNG levels have their own sizes)" % name)
+    donor = t.get("emissive_donor")
+    if donor is not None and not (isinstance(donor, str) and (new_creature.GUID.match(donor.lower())
+                                                               or len(donor) > len("name:") and donor.startswith("name:"))):
+        raise SystemExit("%s: \"emissive_donor\" is a game material's GUID or \"name:<its debugName>\", not %r"
+                         % (name, donor))
+    changed = False
+    if not t.get("material_guid"):
+        t["material_guid"] = str(uuid.uuid4())
+        changed = True
+    maps = write_maps(src, name, path(t["albedo_dir"]),
+                      emissive_float=path(t["emissive_float"]) if t.get("emissive_float") else None,
+                      emissive_size=t.get("emissive_size"))
+    entry = {"slot": int(t.get("slot", 1)), "material_guid": t["material_guid"], "flat_size": int(t.get("flat_size", 128))}
+    if maps:
+        entry["maps"] = maps
+    if donor is not None:
+        if "emissive" not in maps:
+            raise SystemExit("%s: \"emissive_donor\" without an emissive map (emissive_mipNN.png in %s, or "
+                             "\"emissive_float\")" % (name, t["albedo_dir"]))
+        if donor.startswith("name:"):
+            entry["emissive_donor_name"] = donor[len("name:"):]
+        else:
+            entry["emissive_donor"] = donor.lower()
+    return entry, changed
 
 
 def write_icons(src, icons, path):
@@ -1143,16 +1323,7 @@ def build_prop(p, src, path):
                 "return %s\n" % (p["name"], len(blob), lua_bytes(blob)))
     changed = False
     if p.get("texture"):
-        t = p["texture"]
-        check_texture_slot(p["name"], int(t.get("slot", 1)), groups)
-        if not t.get("material_guid"):
-            t["material_guid"] = str(uuid.uuid4())
-            changed = True
-        maps = write_maps(src, p["name"], path(t["albedo_dir"]))
-        entry["texture"] = {"slot": int(t.get("slot", 1)), "material_guid": t["material_guid"],
-                            "flat_size": int(t.get("flat_size", 128))}
-        if maps:
-            entry["texture"]["maps"] = maps
+        entry["texture"], changed = texture_entry(p, src, path, groups)
     else:
         remove_maps(src, p["name"])
     print("%s: prop, %d meshes, %d bytes, %.2f x %.2f x %.2f m, model %s" % (
@@ -1288,16 +1459,8 @@ def main():
                                                                 built_new["hierarchy"]["jointCount"],
                                                                 len(built_new["clips"])))
         if c.get("texture"):
-            t = c["texture"]
-            check_texture_slot(c["name"], int(t.get("slot", 1)), groups)
-            if not t.get("material_guid"):
-                t["material_guid"] = str(uuid.uuid4())
-                changed = True
-            maps = write_maps(os.path.join(out, "src"), c["name"], path(t["albedo_dir"]))
-            entry["texture"] = {"slot": int(t.get("slot", 1)), "material_guid": t["material_guid"],
-                                "flat_size": int(t.get("flat_size", 128))}
-            if maps:
-                entry["texture"]["maps"] = maps
+            entry["texture"], added = texture_entry(c, os.path.join(out, "src"), path, groups)
+            changed = changed or added
         else:
             remove_maps(os.path.join(out, "src"), c["name"])
             if c.get("texture_of"):
