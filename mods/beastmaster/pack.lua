@@ -3,6 +3,13 @@
 -- beasts back when their owner is in the world (after a reload, or a guest who returns), and taking them out of the
 -- world while their owner is away or they step aside (aside.lua: while a player builds next to them, while their owner
 -- is in the air, or after beastmaster.aside).
+-- Posts (1.25): a beast out can be told to Stay or to Guard a spot (P:post) and to Follow again (P:follow). A beast on
+-- a post guards an invisible mark at its spot instead of its owner (the game's own guard order, as EMF's move orders
+-- give it on their waypoints), is not brought back to its owner, and keeps its active slot. Stay: it fights nothing
+-- unless something hit it in the last HURT_S. Guard: it goes at the nearest hostile creature within guard_m of its
+-- spot, whatever its owner's mode, and drops a chase that leads farther than twice that from the spot. Attack and the
+-- aggressive mode's hunt leave a beast on a post alone. A post ends when the beast is called to Follow, sent home,
+-- falls, its owner leaves the world, or its owner is farther than post_far_m from the spot (it goes home then).
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), beasts() (the roster), save(),
 -- slots(world, owner) (how many beasts the owner may have out: their active slots), stabled() (the world has had a
 -- stable: only active beasts are called), and optionally on_spawn(world, id, species, health_mul) after a beast was
@@ -39,6 +46,13 @@ local LOST_TRIES = 3    -- removed this many times in a row that soon: the beast
 local KILL_HIT_S = 30   -- a foe a beast hit this long before it dies counts as its kill (a loyalty point)
 local STRAY_CHECKS = 3  -- a beast that guards someone else this many checks (seconds) in a row is not ours any more
 local REFUSALS = 3      -- a pack beast's call-back refused this many checks in a row: its pack is not in this game
+-- A post's mark: the game's Base_Door_Collision (no model, no health, not saved; grounds.lua's dummy target is one too)
+M.POST_MARK = "217bfc46-d4c4-4732-b097-0e8564cb57bc"
+local HURT_S = 10        -- a beast told to Stay fights back this long after something hit it
+local STAY_M = 12        -- a beast told to Stay is sent back to its spot from this far
+local POST_SLACK_M = 5   -- a beast on Guard is sent back from twice guard_m plus this
+local POST_FAR_M = 20    -- and one this much farther still, for 3 s, is put back on its spot
+M.POSTS = { stay = true, guard = true }
 
 function M.new(env)
 	local p = setmetatable({ env = env, aside = aside_mod.new({ setting = env.setting }), beside = beside_mod.new() }, P)
@@ -107,6 +121,8 @@ function P:reset()
 	self.called = {}     -- entity id -> when Beastmaster spawned it (idle.lua's clock: its SpawnTime is the game's then)
 	self.back = {}       -- beast -> true: it fell and comes back after its rest (its owner hears when it is back)
 	self.stepped = {}    -- account -> {at, why}: when and why its beasts stepped aside (logged when they come back)
+	self.posts = setmetatable({}, { __mode = "k" })  -- beast -> {kind = "stay" | "guard", x, y, z, mark = entity id}
+	self.hurt = {}       -- entity id -> when something last hit it (a beast told to Stay fights back for HURT_S)
 	self.beside = beside_mod.new()
 	self.aside:reset()
 	self.fight:reset()
@@ -262,7 +278,13 @@ end
 function P:spawn(world, owner, account, beast)
 	local sp = species.by_id(beast.species)
 	if not sp then return nil, "unknown species " .. tostring(beast.species) end
-	local x, y, z = self.beside:spot(world, owner, self:number(account, beast))
+	local post = self.posts[beast]
+	local x, y, z
+	if post then  -- back on its spot (after it stepped aside)
+		x, y, z = post.x, post.y, post.z
+	else
+		x, y, z = self.beside:spot(world, owner, self:number(account, beast))
+	end
 	if not x then return nil, "your position is not known" end
 	if self.env.leave_home then self.env.leave_home(world, beast) end  -- out of the Large Stable first
 	local size = loyalty.spawn_size(sp, beast.points, self.env.setting("loyalty_pace"))
@@ -277,7 +299,7 @@ function P:spawn(world, owner, account, beast)
 	if lvl and mine then lvl.dataStorage[1] = mine end
 	local scaling = world:get("DynamicEnemyScaling", id)
 	if scaling then scaling.nextUpdateTime = 0 end  -- the game rescales health and damage to the new level
-	emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = owner })
+	emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = post and self:mark(world, post) or owner })
 	self:fresh(id)
 	self.fought[id] = self.env.now(world)
 	self.called[id] = self.env.now(world)
@@ -298,6 +320,7 @@ end
 function P:fresh(id)
 	self.base[id], self.sent[id], self.recall[id], self.fought[id], self.orders[id] = nil, nil, nil, nil, nil
 	self.hunts[id] = nil
+	self.hurt[id] = nil
 	self.walked[id] = nil
 	self.speeds[id], self.called[id] = nil, nil
 	self.stamp[id] = nil
@@ -540,6 +563,7 @@ end
 -- beastmaster.dismiss: the beast leaves the world and waits at home.
 function P:dismiss(world, account, beast)
 	if not beast.out then return beast.name .. " is not out." end
+	self:unpost(world, beast)
 	self.idle:stop(world, account)  -- every beast of theirs gets up
 	if beast.entity and self.env.bag then self.env.bag:gone(world, beast.entity) end  -- a pack beast's bag is kept
 	if beast.entity and ours(world, beast.entity) then emf.destroy(world, beast.entity) end
@@ -619,6 +643,7 @@ function P:attack(world, account, target, hunting)
 	self.idle:stop(world, account)  -- every beast of theirs gets up
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if b.out and b.entity and ours(world, b.entity) and not species.is_carrier(b.species)  -- a pack beast never fights
+			and not self.posts[b]  -- one told to Stay or Guard keeps its spot
 			and not (hunting and self.orders[b.entity]) then
 			self.sent[b.entity] = now + SENT_S
 			self.orders[b.entity] = target
@@ -644,10 +669,9 @@ function P:keep_order(world, id, now)
 	end
 end
 
--- The nearest living hostile creature (HOSTILE) within `range` metres of `owner`, never a boss, a player or one
+-- The nearest living hostile creature (HOSTILE) within `range` metres of the point (ox, oy, oz), never a boss, a player or one
 -- `skip(id)` says (a spared critter); nil when there is none. `ids`: the creatures to look at (the census's).
-local function nearest_foe(world, owner, range, skip, ids)
-	local ox, oy, oz = world:position(owner)
+local function nearest_foe(world, ox, oy, oz, range, skip, ids)
 	if not ox then return nil end
 	local best, best_d
 	for _, id in ipairs(ids or world:entities()) do
@@ -668,7 +692,8 @@ end
 -- Aggressive beasts: every beast of `account` that is out goes at the nearest hostile creature near its owner.
 function P:hunt(world, account, owner)
 	local now = self.env.now(world)
-	local foe = nearest_foe(world, owner, self.env.setting("aggro_m"), function(id) return self:spared(world, id, now) end,
+	local ox, oy, oz = world:position(owner)
+	local foe = nearest_foe(world, ox, oy, oz, self.env.setting("aggro_m"), function(id) return self:spared(world, id, now) end,
 		self.env.census and self.env.census:creatures(world))
 	if foe then self:attack(world, account, foe, true) end
 end
@@ -711,7 +736,10 @@ function P:on_hit(world, source, target, change)
 	end
 	if not (self.ids[source] or self.ids[target]) then return end
 	if self.ids[source] then self.fought[source] = now end
-	if self.ids[target] then self.fought[target] = now end
+	if self.ids[target] then
+		self.fought[target] = now
+		self.hurt[target] = now
+	end
 	local f = self.ids[source] and world:get("Faction", target)
 	if f and HOSTILE[f.faction] and not world:get("PlayerState", target) then
 		self.hits[target] = self.hits[target] or {}
@@ -774,6 +802,7 @@ function P:on_died(id, world)
 	self.idle:forget(id)
 	self.sent[id], self.recall[id], self.base[id], self.fought[id], self.orders[id] = nil, nil, nil, nil, nil
 	self.hunts[id] = nil
+	self.hurt[id] = nil
 	local e = self.ids[id]
 	local g = self.gone[id]
 	self.gone[id] = nil
@@ -787,6 +816,7 @@ function P:on_died(id, world)
 	if not e then return end
 	self.ids[id] = nil
 	self.stamp[id] = nil
+	if world then self:unpost(world, e.beast) else self.posts[e.beast] = nil end  -- it comes back beside its owner
 	e.beast.entity = nil
 	-- with back_after_rest it stays out (and holds its slot) without a body, and comes back after its rest
 	e.beast.out = self.env.setting("back_after_rest") == true
@@ -795,6 +825,117 @@ function P:on_died(id, world)
 	if body then self.bodies[id] = true end
 	self.fallen[#self.fallen + 1] = e
 	self.env.save()
+end
+
+-- The mark of a post: the entity the beast guards at its spot, spawned when it is not there (the game does not save
+-- it, and gives ids out again: one that is not on the spot is not ours). nil when the game refused it.
+function P:mark(world, post)
+	if post.mark then
+		local x, y, z = world:position(post.mark)
+		if x and math.abs(x - post.x) < 0.5 and math.abs(y - post.y) < 0.5 and math.abs(z - post.z) < 0.5 then
+			return post.mark
+		end
+		post.mark = nil
+	end
+	local id = emf.spawn(world, M.POST_MARK, post.x, post.y, post.z)
+	if not id or id == 0 then return nil end
+	post.mark = id
+	return id
+end
+
+-- The beast's post ends: its mark leaves the world (only while it is still on the spot).
+function P:unpost(world, beast)
+	local post = self.posts[beast]
+	if not post then return false end
+	self.posts[beast] = nil
+	if post.mark then
+		local x, y, z = world:position(post.mark)
+		if x and math.abs(x - post.x) < 0.5 and math.abs(y - post.y) < 0.5 and math.abs(z - post.z) < 0.5 then
+			emf.destroy(world, post.mark)
+		end
+	end
+	return true
+end
+
+-- "stay" or "guard" while the beast is on a post, else nil.
+function P:posted(beast)
+	local post = self.posts[beast]
+	return post and post.kind or nil
+end
+
+-- Stay or Guard here (`kind`): the beast keeps the spot it stands on. Returns true and the kind it got (a pack beast
+-- told to guard stays: it never fights), or false and why.
+function P:post(world, account, beast, kind)
+	if not M.POSTS[kind] then return false, "an order is stay, guard or follow" end
+	local id = beast.out and beast.entity
+	if not id or not ours(world, id) then return false, beast.name .. " is not out" end
+	if kind == "guard" and species.is_carrier(beast.species) then kind = "stay" end
+	local x, y, z = world:position(id)
+	self:unpost(world, beast)
+	local post = { kind = kind, x = x, y = y, z = z }
+	local mark = self:mark(world, post)
+	if not mark then return false, "the game refused the spot (see the log)" end
+	self.posts[beast] = post
+	self.idle:stop(world, account)
+	self:end_order(world, id)
+	calm(world, id)
+	self.far[id] = nil
+	emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = mark })
+	return true, kind
+end
+
+-- Follow: the beast leaves its post and comes to its owner again. false when it was on none.
+function P:follow(world, owner, beast)
+	if not self:unpost(world, beast) then return false end
+	local id = beast.entity
+	if id and ours(world, id) then
+		self:end_order(world, id)
+		calm(world, id)
+		emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = owner })
+	end
+	return true
+end
+
+-- Each check for a beast on a post: one on Guard goes at the nearest hostile creature within guard_m of its spot and
+-- drops a chase that leads farther than twice that from it; one that is too far from its spot goes back, and one much
+-- farther for 3 s is put back on it.
+function P:hold(world, b, post, mark, now)
+	local id = b.entity
+	local bx, by, bz = world:position(id)
+	if not bx then return end
+	local d = math.sqrt((post.x - bx) ^ 2 + (post.y - by) ^ 2 + (post.z - bz) ^ 2)
+	local guard_m = self.env.setting("guard_m") or 15
+	local limit = post.kind == "guard" and guard_m * 2 + POST_SLACK_M or STAY_M
+	local function back()
+		self.recall[id] = now + RECALL_S
+		self:end_order(world, id)
+		calm(world, id)
+		emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = mark })
+	end
+	local target = self.orders[id]
+	if target then
+		local tx, ty, tz = world:position(target)
+		if not tx or math.sqrt((post.x - tx) ^ 2 + (post.y - ty) ^ 2 + (post.z - tz) ^ 2) > guard_m * 2 then back() end
+	elseif post.kind == "guard" and not species.is_carrier(b.species) and now >= (self.recall[id] or 0) then
+		local foe = nearest_foe(world, post.x, post.y, post.z, guard_m, function(e) return self:spared(world, e, now) end,
+			self.env.census and self.env.census:creatures(world))
+		if foe then
+			self.sent[id] = now + SENT_S
+			self.orders[id] = foe
+			self.hunts[id] = true
+			order(world, id, foe)
+		end
+	end
+	if d > limit and now >= (self.recall[id] or 0) then back() end
+	if d <= limit + POST_FAR_M then
+		self.far[id] = nil
+		return
+	end
+	self.far[id] = self.far[id] or now
+	if now - self.far[id] < 3 or now - (self.moved[id] or -math.huge) < 3 then return end
+	self.moved[id] = now
+	self.far[id] = nil
+	if emf.teleport(world, id, post.x, post.y + 0.5, post.z, { ground = true }) then back() end
 end
 
 -- Brings a beast that strayed back behind its owner (beside.lua): beyond leash_m for 3 s, or beyond leash_far_m at
@@ -942,9 +1083,13 @@ function P:step(world)
 	local falls_hurt = self.env.setting("fall_damage") == true
 	for id, e in pairs(self.ids) do
 		if not falls_hurt then soften_fall(world, id) end
+		local post = e.beast ~= nil and self.posts[e.beast] or nil
+		-- one on Guard fights whatever its owner's mode; one told to Stay only what hit it lately
 		local passive = self.env.mode and self.env.mode(e.account) == "passive" and now >= (self.sent[id] or 0)
+			and not (post and post.kind == "guard")
+		local stays = post ~= nil and post.kind == "stay" and now - (self.hurt[id] or -math.huge) > HURT_S
 		local carrier = e.beast ~= nil and species.is_carrier(e.beast.species)  -- a pack beast never fights: always calm
-		if passive or carrier or now < (self.recall[id] or 0) then
+		if passive or stays or carrier or now < (self.recall[id] or 0) then
 			calm(world, id)
 		else
 			calm(world, id, "pacified", self.orders[id], spared)
@@ -1000,6 +1145,19 @@ function P:step(world)
 		if owner then away, why = self.aside:check(world, account, owner, now, self:spots(account)) end
 		local stepped = false
 		for _, b in ipairs(beasts:list(account)) do
+			local post = self.posts[b]
+			if post and not owner then
+				self:unpost(world, b)  -- its owner left the world: it comes back beside them
+				post = nil
+			elseif post and b.out then
+				local ox, oy, oz = world:position(owner)
+				local far_m = self.env.setting("post_far_m") or 100
+				if ox and math.sqrt((ox - post.x) ^ 2 + (oy - post.y) ^ 2 + (oz - post.z) ^ 2) > far_m then
+					self:dismiss(world, account, b)
+					self.env.tell(world, owner, string.format("%s goes home: you left it more than %d m behind.", b.name, far_m))
+					post = nil
+				end
+			end
 			local stranger = b.out and b.entity and self:stranger(world, b.entity)
 			local cur = not stranger and b.out and b.entity and world:position(b.entity) and emf.health(world, b.entity)
 			local f = cur and cur <= 0 and self.ids[b.entity] and world:get("Faction", b.entity)
@@ -1015,6 +1173,14 @@ function P:step(world)
 					-- once, its death event still to come) stays out and comes back beside its owner; one whose id names
 					-- another creature now went home
 					local lost = stranger or not world:position(b.entity)
+					if lost and post then
+						-- on a post, and the game took its creature out of the world (its owner too far for the game to keep
+						-- it): it goes home rather than being put back where the game will not keep it
+						self:unpost(world, b)
+						post = nil
+						lost = false
+						if owner then self.env.tell(world, owner, b.name .. " goes home: the game took it from its spot.") end
+					end
 					if lost and not stranger then
 						self.gone[b.entity] = { account = account, beast = b, until_s = now + GONE_S }
 					end
@@ -1037,7 +1203,7 @@ function P:step(world)
 						b.out = false
 						self.env.save()
 					end
-				elseif not owner or away then
+				elseif not owner or (away and not (post and why == "air")) then  -- one on a post waits there while they fly
 					if self.env.bag then self.env.bag:gone(world, b.entity) end  -- a pack beast's bag is kept
 					emf.destroy(world, b.entity)  -- the owner left, or it steps aside: back when that ends (still out)
 					self.ids[b.entity] = nil
@@ -1053,9 +1219,18 @@ function P:step(world)
 					-- another mod walks it somewhere (EMF move orders, Lua 1.33): it guards the move's waypoint meanwhile; it is
 					-- not taken for another creature, not leashed and not sent back (EMF gives it back to its owner after)
 					local moving = emf.enemy_moving ~= nil and emf.enemy_moving(world, b.entity) ~= nil
-					if moving then guard = owner end
+					local want = owner  -- what it guards: its owner, or its post's mark
+					if post then
+						want = self:mark(world, post)
+						if not want then
+							self:unpost(world, b)
+							post, want = nil, owner
+							self.env.tell(world, owner, b.name .. " follows you again: the game refused its spot.")
+						end
+					end
+					if moving then guard = want end
 					self.walked[b.entity] = moving or nil
-					if guard ~= 0 and guard ~= owner then
+					if guard ~= 0 and guard ~= want and guard ~= owner then
 						-- it guards someone else: after STRAY_CHECKS in a row, the id names another entity now
 						self.strays[b.entity] = (self.strays[b.entity] or 0) + 1
 					else
@@ -1068,7 +1243,11 @@ function P:step(world)
 						b.out = false
 						self.env.save()
 					else
-						if not moving then self:leash(world, owner, b, now, account) end
+						if not moving and post then
+							self:hold(world, b, post, want, now)
+						elseif not moving then
+							self:leash(world, owner, b, now, account)
+						end
 						if b.entity then self:keep_order(world, b.entity, now) end
 						-- its level follows its owner's (a level up while it is out); the leash may have let it go
 						local lvl, mine = b.entity and world:get("Level", b.entity), level_of(world, owner)
@@ -1085,12 +1264,12 @@ function P:step(world)
 								emf.attribute_add(world, b.entity, "health", math.min(math.ceil(max * HEAL_SHARE), max - cur))
 							end
 						end
-						if guard ~= owner then
-							emf.emit("server", "StartGuardingEvent", { guardingEntityId = b.entity, guardedEntityId = owner })
+						if b.entity and guard ~= want then
+							emf.emit("server", "StartGuardingEvent", { guardingEntityId = b.entity, guardedEntityId = want })
 						end
 					end
 				end
-			elseif b.out and owner and b.rest == 0 and not away then
+			elseif b.out and owner and b.rest == 0 and not (away and not (post and why == "air")) then
 				-- after a reload, its owner came back, it stepped aside, or it rested after a fall
 				local id, why, refused = self:spawn(world, owner, account, b)
 				local sp = species.by_id(b.species)

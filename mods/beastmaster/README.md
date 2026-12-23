@@ -261,6 +261,26 @@ open one "Summons" wheel with "Beasts: ..." and "Undead: ..." items; turn **One 
 Beastmaster's own wheel. A line at the bottom left lists your beasts that are out, aside or resting: "Beasts: Wolf
 (out), Bear (rests 1:20)".
 
+**Stay, Guard here and Follow (1.25.0):** a beast that is out can keep a spot instead of following you. Look at one of
+your beasts and choose the order on the wheel, or type `/beastmaster stay`, `/beastmaster guard` or
+`/beastmaster follow` (with a name or number for one beast; with nothing and no beast under your crosshair, every
+beast that is out).
+- **Stay:** it stays where it stands and fights only what hits it (for 10 s after a hit).
+- **Guard here:** it stays and goes at monsters that come within 15 m of its spot (`guard_m`), whatever your mode, and
+  drops one that leads it more than twice that far from the spot.
+- **Follow:** it comes along again. Calling it, or sending it home, ends its order too.
+
+A beast on Stay or Guard keeps its active slot, and Attack and the aggressive mode leave it on its spot. It goes home
+by itself when you are more than 100 m from the spot (`post_far_m`), and comes back beside you after it fell or after
+you left the world and came back. While you build next to it it steps aside like the others and is back on its spot
+after. The line at the bottom left says "Wolf (stays)" or "Wolf (guards)". On a wheel with rings the three orders are
+a ring under **Orders**; on a wheel without, one entry names the next order (Stay, then Guard here, then Follow).
+
+**Inspect (1.25.0):** look at a creature and press Insert (`inspect_key`), choose **Inspect** on the wheel, or type
+`/beastmaster inspect`: a note says what it is, whether you can tame it, at what health and with what bait, and its
+health now. On one of your own beasts it says its loyalty and whether it follows, stays or guards. (The key works on
+the host's game; a player who joined uses the wheel or the command.)
+
 **Wild bears, aurochs and snakes (with their packs):** about every 30 minutes of play, when there is no wild one yet, one of
 them (at random, from the packs you have) appears 50-70 m from a player who is out in the open, at that player's level;
 never within 40 m of a flame altar. Beat it down or feed it its bait to tame it.
@@ -404,6 +424,10 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster dismiss <name or number>` | send that beast home |
 | `/beastmaster dismiss` (or `dismiss all`) | send every beast that is out home |
 | `/beastmaster attack` | your beasts that are out attack the creature you look at at once (else the nearest monster where you look, else what hit you last) |
+| `/beastmaster stay [name or number]` | the beast you look at (or the one named, else every beast out) stays where it is |
+| `/beastmaster guard [name or number]` | it stays and goes at monsters that come near its spot |
+| `/beastmaster follow [name or number]` | it follows you again |
+| `/beastmaster inspect` | what the creature you look at is, whether it can be tamed and with what bait |
 | `/beastmaster aside` | your beasts that are out step aside (leave for now), or come back; they do it on their own while someone builds next to them |
 | `/beastmaster mode [passive, defending or aggressive]` | how all your beasts fight; without a word, the mode now |
 | `beastmaster.stable mark`, `unmark`, `list` | **host or admins:** the prop you look at (no camera data: the one within 3 m of you) is a stable; the marked prop nearest you (within 8 m) is no stable; this world's stables |
@@ -424,6 +448,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Setting | Default | What it does |
 |---|---|---|
 | Beast wheel (`wheel_key`) | F3 | hold it for the wheel (any key the game does not use; B is its backpack key) |
+| Inspect the creature you look at (`inspect_key`) | Insert | a note about the creature under your crosshair (the host's game) |
 | Beasts window (at a stable without the prompt) (`stable_key`) | E | a stable has the game's E Open prompt; this key opens the window only at a stable without the prompt (a marked prop with its own E use or no collider, a prompt the game or EMF dropped), under your crosshair within 4 m; elsewhere E does what the game does |
 | Active slot 2, 3, 4 at level (`slot2_level`, `slot3_level`, `slot4_level`) | 10, 20, 30 | 0: that slot never opens |
 | Beasts at home live in a Large Stable (`home_beasts`) | on | off: the Large Stable stays empty, like the Stable |
@@ -446,6 +471,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beasts a Training Grounds holds (`training_room`) | 2 | 1-4, all players together |
 | Beasts come back from (`leash_m`), At once from (`leash_far_m`) | 60 m, 120 m | |
 | Aggressive beasts go at foes within (`aggro_m`) | 25 m | |
+| A beast on Guard goes at foes within of its spot (`guard_m`) | 15 m | |
+| A beast on Stay or Guard goes home when you are away (`post_far_m`) | 100 m | |
 | You get your beasts' kills (`xp_credit`) | on | XP and loot for the owner |
 | Beasts leave small critters alone (`spare_critters`) | on | rats in houses and ruins: beasts neither go after them nor fight them, unless one bites you or a beast (then for 30 s); Attack on one is still your call (1.21.0). A rat can also be tamed as a beast with red berries |
 | Beasts step aside while someone builds next to them (`make_room`) | on | while you, or a player within 10 m of you or them, hold something to build or place, your beasts leave and come back after (1.23.0; before: 20 m) |

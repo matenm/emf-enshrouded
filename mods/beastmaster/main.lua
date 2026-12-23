@@ -251,7 +251,11 @@ end
 local function state_text(b, aside)
 	local rest = b.rest > 0 and string.format("rests %d:%02d", math.floor(b.rest / 60), math.floor(b.rest % 60))
 	if b.out and rest then return rest .. ", then comes back" end  -- it fell and comes back by itself (back_after_rest)
-	if b.out then return aside and "aside" or "out" end
+	if b.out and aside then return "aside" end
+	if b.out then
+		local post = pack:posted(b)
+		return post == "stay" and "out, stays" or post == "guard" and "out, guards" or "out"
+	end
 	if b.training then return rest and (rest .. ", training") or "training" end
 	return rest or "at home"
 end
@@ -657,8 +661,135 @@ function actions.attack(world, player, account)
 	end
 	if not target then return "No monster where you look (within 40 m): look at the creature to attack." end
 	local n = pack:attack(world, account, target)
-	return n > 0 and string.format("Your beasts attack (%d).", n) or "No beast of yours is out."
+	if n > 0 then return string.format("Your beasts attack (%d).", n) end
+	for _, b in ipairs(beasts:list(account)) do
+		if b.out and pack:posted(b) then return "Your beasts keep their spots (Stay or Guard here): tell them to Follow first." end
+	end
+	return "No beast of yours is out."
 end
+
+-- ---- orders (1.25): Stay, Guard here and Follow, for the beast you look at or for every beast out ----
+local ORDER_RANGE_M = 40
+local ORDER_WORDS = { stay = "stay", guard = "guard", follow = "follow" }
+
+-- The player's own beast under their crosshair (out, within ORDER_RANGE_M), or nil.
+local function own_beast_aimed(world, player, account)
+	local id = aim.pick(world, player, ORDER_RANGE_M, function(e)
+		local own = pack.ids[e]
+		return own ~= nil and own.account == account
+	end, nil, census:creatures(world))
+	return id and pack.ids[id].beast or nil
+end
+
+-- `key`: "stay", "guard" or "follow", then optionally a beast's name or number ("stay Wolf"). With no name: the beast
+-- the player looks at, else every beast of theirs that is out.
+function actions.order(world, player, account, key)
+	if not account then return "Your account is not known yet." end
+	local word, name = tostring(key or ""):match("^(%S*)%s*(.-)%s*$")
+	word = ORDER_WORDS[word:lower()]
+	if not word then return "An order is stay, guard or follow." end
+	local list = {}
+	local one = nil
+	if name ~= "" then
+		one = beasts:find(account, name)
+		if not one then return "No such beast (beastmaster.list shows yours)." end
+	else
+		one = own_beast_aimed(world, player, account)
+	end
+	if one then
+		list[1] = one
+	else
+		for _, b in ipairs(beasts:list(account)) do
+			if b.out then list[#list + 1] = b end
+		end
+	end
+	if #list == 0 then return "No beast of yours is out." end
+	if word ~= "follow" and pack:is_aside(account) then return "Your beasts are aside: bring them back first." end
+	local done, why, got = {}, nil, word
+	for _, b in ipairs(list) do
+		if word == "follow" then
+			if pack:follow(world, player, b) then done[#done + 1] = b end
+		else
+			local ok, what = pack:post(world, account, b, word)
+			if ok then
+				done[#done + 1] = b
+				if #list == 1 then got = what end  -- a pack beast told to guard stays
+			else
+				why = why or what
+			end
+		end
+	end
+	if #done == 0 then
+		if word == "follow" then return one and one.name .. " follows you already." or "Your beasts follow you already." end
+		return "That did not work: " .. tostring(why) .. "."
+	end
+	if #done == 1 then
+		local n = done[1].name
+		if word == "follow" then return n .. " follows you again." end
+		if got == "stay" then return n .. " stays here. Follow on the wheel (or /beastmaster follow) brings it along again." end
+		return string.format("%s guards this spot: it goes at monsters within %d m of it.", n, setting("guard_m") or 15)
+	end
+	if word == "follow" then return string.format("Your beasts follow you again (%d).", #done) end
+	if word == "stay" then return string.format("Your beasts stay where they are (%d).", #done) end
+	return string.format("Your beasts guard where they stand (%d).", #done)
+end
+
+for _, w in ipairs({ "stay", "guard", "follow" }) do
+	local help = w == "stay" and "[name or number]: the beast you look at (or the one named, else every beast out) stays where it is"
+		or w == "guard" and "[name or number]: it stays and goes at monsters that come near its spot"
+		or "[name or number]: it follows you again"
+	command(w, help, function(world, args)
+		local player, account = who(world)
+		emf.reply(actions.order(world, player, account, w .. " " .. table.concat(args, " ")))
+	end)
+end
+
+-- ---- inspect (1.25): what the creature you look at is ----
+local INSPECT_RANGE_M = 40
+
+function actions.inspect(world, player, account)
+	local id = aim.pick(world, player, INSPECT_RANGE_M, function(e)
+		if e == player or world:get("PlayerState", e) then return false end
+		local cur = emf.health(world, e)
+		return cur ~= nil and cur > 0
+	end, nil, census:creatures(world))
+	if not id then return "Look at a creature (within 40 m) to inspect it." end
+	local cur, max = emf.health(world, id)
+	local health = (cur and max and max > 0) and string.format(" Health %d %%.", math.max(1, math.floor(cur * 100 / max + 0.5))) or ""
+	local own = pack.ids[id]
+	if own then
+		local b = own.beast
+		if own.account ~= account then return string.format("Another player's %s.%s", species.word(b.species), health) end
+		local post = pack:posted(b)
+		local does = post == "stay" and "stays here" or post == "guard" and "guards this spot" or "follows you"
+		return string.format("%s: your %s, loyalty %d, %s.%s", b.name, species.word(b.species), loyalty_of(b), does, health)
+	end
+	local f = world:get("Faction", id)
+	if f and f.faction == 11 then return "A tamed creature (not one of Beastmaster's beasts out)." .. health end
+	local sp = tame_mod.species_of(world, id)
+	if not sp then return "This creature cannot be tamed." .. health end
+	local pct = setting("tame_health_pct")
+	local bait = taming:bait(sp)
+	local name = sp.name:gsub("^%l", string.upper)
+	if bait then
+		return string.format("%s: can be tamed. Bring it under %d %% health and Tame it, or Feed it %s (%d times).%s", name,
+			pct, bait, setting("feed_count"), health)
+	end
+	return string.format("%s: can be tamed. Bring it under %d %% health and Tame it (it takes no bait).%s", name, pct, health)
+end
+
+command("inspect", ": what the creature you look at is, whether it can be tamed and with what bait", function(world, args)
+	local player, account = who(world)
+	emf.reply(actions.inspect(world, player, account))
+end)
+
+-- The inspect key: the host's own game (a player who joined types /beastmaster inspect).
+emf.on_key("inspect_key", function(world)
+	if not world:is_server() or not loaded then return end
+	local player = emf.local_player()
+	if not player or player == 0 then return end
+	tell(world, player, actions.inspect(world, player, world:account(player)))
+end)
 
 command("tame", ": tame the beast you look at (beaten under 25 % health)", function(world, args)
 	emf.reply(actions.tame(world, who(world)))
@@ -963,12 +1094,27 @@ local function wheel_items(world, player)
 	add("Tame (weakened)", { action = "tame" })
 	add("Feed (bait)", { action = "feed" })
 	add("Attack", { action = "attack" })
+	add("Inspect", { action = "inspect" })
 	if account then add("Mode: " .. beasts:mode(account):gsub("^%l", string.upper), { action = "mode" }) end
 	if stables:count() == 0 then
 		add(stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
 	end
 	if account and pack:aside_by_command(account) then add("Come back", { action = "come_back" }) end
 	local list = account and beasts:list(account) or {}
+	-- one entry for the orders: the next of Stay, Guard here and Follow, by what the first beast out does now
+	for _, b in ipairs(list) do
+		if b.out and not pack:is_aside(account) then
+			local post = pack:posted(b)
+			if post == "stay" then
+				add("Guard here", { action = "order", key = "guard" })
+			elseif post == "guard" then
+				add("Follow", { action = "order", key = "follow" })
+			else
+				add("Stay", { action = "order", key = "stay" })
+			end
+			break
+		end
+	end
 	local out = 0
 	for _, b in ipairs(list) do
 		if b.out then
@@ -1017,6 +1163,7 @@ local function wheel_tree(world, player)
 	leaf(tree, "", "Tame (weakened)", { action = "tame" })
 	leaf(tree, "", "Feed (bait)", { action = "feed" })
 	leaf(tree, "", "Attack", { action = "attack" })
+	leaf(tree, "", "Inspect", { action = "inspect" })
 	if account then
 		local mode = beasts:mode(account)
 		local g, at = group("Mode (" .. mode .. ")")
@@ -1047,6 +1194,12 @@ local function wheel_tree(world, player)
 		if rests(b) then return b.name .. rests(b) end
 		if b.name:lower():find(species.word(b.species), 1, true) == 1 then return b.name end
 		return string.format("%s (%s)", b.name, species.word(b.species))
+	end
+	if #out > 0 and not pack:is_aside(account) then
+		local g, at = group("Orders")
+		leaf(g, at, "Stay", { action = "order", key = "stay" })
+		leaf(g, at, "Guard here", { action = "order", key = "guard" })
+		leaf(g, at, "Follow", { action = "order", key = "follow" })
 	end
 	if #home == 1 then
 		leaf(tree, "", "Call " .. named(home[1]), { action = "call", key = home[1].name })
@@ -1127,7 +1280,7 @@ remote = remote_mod.new({
 	end,
 	wheel_items = wheel_items,
 	line = function(world, account)
-		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:aside_why(account))
+		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:posted(b) end)
 	end,
 	run = function(world, player, account, entry) return actions[entry.action](world, player, account, entry.key) end,
 	tell = function(world, player, text) tell(world, player, text) end,
@@ -1158,7 +1311,7 @@ local function update_hud(world)
 	if now_s < next_hud then return end
 	next_hud = now_s + 1
 	local account = world:account(emf.local_player())
-	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account)) or {}
+	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:posted(b) end) or {}
 	emf.hud("out", beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0), "bottom_left")
 	window:refresh(world)
 	remote:step(world)

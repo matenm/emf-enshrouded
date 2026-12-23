@@ -1,5 +1,6 @@
 // Beastmaster (mods/beastmaster), run by the Lua host from a copy of the shipped folder, with fake engine events,
 // components and commands (tests/lua_mod_rig.h).
+#include "game_bindings.h"
 #include "lua_mod_rig.h"
 
 #include <regex>
@@ -8732,4 +8733,144 @@ TEST_CASE("beastmaster.perf: times each part of the world step while on") {
     CHECK(t.find(": worst") != t.rfind(": worst"));
     b.seconds(1);
     CHECK(b.reply("beastmaster.perf").find("(off;") != std::string::npos);
+}
+
+// ---- orders (1.25): Stay, Guard here, Follow; inspect ----
+namespace {
+constexpr const char* kPostMark = "217bfc46-d4c4-4732-b097-0e8564cb57bc";
+bool was_destroyed(const Fake& f, uint32_t entity) {
+    return std::find(f.destroyed.begin(), f.destroyed.end(), entity) != f.destroyed.end();
+}
+void pick(BeastRig& b, uint32_t id, uint32_t target) {  // the game picks `target` for it
+    auto& v = b.r.fake.components.at({ecs::SelectedTargets::kHash, id});
+    reinterpret_cast<ecs::SelectedTargets*>(v.data())->targets[0].targetEntityId.id = target;
+}
+}  // namespace
+
+TEST_CASE("beastmaster orders: Stay keeps the beast on its spot (it guards a mark there, no leash); Follow brings it along again") {
+    BeastRig b;
+    wolf_out(b);
+    const std::string said = b.reply("beastmaster.stay");
+    CHECK(said.find("Wolf stays here") != std::string::npos);
+    REQUIRE(b.r.fake.spawns.size() == 2);  // the wolf, then the mark where the wolf stands
+    CHECK(guid_text(b.r.fake.spawns[1].guid) == kPostMark);
+    CHECK(std::abs(b.r.fake.spawns[1].x - b.r.fake.spawns[0].x) < 0.01);
+    CHECK(b.guards().back() == std::make_pair(1234u, 1235u));
+    b.seconds(1);
+    CHECK(b.hud("out").find("Wolf (stays)") != std::string::npos);
+    CHECK(b.reply("beastmaster.list").find("out, stays") != std::string::npos);
+
+    place(b.r.fake, 1, 80, 10, 0);  // its owner walks 80 m off: beyond the leash, within post_far_m
+    b.seconds(5);
+    CHECK(teleports_of(b.r.fake, 1234) == 0);
+    CHECK(b.guards().back() == std::make_pair(1234u, 1235u));  // never back to its owner
+    CHECK(b.r.fake.spawns.size() == 2);                        // the same mark all along
+
+    CHECK(b.reply("beastmaster.follow") == "Wolf follows you again.");
+    CHECK(was_destroyed(b.r.fake, 1235));
+    CHECK(b.guards().back() == std::make_pair(1234u, 1u));
+    b.seconds(5);
+    CHECK(teleports_of(b.r.fake, 1234) >= 1);  // the leash is back
+    CHECK(b.hud("out").find("Wolf (out)") != std::string::npos);
+    CHECK(b.reply("beastmaster.follow") == "Your beasts follow you already.");
+}
+
+TEST_CASE("beastmaster orders: a beast on a post goes home when its owner is more than 100 m from the spot, or when it is sent home") {
+    BeastRig b;
+    wolf_out(b);
+    REQUIRE(b.reply("beastmaster.guard").find("guards this spot") != std::string::npos);
+    place(b.r.fake, 1, 150, 10, 0);
+    b.seconds(2);
+    CHECK(b.noted("Wolf goes home: you left it more than 100 m behind"));
+    CHECK(was_destroyed(b.r.fake, 1234));
+    CHECK(was_destroyed(b.r.fake, 1235));  // its mark too
+    CHECK(b.reply("beastmaster.list").find("at home") != std::string::npos);
+    CHECK(b.reply("beastmaster.stay") == "No beast of yours is out.");
+}
+
+TEST_CASE("beastmaster orders: a beast on Guard goes at a monster within 15 m of its spot, in any mode, and drops one that leads 30 m away; Attack leaves it") {
+    BeastRig b;
+    wolf_out(b);
+    armed(b, 1234);
+    const double x = b.r.fake.spawns[0].x, z = b.r.fake.spawns[0].z;
+    REQUIRE(b.reply("beastmaster.mode passive").find("passive") != std::string::npos);
+    REQUIRE(b.reply("beastmaster.guard").find("guards this spot") != std::string::npos);
+    creature(b, 61, x, z + 25, kVukahFoe);  // too far from the spot
+    b.seconds(2);
+    CHECK(ordered(b, 1234) == 0u);
+    creature(b, 60, x, z + 10, kVukahFoe);
+    b.seconds(2);
+    CHECK(ordered(b, 1234) == 60u);
+    CHECK(held(b, 1234));
+    b.look(1, 0, 10.5, 0, 0);
+    CHECK(b.reply("beastmaster.attack").find("keep their spots") != std::string::npos);
+    place(b.r.fake, 60, x, 10, z + 40);  // it runs: more than twice 15 m from the spot
+    b.seconds(2);
+    CHECK_FALSE(held(b, 1234));
+    CHECK(ordered(b, 1234) == 0u);
+}
+
+TEST_CASE("beastmaster orders: a beast told to Stay fights nothing, but for 10 s what hit it") {
+    BeastRig b;
+    wolf_out(b);
+    armed(b, 1234);
+    creature(b, 60, 3, 3, kVukahFoe);
+    REQUIRE(b.reply("beastmaster.stay").find("stays here") != std::string::npos);
+    pick(b, 1234, 60);  // the game's own senses pick the monster
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 0u);  // taken away
+    deliver(b.r.fake, "HitEvent", hit_event(60, 1234));
+    b.seconds(1);
+    pick(b, 1234, 60);
+    b.seconds(5);
+    CHECK(ordered(b, 1234) == 60u);  // it fights back
+    b.seconds(10);
+    CHECK(ordered(b, 1234) == 0u);
+}
+
+TEST_CASE("beastmaster orders: the wheel has one entry for the orders, the next of Stay, Guard here and Follow") {
+    BeastRig b;
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1);
+    CHECK(index_of(b.r.fake.wheels[0].items, "Stay") < 0);  // no beast out: no order
+    wolf_out(b);
+    b.seconds(1);
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 2);
+    const auto w = b.r.fake.wheels[1];
+    const int stay = index_of(w.items, "Stay");
+    REQUIRE(stay >= 0);
+    w.cb(kClient, stay, w.user);
+    b.seconds(1);
+    CHECK(b.noted("Wolf stays here"));
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 3);
+    CHECK(index_of(b.r.fake.wheels[2].items, "Guard here") >= 0);
+    CHECK(index_of(b.r.fake.wheels[2].items, "Stay") < 0);
+}
+
+TEST_CASE("beastmaster inspect: a wild wolf can be tamed and takes its bait; your own beast says what it does; other creatures cannot be tamed") {
+    BeastRig b;
+    CHECK(b.reply("beastmaster.inspect") == "Look at a creature (within 40 m) to inspect it.");
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 6, kWildBeast, 50, 100);
+    const std::string wild = b.reply("beastmaster.inspect");
+    CHECK(wild.find("Wolf: can be tamed") != std::string::npos);
+    CHECK(wild.find("under 25 % health") != std::string::npos);
+    CHECK(wild.find("LeanMeat (3 times)") != std::string::npos);
+    CHECK(wild.find("Health 50 %") != std::string::npos);
+CHECK_FALSE(game_bindings::is_game_key(game_bindings::manifest_default("mods/beastmaster/mod.json", "inspect_key")));
+        press(b, VK_INSERT);  // the inspect key (Insert: the game, Kiln and the other mods leave it free) says the same on screen
+    CHECK(b.noted("Wolf: can be tamed"));
+
+    place(b.r.fake, 50, 0, 10, -30);  // behind the player now
+    creature(b, 61, 0, 6, kVukahFoe);
+    CHECK(b.reply("beastmaster.inspect").find("This creature cannot be tamed") != std::string::npos);
+    place(b.r.fake, 61, 0, 10, -30);
+
+    wolf_out(b);
+    place(b.r.fake, 1234, 0, 10, 6);
+    CHECK(b.reply("beastmaster.inspect").find("Wolf: your wolf, loyalty 1, follows you") != std::string::npos);
+    REQUIRE(b.reply("beastmaster.stay").find("Wolf stays here") != std::string::npos);  // the one looked at
+    CHECK(b.reply("beastmaster.inspect").find("stays here") != std::string::npos);
 }

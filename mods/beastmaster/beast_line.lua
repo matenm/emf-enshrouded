@@ -9,14 +9,18 @@ local DRIFT_S = 2  -- s: a rest whose end moved more than this since the line wa
 M.WHY = { build = "building", near = "a player builds near", air = "in the air" }
 
 -- The parts of a player's line: their beasts resting (with the seconds left; also one out that comes back after its
--- rest) and out ("out", or "aside" while they stepped aside, with `why`, the reason), in list order.
-function M.parts(list, why)
+-- rest) and out ("out", or "aside" while they stepped aside, with `why`, the reason), in list order. `post_of(b)`
+-- (optional): "stay" or "guard" for a beast on a post (pack.lua), shown instead of "out".
+M.POSTS = { stay = "stays", guard = "guards" }
+function M.parts(list, why, post_of)
 	local parts = {}
 	for _, b in ipairs(list) do
 		if b.rest > 0 then
 			parts[#parts + 1] = { name = b.name, state = "rest", rest = b.rest }
 		elseif b.out then
-			parts[#parts + 1] = { name = b.name, state = why and "aside" or "out", why = M.WHY[why] and why or nil }
+			local post = not why and post_of and post_of(b) or nil
+			parts[#parts + 1] = { name = b.name, state = why and "aside" or "out", why = M.WHY[why] and why or nil,
+				post = M.POSTS[post] and post or nil }
 		end
 	end
 	return parts
@@ -40,7 +44,7 @@ function M.text(head, parts, elapsed)
 			local why = M.WHY[p.why]
 			shown[#shown + 1] = p.name .. (why and " (aside, " .. why .. ")" or " (aside)")
 		else
-			shown[#shown + 1] = p.name .. " (out)"
+			shown[#shown + 1] = p.name .. " (" .. (M.POSTS[p.post] or "out") .. ")"
 		end
 	end
 	return #shown > 0 and (head .. table.concat(shown, ", ")) or ""
@@ -49,17 +53,17 @@ end
 -- What was sent at `now`, to compare the next line with.
 function M.snapshot(head, parts, now)
 	local s = { head = head, parts = {} }
-	for i, p in ipairs(parts) do s.parts[i] = { name = p.name, state = p.state, why = p.why, ends = p.rest and now + p.rest } end
+	for i, p in ipairs(parts) do s.parts[i] = { name = p.name, state = p.state, why = p.why, post = p.post, ends = p.rest and now + p.rest } end
 	return s
 end
 
 -- Whether the line (head, parts at `now`) differs from the one sent (`sent`, nil: none): another head, other beasts,
--- states or reasons, or a rest whose end moved by more than DRIFT_S.
+-- states, posts or reasons, or a rest whose end moved by more than DRIFT_S.
 function M.changed(sent, head, parts, now)
 	if not sent or sent.head ~= head or #sent.parts ~= #parts then return true end
 	for i, p in ipairs(parts) do
 		local q = sent.parts[i]
-		if q.name ~= p.name or q.state ~= p.state or q.why ~= p.why then return true end
+		if q.name ~= p.name or q.state ~= p.state or q.why ~= p.why or q.post ~= p.post then return true end
 		if p.rest and (not q.ends or math.abs(now + p.rest - q.ends) > DRIFT_S) then return true end
 	end
 	return false

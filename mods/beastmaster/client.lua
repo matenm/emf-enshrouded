@@ -322,7 +322,8 @@ function on.line(self, world, msg)
 			rest = p.rest
 		end
 		local why = p.state == "aside" and type(p.why) == "string" and beast_line.WHY[p.why] and p.why or nil
-		parts[i] = { name = p.name, state = p.state, rest = rest, why = why }
+		local post = p.state == "out" and type(p.post) == "string" and beast_line.POSTS[p.post] and p.post or nil
+		parts[i] = { name = p.name, state = p.state, rest = rest, why = why, post = post }
 	end
 	self.line = { head = msg.head, parts = parts, at = self.env.now(world) }
 end

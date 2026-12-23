@@ -63,6 +63,11 @@ local function bait_of(self, sp)
 	return self.env.setting("bait_" .. sp.id) or sp.bait
 end
 
+-- The item species `sp` is fed, or nil (the inspect card).
+function T:bait(sp)
+	return bait_of(self, sp)
+end
+
 -- The kinds a player can tame, for a message: "wolf, boar, ..., or snake" (the game's and the packs' own, not the rare
 -- ones or the wilds pack's, which are told apart only when met).
 local function kinds_text()
