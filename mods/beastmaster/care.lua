@@ -1,0 +1,244 @@
+-- Looking after a beast: treats make it happy, armour takes hits for it. Nothing here makes a beast weaker than it is
+-- without them. The numbers are all in the lists below. A pack beast (species carrier) has neither.
+--   A treat is one of the food its kind is tamed with (tame.lua's bait; M.TREAT for a kind without one). It heals
+--     TREAT_HEAL of a beast that is out and makes it happy for HAPPY_S of play (its owner in the world): HAPPY_UP more
+--     health and damage, on top of its role, loyalty, talents and nature. Another treat starts the time again.
+--   Armour is a second pool, a share of the beast's full health: what a hit takes is given back from it (as Guard does,
+--     fight.lua) until it is worn through. A blow bigger than the beast's health kills it all the same. Repair costs a
+--     part of its price, by how worn it is. It stays on the beast when it falls.
+-- Kept with the world in the roster's h lines (roster.lua): "<happy s> <tier> <share of the armour left>".
+-- M.new(env) where env has: setting(key), now(world), tell(world, player, text), owner(world, account), accounts(),
+-- list(account), has(account, beast), save(), changed(world, beast) (its strength follows), bait(species).
+local species = require("species")
+
+local M = {}
+local C = {}
+C.__index = C
+
+M.HAPPY_S = 30 * 60
+M.HAPPY_UP = 0.05
+M.TREAT_HEAL = 0.25
+M.TREAT = "Food_T1_raw_bad_meat_LeanMeat"
+M.TIERS = {
+	{ name = "Hide", share = 0.15, item = "Material_T1_Dried_Fur", word = "Dried Fur", price = 10, repair = 3 },
+	{ name = "Bone", share = 0.25, item = "Material_T1_Bones", word = "Bones", price = 20, repair = 6 },
+	{ name = "Metal", share = 0.35, item = "Material_T4_Iron_Bar", word = "Iron Bars", price = 10, repair = 3 },
+}
+local BUSY_S = 5         -- s: the bag's answer is waited for this long before another payment for the beast
+local SAVE_S = 30        -- s: worn armour and the happy time are saved at least this often
+
+-- Whether each part counts (the settings `happiness` and `armour`, main.lua): off, it does nothing and is not shown.
+M.happiness, M.armour = true, true
+function M.follow(setting)
+	M.happiness, M.armour = setting("happiness") ~= false, setting("armour") ~= false
+end
+
+local function cares(b) return not species.is_carrier(b.species) end
+
+function M.is_happy(b) return M.happiness and (b.happy or 0) > 0 and cares(b) end
+local function up(b) return M.is_happy(b) and 1 + M.HAPPY_UP or 1 end
+M.health, M.damage = up, up
+
+function M.tier(b) return M.armour and cares(b) and M.TIERS[b.armour or 0] or nil end
+
+local function pct(f) return math.floor(f * 100 + 0.5) end
+
+-- "Dog Bait" for "Food_T2_Dog_Bait", "Lean Meat" for "Food_T1_raw_bad_meat_LeanMeat".
+function M.food_word(item)
+	local w = tostring(item):gsub("^Food_T%d+_", ""):gsub("^raw_bad_meat_", ""):gsub("^raw_fruit_", "")
+	return (w:gsub("(%l)(%u)", "%1 %2"):gsub("_", " "))
+end
+
+-- What the card says of its mood and its armour, or nil where that part is off.
+function M.mood_text(b)
+	if not M.happiness or not cares(b) then return nil end
+	if not M.is_happy(b) then return "Content (a treat makes it happy)" end
+	return string.format("Happy, %d min: +%d %% damage and health", math.ceil(b.happy / 60), pct(M.HAPPY_UP))
+end
+function M.armour_text(b)
+	if not M.armour or not cares(b) then return nil end
+	local t = M.tier(b)
+	if not t then return "None" end
+	if (b.plate or 0) <= 0 then return t.name .. ", broken" end
+	return string.format("%s, %d %% left", t.name, math.max(1, pct(b.plate)))
+end
+
+-- What a repair of `b`'s armour costs now (0: it is whole, or it has none).
+function M.repair_price(b)
+	local t = M.tier(b)
+	if not t then return 0 end
+	return math.ceil(t.repair * (1 - (b.plate or 0)) - 1e-6)
+end
+
+-- The card's buttons: {key, text, off, tip}, in two lines (`line`).
+function M.buttons(b, food)
+	local out = {}
+	if M.happiness and cares(b) then
+		out[#out + 1] = { key = "treat", text = "Treat", line = 1, tip = string.format("Costs 1 %s: heals it %d %% and makes it happy for %d min",
+			M.food_word(food), pct(M.TREAT_HEAL), M.HAPPY_S / 60) }
+	end
+	if M.armour and cares(b) then
+		local has, price = M.tier(b), M.repair_price(b)
+		if has then
+			out[#out + 1] = { key = "repair", text = "Repair", line = 1, off = price == 0,
+				tip = price == 0 and "Its armour is whole" or string.format("Costs %d %s", price, has.word) }
+		end
+		for i, t in ipairs(M.TIERS) do
+			out[#out + 1] = { key = "armour." .. i, text = t.name, line = 2, off = i <= (b.armour or 0),
+				tip = string.format("%s armour, for %d %s: takes hits up to %d %% of its health, then needs a repair", t.name, t.price, t.word,
+					pct(t.share)) }
+		end
+	end
+	return out
+end
+
+-- A roster line's three fields, or nil for a beast without either; and back.
+function M.format(b)
+	if (b.happy or 0) <= 0 and not b.armour then return nil end
+	return string.format("%d %d %.4f", math.ceil(b.happy or 0), b.armour or 0, b.armour and b.plate or 0)
+end
+function M.parse(happy, tier, plate)
+	happy, tier, plate = tonumber(happy), tonumber(tier), tonumber(plate)
+	if not (happy and tier and plate) then return nil end
+	local out = {}
+	if happy > 0 then out.happy = math.min(happy, M.HAPPY_S) end
+	if M.TIERS[tier] then out.armour, out.plate = tier, math.max(0, math.min(plate, 1)) end
+	return out
+end
+
+function M.new(env)
+	return setmetatable({ env = env, busy = setmetatable({}, { __mode = "k" }) }, C)
+end
+
+function C:reset()
+	self.last, self.next_save, self.dirty = nil, nil, false
+	self.busy = setmetatable({}, { __mode = "k" })
+end
+
+-- Takes `count` of `item` from the player's bag for `b`, then done(world). Nil, or why not now. The answer comes later;
+-- a beast that is not theirs any more by then: the things go back.
+function C:pay(world, player, account, b, item, word, count, done)
+	local now = self.env.now(world)
+	if now < (self.busy[b] or 0) then return "One moment: your bag is being checked." end
+	self.busy[b] = now + BUSY_S
+	-- emf.take raises an error for an item name the game does not know (a typo in a bait setting, a game update)
+	local called, queued = pcall(emf.take, world, player, item, count, function(w, taken)
+		self.busy[b] = nil
+		if (taken or 0) < count then
+			self.env.tell(w, player, string.format("You need %d %s in your bag.", count, word))
+			return
+		end
+		if not self.env.has(account, b) then
+			pcall(emf.give, w, player, item, count)
+			return
+		end
+		done(w)
+		self.env.save()
+	end)
+	if called and queued then return nil end
+	self.busy[b] = nil
+	return called and "Your bag could not be checked just now; try again." or "The game has no item called " .. tostring(item) .. "."
+end
+
+-- A treat for `b`: nil (the answer comes as a message), or why not.
+function C:treat(world, player, account, b)
+	if not M.happiness then return "Treats are off (the setting Beasts can be happy)." end
+	if not cares(b) then return "A pack beast takes no treats." end
+	if (b.rest or 0) > 0 then return b.name .. " rests: give it a treat when it is up again." end
+	local cur, max
+	if b.entity then cur, max = emf.health(world, b.entity) end
+	local hurt = cur and max and cur > 0 and cur < max
+	if not hurt and (b.happy or 0) > M.HAPPY_S - 60 then return b.name .. " just had a treat." end
+	local food = self.env.bait(species.by_id(b.species)) or M.TREAT
+	return self:pay(world, player, account, b, food, M.food_word(food), 1, function(w)
+		local was = M.is_happy(b)
+		b.happy = M.HAPPY_S
+		if not was then self.env.changed(w, b) end
+		if b.entity then
+			local c, m = emf.health(w, b.entity)
+			if c and m and c > 0 and c < m then
+				emf.attribute_add(w, b.entity, "health", math.min(m - c, math.floor(m * M.TREAT_HEAL + 0.5)))
+			end
+		end
+		self.env.tell(w, player, string.format("%s liked that: happy for %d min.", b.name, M.HAPPY_S / 60))
+	end)
+end
+
+-- Armour of tier `i` for `b`, and a repair: as a treat.
+function C:wear(world, player, account, b, i)
+	if not M.armour then return "Armour is off (the setting Beasts can wear armour)." end
+	if not cares(b) then return "A pack beast wears no armour." end
+	local t = M.TIERS[i]
+	if not t then return "Armour is hide, bone or metal." end
+	if i <= (b.armour or 0) then return string.format("%s wears %s armour already.", b.name, M.TIERS[b.armour].name:lower()) end
+	return self:pay(world, player, account, b, t.item, t.word, t.price, function(w)
+		if i <= (b.armour or 0) then  -- a better one meanwhile
+			pcall(emf.give, w, player, t.item, t.price)
+			return
+		end
+		b.armour, b.plate = i, 1
+		self.env.tell(w, player, string.format("%s wears %s armour now.", b.name, t.name:lower()))
+	end)
+end
+function C:repair(world, player, account, b)
+	local t = M.tier(b)
+	if not t then return b.name .. " wears no armour." end
+	local price = M.repair_price(b)
+	if price == 0 then return b.name .. "'s armour is whole." end
+	return self:pay(world, player, account, b, t.item, t.word, price, function(w)
+		b.plate = 1
+		self.env.tell(w, player, string.format("%s's armour is whole again.", b.name))
+	end)
+end
+
+-- A hit took `change` (negative) from beast entity `id` (entry `e`): its armour gives back what it can.
+function C:absorb(world, id, e, change)
+	local b = e.beast
+	local t = M.tier(b)
+	if not t or change >= 0 or (b.plate or 0) <= 0 then return end
+	local cur, max = emf.health(world, id)
+	if not cur or not max or cur <= 1 or max <= 0 then return end  -- dead, or held up by Second Wind
+	local pool = t.share * max
+	local amount = math.floor(math.min(-change, max - cur, b.plate * pool + 0.5))
+	if amount >= 1 then emf.attribute_add(world, id, "health", amount) end
+	b.plate = b.plate - amount / pool
+	if b.plate * pool < 1 then
+		b.plate = 0
+		local owner = self.env.owner(world, e.account)
+		if owner then self.env.tell(world, owner, string.format("%s's armour is broken: Repair it on its card.", b.name)) end
+	end
+	self.dirty = true
+end
+
+-- Every server step (it works once a second): the happy time runs while the owner is in the world.
+function C:step(world)
+	local now = self.env.now(world)
+	local dt = self.last and now - self.last or 0
+	if self.last and dt >= 0 and dt < 1 then return end
+	self.last = now
+	if dt > 0 and M.happiness then
+		for _, account in ipairs(self.env.accounts()) do
+			local here  -- asked once, and only for a player with a happy beast
+			for _, b in ipairs(self.env.list(account)) do
+				if (b.happy or 0) > 0 then
+					if here == nil then here = self.env.owner(world, account) ~= nil end
+					if here then
+						b.happy = math.max(0, b.happy - dt)
+						self.dirty = true
+						if b.happy == 0 then
+							b.happy = nil
+							self.env.changed(world, b)
+						end
+					end
+				end
+			end
+		end
+	end
+	self.next_save = self.next_save or now + SAVE_S
+	if self.dirty and now >= self.next_save then
+		self.dirty, self.next_save = false, now + SAVE_S
+		self.env.save()
+	end
+end
+
+return M

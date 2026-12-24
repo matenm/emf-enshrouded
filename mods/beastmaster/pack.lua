@@ -23,6 +23,7 @@ local aside_mod = require("aside")
 local beside_mod = require("beside")
 local talents = require("talents")
 local nature = require("nature")
+local care = require("care")
 local fight_mod = require("fight")
 local threat_mod = require("threat")
 local idle_mod = require("idle")
@@ -77,6 +78,7 @@ function M.new(env)
 		tell = env.tell,
 		owner = function(world, account) return p:owner(world, account) end,
 		strike = function(world, e, id, target, amount) p:strike(world, e, id, target, amount) end,
+		absorb = env.absorb,
 	})
 	p.idle = idle_mod.new({
 		now = env.now,
@@ -404,7 +406,7 @@ end
 -- beast_health factor; 1 when nil).
 function M.health_mul(beast, pace, health)
 	local role_health = species.role(species.by_id(beast.species))
-	return role_health * loyalty.factor(loyalty.level(beast.points, pace)) * talents.health(beast) * nature.health(beast) * (health or 1)
+	return role_health * loyalty.factor(loyalty.level(beast.points, pace)) * talents.health(beast) * nature.health(beast) * care.health(beast) * (health or 1)
 end
 
 -- A beast out as strong as its role, loyalty and talents: its health through the health watch (on_spawn with the
@@ -427,7 +429,7 @@ function P:strengthen(world, id, beast)
 	end
 	local dm = base.damage and world:get("DamageMod", id)
 	if dm and dm.dataStorage then
-		base.full = base.damage * role_damage * f * talents.damage(beast) * damage
+		base.full = base.damage * role_damage * f * talents.damage(beast) * care.damage(beast) * damage
 		base.wrote = base.full * nature.damage(beast, self:situation(world, id, beast))
 		dm.dataStorage[3] = base.wrote
 	end

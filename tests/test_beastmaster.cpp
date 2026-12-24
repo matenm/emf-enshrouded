@@ -24,6 +24,8 @@ std::vector<uint8_t> guid_bytes(const std::string& text) {
 // Natures are rolled at random: off (`natures`) unless a test turns them on.
 std::map<std::string, std::string> no_natures(std::map<std::string, std::string> settings) {
     settings.emplace("natures", "false");
+    settings.emplace("happiness", "false");  // treats and armour the same
+    settings.emplace("armour", "false");
     return settings;
 }
 
@@ -9405,4 +9407,224 @@ TEST_CASE("nature: the window in the game's look has the nature, the quirks and 
     const std::string s = b.look();
     CAPTURE(s);
     CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,retrain=Retrain~,S=Talents,"));
+}
+
+// ---- treats, happiness and armour (care.lua) ----
+namespace {
+const std::map<std::string, std::string> kCare = {{"happiness", "1"}, {"armour", "1"}, {"beast_health", "100"}, {"beast_damage", "100"}};
+constexpr uint32_t kFur = 0x4d0a0011, kBones = 0x4d0a0012, kIron = 0x4d0a0013;
+struct CareRig : BeastRig {
+    explicit CareRig(const std::map<std::string, std::string>& settings = kCare) : BeastRig(settings) {
+        r.fake.item_names[kLeanMeat] = "Food_T1_raw_bad_meat_LeanMeat";
+        r.fake.item_names[kFur] = "Material_T1_Dried_Fur";
+        r.fake.item_names[kBones] = "Material_T1_Bones";
+        r.fake.item_names[kIron] = "Material_T4_Iron_Bar";
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+    }
+    void wolf() {
+        reply("beastmaster.give wolf");
+        next_beast(*this, 1234);
+        REQUIRE(reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+        seconds(1);
+        r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+        r.fake.attrs[{1234, EMF_ATTR_MAX_HEALTH}] = 100;
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+    }
+    // the last thing asked from the bag is answered: all of it was there, or nothing
+    void paid(uint32_t item, uint32_t count, bool there = true) {
+        REQUIRE_FALSE(r.fake.takes.empty());
+        const EmfItemsRequest t = r.fake.takes.back();
+        CHECK(t.item == item);
+        CHECK(t.count == count);
+        t.cb(kServer, t.entity, t.item, t.count, there ? t.count : 0, t.user);
+        seconds(1);
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+    }
+    // a hit that took `loss` from the wolf; its health after it and what its armour gave back
+    int hit(int loss) {
+        creature(*this, 900, 0, 8, kSkeletonFoe);
+        r.fake.attrs[{1234, EMF_ATTR_HEALTH}] -= loss;
+        auto e = hit_event(900, 1234);
+        const int32_t change = -loss;
+        std::memcpy(&e[offsetof(ecs::HitEvent, healthChange)], &change, 4);
+        deliver(r.fake, "HitEvent", e);
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+        return static_cast<int>(r.fake.attrs[{1234, EMF_ATTR_HEALTH}]);
+    }
+};
+}  // namespace
+
+TEST_CASE("care: a treat costs its bait, heals 25 %, gives 5 % for 30 minutes; a second one starts the time again; the time is kept") {
+    CareRig b;
+    b.wolf();
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 40;
+    const double plain = now_of<ecs::DamageMod>(b, 1234).dataStorage[2];
+    b.reply("beastmaster.treat Wolf");
+    CHECK(says(b.reply("beastmaster.treat Wolf"), "your bag is being checked"));  // not paid twice
+    CHECK(b.r.fake.takes.size() == 1u);
+    b.paid(kLeanMeat, 1);
+    CHECK(b.noted("Wolf liked that: happy for 30 min."));
+    CHECK(b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] >= 65);
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(plain * 1.05));
+    CHECK(says(b.saved(), "h 0x00000000000000aa 1800 0 0.0000 Wolf"));
+    CHECK(says(b.reply("beastmaster.talents Wolf"), "Happy, 30 min: +5 % damage and health"));
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    CHECK(says(b.reply("beastmaster.treat Wolf"), "Wolf just had a treat."));
+    b.seconds(61);
+    CHECK(std::regex_search(b.saved(), std::regex("h 0x00000000000000aa 17[0-9][0-9] 0 0.0000 Wolf")));
+    b.reply("beastmaster.treat Wolf");
+    b.paid(kLeanMeat, 1);
+    CHECK(says(b.saved(), "h 0x00000000000000aa 1800 0 0.0000 Wolf"));
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(plain * 1.05));  // not twice
+}
+
+TEST_CASE("care: happiness runs out by itself, and a beast is then as strong as before; with no bait in the bag nothing happens") {
+    CareRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Wolf\nh 0x00000000000000aa 5 0 0.0000 Wolf\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    next_beast(b, 1234);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    b.seconds(1);
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(1.15 * 1.05));
+    b.seconds(6);
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(1.15));
+    CHECK(says(b.reply("beastmaster.talents Wolf"), "Content (a treat makes it happy)"));
+    b.reply("beastmaster.treat Wolf");
+    b.paid(kLeanMeat, 1, false);
+    CHECK(b.noted("You need 1 Lean Meat in your bag."));
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(1.15));
+}
+
+TEST_CASE("care: armour takes hits until it is worn through, a repair costs by the wear; a killing blow still kills") {
+    CareRig b;
+    b.wolf();
+    CHECK(says(b.reply("beastmaster.repair Wolf"), "Wolf wears no armour."));
+    CHECK(b.hit(10) == 90);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    b.reply("beastmaster.armour bone Wolf");
+    b.paid(kBones, 20);
+    CHECK(b.noted("Wolf wears bone armour now."));
+    CHECK(says(b.reply("beastmaster.armour hide Wolf"), "Wolf wears bone armour already."));
+    CHECK(says(b.reply("beastmaster.repair Wolf"), "Wolf's armour is whole."));
+    CHECK(b.hit(10) == 100);  // 10 of its 25
+    CHECK(b.hit(30) == 85);   // the last 15
+    CHECK(b.noted("Wolf's armour is broken: Repair it on its card."));
+    CHECK(b.hit(10) == 75);
+    CHECK(says(b.reply("beastmaster.talents Wolf"), "Armour: Bone, broken"));
+    b.reply("beastmaster.repair Wolf");
+    b.paid(kBones, 6);
+    CHECK(says(b.saved(), "h 0x00000000000000aa 0 2 1.0000 Wolf"));
+    CHECK(b.hit(5) == 75);
+    b.reply("beastmaster.repair Wolf");  // a fifth worn: 2 of 6
+    b.paid(kBones, 2);
+    CHECK(b.hit(75) == 0);  // no health left: armour gives nothing back
+}
+
+TEST_CASE("care: armour rests while Guard holds a beast's health, and Second Wind's last health point is not armour's") {
+    CareRig b;
+    b.wolf();
+    b.reply("beastmaster.loyalty Wolf 5");
+    at_stable(b);
+    b.reply("beastmaster.talent Wolf guard");
+    b.reply("beastmaster.armour metal Wolf");
+    b.paid(kIron, 10);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    CHECK(b.hit(20) == 100);  // Guard's, healed once
+    b.reply("beastmaster.repair Wolf");
+    CHECK(b.r.fake.takes.size() == 1u);  // the armour is whole
+    b.seconds(5);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    CHECK(b.hit(99) == 1);
+}
+
+TEST_CASE("care: a beast released before the bag answers gives the things back; a pack beast takes neither; off, nothing shows or acts") {
+    {
+        CareRig b;
+        b.reply("beastmaster.give wolf");
+        at_stable(b);
+        b.reply("beastmaster.armour hide Wolf");
+        b.reply("beastmaster.release Wolf");
+        b.reply("beastmaster.release Wolf");
+        const size_t gives = b.r.fake.gives.size();
+        b.paid(kFur, 10);
+        REQUIRE(b.r.fake.gives.size() == gives + 1);
+        CHECK(b.r.fake.gives.back().count == 10u);
+        write(b.data, "b 0x00000000000000aa packllama 0 0 Llama\n");
+        b.r.fake.session = 2;
+        fire_load(1);
+        b.seconds(1);
+        CHECK(says(b.reply("beastmaster.treat Llama"), "A pack beast takes no treats."));
+        CHECK(says(b.reply("beastmaster.armour hide Llama"), "A pack beast wears no armour."));
+        CHECK(says(b.reply("beastmaster.armour gold Llama"), "armour"));
+    }
+    CareRig b({{"beast_health", "100"}, {"beast_damage", "100"}});
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Wolf\nh 0x00000000000000aa 900 3 0.5000 Wolf\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    next_beast(b, 1234);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    b.seconds(1);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    b.r.fake.attrs[{1234, EMF_ATTR_MAX_HEALTH}] = 100;
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(1.15));
+    CHECK(b.hit(10) == 90);
+    CHECK(says(b.reply("beastmaster.treat Wolf"), "Treats are off"));
+    CHECK_FALSE(says(b.reply("beastmaster.talents Wolf"), "Armour"));
+    b.reply("beastmaster.mode passive");
+    b.seconds(1);
+    CHECK(says(b.saved(), "h 0x00000000000000aa 900 3 0.5000 Wolf"));  // kept
+}
+
+TEST_CASE("care: Feed at your own beast is a treat; the beast line says happy") {
+    CareRig b;
+    b.wolf();
+    b.look(1, 0, 10.5, 0, 0);
+    place(b.r.fake, 1234, 0, 10, 5);
+    b.seconds(1);
+    b.reply("beastmaster.feed");
+    b.paid(kLeanMeat, 1);
+    CHECK(b.noted("Wolf liked that"));
+    b.seconds(1);
+    CHECK(b.hud("out").find("Wolf (out, happy)") != std::string::npos);
+}
+
+TEST_CASE("care: a joined player's Treat is paid from their own bag") {
+    std::map<std::string, std::string> on = kCare;
+    LookRig b(true, on);
+    b.r.fake.net_peer_version = 1;
+    b.r.fake.item_names[kLeanMeat] = "Food_T1_raw_bad_meat_LeanMeat";
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    joined_at_stable(b);
+    relay_down(b, 2);
+    b.look("ev click beast.Tusk");
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    CHECK(kiln_has(b.look(), "treat=Treat"));
+    b.look("ev click treat");
+    relay_up(b, 2, 0xBB);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    REQUIRE(b.r.fake.takes.size() == 1u);
+    CHECK(b.r.fake.takes.back().entity == 2u);
+}
+
+TEST_CASE("care: the card has the mood, the armour and their buttons; Treat pays from the bag") {
+    LookRig b(false, kCare);
+    b.r.fake.item_names[kLeanMeat] = "Food_T1_raw_bad_meat_LeanMeat";
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    b.look("ev click beast.Fang");
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "-=Mood,-=Armour,treat=Treat,armour.1=Hide,armour.2=Bone>,armour.3=Metal>,S=Talents,"));
+    b.look("ev click treat");
+    REQUIRE(b.r.fake.takes.size() == 1u);
+    const EmfItemsRequest t = b.r.fake.takes.back();
+    t.cb(kServer, t.entity, t.item, t.count, 1, t.user);
+    b.seconds(2);
+    CHECK(b.noted("Fang liked that"));
 }

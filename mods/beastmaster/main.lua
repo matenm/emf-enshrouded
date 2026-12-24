@@ -17,6 +17,7 @@ local training_mod = require("training")
 local grounds_mod = require("grounds")
 local window_mod = require("beasts_window")
 local nature = require("nature")
+local care = require("care")
 local talents = require("talents")
 local wire = require("wire")
 local remote_mod = require("remote")
@@ -31,6 +32,7 @@ emf.emits({ "StartGuardingEvent" })
 local beasts = roster.new()  -- every player's collection, kept with the world
 local loaded = false          -- the world's data has arrived (saving before that could overwrite it)
 local last_hit = {}           -- player entity -> {id, at}: what hit them last (attack's choice without a crosshair target)
+local looks_after             -- treats and armour (care.lua, made below)
 local taming                  -- the taming channels (made below; reset with each world)
 local window                  -- the Beasts window (made below)
 local on_first_stable         -- the world's first stable was found or marked (made below)
@@ -116,6 +118,7 @@ bag = require("bag").new({
 	save = function() save() end,
 })
 local pack = pack_mod.new({
+	absorb = function(world, id, e, change) looks_after:absorb(world, id, e, change) end,
 	bag = bag,
 	animal = function(world, id) return tame_mod.species_of(world, id) ~= nil end,  -- a wild animal (Hunter)
 	census = census,
@@ -235,6 +238,8 @@ emf.on_world_data(function(world, text)
 	training:load(text)
 	bag:load(text)
 	give_natures()
+	care.follow(setting)
+	looks_after:reset()
 	window:reset()
 	if remote then remote:reset() end
 	release_asked = {}
@@ -380,6 +385,34 @@ function stable_do.reset_talents(world, account, b)
 		plural(talents.points(b, setting("loyalty_pace")), "point"))
 end
 
+-- Treats and armour (care.lua); `key`: "treat", "repair" or "armour.<tier>". Nil: the answer comes as a message.
+looks_after = care.new({
+	setting = setting,
+	now = now,
+	tell = tell,
+	owner = function(world, account) return pack:owner(world, account) end,
+	accounts = function() return beasts:accounts() end,
+	list = function(account) return beasts:list(account) end,
+	has = function(account, b)
+		for _, x in ipairs(beasts:list(account)) do
+			if x == b then return true end
+		end
+		return false
+	end,
+	save = function() save() end,
+	changed = function(world, b) pack:retalent(world, b) end,
+	bait = function(sp) return sp and taming:bait(sp) end,
+})
+function stable_do.treat_food(b)
+	local sp = species.by_id(b.species)
+	return sp and taming:bait(sp) or care.TREAT
+end
+function stable_do.care(world, player, account, b, key)
+	if key == "treat" then return looks_after:treat(world, player, account, b) end
+	if key == "repair" then return looks_after:repair(world, player, account, b) end
+	return looks_after:wear(world, player, account, b, tonumber(key:match("%d+")))
+end
+
 -- Why `b` cannot be retrained now, or nil.
 function stable_do.retrain_refused(b)
 	if not nature.text(b) then return b.name .. " has no nature." end
@@ -421,6 +454,8 @@ local window_env = {
 	reset_talents = stable_do.reset_talents,
 	retrain = stable_do.retrain,
 	retrain_refused = stable_do.retrain_refused,
+	care = function(world, account, player, b, key) return stable_do.care(world, player, account, b, key) end,
+	treat_food = function(b) return stable_do.treat_food(b) end,
 	can_train = function() return #training:grounds() > 0 end,
 	pack = function(world, player, account) return actions.pack(world, player, account) end,
 	train = function(world, account, player, b) return actions.train(world, player, account, b.name) end,
@@ -564,6 +599,11 @@ function actions.tame(world, player)
 end
 
 function actions.feed(world, player)
+	-- your own beast under the crosshair gets a treat
+	local account = world:account(player)
+	local own = account and care.happiness and not taming.channels[player] and aim.pick(world, player, setting("tame_range_m"),
+		function(id) return pack.ids[id] ~= nil and pack.ids[id].account == account end, nil, creatures_now(world))
+	if own then return looks_after:treat(world, player, account, pack.ids[own].beast) or "You look for a treat." end
 	local full = collection_full(world, player)
 	if full then return full end
 	return taming:feed(world, player)
@@ -1042,6 +1082,29 @@ stable_command("release", "<name or number>: let a beast go for good (at a stabl
 		return string.format("Type the same command again within %d s to let %s go for good.", CHAT_CONFIRM_S, b.name)
 	end)
 
+-- Treats and armour by chat, anywhere (the card has them at a stable).
+local function care_command(word, help, key_of)
+	command(word, help, function(world, args)
+		local player, account = who(world)
+		local key, first = key_of(args)
+		local b = account and beasts:find(account, table.concat(args, " ", first))
+		if not b then
+			emf.reply(account and NO_BEAST or "Your account is not known yet.")
+			return
+		end
+		emf.reply(stable_do.care(world, player, account, b, key) or "You look in your bag.")
+	end)
+end
+care_command("treat", "<name or number>: give your beast a treat (its kind's bait): it heals and is happy for 30 min",
+	function() return "treat", 1 end)
+care_command("repair", "<name or number>: repair your beast's armour", function() return "repair", 1 end)
+care_command("armour", "<hide|bone|metal> <name or number>: armour for your beast, for materials from your bag", function(args)
+	for i, t in ipairs(care.TIERS) do
+		if t.name:lower() == tostring(args[1]):lower() then return "armour." .. i, 2 end
+	end
+	return "armour.0", 2
+end)
+
 stable_command("retrain", "<name or number>: a new nature for one loyalty, once a day (at a stable; type it twice)",
 	function(world, player, account, b)
 		local why = stable_do.retrain_refused(b)
@@ -1064,6 +1127,8 @@ local function reply_talents(b)
 	for _, t in ipairs(talents.LIST) do emf.reply(talents.row_text(b, t)) end
 	if nature.text(b) then emf.reply(nature.text(b)) end
 	for _, q in ipairs(nature.quirk_texts(b)) do emf.reply(q) end
+	if care.mood_text(b) then emf.reply(care.mood_text(b)) end
+	if care.armour_text(b) then emf.reply("Armour: " .. care.armour_text(b)) end
 end
 
 command("talents", "<name or number> [reset]: a beast's talents; reset (at a stable): every point back, free",
@@ -1410,6 +1475,11 @@ end
 
 -- beast_health and beast_damage are live: the beasts out and at home follow at the next step
 emf.on_setting_changed(function(key)
+	if key == "armour" then care.follow(setting) end
+	if key == "happiness" then
+		care.follow(setting)
+		pack:strength_changed()
+	end
 	if key == "natures" then
 		give_natures()
 		pack:strength_changed()
@@ -1467,6 +1537,7 @@ emf.on_tick(function(world)
 	run("pack", pack.step, pack, world)
 	run("bag", bag.step, bag, world)
 	run("markers", markers.step, markers, world, pack.present, pack.ids, stables.stables)
+	run("care", looks_after.step, looks_after, world)
 	run("home", home.step, home, world)
 	run("trainees", trainees.step, trainees, world)
 	run("training", training.step, training, world)

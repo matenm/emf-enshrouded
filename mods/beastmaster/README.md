@@ -268,6 +268,27 @@ on the card (or `/beastmaster retrain <name or number>` at a stable), clicked tw
 loyalty, at most once a day; its quirks stay. Pack beasts have neither. The setting **Beasts have a nature and quirks**
 turns all of it off. The numbers are in two tables at the top of `nature.lua`.
 
+## Treats, happiness and armour (1.28.0)
+
+Nothing here ever makes a beast weaker than it is without it.
+
+- **Treat** on a beast's card (or Feed while you look at your own beast, or `/beastmaster treat <name or number>`) costs
+  one of the food its kind is tamed with, Lean Meat for a kind without a bait. It heals the beast 25 % and makes it
+  **happy** for 30 minutes of play: +5 % damage and health. Another treat starts the 30 minutes again. The beast line says
+  who is happy. A beast that is not happy is content: as strong as ever.
+- **Armour** takes hits before the beast's health does, until it is worn through; **Repair** makes it whole for a part of
+  the price, by how worn it is. A blow bigger than the beast's health still kills it. It stays on when the beast falls.
+  It does not show on the beast yet.
+
+| Armour | Takes | Price | Repair, at most |
+|---|---|---|---|
+| Hide | 15 % of its health | 10 Dried Fur | 3 |
+| Bone | 25 % | 20 Bones | 6 |
+| Metal | 35 % | 10 Iron Bars | 3 |
+
+All of it is paid from your bag. Pack beasts take neither. The settings **Beasts can be happy (treats)** and **Beasts can
+wear armour** turn each off. The numbers are at the top of `care.lua`.
+
 **The beast's tab** shows the beast under its name, slowly turning (a picture EMF draws from your own game, see Good to
 know), then its kind and level (yours), its loyalty and the kills to the next, what its role, loyalty and
 talents make of its health, damage and speed ("Health x1.32, damage x1.27, speed x1.08"), whether it is out, at home or
@@ -447,6 +468,9 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |
 | `/beastmaster talent <name or number> <talent>` | within 10 m of a stable: spend a talent point (strength, toughness, swiftness, second wind, ambush, guard, menace or taunt) |
 | `/beastmaster talents <name or number> reset` | within 10 m of a stable: every talent point back, free |
+| `/beastmaster treat <name or number>` | a treat from your bag: it heals and is happy for 30 min |
+| `/beastmaster armour <hide, bone or metal> <name or number>` | armour for materials from your bag |
+| `/beastmaster repair <name or number>` | makes its armour whole |
 | `/beastmaster retrain <name or number>` | within 10 m of a stable, typed twice: another nature for one loyalty, once a day |
 | `/beastmaster rename <name or number> <new name>` | rename a beast (1-20 characters, not a name your collection has) |
 | `/beastmaster train <name or number>` | send a beast that is not out to the nearest Training Grounds with room; no name: where your beasts train |
@@ -502,6 +526,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beast health (`beast_health`) | 150 % | every beast's health against its kind's own (its role, loyalty and talents on top); applies at once to the beasts out and (1.20.1) the beasts at home (1.20.0; before: 100 %) |
 | Beast damage (`beast_damage`) | 125 % | the same for the damage they deal (1.20.0; before: 100 %) |
 | Beasts have a nature and quirks (`natures`) | on | off: they change nothing and are not shown; what a beast has is kept (1.27.0) |
+| Beasts can be happy (`happiness`) | on | off: no treats, nothing of it is shown (1.28.0) |
+| Beasts can wear armour (`armour`) | on | off: armour does nothing and is not shown; what a beast wears is kept (1.28.0) |
 | Loyalty grows (`loyalty_pace`) | 1x | 2x: half the kills per loyalty |
 | Training gives (`training_points`) | 3 | loyalty points a game day for a beast at a Training Grounds (0-12) |
 | Beasts a Training Grounds holds (`training_room`) | 2 | 1-4, all players together |

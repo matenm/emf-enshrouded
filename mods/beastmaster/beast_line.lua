@@ -1,6 +1,8 @@
 -- The beast line at the bottom left ("Beasts (defending): Wolf (out), Bear (rests 1:20)"): its parts, made on the
 -- server, and its text, drawn by the host's game or by a joined player's game (which counts the rests down itself:
 -- the server sends the line only when it changed, remote.lua).
+local care = require("care")
+
 local M = {}
 
 local DRIFT_S = 2  -- s: a rest whose end moved more than this since the line was sent sends it again
@@ -20,7 +22,7 @@ function M.parts(list, why, post_of)
 		elseif b.out then
 			local post = not why and post_of and post_of(b) or nil
 			parts[#parts + 1] = { name = b.name, state = why and "aside" or "out", why = M.WHY[why] and why or nil,
-				post = M.POSTS[post] and post or nil }
+				post = M.POSTS[post] and post or nil, happy = care.is_happy(b) or nil }
 		end
 	end
 	return parts
@@ -44,7 +46,7 @@ function M.text(head, parts, elapsed)
 			local why = M.WHY[p.why]
 			shown[#shown + 1] = p.name .. (why and " (aside, " .. why .. ")" or " (aside)")
 		else
-			shown[#shown + 1] = p.name .. " (" .. (M.POSTS[p.post] or "out") .. ")"
+			shown[#shown + 1] = p.name .. " (" .. (M.POSTS[p.post] or "out") .. (p.happy and ", happy)" or ")")
 		end
 	end
 	return #shown > 0 and (head .. table.concat(shown, ", ")) or ""
@@ -53,7 +55,7 @@ end
 -- What was sent at `now`, to compare the next line with.
 function M.snapshot(head, parts, now)
 	local s = { head = head, parts = {} }
-	for i, p in ipairs(parts) do s.parts[i] = { name = p.name, state = p.state, why = p.why, post = p.post, ends = p.rest and now + p.rest } end
+	for i, p in ipairs(parts) do s.parts[i] = { name = p.name, state = p.state, why = p.why, post = p.post, happy = p.happy, ends = p.rest and now + p.rest } end
 	return s
 end
 
@@ -63,7 +65,7 @@ function M.changed(sent, head, parts, now)
 	if not sent or sent.head ~= head or #sent.parts ~= #parts then return true end
 	for i, p in ipairs(parts) do
 		local q = sent.parts[i]
-		if q.name ~= p.name or q.state ~= p.state or q.why ~= p.why or q.post ~= p.post then return true end
+		if q.name ~= p.name or q.state ~= p.state or q.why ~= p.why or q.post ~= p.post or q.happy ~= p.happy then return true end
 		if p.rest and (not q.ends or math.abs(now + p.rest - q.ends) > DRIFT_S) then return true end
 	end
 	return false

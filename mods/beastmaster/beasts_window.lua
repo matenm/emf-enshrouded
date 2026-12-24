@@ -19,6 +19,7 @@
 local species = require("species")
 local loyalty = require("loyalty")
 local nature = require("nature")
+local care = require("care")
 local slots = require("slots")
 local talents = require("talents")
 local threat = require("threat")
@@ -256,8 +257,8 @@ function W:facts(world, b)
 		out.loyalty_tip = "A kill is a hostile creature it hit that dies within 30 s"
 	end
 	local health, damage = pack_mod.strength(env.setting)
-	out.strength = string.format("Health x%.2f, damage x%.2f, speed x%.2f", role_health * f * talents.health(b) * nature.health(b) * health,
-		role_damage * f * talents.damage(b) * nature.damage(b) * damage, talents.speed(b) * nature.speed(b))
+	out.strength = string.format("Health x%.2f, damage x%.2f, speed x%.2f", role_health * f * talents.health(b) * nature.health(b) * care.health(b) * health,
+		role_damage * f * talents.damage(b) * nature.damage(b) * care.damage(b) * damage, talents.speed(b) * nature.speed(b))
 	out.strength_tip = "Its role, loyalty, talents and nature together, with the Beast health and Beast damage settings"
 	if not env.setting("threat") then
 		out.threat = "Draws no monsters (Beasts draw monsters is off)"
@@ -278,6 +279,8 @@ function W:facts(world, b)
 				or wait > 0 and "Once a day: it was retrained less than a day ago"
 				or string.format("A new nature; it goes back to loyalty %d (click twice)", lvl - 1) }
 	end
+	out.mood, out.armour = care.mood_text(b), care.armour_text(b)
+	out.care = env.care and care.buttons(b, env.treat_food(b)) or {}
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
 	out.talents = {}
 	local left = talents.left(b, pace)
@@ -316,6 +319,13 @@ function W:beast_rows(world, rows, b)
 		end
 	end
 	for _, q in ipairs(f.quirks) do rows[#rows + 1] = { text = q, tooltip = "A quirk" } end
+	if f.mood then rows[#rows + 1] = { text = f.mood, tooltip = "Its mood" } end
+	if f.armour then rows[#rows + 1] = { text = "Armour: " .. f.armour } end
+	local line
+	for _, a in ipairs(f.care) do
+		rows[#rows + 1] = { button = a.key, text = a.text, disabled = a.off or nil, tooltip = a.tip, same_line = a.line == line or nil }
+		line = a.line
+	end
 	rows[#rows + 1] = { separator = true }
 	rows[#rows + 1] = { heading = f.talents_head }
 	for _, t in ipairs(f.talents) do
@@ -461,7 +471,9 @@ function W:model(world)
 			talents_head = f.talents_head, talents = {}, reset_off = f.reset_off }
 		if f.nature then card.lines[#card.lines + 1] = { k = "Nature", v = f.nature } end
 		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = "Quirk", v = q } end
-		card.retrain = f.retrain
+		if f.mood then card.lines[#card.lines + 1] = { k = "Mood", v = f.mood } end
+		if f.armour then card.lines[#card.lines + 1] = { k = "Armour", v = f.armour } end
+		card.retrain, card.care = f.retrain, #f.care > 0 and f.care or nil
 		for i, t in ipairs(f.talents) do
 			-- "Strength 0/5" on the card, the whole line ("...: +4 % damage a point") when pointed at
 			card.talents[i] = { key = t.key, text = t.text:match("^[^:(]+"):gsub("%s+$", ""), off = t.off, tip = t.text }
@@ -646,6 +658,9 @@ function W:on_event(world, ev)
 		self:release(world, sel)
 	elseif sel and key == "retrain" and self.env.retrain then
 		self:retrain(world, sel)
+	elseif sel and self.env.care and (key == "treat" or key == "repair" or key:match("^armour%.%d$")) then
+		self.confirm = nil
+		self.note = self.env.care(world, self.account, self.player, sel, key)
 	elseif sel and key == "train" and self.env.train then
 		self.confirm = nil
 		self.note = self.env.train(world, self.account, self.player, sel)

@@ -12,7 +12,8 @@
 -- back while the entity still has the floor written last (the game gives ids out again: a creature that got the id has
 -- its own), and nothing more is kept for it.
 -- M.new(env) where env has: now(world), tell(world, player, text), owner(world, account) (the owner's entity or nil),
--- strike(world, e, id, target, amount) (Ambush's bonus as a hit from beast entity `id` of entry `e`).
+-- strike(world, e, id, target, amount) (Ambush's bonus as a hit from beast entity `id` of entry `e`), and optionally
+-- absorb(world, id, e, change) (a hit its armour may take, care.lua: not while Guard holds its health).
 local talents = require("talents")
 
 local M = {}
@@ -120,7 +121,11 @@ function F:on_hit(world, source, target, change, src_e, tgt_e, credited)
 	if source == target then return end
 	local now = self.env.now(world)
 	if src_e then self:touch(world, source, src_e.beast, now, 0) end
-	if tgt_e then self:touch(world, target, tgt_e.beast, now, change) end
+	if tgt_e then
+		self:touch(world, target, tgt_e.beast, now, change)
+		local g = self.guard[target]
+		if self.env.absorb and not (g and now < g.until_s) then self.env.absorb(world, target, tgt_e, change) end
+	end
 	if not (src_e and self.ambush[source]) or change >= 0 or not foe(world, target) then return end
 	self.ambush[source] = nil
 	if credited then return end  -- the foe dies by its owner's hit already
