@@ -7320,6 +7320,17 @@ TEST_CASE("beastmaster: beastmaster.as runs a player's word as that player from 
     CHECK(b.reply("beastmaster.list", 2, 0xBB).find("2. ") == std::string::npos);
 }
 
+TEST_CASE("beastmaster net: the host's own beast line goes when they join a server without Beastmaster") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 80 0 Grey\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    REQUIRE(b.hud("out").find("Grey (rests") != std::string::npos);
+    client_steps(b, 181 + 60);  // the server's Beastmaster never answers here
+    CHECK(b.hud("out").empty());
+}
+
 TEST_CASE("beastmaster net: beastmaster.as #k open opens a joined player's Beasts window on their game") {
     BeastRig b({}, true);
     b.r.fake.net_peer_version = 1;

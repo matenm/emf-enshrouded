@@ -1601,7 +1601,9 @@ local function update_hud(world)
 	tell_natures(world)
 	local account = world:account(emf.local_player())
 	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:posted(b) end) or {}
-	emf.hud("out", beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0), "bottom_left")
+	local line = beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0)
+	emf.hud("out", line, "bottom_left")
+	client.drawn = line  -- in someone else's game this line goes (client.lua)
 	window:refresh(world)
 	remote:step(world)
 	publish(world)  -- the shared wheel shows what the other class mod's key opens with
