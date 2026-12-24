@@ -38,6 +38,8 @@
 -- stable.lua S:homes()), present() (account -> player entity, nil before the first check), log(text), on_spawn(world,
 -- id, sp, health_mul) (optional: the health watch), tell(world, player, text) and gain(world, account, beast) (a
 -- loyalty point; both optional: a pet then only settles the beast).
+-- env.elsewhere(b) (optional): it lives at another place now (the Breeding Den's). env.grown(b) (optional): a young
+-- one's part of its grown size.
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
 -- Training Grounds). env.others(id) (optional): an entity another place module shows (its sweep leaves it alone).
 -- env.creatures(world) and env.creatures_ready() (optional, census.lua's): the creatures its sweep looks at, once a
@@ -349,7 +351,8 @@ function H:show(world, b, account, owner, h, spot, now)
 	local sp = species.by_id(b.species)
 	if not sp then return nil end
 	local x, y, z = spot_at(self.p, h, spot)
-	local id = emf.spawn(world, sp.template, x, y, z, loyalty.spawn_size(sp, b.points, self.env.setting("loyalty_pace")))
+	local id = emf.spawn(world, sp.template, x, y, z, loyalty.spawn_size(sp, b.points, self.env.setting("loyalty_pace"),
+		self.env.grown and self.env.grown(b)))
 	if not id or id == 0 then
 		self:refuse(sp, "the game refused the spawn" .. (sp.pack and (" (its pack: " .. sp.pack .. ")") or ""), now)
 		return nil
@@ -390,7 +393,7 @@ end
 
 -- Whether beast `b` may be shown now.
 function H:allowed(b, now)
-	if not self.p.belongs(b) then return false end
+	if not self.p.belongs(b) or (self.env.elsewhere and self.env.elsewhere(b)) then return false end
 	local sp = species.by_id(b.species)
 	if not sp or sp.carrier or now < (self.refused[sp.id] or 0) then return false end  -- a pack beast waits unseen
 	return now >= (self.back_at[b] or 0)

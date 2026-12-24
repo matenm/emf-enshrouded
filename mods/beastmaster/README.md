@@ -196,6 +196,28 @@ brings it back).
   beasts back to the stable.
 - `/beastmaster train` with no name says where your beasts train and how far they are to the next point.
 
+## Breeding and the Breeding Den (1.30.0, with the beasts pack 2.4.0)
+
+The beasts pack's **Breeding Den** (crafted at the Workbench, placed in your base like the Stable) is where two of your
+beasts can have a young one. E at it opens the Beasts window: select a beast, click **Pair**, then its partner (or
+`/beastmaster pair Rex with Luna`).
+
+- **Who:** two beasts of one family (a wolf and a white wolf, not a wolf and a fox), both at loyalty 5 or more and at
+  home, for 3 treats each. There is no male or female.
+- **When:** the young one is born after a game day (24 game hours) with you in the world, wherever you are. The pair
+  stays at the Den until then; **Part** ends the pair, the treats are gone. A Den holds one pair and two young ones.
+- **It needs a place** in your stable like any other beast; with none free it waits. Its parents then rest from pairing
+  for three game days.
+- **What it inherits:** the kind and coat of one parent, half and half, and 1 time in 20 another coat of the family. Its
+  nature is a parent's 7 times in 10. Each quirk of its parents comes along half the time, two at most, and a good one
+  before a bad one.
+- **It grows** at the Den for two game days: half size at first, then bigger in steps. You can pet it and give it treats,
+  not call it. Grown, it starts at loyalty 2 and is a beast like the others.
+- Its card names its parents; point at them for its grandparents.
+- A Den taken down ends its pair, and its young ones grow up in the stable.
+
+The settings **Beasts can breed**, **A young one is born after** and **It is grown after** are in the group Breeding.
+
 ## The pack beasts: llama, camel and mule (with the wilds pack and EMF's Lua 1.42)
 
 A llama (or a camel, or a mule) that carries your things. It follows you like your beasts but never fights: it is
@@ -489,6 +511,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster repair <name or number>` | makes its armour whole |
 | `/beastmaster retrain <name or number>` | within 10 m of a stable, typed twice: another nature for one loyalty, once a day |
 | `/beastmaster rename <name or number> <new name>` | rename a beast (1-20 characters, not a name your collection has) |
+| `/beastmaster pair <name> with <name>` | pair two beasts at a Breeding Den within 50 m; no names: your pairs and young ones |
+| `/beastmaster part <name or number>` | end the pair a beast is in (its treats are gone) |
 | `/beastmaster train <name or number>` | send a beast that is not out to the nearest Training Grounds with room; no name: where your beasts train |
 | `/beastmaster untrain <name or number>` | bring a beast in training back to the stable |
 | `/beastmaster tame` | tame the beast you look at, else the nearest beaten-down one (under 25 % health, within 8 m) |
@@ -548,6 +572,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Loyalty grows (`loyalty_pace`) | 1x | 2x: half the kills per loyalty |
 | Training gives (`training_points`) | 3 | loyalty points a game day for a beast at a Training Grounds (0-12) |
 | Beasts a Training Grounds holds (`training_room`) | 2 | 1-4, all players together |
+| Beasts can breed (`breeding`) | on | off: no new pairs; what has begun goes on (1.30.0) |
+| A young one is born after (`breeding_hours`), It is grown after (`growing_hours`) | 24, 48 game hours | 1-96, 1-192 (1.30.0) |
 | Beasts come back from (`leash_m`), At once from (`leash_far_m`) | 60 m, 120 m | |
 | Aggressive beasts go at foes within (`aggro_m`) | 25 m | |
 | A beast on Guard goes at foes within of its spot (`guard_m`) | 15 m | |

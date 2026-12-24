@@ -116,8 +116,8 @@ function C:reset()
 end
 
 -- Takes `count` of `item` from the player's bag for `b`, then done(world). Nil, or why not now. The answer comes later;
--- a beast that is not theirs any more by then: the things go back.
-function C:pay(world, player, account, b, item, word, count, done)
+-- a beast that is not theirs any more by then: the things go back. failed(world) (optional): not paid after all.
+function C:pay(world, player, account, b, item, word, count, done, failed)
 	local now = self.env.now(world)
 	if now < (self.busy[b] or 0) then return "One moment: your bag is being checked." end
 	self.busy[b] = now + BUSY_S
@@ -126,10 +126,12 @@ function C:pay(world, player, account, b, item, word, count, done)
 		self.busy[b] = nil
 		if (taken or 0) < count then
 			self.env.tell(w, player, string.format("You need %d %s in your bag.", count, word))
+			if failed then failed(w) end
 			return
 		end
 		if not self.env.has(account, b) then
 			pcall(emf.give, w, player, item, count)
+			if failed then failed(w) end
 			return
 		end
 		done(w)

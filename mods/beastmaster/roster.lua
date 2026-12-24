@@ -9,11 +9,15 @@
 --                                           a loyalty point it has earned there: training.lua)
 --   n <account> <nature> <quirks,...|-> <retrained> <name>  (its nature, quirks and when it was retrained: nature.lua)
 --   h <account> <happy s> <armour tier> <share left> <name>  (treats and armour: care.lua)
+--   w <account> <game hours> <den|-> <name>  (a young one: until it is grown, the Breeding Den it lives at: breeding.lua)
+--   j <account> <game hours> <name>       (it rests from pairing)
+--   f <account> <tree> <name>             (its parents: breeding.lua's format_tree)
 -- account is world:account's text ("0x" + 16 hex digits); the name is last and may hold spaces. A player without an m
 -- line is defending.
 local talents = require("talents")
 local nature = require("nature")
 local care = require("care")
+local breeding = require("breeding")
 
 local M = {}
 local R = {}
@@ -138,6 +142,11 @@ function R:serialize()
 			if character then lines[#lines + 1] = string.format("n %s %s %s", account, character, b.name) end
 			local cared = care.format(b)
 			if cared then lines[#lines + 1] = string.format("h %s %s %s", account, cared, b.name) end
+			if b.young then lines[#lines + 1] = string.format("w %s %.2f %s %s", account, b.young, b.den or "-", b.name) end
+			if b.tired then lines[#lines + 1] = string.format("j %s %.2f %s", account, b.tired, b.name) end
+			if b.family_tree then
+				lines[#lines + 1] = string.format("f %s %s %s", account, breeding.format_tree(b.family_tree), b.name)
+			end
 			if b.training then
 				lines[#lines + 1] = string.format("g %s %.4f %s %s", account, b.trained or 0, b.training, b.name)
 			end
@@ -159,6 +168,7 @@ function M.parse(text)
 	local trains = {}  -- g lines, the same
 	local natures = {}  -- n lines, the same
 	local cared = {}    -- h lines, the same
+	local bred = {}     -- w, j and f lines, the same: {account, name, field = value}
 	for line in (text or ""):gmatch("[^\r\n]+") do
 		local y_account, points, y_name = line:match("^y (%S+) (%d+) (.+)$")
 		if y_account then loyal[#loyal + 1] = { y_account, tonumber(points), y_name } end
@@ -177,6 +187,15 @@ function M.parse(text)
 		local c_account, c_happy, c_tier, c_plate, c_name = line:match("^h (%S+) (%d+) (%d+) ([%d.]+) (.+)$")
 		local c = c_account and care.parse(c_happy, c_tier, c_plate)
 		if c then cared[#cared + 1] = { c_account, c, c_name } end
+		local w_account, w_hours, w_den, w_name = line:match("^w (%S+) ([%d.]+) (%S+) (.+)$")
+		if w_account and (tonumber(w_hours) or 0) > 0 then
+			bred[#bred + 1] = { w_account, w_name, young = tonumber(w_hours), den = w_den ~= "-" and w_den or nil }
+		end
+		local j_account, j_hours, j_name = line:match("^j (%S+) ([%d.]+) (.+)$")
+		if j_account and (tonumber(j_hours) or 0) > 0 then bred[#bred + 1] = { j_account, j_name, tired = tonumber(j_hours) } end
+		local f_account, f_tree, f_name = line:match("^f (%S+) (%S+) (.+)$")
+		local tree = f_account and breeding.parse_tree(f_tree)
+		if tree then bred[#bred + 1] = { f_account, f_name, family_tree = tree } end
 		if line == "s 1" then r.has_stable = true end
 		local m_account, mode = line:match("^m (%S+) (%S+)$")
 		if m_account then r:set_mode(m_account, mode) end
@@ -211,6 +230,13 @@ function M.parse(text)
 	for _, c in ipairs(cared) do
 		for _, b in ipairs(r.by[c[1]] or {}) do
 			if b.name == c[3] then b.happy, b.armour, b.plate = c[2].happy, c[2].armour, c[2].plate end
+		end
+	end
+	for _, x in ipairs(bred) do
+		for _, b in ipairs(r.by[x[1]] or {}) do
+			if b.name == x[2] then
+				for _, field in ipairs({ "young", "den", "tired", "family_tree" }) do b[field] = x[field] or b[field] end
+			end
 		end
 	end
 	for _, g in ipairs(trains) do

@@ -34,11 +34,14 @@ M.MODELS = {
 	["1a49170a-b3d2-498d-9062-8946f6469613"] = "Stable",            -- beastmaster_stable (the beasts pack)
 	["5879f304-0050-4ecb-96f4-5cc0e66155d9"] = "Large Stable",      -- beastmaster_large_stable (the beasts pack)
 	["bb3549a0-5088-4c3b-8057-3a7e48a59ad6"] = "Training Grounds",  -- beastmaster_training_grounds (the beasts pack)
+	["d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7"] = "Breeding Den",  -- beastmaster_breeding_den (the beasts pack)
 }
 -- The stables the beasts at home live in (home.lua): the Large Stable.
 M.HOMES = { ["5879f304-0050-4ecb-96f4-5cc0e66155d9"] = true }
 -- Where beasts train (training.lua): the Training Grounds.
 M.GROUNDS = { ["bb3549a0-5088-4c3b-8057-3a7e48a59ad6"] = true }
+-- Where beasts breed (breeding.lua): the Breeding Den.
+M.DENS = { ["d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7"] = true }
 M.STABLE_ITEM = "Prop_Beastmaster_Stable"  -- the beasts pack's Stable: its item's debug name (the pack has both)
 
 local ASK_AGAIN_S = 60  -- s: craftable(t) asks again this long after an item lookup that found nothing
@@ -380,6 +383,15 @@ function S:grounds()
 	local out = {}
 	for _, b in ipairs(self.stables) do
 		if b.kind == "built" and b.model and M.GROUNDS[b.model] then out[#out + 1] = b end
+	end
+	return out
+end
+
+-- The built Breeding Dens (M.DENS), the same way.
+function S:dens()
+	local out = {}
+	for _, b in ipairs(self.stables) do
+		if b.kind == "built" and b.model and M.DENS[b.model] then out[#out + 1] = b end
 	end
 	return out
 end

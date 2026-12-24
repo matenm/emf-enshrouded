@@ -20,6 +20,7 @@ local species = require("species")
 local loyalty = require("loyalty")
 local nature = require("nature")
 local care = require("care")
+local breeding = require("breeding")
 local abilities = require("abilities")
 local slots = require("slots")
 local talents = require("talents")
@@ -173,6 +174,7 @@ function W:reset()
 	self.selected = nil  -- the selected beast's name
 	self.tab = "stable"  -- "stable" or "beast" (the selected beast's)
 	self.confirm = nil   -- {name, at}: Release clicked once
+	self.pairing = nil   -- the beast whose partner is being picked (its name)
 	self.note = nil      -- the line under the buttons: what the last click did
 	self.drawn = nil     -- what the window shows now (to draw it again only when that changed)
 	self.drawn_full = nil  -- the same with its countdowns (a screen that counts them down)
@@ -210,14 +212,15 @@ end
 -- Make active, Store and Release for the selection, and the line saying what the last click did.
 function W:actions(sel)
 	local out = {}
-	out[#out + 1] = { key = "make_active", text = "Make active", off = not (sel and not sel.active) }
+	local busy = sel and self.env.busy and self.env.busy(sel)  -- young, or paired
+	out[#out + 1] = { key = "make_active", text = "Make active", off = not (sel and not sel.active) or busy ~= nil, tip = busy }
 	out[#out + 1] = { key = "store", text = "Store", off = not (sel and sel.active) }
 	out[#out + 1] = { key = "release", text = "Release", off = not sel, tip = "Let the beast go for good (click twice)" }
 	if self.env.can_train and self.env.can_train() then
 		if sel and sel.training then
 			out[#out + 1] = { key = "untrain", text = "Back", off = false, tip = "It stops training and comes back to the stable" }
 		else
-			out[#out + 1] = { key = "train", text = "Train", off = not sel or sel.out == true,  -- four buttons on a line: short words
+			out[#out + 1] = { key = "train", text = "Train", off = not sel or sel.out == true or busy ~= nil,  -- four buttons on a line: short words
 				tip = "It trains at the nearest Training Grounds and earns loyalty by the game's clock" }
 		end
 	end
@@ -233,6 +236,32 @@ end
 
 local function mmss(s)
 	return string.format("%d:%02d", math.floor(s / 60), math.floor(s % 60))
+end
+
+-- The card's buttons for breeding: Pair (then one for each beast it can pair with, and Cancel), or Part.
+local PAIR_LINE, PARTNERS_A_LINE = 3, 3
+function W:pair_buttons(b)
+	local env = self.env
+	if not (env.can_breed and env.can_breed()) or species.is_carrier(b.species) or b.young then return {} end
+	if env.den_of(b) then
+		return { { key = "part", text = "Part", line = PAIR_LINE, tip = "Ends the pair: the treats are gone (click twice)" } }
+	end
+	local why = env.pair_refused(b)
+	local partners = why and {} or env.partners(self.account, b)
+	if self.pairing ~= b.name or #partners == 0 then
+		return { { key = "pair", text = "Pair", line = PAIR_LINE, off = #partners == 0,
+			tip = why or #partners == 0 and string.format("It needs another beast of its family, also at loyalty %d", breeding.MIN_LOYALTY)
+				or string.format("Pick a partner: a young one, for %d treats each", breeding.TREATS) } }
+	end
+	local out = {}
+	for i, x in ipairs(partners) do
+		out[i] = { key = "pair.with." .. x.name, text = #x.name > 12 and x.name:sub(1, 10) .. ".." or x.name,
+			line = PAIR_LINE + math.floor((i - 1) / PARTNERS_A_LINE),
+			tip = string.format("%s, %s, loyalty %d%s", x.name, species.word(x.species), self:loyalty_of(x),
+				nature.words(x) and " (" .. nature.words(x) .. ")" or "") }
+	end
+	out[#out + 1] = { key = "pair.cancel", text = "Cancel", line = PAIR_LINE + math.ceil(#partners / PARTNERS_A_LINE) }
+	return out
 end
 
 -- What the window says about beast `b`: its kind and level, loyalty, what its role, loyalty and talents make of its
@@ -271,7 +300,10 @@ function W:facts(world, b)
 			env.setting("boss_share_max_pct") .. " %"
 	end
 	local state = env.state(b, self.account)
-	out.state = state:sub(1, 1):upper() .. state:sub(2) .. (b.active and ", active" or ", in the stable")
+	local at_den = env.den_of and env.den_of(b)
+	out.state = state:sub(1, 1):upper() .. state:sub(2) ..
+		(at_den and ", at the Breeding Den" or b.active and ", active" or ", in the stable")
+	out.parents, out.tree = breeding.parents_text(b), breeding.tree_text(b)
 	out.nature, out.quirks = nature.text(b), nature.quirk_texts(b)
 	if out.nature and env.retrain then
 		local wait = nature.retrain_wait(b, os.time())
@@ -283,6 +315,7 @@ function W:facts(world, b)
 	out.ability = abilities.text(b, lvl)
 	out.mood, out.armour = care.mood_text(b), care.armour_text(b)
 	out.care = env.care and care.buttons(b, env.treat_food(b)) or {}
+	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
 	out.talents = {}
 	local left = talents.left(b, pace)
@@ -322,6 +355,7 @@ function W:beast_rows(world, rows, b)
 		end
 	end
 	for _, q in ipairs(f.quirks) do rows[#rows + 1] = { text = q, tooltip = "A quirk" } end
+	if f.parents then rows[#rows + 1] = { text = "Parents: " .. f.parents, tooltip = f.tree } end
 	if f.mood then rows[#rows + 1] = { text = f.mood, tooltip = "Its mood" } end
 	if f.armour then rows[#rows + 1] = { text = "Armour: " .. f.armour } end
 	local line
@@ -475,6 +509,7 @@ function W:model(world)
 		if f.ability then card.lines[#card.lines + 1] = { k = "Ability", v = f.ability } end
 		if f.nature then card.lines[#card.lines + 1] = { k = "Nature", v = f.nature } end
 		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = "Quirk", v = q } end
+		if f.parents then card.lines[#card.lines + 1] = { k = "Parents", v = f.parents, tip = f.tree } end
 		if f.mood then card.lines[#card.lines + 1] = { k = "Mood", v = f.mood } end
 		if f.armour then card.lines[#card.lines + 1] = { k = "Armour", v = f.armour } end
 		card.retrain, card.care = f.retrain, #f.care > 0 and f.care or nil
@@ -588,13 +623,14 @@ function W:select(b)
 	self.selected = b and b.name or nil
 	self.tab = b and "beast" or "stable"
 	self.confirm = nil
+	self.pairing = nil
 	self.note = nil
 end
 
 function W:release(world, b)
 	local now = self.env.now(world)
 	local c = self.confirm
-	if c and not c.retrain and c.name == b.name and now - c.at <= CONFIRM_S then
+	if c and not c.retrain and not c.part and c.name == b.name and now - c.at <= CONFIRM_S then
 		self.selected, self.confirm, self.tab = nil, nil, "stable"
 		self.note = self.env.release(world, self.account, b, self.player)
 		return
@@ -616,6 +652,35 @@ function W:retrain(world, b)
 	self.confirm = not why and { name = b.name, at = now, retrain = true } or nil
 	self.note = why or string.format("Click Retrain again within %d s: %s gets a new nature and goes back to loyalty %d.", CONFIRM_S,
 		b.name, self:loyalty_of(b) - 1)
+end
+
+-- Ends the pair of `b` (two clicks: its treats are gone).
+function W:part(world, b)
+	local now = self.env.now(world)
+	local c = self.confirm
+	if c and c.part and c.name == b.name and now - c.at <= CONFIRM_S then
+		self.confirm = nil
+		self.note = self.env.part(world, self.account, b)
+		return
+	end
+	self.confirm = { name = b.name, at = now, part = true }
+	self.note = string.format("Click Part again within %d s: the pair ends, its treats are gone.", CONFIRM_S)
+end
+
+-- The buttons of W:pair_buttons.
+function W:pair_click(world, sel, key)
+	self.confirm = nil
+	self.note = nil
+	if key == "pair" then
+		self.pairing = sel.name
+		self.note = "Pick a partner for " .. sel.name .. "."
+	elseif key == "pair.cancel" then
+		self.pairing = nil
+	else
+		local other = self.env.beasts():find(self.account, key:sub(#"pair.with." + 1))
+		self.pairing = nil
+		if other then self.note = self.env.pair(world, self.player, self.account, sel, other) end
+	end
 end
 
 function W:on_event(world, ev)
@@ -665,6 +730,10 @@ function W:on_event(world, ev)
 	elseif sel and self.env.care and (key == "treat" or key == "repair" or key:match("^armour%.%d$")) then
 		self.confirm = nil
 		self.note = self.env.care(world, self.account, self.player, sel, key)
+	elseif sel and self.env.pair and (key == "pair" or key:match("^pair%.")) then
+		self:pair_click(world, sel, key)
+	elseif sel and key == "part" and self.env.part and self.env.den_of(sel) and not sel.young then
+		self:part(world, sel)
 	elseif sel and key == "train" and self.env.train then
 		self.confirm = nil
 		self.note = self.env.train(world, self.account, self.player, sel)

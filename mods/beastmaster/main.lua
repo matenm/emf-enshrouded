@@ -15,6 +15,7 @@ local stable_mod = require("stable")
 local home_mod = require("home")
 local training_mod = require("training")
 local grounds_mod = require("grounds")
+local breeding_mod = require("breeding")
 local window_mod = require("beasts_window")
 local nature = require("nature")
 local care = require("care")
@@ -87,11 +88,13 @@ local function open_slots(world, player)
 end
 
 local training  -- the beasts in training at a Training Grounds (made below; save() writes its lines)
+local breeding  -- the pairs and the young ones at a Breeding Den (made below; save() writes its lines)
 local bag  -- the pack llama's bag (bag.lua, made below)
 local function save()
 	if not loaded then return end
 	local text = beasts:serialize()
-	for _, more in ipairs({ stables:serialize(), training and training:serialize() or "", bag and bag:serialize() or "" }) do
+	for _, more in ipairs({ stables:serialize(), training and training:serialize() or "", breeding and breeding:serialize() or "",
+		bag and bag:serialize() or "" }) do
 		if more ~= "" then text = text ~= "" and (text .. "\n" .. more) or more end
 	end
 	emf.save_world_data(text)
@@ -109,8 +112,10 @@ end
 local markers = markers_mod.new({ setting = setting, now = now })
 
 -- the beasts out in the world
+local stable_do = {}  -- the stable's actions (filled below); each returns what it did
 local home  -- the beasts at home in a Large Stable (made below)
 local trainees  -- the beasts in training shown at their Training Grounds (made below)
+local denned  -- the pairs and the young ones shown at their Breeding Den (made below)
 -- the pack llama's bag (bag.lua): kept with the world, put back when it comes
 bag = require("bag").new({
 	now = now,
@@ -135,9 +140,10 @@ local pack = pack_mod.new({
 	leave_home = function(world, b)
 		home:leave(world, b)
 		trainees:leave(world, b)
+		denned:leave(world, b)
 		training:back(b)  -- called: its training ends
 	end,
-	at_home = function(id) return home:has(id) or trainees:has(id) end,
+	at_home = function(id) return home:has(id) or trainees:has(id) or denned:has(id) end,
 })
 -- the bag follows only the account's pack llama out in the world (a fallen one, or an id taken by something else, not)
 bag.env.owns = function(id, account)
@@ -155,7 +161,9 @@ home = home_mod.new({
 	on_spawn = spawned,
 	tell = tell,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
-	others = function(id) return trainees ~= nil and trainees:has(id) end,
+	others = function(id) return trainees:has(id) or denned:has(id) end,
+	elsewhere = function(b) return breeding:den_of(b) ~= nil end,
+	grown = function(b) return breeding_mod.size(b, setting("growing_hours")) end,
 	creatures = creatures_now,
 	creatures_ready = function() return census:ready() end,
 })
@@ -184,11 +192,48 @@ trainees = home_mod.new({
 	on_spawn = spawned,
 	tell = tell,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
-	others = function(id) return home:has(id) end,
+	others = function(id) return home:has(id) or denned:has(id) end,
 	creatures = creatures_now,
 	creatures_ready = function() return census:ready() end,
 }, grounds_mod.place(function() return stables:grounds() end, function() return training:room() end,
 	function(h) return training:key_of(h) end))
+
+-- the pairs and the young ones at a Breeding Den (the beasts pack's), and them shown there
+breeding = breeding_mod.new({
+	now = now,
+	setting = setting,
+	beasts = function() return beasts end,
+	dens = function() return stables:dens() end,
+	present = function() return pack.present end,
+	place_free = function(world, account, player) return stable_do.place_free(world, account, player) end,
+	pay = function(world, player, account, b, count, done, failed)
+		local food = stable_do.treat_food(b)
+		return looks_after:pay(world, player, account, b, food, care.food_word(food), count, done, failed)
+	end,
+	refund = function(world, player, b, count) pcall(emf.give, world, player, stable_do.treat_food(b), count) end,
+	tell = tell,
+	save = function() save() end,
+	log = emf.log,
+	changed = function(world, b)
+		home:leave(world, b)
+		denned:leave(world, b)
+	end,
+})
+denned = home_mod.new({
+	now = now,
+	setting = setting,
+	beasts = function() return beasts end,
+	homes = function() return {} end,
+	present = function() return pack.present end,
+	log = emf.log,
+	on_spawn = spawned,
+	tell = tell,
+	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
+	others = function(id) return home:has(id) or trainees:has(id) end,
+	grown = function(b) return breeding_mod.size(b, setting("growing_hours")) end,
+	creatures = creatures_now,
+	creatures_ready = function() return census:ready() end,
+}, breeding:place())
 
 -- rare wild bears, aurochs and snakes (with their content packs)
 local wild = wild_mod.new({ setting = setting, now = now, on_spawn = spawned, players = players_now,
@@ -237,6 +282,7 @@ emf.on_world_data(function(world, text)
 	beasts = roster.parse(text)
 	stables:load(text)
 	training:load(text)
+	breeding:load(text)
 	bag:load(text)
 	give_natures()
 	care.follow(setting)
@@ -250,6 +296,7 @@ emf.on_world_data(function(world, text)
 	markers:reset()
 	home:reset()
 	trainees:reset()
+	denned:reset()
 	health:reset()
 	wild:reset()
 	replace:reset()
@@ -296,6 +343,8 @@ local function state_text(b, aside)
 		local post = pack:posted(b)
 		return post == "stay" and "out, stays" or post == "guard" and "out, guards" or "out"
 	end
+	local bred = breeding:state(b)
+	if bred then return bred end
 	if b.training then return rest and (rest .. ", training") or "training" end
 	return rest or "at home"
 end
@@ -334,11 +383,17 @@ local function collection_cap(world, player, account, joins_active)
 end
 
 -- ---- the stable's actions (the Beasts window, and the chat for players who joined); each returns what it did ----
-local stable_do = {}
+
+-- Whether the stable has a place for one more beast (a young one).
+function stable_do.place_free(world, account, player)
+	return #beasts:list(account) < collection_cap(world, player, account, false)
+end
 
 function stable_do.make_active(world, account, player, b)
 	if species.is_carrier(b.species) then return b.name .. " has a slot of its own: call it any time." end
 	if b.active then return b.name .. " is active already." end
+	local busy = breeding:busy_text(b)
+	if busy then return busy end
 	if active_count(account) >= (open_slots(world, player) or 1) then return "No free active slot: store a beast first." end
 	b.active = true
 	save()
@@ -358,6 +413,8 @@ function stable_do.store(world, account, b)
 end
 
 function stable_do.release(world, account, b, player)
+	breeding:part(world, b)
+	denned:leave(world, b)
 	pack:release(world, account, b)
 	if species.is_carrier(b.species) then bag:release(world, account, player) end  -- what it carried goes to its owner
 	return b.name .. " is gone: you let it go."
@@ -415,6 +472,12 @@ function stable_do.care(world, player, account, b, key)
 	return looks_after:wear(world, player, account, b, tonumber(key:match("%d+")))
 end
 
+-- Ends the pair `b` is in.
+function stable_do.part(world, b)
+	local other = breeding:part(world, b)
+	return other and string.format("%s and %s are not paired any more.", b.name, other.name) or b.name .. " is not paired."
+end
+
 -- Why `b` cannot be retrained now, or nil.
 function stable_do.retrain_refused(b)
 	if not nature.text(b) then return b.name .. " has no nature." end
@@ -458,6 +521,15 @@ local window_env = {
 	retrain_refused = stable_do.retrain_refused,
 	care = function(world, account, player, b, key) return stable_do.care(world, player, account, b, key) end,
 	treat_food = function(b) return stable_do.treat_food(b) end,
+	can_breed = function() return setting("breeding") ~= false and #breeding:dens() > 0 end,
+	busy = function(b) return breeding:busy_text(b) end,
+	den_of = function(b) return breeding:den_of(b) end,
+	pair_refused = function(b) return breeding:refused(b) end,
+	partners = function(account, b) return breeding:partners(account, b) end,
+	pair = function(world, player, account, a, b)
+		return breeding:pair(world, player, account, a, b) or "You look for treats in your bag."
+	end,
+	part = function(world, account, b) return stable_do.part(world, b) end,
 	can_train = function() return #training:grounds() > 0 end,
 	pack = function(world, player, account) return actions.pack(world, player, account) end,
 	train = function(world, account, player, b) return actions.train(world, player, account, b.name) end,
@@ -614,6 +686,8 @@ end
 function actions.call(world, player, account, key)
 	local b = account and beasts:find(account, key)
 	if not b then return "No such beast (beastmaster.list shows yours)." end
+	local busy = breeding:busy_text(b)
+	if busy then return busy end
 	return pack:call(world, player, account, b)
 end
 
@@ -702,6 +776,8 @@ function actions.train(world, player, account, key)
 	local b = beasts:find(account, key)
 	if not b then return "No such beast (beastmaster.list shows yours)." end
 	if species.is_carrier(b.species) then return b.name .. " carries your things: it does not train." end
+	local busy = breeding:busy_text(b)
+	if busy then return busy end
 	if b.training then return b.name .. " is training already (beastmaster.untrain brings it back)." end
 	if b.out then return b.name .. " is out: send it home first (beastmaster.dismiss)." end
 	if #training:grounds() == 0 then
@@ -923,6 +999,33 @@ end)
 command("untrain", "<name or number>: bring a beast in training back to the stable", function(world, args)
 	local player, account = who(world)
 	emf.reply(actions.untrain(world, player, account, table.concat(args, " ")))
+end)
+
+command("pair", "<name or number> with <name or number>: pair two beasts of one family at a Breeding Den (3 treats each); "
+	.. "nothing: your pairs and young ones", function(world, args)
+	local player, account = who(world)
+	if not account then
+		emf.reply("Your account is not known yet.")
+		return
+	end
+	if #args == 0 then
+		emf.reply(breeding:text(account))
+		return
+	end
+	local first, second = table.concat(args, " "):match("^(.-) [Ww][Ii][Tt][Hh] (.+)$")
+	if not first and #args == 2 then first, second = args[1], args[2] end
+	local a, b = beasts:find(account, first), beasts:find(account, second)
+	if not (a and b) then
+		emf.reply("Say which two: /beastmaster pair Rex with Luna (beastmaster.list shows yours).")
+		return
+	end
+	emf.reply(breeding:pair(world, player, account, a, b) or "You look for treats in your bag.")
+end)
+
+command("part", "<name or number>: end the pair a beast is in (its treats are gone)", function(world, args)
+	local _, account = who(world)
+	local b = account and beasts:find(account, table.concat(args, " "))
+	emf.reply(b and stable_do.part(world, b) or "No such beast (beastmaster.list shows yours).")
 end)
 
 command("call", "<name or number>: call a beast of your collection to your side", function(world, args)
@@ -1281,7 +1384,8 @@ local function wheel_items(world, player)
 	local shown = 0
 	local stabled = beasts:stabled()
 	for _, b in ipairs(list) do
-		if not b.out and shown < WHEEL_CALLS and (b.active or not stabled or species.is_carrier(b.species)) then
+		if not b.out and shown < WHEEL_CALLS and (b.active or not stabled or species.is_carrier(b.species))
+			and not breeding:busy_text(b) then
 			shown = shown + 1
 			local label
 			if b.rest > 0 then
@@ -1341,7 +1445,7 @@ local function wheel_tree(world, player)
 	for _, b in ipairs(list) do
 		if b.out then
 			out[#out + 1] = b
-		elseif b.active or not stabled or species.is_carrier(b.species) then
+		elseif (b.active or not stabled or species.is_carrier(b.species)) and not breeding:busy_text(b) then
 			home[#home + 1] = b
 		end
 	end
@@ -1488,11 +1592,13 @@ emf.on_setting_changed(function(key)
 		pack:strength_changed()
 		home:strength_changed()
 		trainees:strength_changed()
+		denned:strength_changed()
 	end
 	if key == "beast_health" or key == "beast_damage" then
 		pack:strength_changed()
 		home:strength_changed()
 		trainees:strength_changed()
+		denned:strength_changed()
 	end
 end)
 
@@ -1500,6 +1606,7 @@ local function on_hit_event(world, e)
 	pack:on_hit(world, e.rootSourceId, e.targetId, e.healthChange)
 	home:on_hit(world, e.rootSourceId, e.targetId)
 	trainees:on_hit(world, e.rootSourceId, e.targetId)
+	denned:on_hit(world, e.rootSourceId, e.targetId)
 	rare:on_hit(world, e.rootSourceId, e.targetId)
 	if e.rootSourceId ~= 0 and e.rootSourceId ~= e.targetId and world:get("PlayerState", e.targetId) then
 		last_hit[e.targetId] = { id = e.rootSourceId, at = now(world) }
@@ -1512,6 +1619,7 @@ local function on_died_event(world, e)
 	pack:on_died(e.deadEntityId, world)
 	home:on_died(world, e.deadEntityId)
 	trainees:on_died(world, e.deadEntityId)
+	denned:on_died(world, e.deadEntityId)
 	rare:on_died(world, e.deadEntityId)
 	replace:on_died(e.deadEntityId)
 end
@@ -1544,6 +1652,8 @@ emf.on_tick(function(world)
 	run("home", home.step, home, world)
 	run("trainees", trainees.step, trainees, world)
 	run("training", training.step, training, world)
+	run("breeding", breeding.step, breeding, world)
+	run("denned", denned.step, denned, world)
 	run("wild", wild.step, wild, world)
 	run("replace", replace.step, replace, world)
 	run("health", health.step, health, world)
@@ -1587,7 +1697,7 @@ on_first_stable = function(world)
 			end
 		end
 		for _, b in ipairs(beasts:list(account)) do
-			if not b.active and n < open and not species.is_carrier(b.species) then
+			if not b.active and n < open and not species.is_carrier(b.species) and not b.young then
 				b.active, n = true, n + 1
 			end
 		end

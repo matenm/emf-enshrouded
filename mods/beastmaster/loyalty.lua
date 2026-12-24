@@ -34,11 +34,13 @@ function M.size(level)
 end
 
 -- The components a beast of kind `sp` with `points` is spawned with (emf.spawn's): its size from loyalty on top of its
--- kind's (the game draws a creature at the size it is made with); nil at loyalty 1.
-function M.spawn_size(sp, points, pace)
+-- kind's (the game draws a creature at the size it is made with); nil at loyalty 1. `grown` (optional): a young one's part of its
+-- grown size (breeding.lua).
+function M.spawn_size(sp, points, pace, grown)
 	local lvl = M.level(points, pace)
-	if lvl <= 1 then return nil end
-	return { ScaleComponent = { uniformScale = (sp.scale or 1) * M.size(lvl) } }
+	grown = grown or 1
+	if lvl <= 1 and grown == 1 then return nil end
+	return { ScaleComponent = { uniformScale = (sp.scale or 1) * M.size(lvl) * grown } }
 end
 
 return M

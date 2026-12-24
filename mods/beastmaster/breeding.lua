@@ -1,0 +1,545 @@
+-- Breeding: two beasts of one family (a kind and its coats: a wolf and a white wolf) of one player, both at loyalty
+-- MIN_LOYALTY or more, paired at a Breeding Den (the beasts pack's; stable.lua S:dens()) for TREATS of their bait each.
+--   After breeding_hours game hours with their owner in the world a young one is born: it takes a place in the
+--   collection (with no free place it waits until there is one) and its parents rest from pairing for REST_H game hours.
+--   A Den holds one pair, all players together, and YOUNG_ROOM young ones; the pair stays there, and cannot be called,
+--   until the birth or until it is parted (the treats are gone).
+--   What it inherits (M.inherit): its kind is one parent's, half and half, or 1 time in 20 another coat of the family;
+--   its nature a parent's 7 times in 10, else rolled; each quirk of its parents 1 time in 2, at most two, a good one
+--   before a bad one about the same thing.
+--   A young one lives at the Den it was born at (at home in the stable when that is gone) and is only looked at, petted
+--   and given treats until it is grown, after growing_hours game hours with its owner in the world: it gets bigger in
+--   steps (M.size), and starts at loyalty GROWN_LOYALTY.
+--   The game hours are game_clock.lua's. The setting `breeding` off: no new pairs; what has begun goes on.
+-- Kept on a beast (roster.lua's w, j and f lines): young (game hours until it is grown), den (its Den's key), tired (game
+-- hours until it can pair again), family_tree (its parents: two of {species, name, family_tree}, M.DEPTH deep). Kept by
+-- this module: the pairs (e lines) and the known Dens (d lines, known.lua).
+-- M.new(env) where env has: now(world), setting(key), beasts() (the roster), dens() (the Dens found now), present()
+-- (account -> player entity), place_free(world, account, player) (room for one more beast), pay(world, player, account,
+-- beast, count, done, refused) (treats for a beast; nil, or why not), refund(world, player, beast, count),
+-- tell(world, player, text), save(), log(text), changed(world, beast) (it moved or grew: shown again), random (optional).
+local species = require("species")
+local nature = require("nature")
+local loyalty = require("loyalty")
+local known_mod = require("known")
+local clock_mod = require("game_clock")
+
+local M = {}
+local B = {}
+B.__index = B
+
+M.MIN_LOYALTY = 5
+M.TREATS = 3
+M.REST_H = 72
+M.YOUNG_ROOM = 2
+M.GROWN_LOYALTY = 2
+M.NEAR_M = 50      -- m: a pair is made at a Den this near its owner
+M.OTHER_COAT = 0.05
+M.PARENT_NATURE = 0.7
+M.DEPTH = 2        -- how far back a beast's family tree goes: parents and grandparents
+local SAVE_S = 60  -- s: hours that passed are saved at most this often
+local SIZES = { 0.5, 0.62, 0.75, 0.87 }  -- of its grown size, in each quarter of its growing
+
+-- ---- families and inheritance ----
+
+-- The family of a kind: its animal's id.
+function M.family(id)
+	local sp = species.by_id(id)
+	return sp and (sp.colour_of or sp.rare_of or sp.id) or id
+end
+
+local function clamp_hours(v, default)
+	return math.max(1, tonumber(v) or default)
+end
+
+-- What a young one of `a` and `b` gets: {species, nature, quirks}. `random`: 0 to under 1.
+function M.inherit(a, b, random)
+	random = random or math.random
+	local out = {}
+	out.species = random() < 0.5 and a.species or b.species
+	if random() < M.OTHER_COAT then
+		-- a coat neither has, from a content pack a parent comes from (that pack is installed)
+		local packs = {}
+		for _, p in ipairs({ a, b }) do
+			local sp = species.by_id(p.species)
+			if sp and sp.pack then packs[sp.pack] = true end
+		end
+		local others = {}
+		for _, sp in ipairs(species.list) do
+			if M.family(sp.id) == M.family(a.species) and sp.id ~= a.species and sp.id ~= b.species
+				and (not sp.pack or packs[sp.pack]) then
+				others[#others + 1] = sp.id
+			end
+		end
+		if #others > 0 then out.species = others[math.floor(random() * #others) + 1] end
+	end
+	local rolled = { species = out.species }
+	nature.roll(rolled, random)
+	out.nature = rolled.nature
+	if random() < M.PARENT_NATURE then
+		out.nature = (random() < 0.5 and a.nature or b.nature) or a.nature or b.nature or rolled.nature
+	end
+	local got, about = {}, {}
+	for _, good in ipairs({ true, false }) do
+		for _, p in ipairs({ a, b }) do
+			for _, id in ipairs(p.quirks or {}) do
+				local q = nature.find_quirk(id)
+				if q and (not q.bad) == good and #got < 2 and not about[q.about] and random() < 0.5 then
+					got[#got + 1], about[q.about] = q.id, true
+				end
+			end
+		end
+	end
+	out.quirks = got
+	return out
+end
+
+-- ---- the family tree ----
+
+local function node(b, depth)
+	local n = { species = b.species, name = b.name }
+	if depth > 1 and b.family_tree then
+		n.family_tree = { node(b.family_tree[1], depth - 1), node(b.family_tree[2], depth - 1) }
+	end
+	return n
+end
+function M.tree_of(a, b)
+	return { node(a, M.DEPTH), node(b, M.DEPTH) }
+end
+
+local function escape(name) return (name:gsub("[^%w]", function(c) return string.format("%%%02X", c:byte()) end)) end
+local function unescape(text) return (text:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)) end
+
+-- A tree as one word: "wolf:Rex(wolf:Fang,white_wolf:Luna),wolf:Mira".
+function M.format_tree(tree)
+	local out = {}
+	for i, n in ipairs(tree) do
+		out[i] = n.species .. ":" .. escape(n.name) .. (n.family_tree and "(" .. M.format_tree(n.family_tree) .. ")" or "")
+	end
+	return table.concat(out, ",")
+end
+
+-- The word back, or nil when it is not one.
+function M.parse_tree(text)
+	local at = 1
+	local function pair(depth)
+		local out = {}
+		for i = 1, 2 do
+			local id, name, next_at = text:match("^([%w_]+):([%w%%]+)()", at)
+			if not id then return nil end
+			at = next_at
+			local n = { species = id, name = unescape(name) }
+			if text:sub(at, at) == "(" then
+				if depth >= M.DEPTH then return nil end
+				at = at + 1
+				n.family_tree = pair(depth + 1)
+				if not n.family_tree or text:sub(at, at) ~= ")" then return nil end
+				at = at + 1
+			end
+			out[i] = n
+			if i == 1 then
+				if text:sub(at, at) ~= "," then return nil end
+				at = at + 1
+			end
+		end
+		return out
+	end
+	local tree = pair(1)
+	return tree and at > #text and tree or nil
+end
+
+local function cut(name, n) return #name <= n and name or name:sub(1, n - 2) .. ".." end
+
+-- "Rex and Luna", or nil for a beast that was tamed.
+function M.parents_text(b)
+	local t = b.family_tree
+	return t and cut(t[1].name, 16) .. " and " .. cut(t[2].name, 16) or nil
+end
+
+-- "Rex, a wolf (of Fang and Mira); Luna, a white wolf".
+function M.tree_text(b)
+	local t = b.family_tree
+	if not t then return nil end
+	local out = {}
+	for i, n in ipairs(t) do
+		local g = n.family_tree
+		out[i] = string.format("%s, %s%s", n.name, species.a(n.species),
+			g and string.format(" (of %s and %s)", g[1].name, g[2].name) or "")
+	end
+	return table.concat(out, "; ")
+end
+
+-- ---- a young one ----
+
+-- How big a beast is of its grown size, 1 when it is grown; `whole`: the setting growing_hours.
+function M.size(b, whole)
+	if not b.young then return 1 end
+	whole = clamp_hours(whole, 48)
+	local quarter = math.floor((1 - math.min(1, b.young / whole)) * #SIZES) + 1
+	return SIZES[math.min(#SIZES, quarter)]
+end
+
+local function hours_text(h)
+	h = math.max(1, math.ceil(h))
+	return h == 1 and "1 game hour" or h .. " game hours"
+end
+M.hours_text = hours_text
+
+-- ---- the pairs ----
+
+function M.new(env)
+	local s = setmetatable({ env = env, clock = clock_mod.new(),
+		known = known_mod.new("d", { found = env.dens, present = env.present }) }, B)
+	s:reset()
+	return s
+end
+
+function B:reset()
+	self.pairs = {}     -- each {account, a, b (roster entries), key (the Den's), left (game hours)}
+	self.asking = {}    -- account -> true: the treats for a pair are being taken from the bag
+	self.known:reset()
+	self.clock:reset()
+	self.next_check = 0
+	self.dirty_at = nil
+end
+
+-- `left` game hours less the `hours` that passed, or nil when nothing is left (a rounding's rest is nothing).
+local function less(left, hours)
+	return left - hours > 0.005 and left - hours or nil
+end
+
+local function has(list, b)
+	for _, x in ipairs(list) do
+		if x == b then return true end
+	end
+	return false
+end
+
+-- The world's data, once the roster is read.
+function B:load(text)
+	self:reset()
+	self.known:load(text)
+	for line in (text or ""):gmatch("[^\r\n]+") do
+		local account, left, key, len, names = line:match("^e (%S+) ([%d.]+) (%S+) (%d+) (.+)$")
+		left, len = tonumber(left), tonumber(len)
+		if account and left and len and len >= 1 and len < #names then
+			local roster = self.env.beasts()
+			local function named(name)
+				for _, b in ipairs(roster:list(account)) do
+					if b.name == name then return b end
+				end
+			end
+			local a, b = named(names:sub(1, len)), named(names:sub(len + 2))
+			if a and b and a ~= b then
+				self.pairs[#self.pairs + 1] = { account = account, a = a, b = b, key = key, left = left }
+			end
+		end
+	end
+end
+
+function B:serialize()
+	local lines = {}
+	local dens = self.known:serialize()
+	if dens ~= "" then lines[1] = dens end
+	for _, p in ipairs(self.pairs) do
+		lines[#lines + 1] = string.format("e %s %.2f %s %d %s %s", p.account, p.left, p.key, #p.a.name, p.a.name, p.b.name)
+	end
+	return table.concat(lines, "\n")
+end
+
+function B:dens() return self.known:list() end
+function B:key_of(g) return self.known:key_of(g) end
+
+-- The pair beast `b` is in, or nil; and the other one of it.
+function B:pair_of(b)
+	for i, p in ipairs(self.pairs) do
+		if p.a == b then return p, p.b, i end
+		if p.b == b then return p, p.a, i end
+	end
+	return nil
+end
+
+-- The Den beast `b` lives at now (a pair's, a young one's while that Den is known), or nil.
+function B:den_of(b)
+	local p = self:pair_of(b)
+	if p then return p.key end
+	return b.young and b.den and self.known:at(b.den) and b.den or nil
+end
+
+-- What it does there, for its state: "paired, 14 h", "young, 30 h", or nil.
+function B:state(b)
+	local p = self:pair_of(b)
+	if p then return p.left > 0 and string.format("paired, %d h", math.ceil(p.left)) or "waits for a free place" end
+	if b.young then return string.format("young, %d h", math.max(1, math.ceil(b.young))) end
+	return nil
+end
+
+-- Why beast `b` cannot do what a grown, free one can (be called, train, be made active), or nil.
+function B:busy_text(b)
+	if b.young then return string.format("%s is young: it is grown in %s.", b.name, hours_text(b.young)) end
+	local p, other = self:pair_of(b)
+	if p then return string.format("%s is paired with %s at the Breeding Den: part them first.", b.name, other.name) end
+	return nil
+end
+
+-- Why beast `b` cannot pair with any now, or nil.
+function B:refused(b)
+	if species.is_carrier(b.species) then return "A pack beast does not breed." end
+	local busy = self:busy_text(b)
+	if busy then return busy end
+	local pace = self.env.setting("loyalty_pace")
+	if loyalty.level(b.points, pace) < M.MIN_LOYALTY then
+		return string.format("%s needs loyalty %d or more.", b.name, M.MIN_LOYALTY)
+	end
+	if b.tired then return string.format("%s rests from pairing: again in %s.", b.name, hours_text(b.tired)) end
+	if b.out then return b.name .. " is out: send it home first." end
+	if b.training then return b.name .. " is training: bring it back first." end
+	if (b.rest or 0) > 0 then return b.name .. " rests after its fall." end
+	return nil
+end
+
+-- The beasts of `account` that `b` can pair with now, in list order.
+function B:partners(account, b)
+	local out = {}
+	for _, x in ipairs(self.env.beasts():list(account)) do
+		if x ~= b and M.family(x.species) == M.family(b.species) and not self:refused(x) then out[#out + 1] = x end
+	end
+	return out
+end
+
+local function young_at(self, key)
+	local n = 0
+	local roster = self.env.beasts()
+	for _, account in ipairs(roster:accounts()) do
+		for _, b in ipairs(roster:list(account)) do
+			if b.young and b.den == key then n = n + 1 end
+		end
+	end
+	return n
+end
+
+-- Whether the Den `key` takes a pair now.
+function B:den_free(key)
+	for _, p in ipairs(self.pairs) do
+		if p.key == key then return false end
+	end
+	return young_at(self, key) < M.YOUNG_ROOM
+end
+
+-- Why `a` and `b` of `account` cannot be paired by `player` now, or nil and the Den's key.
+function B:why_not(world, player, account, a, b)
+	if self.env.setting("breeding") == false then return "Breeding is off (the setting Beasts can breed)." end
+	if a == b then return "It takes two beasts." end
+	local why = self:refused(a) or self:refused(b)
+	if why then return why end
+	if M.family(a.species) ~= M.family(b.species) then
+		return string.format("%s and %s are not of one family.", a.name, b.name)
+	end
+	if #self:dens() == 0 then
+		return "No Breeding Den in this world yet: build one in your base (the beasts pack's, crafted at the Workbench)."
+	end
+	local x, y, z = world:position(player)
+	if not x then return "Your place is not known yet." end
+	local free, near = self.known:nearest(x, y, z, M.NEAR_M, function(k) return self:den_free(k) end)
+	if not near then return string.format("No Breeding Den within %d m of you.", M.NEAR_M) end
+	if not free then
+		return "The Breeding Den at " .. known_mod.where(near) .. " is taken: its pair or its young ones need it now."
+	end
+	if not self.env.place_free(world, account, player) then return "Your stable is full: the young one needs a place." end
+	return nil, free
+end
+
+-- Pairs `a` and `b`: the text to show, or nil (the answer comes as a message, once the treats are paid).
+function B:pair(world, player, account, a, b)
+	local why = self:why_not(world, player, account, a, b)
+	if why then return why end
+	if self.asking[account] then return "One moment: your bag is being checked." end
+	self.asking[account] = true
+	local env = self.env
+	local asked = self.asking  -- a world loaded meanwhile has a table of its own
+	local function over() asked[account] = nil end
+	local function start(w)
+		over()
+		local roster = env.beasts()
+		local own = has(roster:list(account), a) and has(roster:list(account), b)
+		local no, key
+		if own then no, key = self:why_not(w, player, account, a, b) else no = "They are not both yours any more." end
+		if no then
+			env.refund(w, player, a, M.TREATS)
+			env.refund(w, player, b, M.TREATS)
+			env.tell(w, player, no)
+			return
+		end
+		self.pairs[#self.pairs + 1] = { account = account, a = a, b = b, key = key,
+			left = clamp_hours(env.setting("breeding_hours"), 24) }
+		env.save()
+		env.changed(w, a)
+		env.changed(w, b)
+		env.tell(w, player, string.format("%s and %s are paired: a young one in %s.", a.name, b.name,
+			hours_text(self.pairs[#self.pairs].left)))
+	end
+	local no = env.pay(world, player, account, a, M.TREATS, function(w)
+		local second = env.pay(w, player, account, b, M.TREATS, start, function(w2)
+			over()
+			env.refund(w2, player, a, M.TREATS)
+		end)
+		if second then
+			over()
+			env.refund(w, player, a, M.TREATS)
+			env.tell(w, player, second)
+		end
+	end, over)
+	if no then over() end
+	return no
+end
+
+-- Ends the pair of beast `b`: the other one of it, or nil when it was in none.
+function B:part(world, b)
+	local p, other, i = self:pair_of(b)
+	if not p then return nil end
+	table.remove(self.pairs, i)
+	self.env.save()
+	self.env.changed(world, p.a)
+	self.env.changed(world, p.b)
+	return other
+end
+
+function B:birth(world, player, p, i)
+	local env = self.env
+	local got = M.inherit(p.a, p.b, env.random)
+	local sp = species.by_id(got.species)
+	local young = env.beasts():add(p.account, got.species, sp.name, math.huge)
+	young.nature, young.quirks = got.nature, got.quirks
+	young.young, young.den = clamp_hours(env.setting("growing_hours"), 48), p.key
+	young.family_tree = M.tree_of(p.a, p.b)
+	p.a.tired, p.b.tired = M.REST_H, M.REST_H
+	table.remove(self.pairs, i)
+	env.save()
+	env.changed(world, p.a)
+	env.changed(world, p.b)
+	local words = nature.words(young)
+	env.tell(world, player, string.format("%s and %s have a young one: %s, %s%s. It is grown in %s.", p.a.name, p.b.name,
+		young.name, species.a(sp), words and " (" .. words .. ")" or "", hours_text(young.young)))
+	return young
+end
+
+-- `hours` game hours for the pairs and the young ones of the players in the world.
+function B:pass(world, hours, now)
+	local env = self.env
+	local present = env.present() or {}
+	-- the young first: one born now starts with its whole growing time
+	local whole = env.setting("growing_hours")
+	for account, player in pairs(hours > 0 and present or {}) do
+		for _, b in ipairs(env.beasts():list(account)) do
+			if b.tired then
+				b.tired = less(b.tired, hours)
+				self.dirty_at = self.dirty_at or now
+				if not b.tired then env.save() end
+			end
+			if b.young then
+				local size = M.size(b, whole)
+				b.young = less(b.young, hours)
+				self.dirty_at = self.dirty_at or now
+				if not b.young then
+					b.den = nil
+					local pace = env.setting("loyalty_pace")
+					b.points = math.max(b.points or 0, loyalty.points_for(M.GROWN_LOYALTY, pace))
+					env.save()
+					env.tell(world, player, string.format("%s is grown: loyalty %d.", b.name, loyalty.level(b.points, pace)))
+				end
+				if M.size(b, whole) ~= size then env.changed(world, b) end
+			end
+		end
+	end
+	for i = #self.pairs, 1, -1 do
+		local p = self.pairs[i]
+		local player = present[p.account]
+		local list = env.beasts():list(p.account)
+		if not (has(list, p.a) and has(list, p.b)) then  -- one was let go
+			table.remove(self.pairs, i)
+			self.dirty_at = self.dirty_at or now
+		elseif player and self.known:at(p.key) then
+			if hours > 0 and p.left > 0 then
+				p.left = less(p.left, hours) or 0
+				self.dirty_at = self.dirty_at or now
+			end
+			if p.left <= 0 then
+				if env.place_free(world, p.account, player) then
+					self:birth(world, player, p, i)
+					self.dirty_at = nil
+				elseif not p.told then
+					p.told = true
+					env.tell(world, player, string.format("%s and %s's young one waits: your stable is full.", p.a.name, p.b.name))
+				end
+			end
+		end
+	end
+end
+
+-- The Den `key` was taken down: its pair parts, its young ones live in the stable.
+function B:gone(world, key)
+	local present = self.env.present() or {}
+	for i = #self.pairs, 1, -1 do
+		local p = self.pairs[i]
+		if p.key == key then
+			table.remove(self.pairs, i)
+			local player = present[p.account]
+			if player then
+				self.env.tell(world, player, string.format("The Breeding Den is gone: %s and %s went back to the stable.",
+					p.a.name, p.b.name))
+			end
+		end
+	end
+	self.env.log("breeding: the Breeding Den at " .. key .. " is gone")
+end
+
+-- Every step of the server world; once a second.
+function B:step(world)
+	local now = self.env.now(world)
+	if now < self.next_check then return end
+	self.next_check = now + 1
+	local hours = self.clock:hours(world)
+	if self.known:refresh(world, now, function(key) self:gone(world, key) end) then self.env.save() end
+	self:pass(world, hours, now)
+	if self.dirty_at and now - self.dirty_at >= SAVE_S then
+		self.dirty_at = nil
+		self.env.save()
+	end
+end
+
+-- The pairs and the young ones of `account` (the console's beastmaster.pair with no names).
+function B:text(account)
+	local lines = {}
+	for _, p in ipairs(self.pairs) do
+		if p.account == account then
+			lines[#lines + 1] = string.format("%s and %s are paired at %s: %s", p.a.name, p.b.name, known_mod.where(p.key),
+				p.left > 0 and "a young one in " .. hours_text(p.left) or "the young one waits for a free place in your stable")
+		end
+	end
+	for _, b in ipairs(self.env.beasts():list(account)) do
+		if b.young then lines[#lines + 1] = string.format("%s is young: grown in %s", b.name, hours_text(b.young)) end
+	end
+	return #lines > 0 and table.concat(lines, "\n") or "None of your beasts is paired or young."
+end
+
+-- The place for home_mod.new (home.lua): the Dens `self` knows are found now, with their pairs and young ones.
+local SPOTS = { { x = -0.85, z = 0.55 }, { x = 0.85, z = 0.55 }, { x = -0.55, z = -0.75 }, { x = 0.55, z = -0.75 } }
+local FLOOR_X, FLOOR_Z = 1.9, 1.5  -- its floor inside the walls, from the middle
+function B:place()
+	return {
+		name = "Breeding Den",
+		log = "breeding",
+		room = function() return #SPOTS end,
+		spots = SPOTS,
+		floor = function(lx, lz) return math.abs(lx) <= FLOOR_X and math.abs(lz) <= FLOOR_Z end,
+		spawn_y = 0.5,
+		roam_m = 6,
+		places = function() return self.env.dens() end,
+		on = function() return true end,
+		belongs = function(b) return not b.out and self:den_of(b) ~= nil end,
+		fits = function(b, key) return self:den_of(b) == key end,
+		key = function(h) return self:key_of(h) end,
+	}
+end
+
+return M

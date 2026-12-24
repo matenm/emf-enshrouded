@@ -9783,3 +9783,265 @@ TEST_CASE("ability: every ability's line fits the card, also before its loyalty"
     }
     CHECK(n == 5);
 }
+
+// --- breeding (1.30.0): two beasts of one family at a Breeding Den ------------------------------------------------------
+namespace {
+constexpr const char* kDenModel = "d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7";
+constexpr const char* kAcc = "0x00000000000000aa";
+// Rex and Luna, wolves at loyalty 5 (100 points), Tusk a boar at loyalty 5, Pip a wolf at loyalty 1
+const std::string kBreeders = std::string("b ") + kAcc + " wolf 0 0 Rex\nb " + kAcc + " wolf 0 0 Luna the Grey\nb " + kAcc +
+    " boar 0 0 Tusk\nb " + kAcc + " wolf 0 0 Pip\ny " + kAcc + " 100 Rex\ny " + kAcc + " 100 Luna the Grey\ny " + kAcc +
+    " 100 Tusk\nn " + kAcc + " fierce brave,hunter 0 Rex\nn " + kAcc + " fierce brave,hunter 0 Luna the Grey\ns 1\n";
+void den(BeastRig& b, uint32_t id, double x, double z) {
+    flame_altar(b, 900, 0, 0);
+    stable_prop(b, id, x, 10, z, kDenModel);
+}
+struct BreedRig : CareRig {
+    explicit BreedRig(const std::string& more = "", std::map<std::string, std::string> more_settings = {})
+        : CareRig([&] {
+              std::map<std::string, std::string> s = {{"happiness", "1"}, {"armour", "1"}, {"breeding", "1"},
+                                                      {"breeding_hours", "24"}, {"growing_hours", "48"}};
+              for (auto& [k, v] : more_settings) s[k] = v;
+              return s;
+          }()) {
+        write(data, kBreeders + more);
+        r.fake.session = 2;
+        fire_load(1);
+        set_daytime(r.fake, hour);
+        seconds(1);
+    }
+    double hour = 8;
+    void hours(int n) {  // game hours pass, four at a time
+        for (; n > 0; n -= 4) {
+            hour = std::fmod(hour + (n < 4 ? n : 4), 24.0);
+            set_daytime(r.fake, hour);
+            seconds(1.1);
+        }
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+    }
+    void pair() {
+        CHECK(says(reply("beastmaster.pair Rex with Luna the Grey"), "You look for treats"));
+        paid(kLeanMeat, 3);
+        paid(kLeanMeat, 3);
+        REQUIRE(noted("Rex and Luna the Grey are paired: a young one in 24 game hours."));
+    }
+};
+}  // namespace
+
+TEST_CASE("breeding: who can pair: a Den near, one family, loyalty 5, at home and free") {
+    BreedRig b;
+    CHECK(says(b.reply("beastmaster.pair Rex with Luna the Grey"), "No Breeding Den in this world yet"));
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    CHECK(says(b.reply("beastmaster.pair Rex with Tusk"), "not of one family"));
+    CHECK(says(b.reply("beastmaster.pair Rex with Pip"), "Pip needs loyalty 5 or more"));
+    CHECK(says(b.reply("beastmaster.pair Rex with Rex"), "It takes two beasts"));
+    CHECK(says(b.reply("beastmaster.pair Rex with Nobody"), "Say which two"));
+    CHECK(b.r.fake.takes.empty());
+    CHECK(says(b.reply("beastmaster.pair"), "None of your beasts is paired or young"));
+}
+
+TEST_CASE("breeding: six treats, 24 game hours, then a young one that grows for 48 and starts at loyalty 2; its parents rest") {
+    BreedRig b;
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    CHECK(says(b.saved(), std::string("e ") + kAcc + " 24.00 10.0,10.0,0.0 3 Rex Luna the Grey"));
+    CHECK(says(b.saved(), "d 10.0 10.0 0.0"));
+    CHECK(says(b.reply("beastmaster.call Rex"), "Rex is paired with Luna the Grey"));
+    CHECK(says(b.reply("beastmaster.train Rex"), "part them first"));
+    CHECK(says(b.reply("beastmaster.pair Rex with Luna the Grey"), "part them first"));
+    b.hours(20);
+    CHECK(says(b.reply("beastmaster.pair"), "a young one in 4 game hours"));
+    CHECK_FALSE(says(b.saved(), "wolf 0 0 Wolf"));
+    b.hours(4);
+    CHECK(b.noted("Rex and Luna the Grey have a young one: Wolf"));
+    const std::string s = b.saved();
+    CAPTURE(s);
+    CHECK(says(s, std::string("w ") + kAcc + " 48.00 10.0,10.0,0.0 Wolf"));
+    CHECK(says(s, std::string("f ") + kAcc + " wolf:Rex,wolf:Luna%20the%20Grey Wolf"));
+    CHECK(says(s, std::string("j ") + kAcc + " 72.00 Rex"));
+    CHECK(says(s, std::string("n ") + kAcc));
+    CHECK_FALSE(says(s, "\ne "));
+    CHECK(says(b.reply("beastmaster.call Wolf"), "Wolf is young: it is grown in 48 game hours"));
+    CHECK(says(b.reply("beastmaster.pair Rex with Luna the Grey"), "Rex rests from pairing: again in 72 game hours"));
+    b.hours(44);
+    CHECK(says(b.reply("beastmaster.pair"), "Wolf is young: grown in 4 game hours"));
+    b.hours(4);
+    CHECK(b.noted("Wolf is grown: loyalty 2."));
+    CHECK(says(b.saved(), std::string("y ") + kAcc + " 10 Wolf"));
+    CHECK_FALSE(says(b.saved(), std::string("w ") + kAcc));
+    CHECK(says(b.saved(), std::string("f ") + kAcc));  // who its parents were stays
+    b.hours(24);
+    CHECK_FALSE(says(b.saved(), std::string("j ") + kAcc));
+}
+
+TEST_CASE("breeding: nothing passes while the owner is away, and a clock set far ahead counts nothing") {
+    BreedRig b;
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    set_daytime(b.r.fake, 7.0);  // 23 h ahead of 8: a clock set
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.pair"), "a young one in 24 game hours"));
+    b.hour = 7;
+    b.r.fake.components.erase({ecs::PlayerState::kHash, 1});
+    b.seconds(2);
+    b.hours(12);
+    component<ecs::PlayerState>(b.r.fake, 1);
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.pair"), "a young one in 24 game hours"));
+}
+
+TEST_CASE("breeding: a pair and a young one load back, with names of several words and the grandparents") {
+    BreedRig b(std::string("e ") + kAcc + " 5.50 300.0,10.0,0.0 3 Rex Luna the Grey\nd 300.0 10.0 0.0 -\nw " + kAcc +
+               " 12.00 300.0,10.0,0.0 Pip\nj " + kAcc + " 9.00 Tusk\nf " + kAcc +
+               " wolf:Old%20One(wolf:A,white_wolf:B),wolf:C Pip\n");
+    CHECK(says(b.reply("beastmaster.pair"), "Rex and Luna the Grey are paired at 300, 10, 0: a young one in 6 game hours"));
+    CHECK(says(b.reply("beastmaster.pair"), "Pip is young: grown in 12 game hours"));
+    b.reply("beastmaster.rename Rex King");
+    const std::string s = b.saved();
+    CAPTURE(s);
+    CHECK(says(s, "5.50 300.0,10.0,0.0 4 King Luna the Grey"));
+    CHECK(says(s, "wolf:Old%20One(wolf:A,white_wolf:B),wolf:C Pip"));
+    CHECK(says(s, "9.00 Tusk"));
+}
+
+TEST_CASE("breeding: with too few treats nothing begins, and what was paid comes back") {
+    BreedRig b;
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.reply("beastmaster.pair Rex with Luna the Grey");
+    b.paid(kLeanMeat, 3);
+    const size_t gives = b.r.fake.gives.size();
+    b.paid(kLeanMeat, 3, false);
+    CHECK(b.noted("You need 3 Lean Meat in your bag."));
+    REQUIRE(b.r.fake.gives.size() == gives + 1);
+    CHECK(b.r.fake.gives.back().count == 3u);
+    CHECK_FALSE(says(b.saved(), "\ne "));
+    b.reply("beastmaster.pair Rex with Luna the Grey");  // asked again: not stuck
+    b.paid(kLeanMeat, 3, false);
+    CHECK(b.r.fake.gives.size() == gives + 1);
+    b.pair();
+}
+
+TEST_CASE("breeding: a full stable makes the young one wait; one let go ends the pair; a Den taken down too") {
+    BreedRig b("", {{"collection_max", "5"}});
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    b.reply("beastmaster.give rat");
+    b.hours(24);
+    CHECK(b.noted("Rex and Luna the Grey's young one waits: your stable is full."));
+    CHECK_FALSE(says(b.saved(), "wolf 0 0 Wolf"));
+    b.reply("beastmaster.release Rat");
+    b.reply("beastmaster.release Rat");
+    b.seconds(2);
+    CHECK(says(b.saved(), "wolf 0 0 Wolf"));
+
+    BreedRig c;
+    den(c, 970, 10, 0);
+    c.seconds(32);
+    c.pair();
+    c.reply("beastmaster.release Rex");
+    c.reply("beastmaster.release Rex");
+    c.seconds(2);
+    CHECK(says(c.reply("beastmaster.pair"), "None of your beasts is paired"));
+
+    BreedRig d;
+    den(d, 970, 10, 0);
+    d.seconds(32);
+    d.pair();
+    remove_entity(d.r.fake, 970);
+    d.seconds(100);
+    CHECK(d.noted("The Breeding Den is gone: Rex and Luna the Grey went back to the stable."));
+    CHECK_FALSE(says(d.saved(), "\ne "));
+}
+
+TEST_CASE("breeding: the pair shows up at the Den; the young one is half size there and gets bigger in steps") {
+    BreedRig b;
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    homes_ready(b, 9);
+    b.pair();
+    b.seconds(3);
+    CHECK(b.r.fake.spawns.size() == 2u);  // both, at the Den; the others have no Large Stable
+    b.hours(24);
+    b.seconds(3);
+    const auto scale_of_last = [&] { return scale_given(b.r.fake.spawns.back()); };
+    CHECK(b.r.fake.spawns.size() == 3u);
+    CHECK(scale_of_last() == doctest::Approx(0.5));
+    b.hours(24);
+    b.seconds(3);
+    CHECK(scale_of_last() == doctest::Approx(0.75));
+}
+
+TEST_CASE("breeding: the window pairs in two clicks, parts in two, and shows a young one's parents") {
+    BreedRig b(std::string("f ") + kAcc + " wolf:Old%20One,wolf:Mira Rex\n");
+    at_stable(b);
+    press(b, kE);
+    click(b, "beast.Rex");
+    CHECK(row_at(shown(b), "pair") == -1);  // no Den in the world
+    CHECK(shows(shown(b), "Parents: Old One and Mira"));
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    click(b, "beast.Rex");
+    REQUIRE(row_at(shown(b), "pair") != -1);
+    click(b, "pair");
+    CHECK(row_at(shown(b), "pair.with.Luna the Grey") != -1);
+    CHECK(row_at(shown(b), "pair.with.Tusk") == -1);
+    CHECK(row_at(shown(b), "pair.with.Pip") == -1);
+    click(b, "pair.cancel");
+    CHECK(row_at(shown(b), "pair.with.Luna the Grey") == -1);
+    click(b, "pair");
+    click(b, "pair.with.Luna the Grey");
+    b.paid(kLeanMeat, 3);
+    b.paid(kLeanMeat, 3);
+    b.seconds(2);
+    CHECK(shows(shown(b), "Paired, 24 h, at the Breeding Den"));
+    click(b, "part");
+    CHECK(shows(shown(b), "Click Part again"));
+    click(b, "part");
+    CHECK(shows(shown(b), "Rex and Luna the Grey are not paired any more"));
+    click(b, "tab.stable");
+    click(b, "beast.Pip");
+    CHECK((flags_at(shown(b), "pair") & EMF_UI_DISABLED) != 0u);
+}
+
+TEST_CASE("breeding: what is inherited: kinds half and half, 1 in 20 another coat, natures 7 in 10 from a parent, quirks 1 in 2") {
+    BeastRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+        "emf.command('breedtest', '', function()\n"
+        "  local br = require('breeding')\n"
+        "  local nature = require('nature')\n"
+        "  math.randomseed(7)\n"
+        "  local a = { species = 'white_wolf', name = 'A', nature = 'fierce', quirks = { 'brave', 'lazy' } }\n"
+        "  local c = { species = 'black_wolf', name = 'C', nature = 'fierce', quirks = { 'timid', 'hunter' } }\n"
+        "  local n, white, black, other, fierce, brave, bad = 20000, 0, 0, 0, 0, 0, 0\n"
+        "  for _ = 1, n do\n"
+        "    local y = br.inherit(a, c)\n"
+        "    if y.species == 'white_wolf' then white = white + 1 elseif y.species == 'black_wolf' then black = black + 1\n"
+        "    else other = other + 1; if br.family(y.species) ~= 'wolf' then bad = bad + 1 end end\n"
+        "    if y.nature == 'fierce' then fierce = fierce + 1 end\n"
+        "    local about = {}\n"
+        "    if #y.quirks > 2 then bad = bad + 1 end\n"
+        "    for _, q in ipairs(y.quirks) do\n"
+        "      local k = nature.find_quirk(q)\n"
+        "      if about[k.about] then bad = bad + 1 end\n"
+        "      about[k.about] = true\n"
+        "      if q == 'brave' then brave = brave + 1 end\n"
+        "    end\n"
+        "  end\n"
+        "  emf.reply(string.format('w %.2f b %.2f o %.3f f %.2f br %.2f bad %d', white / n, black / n, other / n, fierce / n, brave / n, bad))\n"
+        "end)\n");
+    int white = 0, black = 0, other = 0, fierce = 0, brave = 0, bad = -1;
+    const std::string s = b.reply("beastmaster.breedtest");
+    CAPTURE(s);
+    REQUIRE(std::sscanf(s.c_str(), "w 0.%d b 0.%d o 0.%d f 0.%d br 0.%d bad %d", &white, &black, &other, &fierce, &brave, &bad) == 6);
+    CHECK(bad == 0);
+    CHECK(std::abs(white - 47) <= 2);
+    CHECK(std::abs(black - 47) <= 2);
+    CHECK(std::abs(other - 50) <= 7);
+    CHECK(std::abs(fierce - 73) <= 2);  // 0.7 + 0.3 / 9
+    CHECK(std::abs(brave - 50) <= 2);
+}
