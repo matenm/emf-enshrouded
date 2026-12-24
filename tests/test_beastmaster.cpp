@@ -9763,3 +9763,21 @@ TEST_CASE("ability: the card says it, and from which loyalty") {
     CAPTURE(s);
     CHECK(kiln_has(s, "-=Ability"));
 }
+
+// A line of the card holds about 40 letters; a longer one runs over its label.
+TEST_CASE("ability: every ability's line fits the card, also before its loyalty") {
+    std::ifstream f(std::string(EMF_SOURCE_DIR) + "/mods/beastmaster/abilities.lua");
+    REQUIRE(f);
+    int n = 0;
+    for (std::string line; std::getline(f, line);) {
+        const auto name = line.find("{ name = \""), text = line.find("text = \"");
+        if (name == std::string::npos || text == std::string::npos) continue;
+        const std::string who = line.substr(name + 10, line.find('"', name + 10) - name - 10);
+        const std::string says = line.substr(text + 8, line.find('"', text + 8) - text - 8);
+        CAPTURE(says);
+        CHECK(who.size() + says.size() + 3 <= 40);
+        CHECK((who + ", from loyalty 2").size() <= 40);
+        ++n;
+    }
+    CHECK(n == 5);
+}

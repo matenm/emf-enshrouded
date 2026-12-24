@@ -18,10 +18,10 @@ M.FROM_LOYALTY = 2
 M.REST_S = 15
 M.LIST = {
 	hamstring = { name = "Hamstring", secs = 6, type = 3354069196, text = "the enemy is slowed, %d s" },
-	pin = { name = "Pin", secs = 2.5, type = 2202972840, no_boss = true, text = "the enemy cannot walk, %.1f s; not a boss" },
+	pin = { name = "Pin", secs = 2.5, type = 2202972840, no_boss = true, text = "no walking, %.1f s; no bosses" },
 	rend = { name = "Rend", secs = 5, share = 0.6, text = "the enemy bleeds, %d s" },
 	venom = { name = "Venom", secs = 6, share = 0.6, text = "the enemy is poisoned, %d s" },
-	sunder = { name = "Sunder", secs = 5, more = 0.2, text = "the enemy takes 20 %% more damage from beasts, %d s" },
+	sunder = { name = "Sunder", secs = 5, more = 0.2, text = "+20 %% damage from beasts, %d s" },
 }
 -- By the animation graph a kind runs, so the wilds pack's kinds and a modder's own have theirs too (species.lua; an entry
 -- may name its own: ability = "rend"). A tank on the sabretooth's graph is a bear.
@@ -46,11 +46,12 @@ function M.of(id)
 	return M.LIST[key]
 end
 
--- "Hamstring (the enemy is slowed, 6 s)" for its card, or nil.
+-- "Hamstring (the enemy is slowed, 6 s)" for its card, before that "Hamstring, from loyalty 2", or nil.
 function M.text(b, level)
 	local a = M.on and M.of(b.species)
 	if not a then return nil end
-	return string.format("%s (%s)%s", a.name, a.text:format(a.secs), level < M.FROM_LOYALTY and ", from loyalty " .. M.FROM_LOYALTY or "")
+	if level < M.FROM_LOYALTY then return a.name .. ", from loyalty " .. M.FROM_LOYALTY end  -- the card's line holds 40 letters
+	return string.format("%s (%s)", a.name, a.text:format(a.secs))
 end
 
 function M.new(env)
