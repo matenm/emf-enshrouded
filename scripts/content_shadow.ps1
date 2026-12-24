@@ -64,7 +64,16 @@ if ($Make) {
     }
     $stampLines += "dat_count $($dats.Count)"
     $copies = @("enshrouded.kfc", "enshrouded.kfc_resources") | ForEach-Object { Get-Item -LiteralPath (Join-Path $Game $_) }
+    # the containers a mod loader wrote (not older than its backup of the game's index) are copied, never linked: an
+    # offline patch run in the shadow would write through a link into the live file
+    $links = @()
     if ($Copy) { $copies += $dats }
+    else {
+        $backup = Get-Item -LiteralPath (Join-Path $Game "enshrouded.kfc.bak") -Force -ErrorAction SilentlyContinue
+        foreach ($d in $dats) {
+            if ($backup -and $d.LastWriteTimeUtc -ge $backup.LastWriteTimeUtc) { $copies += $d } else { $links += $d }
+        }
+    }
     $need = ($copies | Measure-Object -Property Length -Sum).Sum
     $free = [long]::MaxValue
     try { $free = (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot($Game))).AvailableFreeSpace } catch { }  # a network share: not checked
@@ -94,7 +103,7 @@ if ($Make) {
         $copied++
     }
     if (-not $Copy) {
-        foreach ($f in $dats) {
+        foreach ($f in $links) {
             [System.IO.File]::AppendAllText($record, "link $($f.Name)`r`n")
             if (-not [EmfShadow.Native]::CreateHardLink((Join-Path $shadow $f.Name), $f.FullName, [IntPtr]::Zero)) {
                 $err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
