@@ -20,6 +20,7 @@ local species = require("species")
 local loyalty = require("loyalty")
 local nature = require("nature")
 local care = require("care")
+local abilities = require("abilities")
 local slots = require("slots")
 local talents = require("talents")
 local threat = require("threat")
@@ -279,6 +280,7 @@ function W:facts(world, b)
 				or wait > 0 and "Once a day: it was retrained less than a day ago"
 				or string.format("A new nature; it goes back to loyalty %d (click twice)", lvl - 1) }
 	end
+	out.ability = abilities.text(b, lvl)
 	out.mood, out.armour = care.mood_text(b), care.armour_text(b)
 	out.care = env.care and care.buttons(b, env.treat_food(b)) or {}
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
@@ -312,6 +314,7 @@ function W:beast_rows(world, rows, b)
 	rows[#rows + 1] = { text = f.strength, tooltip = f.strength_tip }
 	rows[#rows + 1] = { text = f.threat, tooltip = f.threat_tip }
 	rows[#rows + 1] = { text = f.state }
+	if f.ability then rows[#rows + 1] = { text = "Ability: " .. f.ability, tooltip = "It works by itself when the beast bites, then rests " .. abilities.REST_S .. " s" } end
 	if f.nature then
 		rows[#rows + 1] = { text = f.nature, tooltip = "Its nature" }
 		if f.retrain then
@@ -469,6 +472,7 @@ function W:model(world)
 			lines = { { k = "Loyalty", v = f.loyalty, tip = f.loyalty_tip }, { k = "Strength", v = f.strength, tip = f.strength_tip },
 				{ k = "Monsters", v = f.threat, tip = f.threat_tip }, { k = "State", v = f.state } },
 			talents_head = f.talents_head, talents = {}, reset_off = f.reset_off }
+		if f.ability then card.lines[#card.lines + 1] = { k = "Ability", v = f.ability } end
 		if f.nature then card.lines[#card.lines + 1] = { k = "Nature", v = f.nature } end
 		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = "Quirk", v = q } end
 		if f.mood then card.lines[#card.lines + 1] = { k = "Mood", v = f.mood } end

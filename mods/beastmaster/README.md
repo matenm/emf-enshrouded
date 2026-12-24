@@ -268,6 +268,22 @@ on the card (or `/beastmaster retrain <name or number>` at a stable), clicked tw
 loyalty, at most once a day; its quirks stay. Pack beasts have neither. The setting **Beasts have a nature and quirks**
 turns all of it off. The numbers are in two tables at the top of `nature.lua`.
 
+## Abilities (1.29.0)
+
+From loyalty 2 on, a beast's bite does something more to a foe, by its kind. It works by itself and then rests 15 s:
+there is no button and no talent point to spend. The beast's card names it.
+
+| Kinds | Ability | What it does |
+|---|---|---|
+| Wolves, hound, foxes, hyenas, jackals | Hamstring | the foe is slowed for 6 s |
+| Sabretooth, panthers, lynxes, lions and the other cats | Rend | the foe bleeds for 5 s: 60 % of the bite's damage |
+| Boar, aurochs | Pin | the foe cannot walk for 2.5 s; not a boss |
+| Bears | Sunder | the foe takes 20 % more damage from all beasts for 5 s |
+| Snakes, rat | Venom | the foe is poisoned for 6 s: 60 % of the bite's damage |
+
+Pack beasts have none, and players and their beasts are never hit by one. The setting **Beasts use their kind's ability**
+turns them off. The numbers are at the top of `abilities.lua`.
+
 ## Treats, happiness and armour (1.28.0)
 
 Nothing here ever makes a beast weaker than it is without it.
@@ -526,6 +542,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beast health (`beast_health`) | 150 % | every beast's health against its kind's own (its role, loyalty and talents on top); applies at once to the beasts out and (1.20.1) the beasts at home (1.20.0; before: 100 %) |
 | Beast damage (`beast_damage`) | 125 % | the same for the damage they deal (1.20.0; before: 100 %) |
 | Beasts have a nature and quirks (`natures`) | on | off: they change nothing and are not shown; what a beast has is kept (1.27.0) |
+| Beasts use their kind's ability (`abilities`) | on | off: none of it, and it is not shown (1.29.0) |
 | Beasts can be happy (`happiness`) | on | off: no treats, nothing of it is shown (1.28.0) |
 | Beasts can wear armour (`armour`) | on | off: armour does nothing and is not shown; what a beast wears is kept (1.28.0) |
 | Loyalty grows (`loyalty_pace`) | 1x | 2x: half the kills per loyalty |

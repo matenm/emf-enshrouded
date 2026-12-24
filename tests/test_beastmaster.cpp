@@ -26,6 +26,7 @@ std::map<std::string, std::string> no_natures(std::map<std::string, std::string>
     settings.emplace("natures", "false");
     settings.emplace("happiness", "false");  // treats and armour the same
     settings.emplace("armour", "false");
+    settings.emplace("abilities", "false");  // and the kinds' abilities
     return settings;
 }
 
@@ -9627,4 +9628,138 @@ TEST_CASE("care: the card has the mood, the armour and their buttons; Treat pays
     t.cb(kServer, t.entity, t.item, t.count, 1, t.user);
     b.seconds(2);
     CHECK(b.noted("Fang liked that"));
+}
+
+// --- abilities (1.29.0): what a kind does to a foe by itself -----------------------------------------------------------
+namespace {
+using Dealt = std::tuple<uint32_t, uint32_t, int32_t>;
+struct AbilityRig : BeastRig {
+    explicit AbilityRig(const std::string& kind, int loyalty = 2, const char* on = "1")
+        : BeastRig(std::map<std::string, std::string>{{"abilities", on}}) {
+        reply("beastmaster.give " + kind);
+        std::string pet = kind;
+        pet[0] = static_cast<char>(pet[0] - 32);  // it is named after its kind
+        reply("beastmaster.loyalty " + pet + " " + std::to_string(loyalty));
+        next_beast(*this, 1234);
+        const std::string said = reply("beastmaster.call " + pet);
+        REQUIRE_MESSAGE(said.find("comes") != std::string::npos, said);
+        creature(*this, 70, 0, 10, kSkeletonFoe);
+        r.fake.attrs[{70, EMF_ATTR_HEALTH}] = r.fake.attrs[{70, EMF_ATTR_MAX_HEALTH}] = 1000;
+        seconds(1);
+        clear();
+    }
+    void clear() {
+        r.fake.damages.clear();
+        r.fake.buff_asks.clear();
+    }
+    void bite(uint32_t target = 70, int32_t change = -50) {
+        deliver(r.fake, "HitEvent", hit(1234, target, change));
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+    }
+    // the damage dealt so far comes back as the game's hit events
+    void echo() {
+        const auto dealt = r.fake.damages;
+        for (const auto& [from, to, amount] : dealt) deliver(r.fake, "HitEvent", hit(from, to, -amount));
+    }
+};
+}  // namespace
+
+TEST_CASE("ability: a wolf's bite slows the foe for 6 s, then rests 15 s; not at loyalty 1, not when it deals nothing, not when off") {
+    AbilityRig b("wolf");
+    b.bite(70, 0);
+    CHECK(b.r.fake.buff_asks.empty());
+    b.bite();
+    REQUIRE(b.r.fake.buff_asks.size() == 1u);
+    CHECK(b.r.fake.buff_asks[0].type == 3354069196u);
+    CHECK(b.r.fake.buff_asks[0].target == 70u);
+    CHECK(b.r.fake.buff_asks[0].source == 1234u);
+    CHECK(b.r.fake.buff_asks[0].ns == 6'000'000'000LL);
+    b.seconds(13);
+    b.bite();
+    CHECK(b.r.fake.buff_asks.size() == 1u);
+    b.seconds(3);
+    b.bite();
+    CHECK(b.r.fake.buff_asks.size() == 2u);
+    CHECK(b.r.fake.damages.empty());
+
+    AbilityRig young("wolf", 1);
+    young.bite();
+    CHECK(young.r.fake.buff_asks.empty());
+    AbilityRig off("wolf", 2, "0");
+    off.bite();
+    CHECK(off.r.fake.buff_asks.empty());
+}
+
+TEST_CASE("ability: never on a player or a player's ally; a refused debuff does not start the rest") {
+    AbilityRig b("wolf");
+    creature(b, 80, 5, 5, kPlayerAlly);
+    b.bite(2);
+    b.bite(80);
+    CHECK(b.r.fake.buff_asks.empty());
+    b.r.fake.buff_ok = false;
+    b.bite();
+    b.r.fake.buff_ok = true;
+    b.clear();
+    b.bite();
+    CHECK(b.r.fake.buff_asks.size() == 1u);
+}
+
+TEST_CASE("ability: a boar pins a foe for 2.5 s, but not a boss") {
+    AbilityRig b("boar");
+    component<ecs::Boss>(b.r.fake, 70);
+    b.bite();
+    CHECK(b.r.fake.buff_asks.empty());
+    creature(b, 71, 0, 12, kSkeletonFoe);
+    b.bite(71, -10);
+    REQUIRE(b.r.fake.buff_asks.size() == 1u);
+    CHECK(b.r.fake.buff_asks[0].type == 2202972840u);
+    CHECK(b.r.fake.buff_asks[0].ns == 2'500'000'000LL);
+}
+
+TEST_CASE("ability: a sabretooth's Rend and a rat's Venom deal 60 % of the bite over 5 and 6 s, one hit a second, and set nothing off") {
+    for (const auto& [kind, hits, amount] : {std::tuple{"sabretooth", 5u, 6}, std::tuple{"rat", 6u, 5}}) {
+        CAPTURE(kind);
+        AbilityRig b(kind);
+        b.bite();
+        CHECK(b.r.fake.damages.empty());
+        for (int i = 0; i < 9; ++i) {
+            b.seconds(1);
+        }
+        REQUIRE(b.r.fake.damages.size() == hits);
+        for (const auto& d : b.r.fake.damages) CHECK(d == Dealt{1234, 70, amount});
+        CHECK(b.r.fake.buff_asks.empty());
+    }
+    AbilityRig dead("sabretooth");
+    dead.bite();
+    dead.seconds(2);
+    dead.r.fake.attrs[{70, EMF_ATTR_HEALTH}] = 0;  // the wound ends with the foe
+    const size_t n = dead.r.fake.damages.size();
+    dead.seconds(4);
+    CHECK(dead.r.fake.damages.size() == n);
+}
+
+TEST_CASE("ability: a bear's Sunder: beasts deal 20 % more to that foe for 5 s; the extra hit itself adds nothing") {
+    AbilityRig b("bear");
+    b.bite();
+    CHECK(b.r.fake.damages.empty());
+    b.bite();
+    REQUIRE(b.r.fake.damages.size() == 1u);
+    CHECK(b.r.fake.damages[0] == Dealt{1234, 70, 10});
+    b.echo();
+    CHECK(b.r.fake.damages.size() == 1u);
+    b.seconds(6);
+    b.bite();
+    CHECK(b.r.fake.damages.size() == 1u);
+}
+
+TEST_CASE("ability: the card says it, and from which loyalty") {
+    std::map<std::string, std::string> on{{"abilities", "1"}};
+    LookRig b(false, on);
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    b.look("ev click beast.Fang");
+    const std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "-=Ability"));
 }

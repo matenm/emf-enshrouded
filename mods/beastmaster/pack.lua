@@ -25,6 +25,7 @@ local talents = require("talents")
 local nature = require("nature")
 local care = require("care")
 local fight_mod = require("fight")
+local abilities = require("abilities")
 local threat_mod = require("threat")
 local idle_mod = require("idle")
 local stable_mod = require("stable")
@@ -79,6 +80,12 @@ function M.new(env)
 		owner = function(world, account) return p:owner(world, account) end,
 		strike = function(world, e, id, target, amount) p:strike(world, e, id, target, amount) end,
 		absorb = env.absorb,
+	})
+	p.abilities = abilities.new({
+		now = env.now,
+		level = function(b) return loyalty.level(b.points, env.setting("loyalty_pace")) end,
+		boss = function(world, id) return M.boss(world, id) end,
+		strike = function(world, e, id, target, amount) p:strike(world, e, id, target, amount) end,
 	})
 	p.idle = idle_mod.new({
 		now = env.now,
@@ -139,6 +146,7 @@ function P:reset()
 	self.beside = beside_mod.new()
 	self.aside:reset()
 	self.fight:reset()
+	self.abilities:reset()
 	self.threat:reset()
 	self.idle:reset()
 end
@@ -792,6 +800,7 @@ function P:on_hit(world, source, target, change)
 	end
 	self:credit(world, source, target)
 	self.fight:on_hit(world, source, target, change or 0, self.ids[source], self.ids[target], self.credited[target])
+	if self.ids[source] then self.abilities:on_hit(world, source, target, change or 0, self.ids[source], self.credited[target]) end
 end
 
 -- Ambush's bonus (fight.lua): a real hit from the beast on the next step; one that kills is its owner's while xp_credit
@@ -1178,6 +1187,7 @@ function P:step(world)
 		if not self.ids[id] then self:give_back_speed(world, id) end
 	end
 	perf.run("pack: fight", self.fight.step, self.fight, world, self.ids)
+	perf.run("pack: abilities", self.abilities.step, self.abilities, world, self.ids)
 	perf.run("pack: threat", self.threat.step, self.threat, world)
 	perf.run("pack: idle", self.idle.step, self.idle, world, self.present or {})
 	if perf.run("pack: aside watch", self.aside.watch, self.aside, world, now) then self.next_check = now end  -- someone started building: step aside now

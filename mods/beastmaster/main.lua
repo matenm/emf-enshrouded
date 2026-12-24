@@ -18,6 +18,7 @@ local grounds_mod = require("grounds")
 local window_mod = require("beasts_window")
 local nature = require("nature")
 local care = require("care")
+local abilities = require("abilities")
 local talents = require("talents")
 local wire = require("wire")
 local remote_mod = require("remote")
@@ -239,6 +240,7 @@ emf.on_world_data(function(world, text)
 	bag:load(text)
 	give_natures()
 	care.follow(setting)
+	abilities.follow(setting)
 	looks_after:reset()
 	window:reset()
 	if remote then remote:reset() end
@@ -1475,6 +1477,7 @@ end
 
 -- beast_health and beast_damage are live: the beasts out and at home follow at the next step
 emf.on_setting_changed(function(key)
+	if key == "abilities" then abilities.follow(setting) end
 	if key == "armour" then care.follow(setting) end
 	if key == "happiness" then
 		care.follow(setting)
