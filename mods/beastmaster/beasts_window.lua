@@ -55,6 +55,24 @@ function M.count_down(text, elapsed)
 	return text
 end
 
+-- Whether a text anywhere in `v` (a window's model) holds a countdown, and `v` with all of them `elapsed` s further on.
+function M.has_countdown_in(v)
+	if type(v) == "string" then return M.has_countdown(v) end
+	if type(v) ~= "table" then return false end
+	for _, x in pairs(v) do
+		if M.has_countdown_in(x) then return true end
+	end
+	return false
+end
+
+function M.count_down_in(v, elapsed)
+	if type(v) == "string" then return M.count_down(v, elapsed) end
+	if type(v) ~= "table" then return v end
+	local out = {}
+	for k, x in pairs(v) do out[k] = k == "key" and x or M.count_down_in(x, elapsed) end
+	return out
+end
+
 -- `text` with its countdowns' numbers left out (what a window shows apart from them).
 local function masked(text)
 	for _, p in ipairs(COUNTDOWNS) do text = text:gsub(p, "%1#") end

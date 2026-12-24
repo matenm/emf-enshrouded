@@ -34,6 +34,12 @@ function M.encode(msg)
 	return text
 end
 
+-- Whether `msg` fits one message.
+function M.fits(msg)
+	local text = emf.json and emf.json.encode(msg)
+	return text ~= nil and #text <= M.MAX
+end
+
 -- The message in `data`, or nil and why: not JSON, or not an object with a text `t`.
 function M.decode(data)
 	if type(data) ~= "string" or not emf.json then return nil, "not text" end

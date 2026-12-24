@@ -8997,7 +8997,7 @@ namespace {
 // "beastmaster.look ev <kind> <key or text>": an event from the window; "beastmaster.look hide": the look is known but
 // not drawn (the loader's drawing is off).
 struct LookRig : BeastRig {
-    LookRig() {
+    explicit LookRig(bool net = false) : BeastRig({}, net) {
         edit_main("local wild_mod = require(\"wild\")\n",
                   "LOOK = { n = 0, shown = true }\n"
                   "emf.window_looks = function() return { game = true }, LOOK.shown end\n"
@@ -9098,5 +9098,60 @@ TEST_CASE("game look: where the look is known but not drawn, the plain window op
     press(b, kE);
     REQUIRE(b.r.fake.windows.size() == 1u);
     CHECK(b.r.fake.windows.back().id == "beastmaster.stable");
+    CHECK(kiln_has(b.look(), "n 0|"));
+}
+
+TEST_CASE("game look: a joined player whose game draws it gets the window's model; their click and new name act on the server") {
+    LookRig b(true);
+    b.r.fake.net_peer_version = 1;
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    joined_at_stable(b);
+    REQUIRE(sent_to(b, 2).size() == 1u);
+    const std::string win = sent_to(b, 2)[0];
+    CHECK(kiln_has(win, "\"model\":"));
+    CHECK(kiln_has(win, "\"rows\":"));  // for a game whose drawing is off just then
+    relay_down(b, 2);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    CHECK(b.r.fake.windows.empty());
+    std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "n 1|stable|game|client|"));
+    CHECK(kiln_has(s, "beast.Tusk=Tusk"));
+    b.look("ev click beast.Tusk");
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    CHECK(kiln_has(b.look(), "beast.Tusk=Tusk*"));
+    b.look("ev input Tusker");
+    REQUIRE(sent_up(b).size() == 1u);
+    CHECK(kiln_has(sent_up(b)[0], "\"t\":\"rename\""));
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    CHECK(kiln_has(b.look(), "beast.Tusker=Tusker*"));
+}
+
+TEST_CASE("game look: a joined player's game without it, or with its drawing off, gets the plain window") {
+    {
+        BeastRig b({}, true);
+        joined_at_stable(b);
+        REQUIRE(sent_to(b, 2).size() == 1u);
+        CHECK_FALSE(kiln_has(sent_to(b, 2)[0], "\"model\":"));
+    }
+    LookRig b(true);
+    b.r.fake.net_peer_version = 1;
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    joined_at_stable(b);
+    b.look("hide");
+    relay_down(b, 2);
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    CHECK(kiln_has(b.look(), "n 0|"));
+}
+
+TEST_CASE("game look: a joined player's game lays out no model it does not understand and counts the rests down itself") {
+    LookRig b(true);
+    b.r.fake.net_peer_version = 1;
+    from_server(b, R"({"t":"win","n":1,"open":true,"title":"Beasts","rows":[{"text":"x"}],"model":{"title":"Beasts","rows":7}})");
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    REQUIRE(b.r.fake.windows.size() == 1u);  // the rows
     CHECK(kiln_has(b.look(), "n 0|"));
 }

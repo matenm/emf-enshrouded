@@ -1,7 +1,9 @@
 -- The Beasts window in the game's look, drawn by the mod loader itself (emf.window with look = "game", Lua 1.45: Kiln
 -- 1.0). It is the same window as beasts_window's model (W:model): the list on the left, the selected beast's card on
 -- the right, the actions under the card. Every rule stays in beasts_window; this file only lays the model out as rows.
---   M.new() -> a screen for beasts_window (open, update, picture, wants_model, shown), or nil on a host without the look
+--   M.new(side) -> a screen for beasts_window (open, update, picture, wants_model, shown; full(model): the whole
+--   definition), or nil on a host without the look. `side`: the world its events run on, "server" (default) or "client"
+--   (a joined player's game: client.lua, with the model the server sent)
 --   M.def(model, image) -> the emf.window definition (`image(key)`: a portrait's picture handle, or nil)
 local M = {}
 M.NAME_MAX = 20  -- roster.lua's rule for a name
@@ -49,7 +51,7 @@ function M.def(m, image)
 	return def
 end
 
-function M.new()
+function M.new(side)
 	if not (emf.window_looks and emf.window_looks().game) then return nil end
 	local portraits = {}  -- portrait key -> picture handle (0: none)
 	local function image(key)
@@ -63,10 +65,10 @@ function M.new()
 	end
 	local s = { wants_model = true }
 	local id
-	local function full(def)
-		local d = M.def(def.model, image)
+	function s.full(model)
+		local d = M.def(model, image)
 		d.close_key = emf.setting("stable_key") or ""
-		d.world = "server"
+		d.world = side or "server"
 		return d
 	end
 	-- Whether a window opened now is drawn in the look (false with the loader's drawing off: the plain window is better
@@ -77,7 +79,7 @@ function M.new()
 	end
 	function s.open(world, window_id, def, on_event)
 		id = window_id
-		return emf.window(id, full(def), function(w, ev)
+		return emf.window(id, s.full(def.model), function(w, ev)
 			if ev.kind == "input" then
 				if ev.key == "name" then on_event(w, { kind = "rename", text = ev.text }) end
 				return
@@ -86,7 +88,7 @@ function M.new()
 		end)
 	end
 	function s.update(world, def)
-		return emf.window_update(id, full(def))
+		return emf.window_update(id, s.full(def.model))
 	end
 	function s.picture() return nil end
 	return s

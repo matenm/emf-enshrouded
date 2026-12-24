@@ -5,6 +5,7 @@
 -- M.new(env) where env has: now(world), log(text).
 local wire = require("wire")
 local window_mod = require("beasts_window")
+local game_screen = require("game_screen")
 local stable_mod = require("stable")
 local beast_line = require("beast_line")
 
@@ -33,7 +34,7 @@ function M.new(env)
 	-- counts the windows opened here (a late event of an earlier one is not the open one's); free_open: the server may
 	-- still open one window without a key press (once per game: beastmaster.as open from the console, for tests)
 	local c = setmetatable({ env = env, portraits = {}, reporter = stable_mod.new_reporter(), opening = 0,
-		free_open = true }, C)
+		free_open = true, game = game_screen.new("client") }, C)  -- game: nil on a host without the game's look
 	c:reset()
 	return c
 end
@@ -41,6 +42,7 @@ end
 function C:reset()
 	self.win_open = false  -- the server's Beasts window is open here
 	self.win_n = nil       -- its number (the server's)
+	self.win_look = nil    -- true: it was opened in the game's look
 	self.since = nil       -- this game's time when the server's Beastmaster first answered in this session
 	self.sent = nil        -- the stables last reported to the server in this session
 	self.asked = nil       -- this game's time when the wheel key asked the server for the items
@@ -106,6 +108,22 @@ function C:count_from(world, def)
 			return
 		end
 	end
+	if def.model and window_mod.has_countdown_in(def.model) then
+		self.win_def, self.win_at, self.win_el = def, self.env.now(world), 0
+	end
+end
+
+-- What emf.window gets for `def`: the server's model in the game's look (`look`), else its rows. A model this game
+-- cannot lay out (another version's) is left for the rows.
+function C:shape(def, look)
+	if look and def.model then
+		local ok, d = pcall(self.game.full, def.model)
+		if ok then return d end
+		wire.log_once("the server's window has no game look here: " .. tostring(d))
+	end
+	local d = {}
+	for k, v in pairs(def) do if k ~= "model" then d[k] = v end end
+	return d
 end
 
 -- The open window's countdowns, drawn again when a whole second went.
@@ -129,7 +147,8 @@ function C:count_window(world, t)
 	local shown = {}
 	for k, v in pairs(def) do shown[k] = v end
 	shown.rows = rows
-	local ok, drawn = pcall(emf.window_update, window_mod.ID, shown)
+	shown.model = def.model and window_mod.count_down_in(def.model, el)
+	local ok, drawn = pcall(emf.window_update, window_mod.ID, self:shape(shown, self.win_look))
 	if not (ok and drawn) then self:drop_window(world) end
 end
 
@@ -176,7 +195,7 @@ function C:step(world)
 		self.searched_at = x and { x = x, y = y, z = z } or nil
 	end
 	if list and up and t - self.since >= stable_mod.SETTLE_S and not (self.sent and stable_mod.same_list(list, self.sent)) then
-		if wire.send({ t = "stables", list = list }) then
+		if wire.send({ t = "stables", list = list, look = self.game and true or nil }) then
 			self.sent = list
 			self.env.log(string.format("stables reported to the server: %d", #list))
 		end
@@ -227,6 +246,8 @@ end
 function C:on_window(world, ev)
 	if ev.kind == "click" then
 		if self.win_open then wire.send({ t = "click", n = self.win_n, key = ev.key }) end
+	elseif ev.kind == "input" then  -- the name box of the game's look
+		if self.win_open and ev.key == "name" then wire.send({ t = "rename", n = self.win_n, text = ev.text }) end
 	elseif ev.kind == "closed" then
 		local n = self.win_n
 		self.win_open, self.win_n, self.win_def = false, nil, nil
@@ -253,9 +274,10 @@ function on.win(self, world, msg)
 		close_key = emf.setting("stable_key") or "",
 		world = "client",
 		rows = self:rows(msg.rows),
+		model = self.game and type(msg.model) == "table" and msg.model or nil,
 	}
 	if self.win_open then
-		local ok, drawn = pcall(emf.window_update, window_mod.ID, def)
+		local ok, drawn = pcall(emf.window_update, window_mod.ID, self:shape(def, self.win_look))
 		if ok and drawn then
 			self.win_n = msg.n
 			self:count_from(world, def)
@@ -276,11 +298,12 @@ function on.win(self, world, msg)
 	self.pressed_at = nil  -- one press, one window
 	self.opening = self.opening + 1
 	local opening = self.opening
-	local ok, opened = pcall(emf.window, window_mod.ID, def, function(w, ev)
+	local look = def.model ~= nil and self.game.shown()
+	local ok, opened = pcall(emf.window, window_mod.ID, self:shape(def, look), function(w, ev)
 		if opening == self.opening then self:on_window(w, ev) end
 	end)
 	if ok and opened then
-		self.win_open, self.win_n = true, msg.n
+		self.win_open, self.win_n, self.win_look = true, msg.n, look
 		self:count_from(world, def)
 	else
 		if not ok then wire.log_once("the server's window could not be drawn: " .. tostring(opened)) end

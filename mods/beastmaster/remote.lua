@@ -25,8 +25,9 @@ local CLOSE_TRIES = 10    -- a close that does not go is tried again once a seco
 function M.new(env)
 	-- n, seq: the last window's and wheel's numbers (they count up, kept over resets); closing: account -> {player, n,
 	-- tries}, a window to close on that player's game (its update did not go); pending: account -> {player, list}, the
-	-- last stables report that came before the world's data (taken once it is here)
-	local r = setmetatable({ env = env, n = 0, seq = 0, closing = {}, pending = {} }, R)
+	-- last stables report that came before the world's data (taken once it is here); looks: account -> true, their game
+	-- draws windows in the game's look (kept over resets, as pending is)
+	local r = setmetatable({ env = env, n = 0, seq = 0, closing = {}, pending = {}, looks = {} }, R)
 	r:reset()
 	return r
 end
@@ -53,10 +54,15 @@ end
 
 -- The screen of window `n` on `player`'s game: messages. Its pictures go by name (beastmaster.<species id>): each game
 -- draws its own (a picture handle is this game's only).
-local function screen(player, n)
-	local s = {}
+-- With `look` (that game draws windows in the game's look and said so in its stables report) the window's model goes
+-- along (beasts_window's W:model); the rows still do, for a game whose drawing is off just then.
+local function screen(player, n, look)
+	local s = { wants_model = look or nil }
 	local function win(def, open)
-		return { t = "win", n = n, open = open, title = def.title, width = def.width, place = def.place, rows = def.rows }
+		local msg = { t = "win", n = n, open = open, title = def.title, width = def.width, place = def.place, rows = def.rows,
+			model = def.model }
+		if msg.model and not wire.fits(msg) then msg.model = nil end  -- too much for one message: the plain window
+		return msg
 	end
 	function s.open(world, def)
 		return wire.send_to(world, player, win(def, true))
@@ -79,7 +85,7 @@ function R:open_window(world, player, name)
 	if not account then return false end
 	self.n = self.n + 1
 	local n = self.n
-	local w = self.env.make_window(screen(player, n))
+	local w = self.env.make_window(screen(player, n, self.looks[account]))
 	if not w:show(world, player, name) then return false end
 	self.windows[account] = { w = w, n = n, player = player }
 	self.closing[account] = nil  -- the new one replaces it there
@@ -151,6 +157,14 @@ function on.click(self, world, player, account, msg)
 	s.w:on_event(world, { kind = "click", key = msg.key })
 end
 
+-- The name typed for the selected beast in window `n` (a window in the game's look has a box for it).
+function on.rename(self, world, player, account, msg)
+	if type(msg.n) ~= "number" or type(msg.text) ~= "string" or #msg.text > 80 then return "bad" end
+	local s = self.windows[account]
+	if not (s and s.n == msg.n and s.player == player) then return end
+	s.w:on_event(world, { kind = "rename", text = msg.text })
+end
+
 -- Window `n` was closed on the player's game (or could not open there).
 function on.closed(self, world, player, account, msg)
 	if type(msg.n) ~= "number" then return "bad" end
@@ -191,6 +205,7 @@ end
 -- The stables the player's game shows (the server has no render models). One before the world's data waits for it.
 function on.stables(self, world, player, account, msg)
 	if type(msg.list) ~= "table" then return "bad" end
+	self.looks[account] = msg.look == true or nil
 	if not self.env.loaded() then
 		self.pending[account] = { player = player, list = msg.list }
 		return
