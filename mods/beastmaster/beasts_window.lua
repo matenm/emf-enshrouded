@@ -8,7 +8,7 @@
 -- Wind works again), and the stable's
 -- actions, each returning what it did: make_active(world, account, player, beast), store(world, account, beast),
 -- release(world, account, beast), spend(world, account, beast, talent), reset_talents(world, account, beast), and
--- optionally (1.21) can_train() (a Training Grounds is known: Send to training and Back to the stable show),
+-- optionally (1.21) can_train() (a Training Grounds is known: Train and Back show),
 -- train(world, account, player, beast) and untrain(world, account, beast).
 -- M.new(env, screen): where the window is drawn (nil: M.host_screen(), EMF's overlay in this game); a screen has
 -- open(world, def, on_event) -> bool, update(world, def) -> bool (false: it is closed) and picture(sp) -> the fields a
@@ -215,9 +215,9 @@ function W:actions(sel)
 	out[#out + 1] = { key = "release", text = "Release", off = not sel, tip = "Let the beast go for good (click twice)" }
 	if self.env.can_train and self.env.can_train() then
 		if sel and sel.training then
-			out[#out + 1] = { key = "untrain", text = "Back to the stable", off = false }
+			out[#out + 1] = { key = "untrain", text = "Back", off = false, tip = "It stops training and comes back to the stable" }
 		else
-			out[#out + 1] = { key = "train", text = "Send to training", off = not sel or sel.out == true,
+			out[#out + 1] = { key = "train", text = "Train", off = not sel or sel.out == true,  -- four buttons on a line: short words
 				tip = "It trains at the nearest Training Grounds and earns loyalty by the game's clock" }
 		end
 	end

@@ -532,7 +532,7 @@ function P:call(world, owner, account, beast)
 		end
 	end
 	if not carrier and self.env.stabled() and not beast.active then
-		return beast.name .. " is in the stable: make it active at a stable " .. stable_mod.what_it_is() .. "."
+		return beast.name .. (beast.training and " is training" or " is in the stable") .. ": make it active at a stable " .. stable_mod.what_it_is() .. "."
 	end
 	if beast.rest > 0 then return string.format("%s rests for %s.", beast.name, mmss(beast.rest)) end
 	local n, max = self:out_count(account), self.env.slots(world, owner) or 1

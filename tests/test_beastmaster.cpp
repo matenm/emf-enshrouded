@@ -8125,17 +8125,19 @@ TEST_CASE("training: the Beasts window sends the selected beast to training and 
     b.seconds(32);
     click(b, "beast.Tusk");
     REQUIRE(row_at(shown(b), "train") != -1);
-    CHECK(text_at(shown(b), "train") == "Send to training");
+    CHECK(text_at(shown(b), "train") == "Train");
     CHECK((flags_at(shown(b), "train") & EMF_UI_DISABLED) == 0u);
     click(b, "train");
     CHECK(shows(shown(b), "Tusk goes to the Training Grounds"));
-    CHECK(text_at(shown(b), "untrain") == "Back to the stable");
+    CHECK(text_at(shown(b), "untrain") == "Back");
+    const std::string called = b.reply("beastmaster.call Tusk");
+    CHECK_MESSAGE(called.find("Tusk is training: make it active at a stable") != std::string::npos, called);
     click(b, "tab.stable");
     CHECK(text_at(shown(b), "beast.Tusk") == "Tusk (boar, loyalty 1, training)");
     click(b, "beast.Tusk");
     click(b, "untrain");
     CHECK(shows(shown(b), "Tusk is back in the stable"));
-    CHECK(text_at(shown(b), "train") == "Send to training");
+    CHECK(text_at(shown(b), "train") == "Train");
 }
 
 // Review (2026-11-23): a Training Grounds' place comes rounded differently from a joined player's report than from the

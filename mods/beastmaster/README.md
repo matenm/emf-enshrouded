@@ -128,7 +128,7 @@ are and what they do.
 same download, `kiln\mods\beastmaster-window`), the host and a single player get the window as a game screen: your
 beasts as a list on the left (the active slots first, then the pack beast and the stable, each with its portrait and
 where it is), the selected beast's card on the right (its turning portrait, loyalty, strength, talents with a **+**
-each, a box to **rename** it, and Make active, Store, Release and Send to training), and what the last click did at
+each, a box to **rename** it, and Make active, Store, Release and Train), and what the last click did at
 the bottom. It only draws: every rule is Beastmaster's own, so both windows do the same. On Kiln 1.0 the
 loader draws the same window itself, without that second mod, and players who joined get it too. Where neither can
 show it, the window below is used. It is built on Kiln's game-look kit, which
@@ -181,7 +181,7 @@ with the talent point it brings.
 
 The beasts pack's **Training Grounds** (crafted at the Workbench, placed in your base like the Stable) is a round
 wooden platform with a training dummy in the middle. At it, as at a stable, E opens the Beasts window: select a beast
-and **Send to training** (or `/beastmaster train <name>`; **Back to the stable** or `/beastmaster untrain <name>`
+and **Train** (or `/beastmaster train <name>`; **Back** or `/beastmaster untrain <name>`
 brings it back).
 
 - A beast in training earns **loyalty** by the game's clock: 3 points a game day by default (the **Training gives**
