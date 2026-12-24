@@ -1,5 +1,5 @@
--- Unit tests for tools/models/packs/beastmaster_stable.lua (the beasts pack's craftable Stable, Large Stable and Training
--- Grounds), run by
+-- Unit tests for tools/models/packs/beastmaster_stable.lua (the beasts pack's craftable Stable, Large Stable, Training
+-- Grounds and Breeding Den), run by
 -- test_beast_stable.py with a Lua 5.4 interpreter: lua beast_stable_spec.lua <path of beastmaster_stable.lua>.
 -- A stand-in for EMF's content helper records what the script asks of it; a stand-in for EML's game API holds the
 -- large animal bed's render model.
@@ -24,6 +24,12 @@ local TRAINING_NAME = "75f595bf-e9a3-4fd8-954e-f50f0b3a4be6"
 local TRAINING_DESC = "133507c9-5a9a-470d-b7f4-f99a49955e1a"
 local TRAINING_RECIPE = "760447df-f144-4286-a5c3-b298848c9462"
 local TRAINING_MODEL = "bb3549a0-5088-4c3b-8057-3a7e48a59ad6"
+local DEN_ITEM = "cb85c29a-d670-4d3d-8aa9-07aac4e0bfa4"
+local DEN_TEMPLATE = "fdcc17b5-5e79-4ea4-b862-b9347b2aa05b"
+local DEN_NAME = "899eeb2f-48bc-4234-99e1-94ee8bc72313"
+local DEN_DESC = "e8fb92b3-c327-4179-a842-d14b356973d9"
+local DEN_RECIPE = "cf823186-7b79-4286-a5df-22dfbdc9cc40"
+local DEN_MODEL = "d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7"
 local WOOD_LOGS = "3f4093ae-75ed-4e5d-bd0b-784ba83b88f5"
 local PLANT_FIBRE = "ff00a9f6-fd7e-4933-9c6b-33c36223cd2b"
 local ANIMAL_FUR = "66ce7d4c-ce66-4ad4-800a-ab37f7e604a2"
@@ -55,8 +61,8 @@ table.insert = function(t, a, b)
 end
 
 -- One run of the script: `server` (no render data), `no_bed_model` (a client whose data lacks the bed's model),
--- `no_prop_model` / `no_large_model` / `no_training_model` (the pack's prop model of the Stable / the Large Stable / the
--- Training Grounds was not made), `fail_item`
+-- `no_prop_model` / `no_large_model` / `no_training_model` / `no_den_model` (the pack's prop model of the Stable / the
+-- Large Stable / the Training Grounds / the Breeding Den was not made), `fail_item`
 -- (adding the placeable with this item GUID fails).
 local function run(opts)
 	opts = opts or {}
@@ -82,6 +88,7 @@ local function run(opts)
 	local large_model = { guid = LARGE_MODEL, data = { debugName = "beastmaster_large_stable", renderData = { hash = "l" } } }
 	local training_model = { guid = TRAINING_MODEL, data = { debugName = "beastmaster_training_grounds",
 		renderData = { hash = "t" } } }
+	local den_model = { guid = DEN_MODEL, data = { debugName = "beastmaster_breeding_den", renderData = { hash = "d" } } }
 	_G.loader = { features = { patch = true }, is_server = opts.server or false }
 	_G.game = { assets = {
 		get_resource = function(guid, type)
@@ -90,6 +97,7 @@ local function run(opts)
 			if guid == STABLE_MODEL and not opts.no_prop_model then return prop_model end
 			if guid == LARGE_MODEL and not opts.no_large_model then return large_model end
 			if guid == TRAINING_MODEL and not opts.no_training_model then return training_model end
+			if guid == DEN_MODEL and not opts.no_den_model then return den_model end
 			return nil
 		end,
 		get_resources_by_type = function(type)
@@ -133,7 +141,7 @@ end
 test("the Stable is a copy of the large animal bed's object, without the parts farm animals and villagers use", function()
 	local c = run()
 	assert(c.ok, c.err)
-	eq(#c.placeables, 3, "placeables: the Stable, the Large Stable and the Training Grounds")
+	eq(#c.placeables, 4, "placeables: the Stable, the Large Stable, the Training Grounds and the Breeding Den")
 	local p = placeable(c, STABLE_ITEM)
 	eq(p.clone_of, BED_ITEM, "clone_of")
 	eq(p.guid, STABLE_ITEM, "item")
@@ -169,7 +177,7 @@ test("without the pack's model (its prop failed) the Stable takes a copy of the 
 	eq(m.guid, STABLE_MODEL, "guid")
 	eq(m.flags, 0, "flags")
 	eq(m.data.renderData.hash, "h", "the bed's mesh data")
-	eq(#c.placeables, 3, "placeables")
+	eq(#c.placeables, 4, "placeables")
 end)
 
 -- The bed's collider as the game has it: one box in a ColliderResourceComponent
@@ -221,35 +229,37 @@ test("on a dedicated server (no render data) no model is made and the template s
 	local c = run({ server = true })
 	assert(c.ok, c.err)
 	eq(#c.created, 0, "resources created")
-	eq(#c.placeables, 3, "placeables")
+	eq(#c.placeables, 4, "placeables")
 	local tpl = { components = { { type = "keen::ecs::ModelResource", value = { model = BED_MODEL } } } }
 	placeable(c, STABLE_ITEM).edit_template(tpl)
 	eq(tpl.components[1].value.model, STABLE_MODEL, "model")
 	local big = { components = { { type = "keen::ecs::ModelResource", value = { model = BED_MODEL } } } }
 	placeable(c, LARGE_ITEM).edit_template(big)
 	eq(big.components[1].value.model, LARGE_MODEL, "the Large Stable's model")
-	eq(#c.recipes, 3, "recipes")
+	eq(#c.recipes, 4, "recipes")
 end)
 
 test("a client with neither the pack's models nor the bed's adds nothing (the game changed): the error says what is missing", function()
-	local c = run({ no_bed_model = true, no_prop_model = true, no_large_model = true, no_training_model = true })
+	local c = run({ no_bed_model = true, no_prop_model = true, no_large_model = true, no_training_model = true,
+		no_den_model = true })
 	assert(not c.ok, "an error")
 	assert(tostring(c.err):find(BED_MODEL, 1, true), "names the model: " .. tostring(c.err))
 	eq(#c.placeables, 0, "placeables")
 	eq(#c.recipes, 0, "recipes")
 end)
 
-test("a client without the Stable's model and the bed's still adds the Large Stable and the Training Grounds, then errs", function()
+test("a client without the Stable's model and the bed's still adds the three others, then errs", function()
 	local c = run({ no_bed_model = true, no_prop_model = true })
 	assert(not c.ok, "an error")
-	eq(#c.placeables, 2, "placeables")
+	eq(#c.placeables, 3, "placeables")
 	assert(placeable(c, LARGE_ITEM), "the Large Stable")
 	assert(placeable(c, TRAINING_ITEM), "the Training Grounds")
+	assert(placeable(c, DEN_ITEM), "the Breeding Den")
 end)
 
 test("its recipe: at the Workbench like the crude chair, 6 wood logs, 8 plant fibre, 2 animal fur; names written once", function()
 	local c = run()
-	eq(#c.recipes, 3, "recipes")
+	eq(#c.recipes, 4, "recipes")
 	local r = recipe(c, STABLE_RECIPE)
 	eq(r.like, "Prop_Decoration_Comfort1_T0_Chair", "like")
 	eq(r.output[1], STABLE_ITEM, "output")
@@ -264,12 +274,12 @@ test("its recipe: at the Workbench like the crude chair, 6 wood logs, 8 plant fi
 	eq(c.finish, 1, "finish")
 end)
 
-test("without the crude chair's recipe (a game update) all three are crafted in the own crafting menu, named", function()
+test("without the crude chair's recipe (a game update) all four are crafted in the own crafting menu, named", function()
 	local c = run({ no_chair = true })
 	assert(c.ok, c.err)
-	eq(#c.placeables, 3, "placeables")
-	eq(#c.recipes, 3, "recipes")
-	for _, guid in ipairs({ STABLE_RECIPE, LARGE_RECIPE, TRAINING_RECIPE }) do
+	eq(#c.placeables, 4, "placeables")
+	eq(#c.recipes, 4, "recipes")
+	for _, guid in ipairs({ STABLE_RECIPE, LARGE_RECIPE, TRAINING_RECIPE, DEN_RECIPE }) do
 		local r = recipe(c, guid)
 		eq(r.like, nil, "like: the helper's default (the own crafting menu, next to the campfire)")
 		eq(#r.inputs, 3, "inputs")
@@ -281,7 +291,7 @@ end)
 
 test("monsters can neither target nor break a stable: the bed's Destructible, OnDestroy and ServerTarget go, as on furniture", function()
 	local c = run()
-	for _, guid in ipairs({ STABLE_ITEM, LARGE_ITEM, TRAINING_ITEM }) do
+	for _, guid in ipairs({ STABLE_ITEM, LARGE_ITEM, TRAINING_ITEM, DEN_ITEM }) do
 		local p = placeable(c, guid)
 		for _, part in ipairs({ "keen::ecs::Destructible", "keen::ecs::OnDestroy", "keen::ecs::ServerTarget" }) do
 			assert(has(p.strip, part), guid .. ": " .. part .. " stripped")
@@ -429,6 +439,68 @@ test("without the pack's Training Grounds model it takes a copy of the bed's rec
 	eq(#c.created, 1, "resources created")
 	eq(c.created[1].guid, TRAINING_MODEL, "guid")
 	eq(c.created[1].data.renderData.hash, "h", "the bed's mesh data")
+end)
+
+test("the Breeding Den: a fourth copy of the large animal bed's object, with its own GUIDs, name, model and recipe", function()
+	local c = run()
+	assert(c.ok, c.err)
+	local p = placeable(c, DEN_ITEM)
+	assert(p, "the Breeding Den is added")
+	eq(p.clone_of, BED_ITEM, "clone_of")
+	eq(p.template_guid, DEN_TEMPLATE, "template")
+	eq(p.name_guid, DEN_NAME, "name GUID")
+	eq(p.description_guid, DEN_DESC, "description GUID")
+	eq(p.name, "Breeding Den", "name")
+	assert(p.description:find("young", 1, true), "the description says what it is for: " .. p.description)
+	eq(p.debug_name, "Prop_Beastmaster_Breeding_Den", "debug name")
+	local tpl = bed_template()
+	p.edit_template(tpl)
+	eq(tpl.components[1].value.model, DEN_MODEL, "model")
+	local r = recipe(c, DEN_RECIPE)
+	assert(r, "its recipe")
+	eq(r.like, "Prop_Decoration_Comfort1_T0_Chair", "like")
+	eq(r.output[1], DEN_ITEM, "output")
+	for i, want in ipairs({ { WOOD_LOGS, 14 }, { PLANT_FIBRE, 20 }, { ANIMAL_FUR, 4 } }) do
+		eq(r.inputs[i][1], want[1], "input " .. i)
+		eq(r.inputs[i][2], want[2], "count " .. i)
+	end
+end)
+
+test("the Breeding Den's collider: you walk in at the front (+z), not through the wall, and stand free under the roof", function()
+	local c = run()
+	local tpl = bed_template()
+	placeable(c, DEN_ITEM).edit_template(tpl)
+	local col = tpl.components[2].value.colliders[1]
+	-- the lowest solid thing from height y0 up to y1 at (x, z), or nil
+	local function hit(x, z, y0, y1)
+		for i, d in ipairs(col.dataArray) do
+			local o, h = d.value.offset, d.value.shape.halfSize
+			if math.abs(x - o.x) <= h.x and math.abs(z - o.z) <= h.z and o.y + h.y > y0 and o.y - h.y < y1 then return i end
+		end
+		return nil
+	end
+	for x = -0.8, 0.8, 0.2 do
+		for z = -1.4, 3.0, 0.2 do
+			eq(hit(x, z, 0.31, 2.4), nil, string.format("free at %.1f, %.1f", x, z))
+		end
+	end
+	assert(hit(0, 0, 0.0, 0.3), "a floor in the middle")
+	assert(hit(0, 0, 2.4, 3.5), "a roof above it")
+	for deg = 0, 180, 5 do  -- from the middle outwards: something stops you before the wall's far side
+		local a, stopped = math.rad(deg), false
+		for r = 1.0, 2.6, 0.05 do
+			if hit(r * math.cos(a), -r * math.sin(a), 0.6, 1.2) then stopped = true end
+		end
+		assert(stopped, "the wall stops you at " .. deg .. " degrees")
+	end
+	eq(#col.joltObjects[1].shapeIndexList, #col.dataArray, "shape indices")
+end)
+
+test("without the pack's Breeding Den model it takes a copy of the bed's record under its GUID", function()
+	local c = run({ no_den_model = true })
+	assert(c.ok, c.err)
+	eq(#c.created, 1, "resources created")
+	eq(c.created[1].guid, DEN_MODEL, "guid")
 end)
 
 io.write(string.format("%d tests, %d failed\n", ran, failures))

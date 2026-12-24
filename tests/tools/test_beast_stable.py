@@ -1,5 +1,5 @@
-"""tools/models/packs/beastmaster_stable.lua (the beasts pack's craftable Stable, Large Stable and Training Grounds) against
-beast_stable_spec.lua."""
+"""tools/models/packs/beastmaster_stable.lua (the beasts pack's craftable Stable, Large Stable, Training Grounds and
+Breeding Den) against beast_stable_spec.lua."""
 import pathlib
 import shutil
 import subprocess
@@ -29,7 +29,7 @@ class BeastStableTests(unittest.TestCase):
         named = set(re.findall(r'model = "([0-9a-f-]{36})"', text))
         props = {p["model_guid"]: p for p in pack["props"]}
         self.assertEqual(named, {"1a49170a-b3d2-498d-9062-8946f6469613", "5879f304-0050-4ecb-96f4-5cc0e66155d9",
-                                 "bb3549a0-5088-4c3b-8057-3a7e48a59ad6"})
+                                 "bb3549a0-5088-4c3b-8057-3a7e48a59ad6", "d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7"})
         self.assertEqual(set(props), named)
         small = props["1a49170a-b3d2-498d-9062-8946f6469613"]
         large = props["5879f304-0050-4ecb-96f4-5cc0e66155d9"]
@@ -40,6 +40,9 @@ class BeastStableTests(unittest.TestCase):
         self.assertEqual(training["name"], "beastmaster_training_grounds")
         self.assertAlmostEqual(training["width"], 5.0)  # the script's boxes are for a 5 m platform
         self.assertEqual(training["materials"], small["materials"])  # the game's thatch and shed planks
+        den = props["d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7"]
+        self.assertEqual(den["name"], "beastmaster_breeding_den")
+        self.assertEqual(den["materials"], small["materials"])
 
     def test_the_script_never_touches_package(self):
         # EML's Lua has require but no global package table (it stopped every creature with clips once)

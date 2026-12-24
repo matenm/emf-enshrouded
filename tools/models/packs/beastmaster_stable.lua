@@ -1,14 +1,15 @@
--- The Stable, the Large Stable and the Training Grounds: places for tamed beasts that players craft at the Workbench
+-- The Stable, the Large Stable, the Training Grounds and the Breeding Den: places for tamed beasts that players craft at the Workbench
 -- and place in their base; Beastmaster opens its Beasts window with E at them (mods/beastmaster/stable.lua knows them by
 -- their render models), shows the beasts a player left at home inside the Large Stable (mods/beastmaster/home.lua) and
--- the beasts in training on the Training Grounds (mods/beastmaster/grounds.lua). A content script of the beasts pack
+-- the beasts in training on the Training Grounds (mods/beastmaster/grounds.lua) and the pairs and young ones in the Breeding
+-- Den (mods/beastmaster/breeding.lua). A content script of the beasts pack
 -- (make_mod.py "content_scripts"), run with EMF's helper emf_content.lua (docs/modding/content.md); one script, so the
 -- helper's finish (which reads the game's whole name table) runs once.
 --
 -- Each is a copy of the large animal bed's object without the parts farm animals and villagers use, nor the ones that
 -- let monsters target and break it (furniture such as the crafting stations has none of them), with a prop model of
 -- the pack (beastmaster_stable, beastmaster_large_stable: a stable with a thatched roof; beastmaster_training_grounds:
--- a round platform with a training dummy; make_mod "props") under its own model GUID, which Beastmaster knows it by, and boxes of its own to stand on and bump into. When its model was not made,
+-- a round platform with a training dummy; beastmaster_breeding_den: a round log shelter with a straw nest; make_mod "props") under its own model GUID, which Beastmaster knows it by, and boxes of its own to stand on and bump into. When its model was not made,
 -- it takes a copy of the bed's record under the same GUID (the bed's look). A dedicated server has no render data: there
 -- the template names the model all the same, as the game's own templates do.
 --
@@ -63,6 +64,33 @@ local STABLES = {
 			{ at = { 0.0, 0.16, 0.0 }, half = { 2.45, 0.16, 1.0 } },
 			{ at = { 0.0, 0.16, 0.0 }, half = { 1.0, 0.16, 2.45 } },
 			{ at = { 0.0, 1.32, 0.0 }, half = { 0.3, 1.0, 0.3 } },
+		},
+	},
+	{
+		item = "cb85c29a-d670-4d3d-8aa9-07aac4e0bfa4", template = "fdcc17b5-5e79-4ea4-b862-b9347b2aa05b",
+		name_guid = "899eeb2f-48bc-4234-99e1-94ee8bc72313", desc_guid = "e8fb92b3-c327-4179-a842-d14b356973d9",
+		recipe = "cf823186-7b79-4286-a5df-22dfbdc9cc40", model = "d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7",
+		debug_name = "Prop_Beastmaster_Breeding_Den", model_name = "beastmaster_breeding_den", scale = 1,
+		name = "Breeding Den",
+		description = "A nest for two of your tamed beasts. Press E at it to open the Beasts window and pair two beasts of "
+			.. "one family: their young one is born here and grows up here (needs the Beastmaster mod).",
+		inputs = { { WOOD_LOGS, 14 }, { PLANT_FIBRE, 20 }, { ANIMAL_FUR, 4 } },
+		-- the prop: a round plank floor 5 m across, 0.3 m up; a wall of upright logs, 1.5 m high, round its back and
+		-- sides; four of its six posts stand in the wall, two at the open front; a cone roof from 2.4 m up
+		boxes = {
+			{ at = { 0.0, 0.15, 0.0 }, half = { 1.75, 0.15, 1.75 } },
+			{ at = { 0.0, 0.15, 0.0 }, half = { 2.45, 0.15, 1.0 } },
+			{ at = { 0.0, 0.15, 0.0 }, half = { 1.0, 0.15, 2.45 } },
+			{ at = { 0.0, 1.05, -2.25 }, half = { 1.0, 0.75, 0.15 } },
+			{ at = { -1.35, 1.05, -1.85 }, half = { 0.4, 0.75, 0.2 } },
+			{ at = { 1.35, 1.05, -1.85 }, half = { 0.4, 0.75, 0.2 } },
+			{ at = { -1.88, 1.05, -1.3 }, half = { 0.2, 0.75, 0.4 } },
+			{ at = { 1.88, 1.05, -1.3 }, half = { 0.2, 0.75, 0.4 } },
+			{ at = { -2.25, 1.05, -0.3 }, half = { 0.15, 0.75, 0.75 } },
+			{ at = { 2.25, 1.05, -0.3 }, half = { 0.15, 0.75, 0.75 } },
+			{ at = { -1.35, 1.3, 1.73 }, half = { 0.14, 1.15, 0.14 } },
+			{ at = { 1.35, 1.3, 1.73 }, half = { 0.14, 1.15, 0.14 } },
+			{ at = { 0.0, 2.8, 0.0 }, half = { 2.0, 0.3, 2.0 } },
 		},
 	},
 }
