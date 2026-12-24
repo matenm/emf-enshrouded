@@ -84,6 +84,9 @@ A texture's emissive map (what glows; a creature's or a prop's "texture"):
                                          (as Blender keeps pixels), the side a power of two. make_mod.py box filters
                                          it and writes every level as BC6H unsigned float blocks (emissive_bc6h.py,
                                          needs NumPy); the mod puts them into the texture as they are.
+  "blocks": true                         the albedo, normal and material levels are encoded at build time
+                                         (texture_blocks.py, needs NumPy and Pillow) and go into the texture as they
+                                         are: the mods are applied faster. Without it EML encodes the PNG levels.
   "emissive_size": 1024                  with emissive_float: the first level's side (default: the file's)
   "emissive_donor": "<material GUID>"    a game material whose images include an emissive map, or "name:<debugName>".
                                          Our material is a copy of the source model's material in the slot; where that
@@ -1105,9 +1108,18 @@ end
 )
 
 
+# the parts of it that write raw levels: all that a pack with "blocks" and no emissive map needs
+RAW_LUA = EMISSIVE_LUA[:2]
+
+
 def with_emissive(lua):
     """mod.lua's text with the parts a pack with an emissive map needs (EMISSIVE_LUA)."""
-    for old, new in EMISSIVE_LUA:
+    return with_parts(lua, EMISSIVE_LUA)
+
+
+def with_parts(lua, parts):
+    """mod.lua's text with each (old, new) of `parts` put in place."""
+    for old, new in parts:
         if lua.count(old) != 1:
             raise SystemExit("make_mod.py: MOD_LUA no longer has the text an emissive part goes in place of: %r"
                              % old.splitlines()[0])
@@ -1130,6 +1142,8 @@ def write_scripts(src, pack, listing, content_modules=(), props=()):
     lua = MOD_LUA % {"title": pack.get("title", pack["id"]), "id": pack["id"]}
     if any("emissive" in e.get("texture", {}).get("maps", ()) for e in list(listing) + list(props)):
         lua = with_emissive(lua)
+    elif any((e.get("texture") or {}).get("blocks") for k in ("creatures", "props") for e in pack.get(k) or ()):
+        lua = with_parts(lua, RAW_LUA)
     with open(os.path.join(src, "mod.lua"), "w", encoding="utf-8") as f:
         f.write(lua)
         if props:
@@ -1203,11 +1217,23 @@ def write_float_emissive(target, name, source, size):
         f.write(emissive_bc6h.lua_module(name, levels, side, lua_bytes))
 
 
-def write_maps(src, name, folder, emissive_float=None, emissive_size=None):
+def write_blocks(target, name, kind, pngs):
+    """<name>_<kind>.lua from PNG levels, encoded here as blocks of the kind's format."""
+    try:
+        import texture_blocks
+        levels, size = texture_blocks.encode_pngs(pngs, texture_blocks.FORMATS[kind])
+    except ImportError as e:
+        raise SystemExit("%s: \"blocks\" needs NumPy and Pillow (%s)" % (name, e))
+    with open(target, "w", encoding="ascii", newline="\n") as f:
+        f.write(texture_blocks.lua_module(name, kind, levels, size, lua_bytes))
+
+
+def write_maps(src, name, folder, emissive_float=None, emissive_size=None, blocks=False):
     """<name>_albedo.lua from the albedo_mipNN.png levels in `folder` (largest first), and <name>_normal.lua,
     <name>_material.lua and <name>_emissive.lua from normal_mipNN.png, material_mipNN.png and emissive_mipNN.png
     where the folder has them (a map it does not have loses its file). With `emissive_float` (a linear float
     picture's path) the emissive map is made from that file instead, as float levels, whatever the folder has.
+    With `blocks` the albedo, normal and material levels are written encoded (write_blocks).
     Returns the optional maps written."""
     written = []
     for kind in ("albedo",) + OPTIONAL_MAPS:
@@ -1222,6 +1248,11 @@ def write_maps(src, name, folder, emissive_float=None, emissive_size=None):
                 raise SystemExit("%s: no albedo_mipNN.png in %s" % (name, folder))
             if os.path.exists(target):
                 os.remove(target)
+            continue
+        if blocks and kind != "emissive":
+            write_blocks(target, name, kind, [os.path.join(folder, f) for f in pngs])
+            if kind != "albedo":
+                written.append(kind)
             continue
         parts = []
         for f in pngs:
@@ -1253,7 +1284,7 @@ def texture_entry(c, src, path, groups):
         changed = True
     maps = write_maps(src, name, path(t["albedo_dir"]),
                       emissive_float=path(t["emissive_float"]) if t.get("emissive_float") else None,
-                      emissive_size=t.get("emissive_size"))
+                      emissive_size=t.get("emissive_size"), blocks=bool(t.get("blocks")))
     entry = {"slot": int(t.get("slot", 1)), "material_guid": t["material_guid"], "flat_size": int(t.get("flat_size", 128))}
     if maps:
         entry["maps"] = maps
