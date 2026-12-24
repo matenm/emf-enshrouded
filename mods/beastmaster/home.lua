@@ -66,11 +66,14 @@ local PLAYER_ALLY = 11
 local HOME_M, LEAVE_M = 50, 70  -- m from the player: their beasts show up in a Large Stable within HOME_M, leave beyond
 local ROOM = 4
 -- the spots on the Large Stable's floor (its frame, metres from its middle; the open side +z), side by side
-local SPOTS = { { x = -1.75, z = 0.45 }, { x = -0.6, z = 0.45 }, { x = 0.6, z = 0.45 }, { x = 1.75, z = 0.45 } }
-local FLOOR = { x0 = -2.3, x1 = 2.45, z0 = -1.4, z1 = 2.25 }  -- its plank floor between the walls (frame metres)
+local SPOTS = { { x = -1.75, z = 0.95 }, { x = -0.6, z = 0.95 }, { x = 0.6, z = 0.95 }, { x = 1.75, z = 0.95 } }
+local FLOOR = { x0 = -2.3, x1 = 2.45, z0 = 0.2, z1 = 2.25 }  -- where they rest on its plank floor (frame metres; it begins
+-- at z -1.4, but a bear lying nearer the back wall than this sticks through it)
 local SPAWN_Y = 0.5          -- m above the stable's place: a beast is spawned just above the floor (0.31 m high)
 local ROAM_M, AWAY_S = 6, 3  -- a beast this far from the stable's middle for this long is put back on its spot
 local FIRST_S = { 5, 12 }    -- s: the first stroll
+local CALM_S = 5  -- s after a fight, or after the game woke it, before a beast may rest: one put to sleep in the middle of a
+-- charge goes on with it in its sleep
 local STROLL_S = { 15, 30 }  -- s: a stroll
 local REST_S = { 40, 90 }    -- s: a rest
 local JITTER = 20            -- degrees: a beast faces out of the open side give or take this
@@ -360,7 +363,7 @@ function H:stand_down(world, e, h, now)
 	if not e.foe then return end
 	if e.ordered and emf.enemy_order_cancel then emf.enemy_order_cancel(e.ordered) end
 	e.ordered, e.foe = nil, nil
-	e.scene, e.until_s = "stroll", now + between(FIRST_S)
+	e.scene, e.until_s, e.calm_at = "stroll", now + between(FIRST_S), now + CALM_S
 	guard(world, e.id, h or {})
 end
 
@@ -589,7 +592,15 @@ function H:upkeep(world, e, h, now)
 		e.far = nil
 	end
 	if self.p.scene then return self.p.scene(self, world, e, h, now, x, z) end
-	if self.night and e.scene == "stroll" and not e.no_hold then e.until_s = math.min(e.until_s, now) end
+	if e.scene == "rest" and e.sc.held then
+		local ai = get(world, "DynamicEnemy01BehaviorState", e.id)
+		if ai and ai.state ~= idle_mod.SLEEP then  -- the game's AI woke it
+			idle_mod.wake(world, e.id, e.sc)
+			guard(world, e.id, h)
+			e.scene, e.until_s, e.calm_at = "stroll", now + between(FIRST_S), now + CALM_S
+		end
+	end
+	if self.night and e.scene == "stroll" and not e.no_hold and now >= (e.calm_at or 0) then e.until_s = math.min(e.until_s, now) end
 	if now < e.until_s then return end
 	if e.scene == "stroll" then
 		e.sc.turned = true

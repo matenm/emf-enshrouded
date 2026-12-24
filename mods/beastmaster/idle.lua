@@ -53,6 +53,7 @@ M.SLEEP_BIT = 1 << 21  -- EnemyFeature Sleep, in DynamicEnemy01BehaviorState.ena
 -- EnemyFeature Rotate, RotateWhileStanding and IdleTurn, in disabledFeatures while a turned beast is held
 local ROTATE_BITS = (1 << 5) | (1 << 6) | (1 << 17)
 local SLEEP, IDLE = 25, 2  -- enemy01 State Sleep, Idle
+M.SLEEP = SLEEP
 local TAKING_PART = { [2] = true, [15] = true, [20] = true }  -- enemy01 State Idle, Roaming, Guard
 local LEASE_S = 120  -- sleepEndTime: the game's time plus this; a beast whose lease nothing renews gets up
 local RENEW_S = 5    -- the lease is renewed this often while a scene holds the beast

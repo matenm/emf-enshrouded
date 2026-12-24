@@ -6086,8 +6086,8 @@ TEST_CASE("home: a Large Stable turned 90 degrees has its spots turned with it; 
     BeastRig b;
     home_three(b, 90);
     REQUIRE(b.r.fake.spawns.size() == 3);
-    // the first spot, 1.75 m to the left and 0.45 m out, turned with the stable: 0.45 m along +x, 1.75 m along +z
-    CHECK(b.r.fake.spawns[0].x == doctest::Approx(10.45));
+    // the first spot, 1.75 m to the left and 0.95 m out, turned with the stable: 0.95 m along +x, 1.75 m along +z
+    CHECK(b.r.fake.spawns[0].x == doctest::Approx(10.95));
     CHECK(b.r.fake.spawns[0].z == doctest::Approx(1.75));
     for (const auto& s : b.r.fake.spawns) CHECK(on_floor(local_of(s.x, s.z, 10, 0, 90)));
     b.seconds(2);
@@ -6695,6 +6695,29 @@ TEST_CASE("home: at night the beasts at home rest the whole night, without strol
     set_daytime(b.r.fake, 8.0);
     b.seconds(41);  // the rest under way ends (40 s at the most with these rolls): a stroll
     CHECK(awake(b, 1234));
+}
+
+TEST_CASE("home guards: at night they rest again only some seconds after the fight; one the game wakes gets up") {
+    RollRig b;
+    b.roll(0.0);
+    set_daytime(b.r.fake, 22.0);
+    home_three(b);
+    b.seconds(2);
+    REQUIRE(asleep(b, 1234));
+    creature(b, 70, 14, 6, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(70, 1));
+    b.seconds(2);
+    REQUIRE(awake(b, 1234));
+    b.r.fake.attrs[{70, EMF_ATTR_HEALTH}] = 0;
+    b.seconds(4);
+    CHECK(awake(b, 1234));  // still calming down
+    b.seconds(4);
+    CHECK(asleep(b, 1234));
+    component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 1234).state = static_cast<AiState>(5);  // the game's AI moves on
+    b.seconds(2);
+    CHECK(b.reply("beastmaster.home").find("Fang: in the Large Stable at 10, 10, 0, strolling") != std::string::npos);
+    b.seconds(7);
+    CHECK(asleep(b, 1234));
 }
 
 // ---- Beastmaster for players who joined (mod messages, Lua 1.19: the beastmaster/ui channel) ----
