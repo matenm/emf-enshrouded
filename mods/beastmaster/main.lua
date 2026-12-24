@@ -26,6 +26,7 @@ local remote_mod = require("remote")
 local client_mod = require("client")
 local beast_line = require("beast_line")
 local markers_mod = require("markers")
+local track_mod = require("track")
 local perf = require("perf")
 local census_mod = require("census")
 
@@ -245,6 +246,12 @@ local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawn
 	altars = function() return stables.altars end })
 tame_mod.known = function(world, id) return replace:species_of(world, id) end
 
+-- the scent a beast has of a wild animal
+local tracking = track_mod.new({ setting = setting, now = now, tell = tell,
+	level = function(b) return loyalty.level(b.points or 0, setting("loyalty_pace")) end,
+	species_of = function(world, id) return tame_mod.species_of(world, id) end,
+	creatures = function(world) return census:creatures(world) end })
+
 -- the slayer's bonus for a wild rare snake
 local rare = rare_mod.new({ players = players_now })
 
@@ -294,6 +301,7 @@ emf.on_world_data(function(world, text)
 	census:reset()
 	pack:reset()
 	markers:reset()
+	tracking:reset()
 	home:reset()
 	trainees:reset()
 	denned:reset()
@@ -931,6 +939,25 @@ for _, w in ipairs({ "stay", "guard", "follow" }) do
 	end)
 end
 
+-- ---- track (1.30): the wild animal your beast smells ----
+-- The nearest beast out smells out a wild animal to tame (track.lua); `kind` (optional): the kind to look for.
+function actions.track(world, player, account, kind)
+	if not account then return "Your account is not known yet." end
+	local out = {}
+	for id, o in pairs(pack.ids) do
+		if o.account == account and o.beast and not species.is_carrier(o.beast.species) then
+			out[#out + 1] = { id = id, beast = o.beast }
+		end
+	end
+	return tracking:start(world, player, account, out, kind)
+end
+
+command("track", " [kind]: your beast smells out a wild animal you could tame, the rarest near you (or of the kind you name)",
+	function(world, args)
+		local player, account = who(world)
+		emf.reply(actions.track(world, player, account, table.concat(args, " ")))
+	end)
+
 -- ---- inspect (1.25): what the creature you look at is ----
 local INSPECT_RANGE_M = 40
 
@@ -1351,6 +1378,7 @@ local function wheel_items(world, player)
 	add("Feed (bait)", { action = "feed" })
 	add("Attack", { action = "attack" })
 	add("Inspect", { action = "inspect" })
+	add("Track", { action = "track" })
 	if account then add("Mode: " .. beasts:mode(account):gsub("^%l", string.upper), { action = "mode" }) end
 	if stables:count() == 0 then
 		add(stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
@@ -1422,6 +1450,7 @@ local function wheel_tree(world, player)
 		leaf(g, at, "Tame (weakened)", { action = "tame" })
 		leaf(g, at, "Feed (bait)", { action = "feed" })
 		leaf(g, at, "Inspect", { action = "inspect" })
+		leaf(g, at, "Track", { action = "track" })
 	end
 	leaf(tree, "", "Attack", { action = "attack" })
 	if account then
@@ -1647,7 +1676,8 @@ emf.on_tick(function(world)
 	run("taming", taming.step, taming, world)
 	run("pack", pack.step, pack, world)
 	run("bag", bag.step, bag, world)
-	run("markers", markers.step, markers, world, pack.present, pack.ids, stables.stables)
+	run("tracking", tracking.step, tracking, world, pack.present)
+	run("markers", markers.step, markers, world, pack.present, pack.ids, stables.stables, tracking.scents)
 	run("care", looks_after.step, looks_after, world)
 	run("home", home.step, home, world)
 	run("trainees", trainees.step, trainees, world)

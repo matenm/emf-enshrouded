@@ -373,6 +373,12 @@ after. The line at the bottom left says "Wolf (stays)" or "Wolf (guards)", and `
 spot it is now. On a wheel with rings the three orders are
 a ring under **Orders**; on a wheel without, one entry names the next order (Stay, then Guard here, then Follow).
 
+**Track (1.30.0):** choose **Track** on the wheel (under **Tame** on a wheel with rings) or type `/beastmaster track
+[kind]`: the beast nearest you smells out a wild animal you could tame and turns to it, and the animal has a marker (on
+the map too) until you are near it, or for 3 minutes. It picks the rarest there: a coat or a rare snake, then the packs'
+animals, then the game's; with a kind (`track fox`) only that one. A beast smells 60 m far at loyalty 1 and 10 m more a
+level. 30 seconds between two tries. The setting `track` switches it off.
+
 **Inspect (1.25.0):** look at a creature and press Home (`inspect_key`), choose **Inspect** on the wheel (under
 **Tame** when the wheel has rings), or type
 `/beastmaster inspect`: a note says what it is, whether you can tame it, at what health and with what bait, and its
@@ -531,6 +537,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster stay [name or number]` | the beast you look at (or the one named, else every beast out) stays where it is |
 | `/beastmaster guard [name or number]` | it stays and goes at monsters that come near its spot |
 | `/beastmaster follow [name or number]` | it follows you again |
+| `/beastmaster track [kind]` | your beast finds the rarest animal near you that can be tamed (or one of that kind) and it gets a marker |
 | `/beastmaster inspect` | what the creature you look at is, whether it can be tamed and with what bait |
 | `/beastmaster aside` | your beasts that are out step aside (leave for now), or come back; they do it on their own while someone builds next to them |
 | `/beastmaster mode [passive, defending or aggressive]` | how all your beasts fight; without a word, the mode now |
@@ -577,6 +584,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Loyalty grows (`loyalty_pace`) | 1x | 2x: half the kills per loyalty |
 | Training gives (`training_points`) | 3 | loyalty points a game day for a beast at a Training Grounds (0-12) |
 | Beasts a Training Grounds holds (`training_room`) | 2 | 1-4, all players together |
+| Beasts can track (`track`) | on | off: no Track (1.30.0) |
 | Beasts can breed (`breeding`) | on | off: no new pairs; what has begun goes on (1.30.0) |
 | A young one is born after (`breeding_hours`), It is grown after (`growing_hours`) | 24, 48 game hours | 1-96, 1-192 (1.30.0) |
 | Beasts come back from (`leash_m`), At once from (`leash_far_m`) | 60 m, 120 m | |

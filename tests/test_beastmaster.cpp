@@ -7690,6 +7690,82 @@ TEST_CASE("beastmaster 1.16: beast markers on: the owner gets a marker over each
     CHECK(unsent_to(b.r.fake, 1, "beastmaster:beast.1234"));
 }
 
+// ---- 1.30: tracking: a beast smells out a wild animal to tame ----
+namespace {
+const char* const kScent = "beastmaster:scent";
+}
+TEST_CASE("track: with no beast out it says to call one; with none in reach the beast smells nothing; the setting switches it off") {
+    BeastRig b;
+    CHECK(b.reply("beastmaster.track") == "Call a beast first: it does the tracking.");
+    wolf_out(b);
+    b.beast(50, kWolfGraph, 0, 61, kWildBeast, 100, 100);  // loyalty 1 reaches 60 m
+    CHECK(b.reply("beastmaster.track") == "Wolf smells nothing you could tame within 60 m.");
+    CHECK(b.reply("beastmaster.track").find("needs a moment before it can track again") != std::string::npos);
+    BeastRig off({{"track", "0"}});
+    wolf_out(off);
+    CHECK(off.reply("beastmaster.track").find("Tracking is off") != std::string::npos);
+}
+
+TEST_CASE("track: the nearest animal gets a marker for the beast's owner, also with the beast markers off; loyalty reaches farther") {
+    BeastRig b;
+    wolf_out(b);
+    b.reply("beastmaster.loyalty Wolf 3");  // 80 m
+    b.beast(50, kWolfGraph, 0, 75, kWildBeast, 100, 100);
+    b.beast(51, kWolfGraph, 40, 40, kWildBeast, 100, 100);
+    creature(b, 61, 0, 20, kVukahFoe);  // no animal
+    CHECK(b.reply("beastmaster.track") == "Wolf has a scent: a wolf, 57 m to the north-east.");
+    b.seconds(2);
+    const auto* m = sent_to(b.r.fake, 1, kScent);
+    REQUIRE(m != nullptr);
+    CHECK(m->text == "Wolf");
+    CHECK(m->m.entity == 51u);
+    CHECK(sent_to(b.r.fake, 2, kScent) == nullptr);
+    CHECK(sent_to(b.r.fake, 1, "beastmaster:beast.1234") == nullptr);
+}
+
+TEST_CASE("track: a rare snake farther away comes before a nearer wolf; a kind named is the only one looked for") {
+    BeastRig b;
+    wolf_out(b);
+    b.beast(50, kWolfGraph, 0, 20, kWildBeast, 100, 100);
+    b.beast(51, kGoldenGraph, 0, -50, kWildBeast, 100, 100);
+    component<ecs::ScaleComponent>(b.r.fake, 51).uniformScale = 1.25f;
+    CHECK(b.reply("beastmaster.track") == "Wolf has a scent: a golden king snake, 50 m to the south.");
+    b.seconds(31);
+    CHECK(b.reply("beastmaster.track wolf") == "Wolf has a scent: a wolf, 20 m to the north.");
+    b.seconds(31);
+    CHECK(b.reply("beastmaster.track panther") == "Wolf smells no panther within 60 m.");
+    b.seconds(2);
+    CHECK(unsent_to(b.r.fake, 1, kScent));  // the old scent is given up
+}
+
+TEST_CASE("track: the marker goes when the player reaches the animal, when it dies, and after 3 minutes with a word") {
+    BeastRig b;
+    wolf_out(b);
+    b.beast(50, kWolfGraph, 0, 40, kWildBeast, 100, 100);
+    REQUIRE(b.reply("beastmaster.track").find("has a scent") != std::string::npos);
+    b.seconds(2);
+    REQUIRE(sent_to(b.r.fake, 1, kScent) != nullptr);
+    CHECK_FALSE(unsent_to(b.r.fake, 1, kScent));
+    SUBCASE("reached") {
+        place(b.r.fake, 50, 0, 10, 9);
+        b.seconds(2);
+        CHECK(unsent_to(b.r.fake, 1, kScent));
+        CHECK_FALSE(b.noted("lost the scent"));
+    }
+    SUBCASE("dead") {
+        b.r.fake.attrs[{50, EMF_ATTR_HEALTH}] = 0;
+        b.seconds(2);
+        CHECK(unsent_to(b.r.fake, 1, kScent));
+    }
+    SUBCASE("time") {
+        b.seconds(170);
+        CHECK_FALSE(unsent_to(b.r.fake, 1, kScent));
+        b.seconds(12);
+        CHECK(unsent_to(b.r.fake, 1, kScent));
+        CHECK(b.noted("Wolf lost the scent."));
+    }
+}
+
 TEST_CASE("beastmaster 1.19: a beast's marker has a health bar in 5 % steps, sent again when it moves a step") {
     BeastRig b({{"beast_markers", "1"}});
     b.reply("beastmaster.give wolf");

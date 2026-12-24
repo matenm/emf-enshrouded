@@ -79,9 +79,18 @@ local function send(player, id, spec)
 	emf.send_marker(player, id, spec)
 end
 
--- What a player should have: id -> {spec, sig} (sig: what makes it change).
-local function wanted(self, world, account, ids, stables)
+-- What a player should have: id -> {spec, sig} (sig: what makes it change). `scent` (track.lua, or nil): the wild
+-- animal their beast smells, marked whatever they chose for the other markers.
+local function wanted(self, world, account, ids, stables, scent)
 	local want = {}
+	if scent then
+		local x, y, z = world:position(scent.id)
+		if x then
+			local spec = { entity = scent.id, x = x, y = y, z = z, height = HEIGHT, text = scent.text, shape = "diamond",
+				game_map = true, edge_arrow = true }
+			want["scent"] = { spec = spec, sig = scent.text .. "@" .. scent.id }
+		end
+	end
 	if self:wants(account, "markers") then
 		for id, o in pairs(ids) do
 			-- a beast with no position (not placed yet, or out of the world) gets none: it would show at the world's origin
@@ -109,8 +118,8 @@ local function wanted(self, world, account, ids, stables)
 end
 
 -- Once a second on the server world: present = account -> player entity; ids = entity -> {account, beast};
--- stables = the world's stables ({x, y, z, name}).
-function K:step(world, present, ids, stables)
+-- stables = the world's stables ({x, y, z, name}); scents (optional) = account -> {id, text}.
+function K:step(world, present, ids, stables, scents)
 	if not emf.send_marker then return end
 	present = present or {}
 	local t = self.env.now(world)
@@ -129,7 +138,7 @@ function K:step(world, present, ids, stables)
 			sent = { player = player, ids = {} }
 			self.sent[account] = sent
 		end
-		local want = wanted(self, world, account, ids or {}, stables or {})
+		local want = wanted(self, world, account, ids or {}, stables or {}, scents and scents[account])
 		for id, w in pairs(want) do
 			if sent.ids[id] ~= w.sig then
 				send(player, id, w.spec)
