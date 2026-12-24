@@ -740,6 +740,8 @@ local function nearest_foe(world, ox, oy, oz, range, skip, ids)
 	return best
 end
 
+M.nearest_foe = nearest_foe
+
 -- Aggressive beasts: every beast of `account` that is out goes at the nearest hostile creature near its owner.
 function P:hunt(world, account, owner)
 	local now = self.env.now(world)

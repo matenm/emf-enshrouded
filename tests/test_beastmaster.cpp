@@ -6042,6 +6042,13 @@ void home_save(BeastRig& b, const std::string& lines) {
 }
 // Player 1's three beasts at home (three_beasts: Fang the wolf, Tusk the boar, Rex the hound) and a Large Stable at
 // (10, 10, 0), found by the next search: they show up in it as 1234, 1235, 1236.
+// The orders on `enemy` so far.
+std::vector<EmfEnemyOrder> orders_of(BeastRig& b, uint32_t enemy) {
+    std::vector<EmfEnemyOrder> out;
+    for (const auto& o : b.r.fake.orders)
+        if (o.enemy == enemy) out.push_back(o);
+    return out;
+}
 void home_three(BeastRig& b, double yaw_deg = 0) {
     three_beasts(b);
     large_stable(b, 950, 10, 0, yaw_deg);
@@ -6443,8 +6450,8 @@ TEST_CASE("home: a change of Beast health reaches the beasts at home at once (no
 }
 
 TEST_CASE("home: a monster's hit on a beast at home sends that stable's beasts inside (out of the world); they come "
-          "back 30 s after the last hit") {
-    BeastRig b;
+          "back 30 s after the last hit (home_guards off)") {
+    BeastRig b({{"home_guards", "0"}});
     home_three(b);
     creature(b, 70, 14, 4, kSkeletonFoe);
     deliver(b.r.fake, "HitEvent", hit_event(70, 1235));
@@ -6460,8 +6467,8 @@ TEST_CASE("home: a monster's hit on a beast at home sends that stable's beasts i
 }
 
 TEST_CASE("home: a monster's hit on a player at a Large Stable sends its beasts inside; a hit on a player far from it, "
-          "or a fall, does not") {
-    BeastRig b;
+          "or a fall, does not (home_guards off)") {
+    BeastRig b({{"home_guards", "0"}});
     home_three(b);
     creature(b, 70, 40, 40, kSkeletonFoe);
     place(b.r.fake, 2, 60, 10, 60);  // player 2, 78 m from the stable
@@ -6471,6 +6478,71 @@ TEST_CASE("home: a monster's hit on a player at a Large Stable sends its beasts 
     CHECK(b.r.fake.destroyed.empty());
     deliver(b.r.fake, "HitEvent", hit_event(70, 1));  // player 1, 10 m from the stable
     b.seconds(1);
+    for (uint32_t id : {1234u, 1235u, 1236u}) CHECK(destroyed(b, id));
+}
+
+TEST_CASE("home guards: a monster that hits a player at the Large Stable, or a beast there, has the beasts at home on it; "
+          "then the next one near; after the last they stroll again") {
+    BeastRig b;
+    home_three(b);
+    creature(b, 70, 14, 6, kSkeletonFoe);
+    creature(b, 71, 20, 8, kSkeletonFoe);
+    creature(b, 72, 60, 8, kSkeletonFoe);  // 50 m from the stable
+    SUBCASE("a player") { deliver(b.r.fake, "HitEvent", hit_event(70, 1)); }
+    SUBCASE("a beast") { deliver(b.r.fake, "HitEvent", hit_event(70, 1235)); }
+    b.seconds(1);
+    CHECK(b.r.fake.destroyed.empty());  // none goes inside
+    for (uint32_t id : {1234u, 1235u, 1236u}) {
+        REQUIRE(orders_of(b, id).size() == 1);
+        CHECK(orders_of(b, id)[0].target == 70u);
+    }
+    CHECK(b.noted("Your beasts at home defend the stable."));
+    CHECK(b.reply("beastmaster.home").find("defending it") != std::string::npos);
+    b.r.fake.attrs[{70, EMF_ATTR_HEALTH}] = 0;
+    b.seconds(1);
+    CHECK(orders_of(b, 1234).back().target == 71u);
+    b.r.fake.attrs[{71, EMF_ATTR_HEALTH}] = 0;
+    b.seconds(1);
+    const size_t n = orders_of(b, 1234).size();
+    CHECK(b.reply("beastmaster.home").find("defending it") == std::string::npos);
+    b.seconds(10);
+    CHECK(orders_of(b, 1234).size() == n);
+}
+
+TEST_CASE("home guards: they stop 20 s after the last hit; their own hits keep the fight going; they are not healed in it") {
+    BeastRig b;
+    home_three(b);
+    creature(b, 70, 14, 6, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(70, 1));
+    b.seconds(2);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 10;
+    b.seconds(2);
+    CHECK(b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] == 10);
+    b.seconds(13);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 70));
+    b.seconds(15);
+    CHECK(b.reply("beastmaster.home").find("defending it") != std::string::npos);
+    b.seconds(7);
+    CHECK(b.reply("beastmaster.home").find("defending it") == std::string::npos);
+    b.seconds(2);
+    CHECK(b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] > 10);
+}
+
+TEST_CASE("home guards: a boss's or a player's hit sends them inside; a hit far from the stable does nothing") {
+    BeastRig b;
+    home_three(b);
+    creature(b, 70, 14, 6, kSkeletonFoe);
+    place(b.r.fake, 2, 60, 10, 60);
+    deliver(b.r.fake, "HitEvent", hit_event(70, 2));
+    b.seconds(2);
+    CHECK(orders_of(b, 1234).empty());
+    SUBCASE("a boss") {
+        component<ecs::Boss>(b.r.fake, 70);
+        deliver(b.r.fake, "HitEvent", hit_event(70, 1));
+    }
+    SUBCASE("a player") { deliver(b.r.fake, "HitEvent", hit_event(2, 1235)); }
+    b.seconds(1);
+    CHECK(orders_of(b, 1234).empty());
     for (uint32_t id : {1234u, 1235u, 1236u}) CHECK(destroyed(b, id));
 }
 
@@ -8094,13 +8166,6 @@ TEST_CASE("home: a beast in training does not show up in the Large Stable; it sh
 
 namespace {
 constexpr const char* kDummyTarget = "217bfc46-d4c4-4732-b097-0e8564cb57bc";  // Base_Door_Collision
-// The orders on `enemy` so far.
-std::vector<EmfEnemyOrder> orders_of(BeastRig& b, uint32_t enemy) {
-    std::vector<EmfEnemyOrder> out;
-    for (const auto& o : b.r.fake.orders)
-        if (o.enemy == enemy) out.push_back(o);
-    return out;
-}
 // Player 1's Fang and Tusk in training at a Training Grounds at (10, 10, 0): shown as 1234 and 1235 (1236 is ready for
 // the dummy's target).
 void two_training(BeastRig& b) {

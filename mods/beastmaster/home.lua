@@ -17,7 +17,11 @@
 --   Each carries the game's "E Pet" prompt (emf.offer; offered again every OFFER_EVERY_S while EMF no longer holds it).
 --   A pet turns the beast to the player and settles it for PET_S (a rest); its owner's pet earns it a loyalty point
 --   (env.gain) once a game day (the days are counted at each dawn the game's clock passes, while the world runs).
---   It never fights (its aggro and chosen targets are cleared every step). A hit on one of them, or a creature's hit on
+--   With the setting home_guards the beasts of a Large Stable (place.guards) defend it: a monster's hit on one of them,
+--   or on a player within BUILD_M of the stable, sends them at it (EMF's enemy orders, sent again every ORDER_EVERY_S),
+--   then at the nearest one within GUARD_M of the stable, until there is none or for ALARM_S without a hit. They are not
+--   healed or put back meanwhile. A boss's hit, a player's, or an EMF without enemy orders: they go inside, see below.
+--   Otherwise it never fights (its aggro and chosen targets are cleared every step). A hit on one of them, or a creature's hit on
 --   a player within BUILD_M of their stable, sends that stable's beasts inside (out of the world) until SHELTER_S after
 --   the last such hit. It has the health it has when called (its role, loyalty and talents: env.on_spawn) and is healed
 --   to full every second; one that dies anyway is removed and shows up again after RESPAWN_S. Its owner loses nothing:
@@ -74,6 +78,9 @@ local FACE_TRIES = 3         -- a turn to face out that the game did not carry o
 local RESPAWN_S = 60
 local RETRY_S = 300
 local BUILD_M, GRACE_S = 20, 5
+local GUARD_M = 25    -- m around a stable in which its beasts go at monsters after a hit there
+local ALARM_S = 20    -- s without a hit after which they stop
+local ORDER_S, ORDER_EVERY_S = 10, 5  -- s: an order to go at a monster, and when it is given again
 local SHELTER_S = 30  -- s after the last hit at a stable its beasts stay inside
 local NIGHT_FROM, DAWN = 18, 6  -- the game's night: its clock's night start and day start (hours)
 local PET_S = 20         -- s a pet settles a beast
@@ -101,6 +108,7 @@ function H:reset()
 	self.busy = {}       -- stable key -> until when building there keeps it empty
 	self.clock = nil     -- the game's time (ns) minus env.now (s) x 10^9, once known
 	self.next_check = 0
+	self.alarm = {}      -- a guarded place's key -> {foe, until_s}
 	self.swept = false
 	self.day = 0         -- game days begun while the world runs (a dawn passed)
 	self.last_hour = nil -- the game's clock at the last check
@@ -121,6 +129,7 @@ M.LARGE_STABLE = {
 	floor = function(lx, lz) return lx >= FLOOR.x0 and lx <= FLOOR.x1 and lz >= FLOOR.z0 and lz <= FLOOR.z1 end,
 	spawn_y = SPAWN_Y,
 	roam_m = ROAM_M,
+	guards = true,
 	places = function(env) return env.homes() end,
 	on = function(env) return env.setting("home_beasts") end,
 	belongs = function(b) return not b.out and not b.training end,  -- one in training is at its Training Grounds
@@ -282,21 +291,77 @@ end
 function H:on_hit(world, source, target)
 	if not source or source == 0 or source == target then return end
 	local now = self.env.now(world)
-	local e = self.ids[target]
-	if e then
-		self.busy[e.key] = now + SHELTER_S
-		self.next_check = 0
+	local guards = self.p.guards and emf.enemy_order and self.env.setting("home_guards")
+	if self.ids[source] then  -- one of ours hits: its fight goes on
+		local a = self.alarm[self.ids[source].key]
+		if a then a.until_s = now + ALARM_S end
 		return
 	end
+	local fight = guards and pack_mod.hostile(world, source) and not pack_mod.boss(world, source)
+	local function attacked(key)
+		if fight then
+			self.alarm[key] = self.alarm[key] or { foe = source }
+			self.alarm[key].until_s = now + ALARM_S
+		else
+			self.busy[key] = now + SHELTER_S
+		end
+		self.next_check = 0
+	end
+	local e = self.ids[target]
+	if e then return attacked(e.key) end
 	if not get(world, "PlayerState", target) or get(world, "PlayerState", source) then return end
 	local px, py, pz = world:position(target)
 	if not px then return end
 	for _, h in ipairs(self.p.places(self.env)) do
 		if dist(h, px, py, pz) <= BUILD_M then
-			self.busy[self.p.key(h)] = now + SHELTER_S
-			self.next_check = 0
+			attacked(self.p.key(h))
 		end
 	end
+end
+
+-- The beasts of the places under attack go at the monster; a fight that is over ends (once a second, after the upkeep).
+function H:defend(world, now, by_key)
+	for key, a in pairs(self.alarm) do
+		local h = by_key[key]
+		local foe = nil
+		if h and now < a.until_s and self.env.setting("home_guards") then
+			local x, y, z = world:position(a.foe)
+			if x and dist(h, x, y, z) <= GUARD_M + BUILD_M and pack_mod.hostile(world, a.foe) then
+				foe = a.foe
+			else
+				foe = pack_mod.nearest_foe(world, h.x, h.y, h.z, GUARD_M, nil,
+					self.env.creatures and self.env.creatures(world))
+			end
+		end
+		if foe then a.foe = foe else self.alarm[key] = nil end
+		for _, e in pairs(self.at) do
+			if e.key == key and e.spawned < now then
+				if not foe then
+					self:stand_down(world, e, h, now)
+				elseif not e.ordered or e.foe ~= foe or now >= e.order_at then
+					local id = emf.enemy_order(world, e.id, foe, { seconds = ORDER_S, allies = true })
+					if id then
+						if not a.told then
+							a.told = true
+							local owner = self.env.tell and (self.env.present() or {})[e.account]
+							if owner then self.env.tell(world, owner, "Your beasts at home defend the stable.") end
+						end
+						if e.sc.held then idle_mod.wake(world, e.id, e.sc) end
+						e.ordered, e.foe, e.order_at = id, foe, now + ORDER_EVERY_S
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Entry `e`'s beast stops defending and strolls at its stable again.
+function H:stand_down(world, e, h, now)
+	if not e.foe then return end
+	if e.ordered and emf.enemy_order_cancel then emf.enemy_order_cancel(e.ordered) end
+	e.ordered, e.foe = nil, nil
+	e.scene, e.until_s = "stroll", now + between(FIRST_S)
+	guard(world, e.id, h or {})
 end
 
 -- `player` pressed E at the Pet prompt on `entity`: the beast turns to them and settles for PET_S; its owner's first pet
@@ -499,6 +564,7 @@ function H:upkeep(world, e, h, now)
 			self.clock = s.spawnTime - e.spawned * NS  -- the game's time again, from each new beast
 		end
 	end
+	if e.foe then return end  -- it defends the stable
 	if max and cur < max then emf.attribute_add(world, e.id, "health", max - cur) end
 	if walking(world, e.id) then
 		-- another mod walks it somewhere (as pack.lua leaves a beast out alone): it gets up and is not put back, turned or
@@ -606,6 +672,7 @@ function H:check(world, now)
 	for _, e in pairs(self.at) do
 		if e.spawned < now then self:upkeep(world, e, by_key[e.key], now) end
 	end
+	self:defend(world, now, by_key)
 	if self.p.after_check then self.p.after_check(self, world, now) end
 end
 
@@ -645,7 +712,7 @@ function H:text(world, account)
 			local bx, by, bz = world:position(e.id)
 			local far = bx and string.format(", %.1f m from its middle", dist({ x = x, y = y, z = z }, bx, by, bz)) or ""
 			local words = self.p.words and self.p.words(e)
-				or (e.scene == "rest" and (self.night and "sleeping" or "resting") or "strolling")
+				or (e.foe and "defending it" or e.scene == "rest" and (self.night and "sleeping" or "resting") or "strolling")
 			lines[#lines + 1] = string.format("%s: in the %s at %d, %d, %d, %s%s", b.name, self.p.name,
 				math.floor(x + 0.5), math.floor(y + 0.5), math.floor(z + 0.5), words, far)
 		end

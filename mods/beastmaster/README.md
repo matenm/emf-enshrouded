@@ -115,9 +115,11 @@ open side. They stroll about near it for a while, then rest: wolves, hounds and 
 One that wanders off is put back on its spot. At night they sleep the whole night (no strolls) and get up one by one in
 the morning. Each has the game's **E Pet** prompt: a pet turns it to you and settles it for 20 s, and your own beast
 earns a loyalty point from your first pet of each game day (a day starts at each dawn while the world runs; the next
-pet that day only makes it happy). They never fight: when a monster hits one of them, or a player at the
-stable, they go inside out of sight and come back 30 s after the last hit. They have the health they have when you call
-them and are healed every second; one that dies anyway comes back a minute later, and you lose nothing. A Large Stable has room for 4 beasts, all players
+pet that day only makes it happy). They start no fight, but they defend
+their stable (1.30.0): when a monster hits one of them, or a player within 20 m of the stable, they go at it, then at the
+next one within 25 m, until none is left or 20 s pass without a hit. You get no loyalty from it. When a boss
+or a player hits, or with the setting `home_guards` off, they go inside out of sight instead and come back 30 s after the
+last hit. They have the health they have when you call them and are healed every second outside a fight; one that dies anyway comes back a minute later, and you lose nothing. A Large Stable has room for 4 beasts, all players
 together (the beasts shown stay; then by player and list order); more beasts need another Large Stable. They leave when
 you call them (the called one comes to your side as always), go farther than 70 m away, someone builds within 20 m of
 the stable (with the setting `make_room`; back 5 s after the building stops: the game blocks building next to
@@ -562,6 +564,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Inspect the creature you look at (`inspect_key`) | Home | a note about the creature under your crosshair (the host's game) |
 | Beasts window (at a stable without the prompt) (`stable_key`) | E | a stable has the game's E Open prompt; this key opens the window only at a stable without the prompt (a marked prop with its own E use or no collider, a prompt the game or EMF dropped), under your crosshair within 4 m; elsewhere E does what the game does |
 | Active slot 2, 3, 4 at level (`slot2_level`, `slot3_level`, `slot4_level`) | 10, 20, 30 | 0: that slot never opens |
+| Beasts at home defend the Large Stable (`home_guards`) | on | off: they go inside when a monster comes (1.30.0) |
 | Beasts at home live in a Large Stable (`home_beasts`) | on | off: the Large Stable stays empty, like the Stable |
 | One wheel with Necromancer's undead (`shared_wheel`) | on | off: Beastmaster's own wheel |
 | Mana to call a beast (`call_mana_pct`) | 15 % | of your maximum mana; 0 = free |
