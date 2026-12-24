@@ -129,8 +129,9 @@ same download, `kiln\mods\beastmaster-window`), the host and a single player get
 beasts as a list on the left (the active slots first, then the pack beast and the stable, each with its portrait and
 where it is), the selected beast's card on the right (its turning portrait, loyalty, strength, talents with a **+**
 each, a box to **rename** it, and Make active, Store, Release and Send to training), and what the last click did at
-the bottom. It only draws: every rule is Beastmaster's own, so both windows do the same. Without it, for players who
-joined, and when it cannot show the screen, the window below is used. It is built on Kiln's game-look kit, which
+the bottom. It only draws: every rule is Beastmaster's own, so both windows do the same. On Kiln 1.0 the
+loader draws the same window itself, without that second mod, and players who joined get it too. Where neither can
+show it, the window below is used. It is built on Kiln's game-look kit, which
 Kiln still marks experimental: a new Kiln may need a new Beastmaster Window (the plain window then opens instead).
 
 **The Beasts window:** every stable shows the game's own **E Open** prompt; press E there (the host). Where a stable has
@@ -246,6 +247,26 @@ gives every point back, free, at once. When a beast has more points spent than i
 lower, or the Loyalty grows setting turned down), it keeps them, but no new point can be spent until a reset ("2 too
 many: reset to choose again"). A release forgets a beast's talents; a rename keeps them. The numbers are in one table at
 the top of `talents.lua`.
+
+## Nature and quirks (1.27.0)
+
+Every beast you tame has a **nature**, one of nine, each as likely as the others: Fierce (+10 % damage, -10 % health),
+Reckless (+10 % damage, -10 % speed), Sturdy (+10 % health, -10 % damage), Stubborn (+10 % health, -10 % speed), Swift
+(+10 % speed, -10 % health), Skittish (+10 % speed, -10 % damage), or Calm, Loyal or Curious, which change nothing. It
+goes on top of the beast's role, loyalty and talents. About four in ten also have a **quirk**, a few of them two:
+
+| Quirk | What it does |
+|---|---|
+| Brave / Timid | draws 10 % more / fewer of the monsters in a fight |
+| Night-eyed | +10 % damage at night (18 to 6 by the game's clock) |
+| Hunter | +10 % damage while it goes for a wild animal |
+| Quick learner / Lazy | loyalty grows about 15 % faster / it trains 15 % slower at a Training Grounds |
+| Hardy / Glutton | rests 25 % shorter / longer after it falls |
+
+Both are on the beast's card in the Beasts window. Beasts you had before get theirs when the world loads. **Retrain**
+on the card (or `/beastmaster retrain <name or number>` at a stable), clicked twice, gives a beast another nature for one
+loyalty, at most once a day; its quirks stay. Pack beasts have neither. The setting **Beasts have a nature and quirks**
+turns all of it off. The numbers are in two tables at the top of `nature.lua`.
 
 **The beast's tab** shows the beast under its name, slowly turning (a picture EMF draws from your own game, see Good to
 know), then its kind and level (yours), its loyalty and the kills to the next, what its role, loyalty and
@@ -426,6 +447,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |
 | `/beastmaster talent <name or number> <talent>` | within 10 m of a stable: spend a talent point (strength, toughness, swiftness, second wind, ambush, guard, menace or taunt) |
 | `/beastmaster talents <name or number> reset` | within 10 m of a stable: every talent point back, free |
+| `/beastmaster retrain <name or number>` | within 10 m of a stable, typed twice: another nature for one loyalty, once a day |
 | `/beastmaster rename <name or number> <new name>` | rename a beast (1-20 characters, not a name your collection has) |
 | `/beastmaster train <name or number>` | send a beast that is not out to the nearest Training Grounds with room; no name: where your beasts train |
 | `/beastmaster untrain <name or number>` | bring a beast in training back to the stable |
@@ -479,6 +501,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beasts drop a chase at (`chase_m`) | 45 m | they turn from the fight and run back |
 | Beast health (`beast_health`) | 150 % | every beast's health against its kind's own (its role, loyalty and talents on top); applies at once to the beasts out and (1.20.1) the beasts at home (1.20.0; before: 100 %) |
 | Beast damage (`beast_damage`) | 125 % | the same for the damage they deal (1.20.0; before: 100 %) |
+| Beasts have a nature and quirks (`natures`) | on | off: they change nothing and are not shown; what a beast has is kept (1.27.0) |
 | Loyalty grows (`loyalty_pace`) | 1x | 2x: half the kills per loyalty |
 | Training gives (`training_points`) | 3 | loyalty points a game day for a beast at a Training Grounds (0-12) |
 | Beasts a Training Grounds holds (`training_room`) | 2 | 1-4, all players together |

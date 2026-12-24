@@ -18,6 +18,7 @@
 -- Training Grounds found now, {x, y, z, q}), present() (account -> player entity, nil before the first check),
 -- gain(world, account, beast) (a loyalty point), tell(world, player, text), save(), log(text).
 local loyalty = require("loyalty")
+local nature = require("nature")
 
 local M = {}
 local T = {}
@@ -244,7 +245,7 @@ function T:count_points(world, hours, now)
 				if loyalty.level(b.points, pace) >= loyalty.MAX then
 					b.trained = 0
 				else
-					b.trained = (b.trained or 0) + hours * per_day / 24
+					b.trained = (b.trained or 0) + hours * per_day / 24 * nature.training(b)
 					self.dirty_at = self.dirty_at or now
 					while b.trained >= 1 and loyalty.level(b.points, pace) < loyalty.MAX do
 						b.trained = b.trained - 1

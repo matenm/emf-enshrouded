@@ -18,6 +18,7 @@
 -- itself: kiln_screen.lua), and a "rename" event ({kind = "rename", text}) renames the selected beast (env.rename).
 local species = require("species")
 local loyalty = require("loyalty")
+local nature = require("nature")
 local slots = require("slots")
 local talents = require("talents")
 local threat = require("threat")
@@ -255,9 +256,9 @@ function W:facts(world, b)
 		out.loyalty_tip = "A kill is a hostile creature it hit that dies within 30 s"
 	end
 	local health, damage = pack_mod.strength(env.setting)
-	out.strength = string.format("Health x%.2f, damage x%.2f, speed x%.2f", role_health * f * talents.health(b) * health,
-		role_damage * f * talents.damage(b) * damage, talents.speed(b))
-	out.strength_tip = "Its role, loyalty and talents together, with the Beast health and Beast damage settings"
+	out.strength = string.format("Health x%.2f, damage x%.2f, speed x%.2f", role_health * f * talents.health(b) * nature.health(b) * health,
+		role_damage * f * talents.damage(b) * nature.damage(b) * damage, talents.speed(b) * nature.speed(b))
+	out.strength_tip = "Its role, loyalty, talents and nature together, with the Beast health and Beast damage settings"
 	if not env.setting("threat") then
 		out.threat = "Draws no monsters (Beasts draw monsters is off)"
 	elseif env.mode(self.account) == "passive" then
@@ -269,6 +270,14 @@ function W:facts(world, b)
 	end
 	local state = env.state(b, self.account)
 	out.state = state:sub(1, 1):upper() .. state:sub(2) .. (b.active and ", active" or ", in the stable")
+	out.nature, out.quirks = nature.text(b), nature.quirk_texts(b)
+	if out.nature and env.retrain then
+		local wait = nature.retrain_wait(b, os.time())
+		out.retrain = { key = "retrain", text = "Retrain", off = lvl <= 1 or wait > 0,
+			tip = lvl <= 1 and "From loyalty 2: a new nature for one loyalty level"
+				or wait > 0 and "Once a day: it was retrained less than a day ago"
+				or string.format("A new nature; it goes back to loyalty %d (click twice)", lvl - 1) }
+	end
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
 	out.talents = {}
 	local left = talents.left(b, pace)
@@ -300,6 +309,13 @@ function W:beast_rows(world, rows, b)
 	rows[#rows + 1] = { text = f.strength, tooltip = f.strength_tip }
 	rows[#rows + 1] = { text = f.threat, tooltip = f.threat_tip }
 	rows[#rows + 1] = { text = f.state }
+	if f.nature then
+		rows[#rows + 1] = { text = f.nature, tooltip = "Its nature" }
+		if f.retrain then
+			rows[#rows + 1] = { button = "retrain", text = f.retrain.text, same_line = true, disabled = f.retrain.off, tooltip = f.retrain.tip }
+		end
+	end
+	for _, q in ipairs(f.quirks) do rows[#rows + 1] = { text = q, tooltip = "A quirk" } end
 	rows[#rows + 1] = { separator = true }
 	rows[#rows + 1] = { heading = f.talents_head }
 	for _, t in ipairs(f.talents) do
@@ -443,7 +459,10 @@ function W:model(world)
 			lines = { { k = "Loyalty", v = f.loyalty, tip = f.loyalty_tip }, { k = "Strength", v = f.strength, tip = f.strength_tip },
 				{ k = "Monsters", v = f.threat, tip = f.threat_tip }, { k = "State", v = f.state } },
 			talents_head = f.talents_head, talents = {}, reset_off = f.reset_off }
-		for i, t in ipairs(f.talents) do 
+		if f.nature then card.lines[#card.lines + 1] = { k = "Nature", v = f.nature } end
+		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = "Quirk", v = q } end
+		card.retrain = f.retrain
+		for i, t in ipairs(f.talents) do
 			-- "Strength 0/5" on the card, the whole line ("...: +4 % damage a point") when pointed at
 			card.talents[i] = { key = t.key, text = t.text:match("^[^:(]+"):gsub("%s+$", ""), off = t.off, tip = t.text }
 		end
@@ -559,13 +578,28 @@ end
 function W:release(world, b)
 	local now = self.env.now(world)
 	local c = self.confirm
-	if c and c.name == b.name and now - c.at <= CONFIRM_S then
+	if c and not c.retrain and c.name == b.name and now - c.at <= CONFIRM_S then
 		self.selected, self.confirm, self.tab = nil, nil, "stable"
 		self.note = self.env.release(world, self.account, b, self.player)
 		return
 	end
 	self.confirm = { name = b.name, at = now }
 	self.note = string.format("Click Release again within %d s to let %s go for good.", CONFIRM_S, b.name)
+end
+
+-- A new nature for `b` (two clicks: it costs a loyalty).
+function W:retrain(world, b)
+	local now = self.env.now(world)
+	local c = self.confirm
+	if c and c.retrain and c.name == b.name and now - c.at <= CONFIRM_S then
+		self.confirm = nil
+		self.note = self.env.retrain(world, self.account, b)
+		return
+	end
+	local why = self.env.retrain_refused(b)
+	self.confirm = not why and { name = b.name, at = now, retrain = true } or nil
+	self.note = why or string.format("Click Retrain again within %d s: %s gets a new nature and goes back to loyalty %d.", CONFIRM_S,
+		b.name, self:loyalty_of(b) - 1)
 end
 
 function W:on_event(world, ev)
@@ -610,6 +644,8 @@ function W:on_event(world, ev)
 		self.note = self.env.store(world, self.account, sel)
 	elseif sel and key == "release" then
 		self:release(world, sel)
+	elseif sel and key == "retrain" and self.env.retrain then
+		self:retrain(world, sel)
 	elseif sel and key == "train" and self.env.train then
 		self.confirm = nil
 		self.note = self.env.train(world, self.account, self.player, sel)

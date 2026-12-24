@@ -16,6 +16,7 @@ local home_mod = require("home")
 local training_mod = require("training")
 local grounds_mod = require("grounds")
 local window_mod = require("beasts_window")
+local nature = require("nature")
 local talents = require("talents")
 local wire = require("wire")
 local remote_mod = require("remote")
@@ -116,6 +117,7 @@ bag = require("bag").new({
 })
 local pack = pack_mod.new({
 	bag = bag,
+	animal = function(world, id) return tame_mod.species_of(world, id) ~= nil end,  -- a wild animal (Hunter)
 	census = census,
 	setting = setting,
 	now = now,
@@ -197,11 +199,42 @@ tame_mod.known = function(world, id) return replace:species_of(world, id) end
 -- the slayer's bonus for a wild rare snake
 local rare = rare_mod.new({ players = players_now })
 
+-- The beasts without a nature (a save from before 1.27.0, or tamed while the setting was off) get theirs; their owners
+-- hear it once, when they are in the world.
+local natured = {}  -- account -> how many of its beasts just got a nature (until its player is told)
+local natured_new = false  -- not saved yet
+local function give_natures()
+	nature.on = setting("natures") ~= false
+	if not nature.on then return end
+	for _, account in ipairs(beasts:accounts()) do
+		for _, b in ipairs(beasts:list(account)) do
+			if nature.roll(b) then natured[account] = (natured[account] or 0) + 1; natured_new = true end
+		end
+	end
+end
+local function tell_natures(world)
+	if natured_new then
+		natured_new = false
+		save()
+	end
+	if not next(natured) then return end
+	for account, player in pairs(players_now(world)) do
+		local n = natured[account]
+		if n then
+			natured[account] = nil
+			tell(world, player, (n == 1 and "Your beast has a nature now" or string.format("Your %d beasts have a nature now", n)) ..
+				": see it on its card at a stable.")
+		end
+	end
+end
+
 emf.on_world_data(function(world, text)
+	natured, natured_new = {}, false
 	beasts = roster.parse(text)
 	stables:load(text)
 	training:load(text)
 	bag:load(text)
+	give_natures()
 	window:reset()
 	if remote then remote:reset() end
 	release_asked = {}
@@ -347,6 +380,29 @@ function stable_do.reset_talents(world, account, b)
 		plural(talents.points(b, setting("loyalty_pace")), "point"))
 end
 
+-- Why `b` cannot be retrained now, or nil.
+function stable_do.retrain_refused(b)
+	if not nature.text(b) then return b.name .. " has no nature." end
+	if loyalty.level(b.points, setting("loyalty_pace")) <= 1 then
+		return b.name .. " needs loyalty 2 or more: retraining costs one."
+	end
+	local wait = nature.retrain_wait(b, os.time())
+	if wait > 0 then return string.format("%s was retrained lately: again in %d h.", b.name, math.ceil(wait / 3600)) end
+	return nil
+end
+
+-- A new nature for `b`, for one loyalty.
+function stable_do.retrain(world, account, b)
+	local why = stable_do.retrain_refused(b)
+	if why then return why end
+	local pace = setting("loyalty_pace")
+	b.points = loyalty.points_for(loyalty.level(b.points, pace) - 1, pace)
+	nature.reroll(b, os.time())
+	pack:retalent(world, b)
+	save()
+	return string.format("%s is at loyalty %d now. %s.", b.name, loyalty.level(b.points, pace), nature.text(b))
+end
+
 -- the Beasts window (the host, at a stable)
 local STABLE_REACH_M = 4  -- E opens the window with a stable under the crosshair this close
 local actions = {}  -- each returns the text to show (a command's reply, a note after a wheel pick or a window click)
@@ -363,6 +419,8 @@ local window_env = {
 	release = stable_do.release,
 	spend = stable_do.spend,
 	reset_talents = stable_do.reset_talents,
+	retrain = stable_do.retrain,
+	retrain_refused = stable_do.retrain_refused,
 	can_train = function() return #training:grounds() > 0 end,
 	pack = function(world, player, account) return actions.pack(world, player, account) end,
 	train = function(world, account, player, b) return actions.train(world, player, account, b.name) end,
@@ -465,6 +523,7 @@ taming = tame_mod.new({
 				species.word(sp) .. " follows you until it falls.")
 			return
 		end
+		local character = nature.on and nature.roll(b) and nature.words(b)
 		pack:adopt(account, b, id, world)
 		-- it takes a free slot; with none free it leaves (to the stable once the world has had one, else home)
 		local said = string.format("You tamed %s: %s", species.a(sp), b.name)
@@ -482,6 +541,7 @@ taming = tame_mod.new({
 			said = string.format("%s. It goes home (%d active slot%s, %d beast%s out).", said, open, open == 1 and "" or "s",
 				out, out == 1 and "" or "s")
 		end
+		if character then said = said:gsub("%.$", "") .. ". It is " .. character .. "." end
 		save()
 		tell(world, player, said)
 	end,
@@ -974,7 +1034,7 @@ stable_command("release", "<name or number>: let a beast go for good (at a stabl
 	function(world, player, account, b)
 		local t = now(world)
 		local asked = release_asked[account]
-		if asked and asked.name == b.name and t - asked.at <= CHAT_CONFIRM_S then
+		if asked and not asked.retrain and asked.name == b.name and t - asked.at <= CHAT_CONFIRM_S then
 			release_asked[account] = nil
 			return stable_do.release(world, account, b, player)
 		end
@@ -982,11 +1042,28 @@ stable_command("release", "<name or number>: let a beast go for good (at a stabl
 		return string.format("Type the same command again within %d s to let %s go for good.", CHAT_CONFIRM_S, b.name)
 	end)
 
+stable_command("retrain", "<name or number>: a new nature for one loyalty, once a day (at a stable; type it twice)",
+	function(world, player, account, b)
+		local why = stable_do.retrain_refused(b)
+		if why then return why end
+		local t = now(world)
+		local asked = release_asked[account]
+		if asked and asked.retrain and asked.name == b.name and t - asked.at <= CHAT_CONFIRM_S then
+			release_asked[account] = nil
+			return stable_do.retrain(world, account, b)
+		end
+		release_asked[account] = { name = b.name, at = t, retrain = true }
+		return string.format("Type the same command again within %d s: %s gets a new nature and goes back to loyalty %d.",
+			CHAT_CONFIRM_S, b.name, loyalty_of(b) - 1)
+	end)
+
 -- Talents: listed anywhere; spent and reset at a stable (the Beasts window's beast tab does the same for the host).
 -- The list is one reply a line (a reply holds at most 1023 bytes).
 local function reply_talents(b)
 	emf.reply(string.format("%s's talents: %s", b.name, talents.summary(b, setting("loyalty_pace"))))
 	for _, t in ipairs(talents.LIST) do emf.reply(talents.row_text(b, t)) end
+	if nature.text(b) then emf.reply(nature.text(b)) end
+	for _, q in ipairs(nature.quirk_texts(b)) do emf.reply(q) end
 end
 
 command("talents", "<name or number> [reset]: a beast's talents; reset (at a stable): every point back, free",
@@ -1322,6 +1399,7 @@ local function update_hud(world)
 	local now_s = now(world)
 	if now_s < next_hud then return end
 	next_hud = now_s + 1
+	tell_natures(world)
 	local account = world:account(emf.local_player())
 	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:posted(b) end) or {}
 	emf.hud("out", beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0), "bottom_left")
@@ -1332,6 +1410,12 @@ end
 
 -- beast_health and beast_damage are live: the beasts out and at home follow at the next step
 emf.on_setting_changed(function(key)
+	if key == "natures" then
+		give_natures()
+		pack:strength_changed()
+		home:strength_changed()
+		trainees:strength_changed()
+	end
 	if key == "beast_health" or key == "beast_damage" then
 		pack:strength_changed()
 		home:strength_changed()
@@ -1528,6 +1612,36 @@ local function loyalty_command(world, args)
 end
 emf.command("loyalty", "<name or number> <1-10>: set a beast's loyalty (admin)", loyalty_command)
 
+-- Admin: a beast's nature and quirks (tests).
+local function nature_command(world, args)
+	local sender = emf.sender()
+	if sender and sender.chat then
+		emf.reply("beastmaster.nature is for the host's console")
+		return
+	end
+	local _, account = who(world)
+	local b = account and beasts:find(account, args[1])
+	local n = nature.find(args[2])
+	if not (b and n) then
+		emf.reply(b and "No such nature." or "No such beast (beastmaster.list shows yours).")
+		return
+	end
+	local quirks = {}
+	for i = 3, math.min(#args, 4) do
+		local q = nature.find_quirk(args[i])
+		if not q then
+			emf.reply("No such quirk: " .. args[i])
+			return
+		end
+		quirks[#quirks + 1] = q.id
+	end
+	b.nature, b.quirks, b.retrained = n.id, quirks, nil
+	pack:retalent(world, b)
+	save()
+	emf.reply(string.format("%s is %s.", b.name, nature.words(b) or n.name))
+end
+emf.command("nature", "<name or number> <nature> [quirk] [quirk]: set a beast's nature (admin)", nature_command)
+
 -- Admin: add a beast to your collection without taming it (console only, not from the chat).
 local function give_command(world, args)
 	local sender = emf.sender()
@@ -1558,6 +1672,7 @@ local function give_command(world, args)
 		emf.reply(beasts:stabled() and string.format("your stable is full (%d beasts)", setting("collection_max")) or why)
 		return
 	end
+	if nature.on then nature.roll(b) end
 	save()
 	emf.reply(string.format("added %s (%s) to your collection", b.name, s.id))
 end

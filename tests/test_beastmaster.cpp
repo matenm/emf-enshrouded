@@ -21,9 +21,15 @@ std::vector<uint8_t> guid_bytes(const std::string& text) {
 
 // Player 1 (account 0xAA, the host, level 10) at (0, 10, 0); player 2 (0xBB) at (30, 10, 0).
 // `net`: a v27 core (mod messages) from the start, so Beastmaster's channel is registered.
+// Natures are rolled at random: off (`natures`) unless a test turns them on.
+std::map<std::string, std::string> no_natures(std::map<std::string, std::string> settings) {
+    settings.emplace("natures", "false");
+    return settings;
+}
+
 struct BeastRig : ModRig {
     explicit BeastRig(const std::map<std::string, std::string>& settings = {}, bool net = false, bool load = true)
-        : ModRig("beastmaster", L"beastmaster", settings, [](Fake& f) {
+        : ModRig("beastmaster", L"beastmaster", no_natures(settings), [](Fake& f) {
               add_player(f, 1, 0xAA, 0, 10, 0);
               add_player(f, 2, 0xBB, 30, 10, 0);
               for (uint32_t p : {1u, 2u}) {
@@ -8997,7 +9003,7 @@ namespace {
 // "beastmaster.look ev <kind> <key or text>": an event from the window; "beastmaster.look hide": the look is known but
 // not drawn (the loader's drawing is off).
 struct LookRig : BeastRig {
-    explicit LookRig(bool net = false) : BeastRig({}, net) {
+    explicit LookRig(bool net = false, const std::map<std::string, std::string>& settings = {}) : BeastRig(settings, net) {
         edit_main("local wild_mod = require(\"wild\")\n",
                   "LOOK = { n = 0, shown = true }\n"
                   "emf.window_looks = function() return { game = true }, LOOK.shown end\n"
@@ -9154,4 +9160,249 @@ TEST_CASE("game look: a joined player's game lays out no model it does not under
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     REQUIRE(b.r.fake.windows.size() == 1u);  // the rows
     CHECK(kiln_has(b.look(), "n 0|"));
+}
+
+// ---- nature and quirks (nature.lua) ----
+namespace {
+const std::map<std::string, std::string> kNatures = {{"natures", "1"}, {"beast_health", "100"}, {"beast_damage", "100"}};
+double damage_of(BeastRig& b, uint32_t id) { return now_of<ecs::DamageMod>(b, id).dataStorage[2]; }
+void wolf_out(BeastRig& b, const std::string& nature) {
+    b.reply("beastmaster.give wolf");
+    const std::string said = b.reply("beastmaster.nature Wolf " + nature);
+    REQUIRE_MESSAGE(says(said, "Wolf is "), said);
+    next_beast(b, 1234);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    b.seconds(1);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+}
+}  // namespace
+
+TEST_CASE("nature: up and down 10 % of health, damage and speed on a beast out, on top of its role; off, they count for nothing") {
+    BeastRig b(kNatures);
+    component<ecs::Movement>(b.r.fake, 1234).dataStorage[1] = 1;
+    wolf_out(b, "fierce");
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.15 * 1.1));
+    CHECK(now_of<ecs::Health>(b, 1234).dataStorage[3] == 8);  // 100 x 1.2 x 0.9 - 100
+    b.reply("beastmaster.nature Wolf swift");
+    one_step(b);
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.15));
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.1));
+    b.reply("beastmaster.nature Wolf calm");
+    one_step(b);
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.15));
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    b.reply("beastmaster.nature Wolf reckless");
+    b.r.fake.settings["beastmaster.natures"] = "false";
+    for (auto& [mod, cb] : b.r.fake.setting_watchers)
+        if (mod == "beastmaster") cb.first(kServer, "beastmaster", "natures", cb.second);
+    b.seconds(1);
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.15));
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    CHECK_FALSE(says(b.reply("beastmaster.talents Wolf"), "Reckless"));
+    CHECK(says(b.saved(), "n 0x00000000000000aa reckless - 0 Wolf"));  // kept
+}
+
+TEST_CASE("nature: Night-eyed is stronger at night, Hunter while it goes for a wild animal") {
+    BeastRig b(kNatures);
+    set_daytime(b.r.fake, 12.0);
+    wolf_out(b, "calm night-eyed hunter");
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.15));
+    set_daytime(b.r.fake, 20.0);
+    b.seconds(2);
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.15 * 1.1));
+    set_daytime(b.r.fake, 12.0);
+    b.beast(700, kWolfGraph, 12, 0, kWildBeast, 50, 50);
+    component<ecs::SelectedTargets>(b.r.fake, 1234).targets[0].targetEntityId.id = 700;
+    b.seconds(2);
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.15 * 1.1));
+    component<ecs::SelectedTargets>(b.r.fake, 1234).targets[0].targetEntityId.id = 0;
+    b.seconds(2);
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.15));
+}
+
+TEST_CASE("nature: quirks are on the beast's tab; Brave and Timid change the monsters it draws") {
+    BeastRig b(kNatures);
+    three_beasts(b);
+    at_stable(b);
+    b.reply("beastmaster.nature Fang calm brave hardy");
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(shows(shown(b), "Draws 30 % of the monsters in a fight"));
+    CHECK(shows(shown(b), "Brave: draws 10 % more of the monsters"));
+    CHECK(shows(shown(b), "Hardy: rests 25 % shorter after a fall"));
+    b.reply("beastmaster.nature Fang calm timid glutton");
+    b.seconds(2);
+    CHECK(shows(shown(b), "Draws 10 % of the monsters in a fight"));
+}
+
+TEST_CASE("nature: Hardy rests 45 s of 60, Glutton 75 s") {
+    for (const auto& [quirk, left] : {std::pair{"hardy", "comes back in 0:4"}, std::pair{"glutton", "comes back in 1:1"}}) {
+        BeastRig b(kNatures);
+        wolf_out(b, std::string("calm ") + quirk);
+        deliver(b.r.fake, "EntityDiedEvent", died_event(1234));
+        b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;
+        b.seconds(2);
+        CHECK_MESSAGE(b.noted(std::string("Wolf fell; it ") + left), quirk);
+    }
+}
+
+TEST_CASE("nature: a Quick learner's eighth loyalty point brings one more; others' does not") {
+    for (const auto& [quirk, points] : {std::pair{"quick-learner", "9"}, std::pair{"brave", "8"}}) {
+        BeastRig b(kNatures);
+        wolf_out(b, std::string("calm ") + quirk);
+        for (uint32_t i = 0; i < 8; ++i) {
+            creature(b, 100 + i, 0, 10, kSkeletonFoe);
+            deliver(b.r.fake, "HitEvent", hit_event(1234, 100 + i));
+            deliver(b.r.fake, "EntityDiedEvent", died_event(100 + i));
+            b.seconds(1);
+        }
+        CHECK_MESSAGE(says(b.saved(), std::string("y 0x00000000000000aa ") + points + " Wolf"), quirk);
+    }
+}
+
+TEST_CASE("nature: a Lazy beast trains 15 % slower") {
+    BeastRig b(kNatures);
+    three_beasts(b);
+    b.reply("beastmaster.nature Fang calm lazy");
+    training_grounds(b, 960, 10, 0);
+    b.seconds(32);
+    set_daytime(b.r.fake, 6.0);
+    REQUIRE(says(b.reply("beastmaster.train Fang"), "goes to the Training Grounds"));
+    b.seconds(2);
+    set_daytime(b.r.fake, 14.0);  // 8 game hours: 0.85 of a point
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.train"), "(loyalty 1, 85 % of a point)"));
+}
+
+TEST_CASE("nature: a tamed beast's message says its nature, and it is saved") {
+    BeastRig b(kNatures);
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+    b.reply("beastmaster.tame");
+    b.seconds(4);
+    CHECK(b.noted("You tamed a wolf: Wolf. It is "));
+    CHECK(std::regex_search(b.saved(), std::regex("n 0x00000000000000aa [a-z]+ [a-z_,-]+ 0 Wolf")));
+}
+
+TEST_CASE("nature: a save from before gets natures once, its player is told once; a rename keeps them; the next load changes nothing") {
+    BeastRig b(kNatures);
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Old Fang\nb 0x00000000000000aa boar 0 0 Tusk\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(3);
+    CHECK(b.noted("Your 2 beasts have a nature now: see it on its card at a stable."));
+    std::smatch m;
+    std::string saved = b.saved();
+    CAPTURE(saved);
+    REQUIRE(std::regex_search(saved, m, std::regex("n 0x00000000000000aa ([a-z]+ [a-z_,-]+ 0) Old Fang")));
+    const std::string was = m[1];
+    b.r.fake.notes.clear();
+    b.r.fake.session = 3;
+    fire_load(1);
+    b.seconds(3);
+    CHECK_FALSE(b.noted("nature now"));
+    at_stable(b);
+    b.reply("beastmaster.rename 1 Grey One");
+    b.seconds(1);
+    CHECK(says(b.saved(), "n 0x00000000000000aa " + was + " "));
+    CHECK_FALSE(says(b.saved(), "Old Fang"));
+}
+
+TEST_CASE("nature: an unknown quirk is skipped, a beast with an unknown nature gets a new one, a pack beast none") {
+    BeastRig b(kNatures);
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa boar 0 0 Tusk\nb 0x00000000000000aa packllama 0 0 Llama\n"
+                  "n 0x00000000000000aa sturdy shiny,brave 0 Fang\nn 0x00000000000000aa dreamy - 0 Tusk\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(3);
+    const std::string saved = b.saved();
+    CAPTURE(saved);
+    CHECK(says(saved, "n 0x00000000000000aa sturdy brave 0 Fang"));
+    CHECK(says(saved, " Tusk"));
+    CHECK_FALSE(says(saved, "dreamy"));
+    CHECK(std::regex_search(saved, std::regex("n 0x00000000000000aa [a-z]+ [a-z_,-]+ 0 Tusk")));
+    CHECK_FALSE(std::regex_search(saved, std::regex("n 0x00000000000000aa .* Llama")));
+}
+
+TEST_CASE("nature: Retrain asks twice, costs a loyalty, gives another nature, keeps the quirks, once a day; not at loyalty 1") {
+    BeastRig b(kNatures);
+    three_beasts(b);
+    at_stable(b);
+    b.reply("beastmaster.nature Fang fierce brave");
+    b.reply("beastmaster.loyalty Fang 1");
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(off(shown(b), "retrain"));
+    b.reply("beastmaster.loyalty Fang 3");
+    b.seconds(2);
+    CHECK_FALSE(off(shown(b), "retrain"));
+    click(b, "retrain");
+    CHECK(shows(shown(b), "Click Retrain again within 5 s: Fang gets a new nature and goes back to loyalty 2."));
+    CHECK(shows(shown(b), "Fierce: +10 % damage, -10 % health"));
+    click(b, "release");  // its first click: not the second of Retrain
+    CHECK(shows(shown(b), "Click Release again within 5 s to let Fang go for good."));
+    click(b, "retrain");
+    CHECK(shows(shown(b), "Click Retrain again"));
+    click(b, "retrain");
+    CHECK(shows(shown(b), "Fang is at loyalty 2 now."));
+    CHECK_FALSE(shows(shown(b), "Fierce:"));
+    CHECK(shows(shown(b), "Brave:"));
+    CHECK(off(shown(b), "retrain"));  // once a day
+    CHECK(says(b.reply("beastmaster.retrain Fang"), "Fang was retrained lately: again in 24 h."));
+}
+
+TEST_CASE("nature: a beast given gets one; its odds: all nine natures, 60 / 32 / 8 % with 0 / 1 / 2 quirks, never two about the same") {
+    BeastRig b(kNatures);
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "emf.command(\"odds\", \"test\", function()\n"
+                "  local nature = require('nature')\n"
+                "  local seen, natures, n, bad, good, clash = {}, 0, { 0, 0, 0 }, 0, 0, 0\n"
+                "  math.randomseed(7)\n"
+                "  for _ = 1, 20000 do\n"
+                "    local b = { species = 'wolf' }\n"
+                "    nature.roll(b)\n"
+                "    if not seen[b.nature] then seen[b.nature] = true; natures = natures + 1 end\n"
+                "    n[#b.quirks + 1] = n[#b.quirks + 1] + 1\n"
+                "    for _, q in ipairs(b.quirks) do if nature.find_quirk(q).bad then bad = bad + 1 else good = good + 1 end end\n"
+                "    if #b.quirks == 2 and nature.find_quirk(b.quirks[1]).about == nature.find_quirk(b.quirks[2]).about then clash = clash + 1 end\n"
+                "  end\n"
+                "  local function near(x, want) return math.abs(x - want) < 0.02 and 'ok' or tostring(x) end\n"
+                "  emf.reply(string.format('natures %d, none %s, one %s, two %s, bad %s, clash %d', natures, near(n[1] / 20000, 0.60),\n"
+                "    near(n[2] / 20000, 0.32), near(n[3] / 20000, 0.08), near(bad / (bad + good), 3 / 13), clash))\n"
+                "end)\n");
+    CHECK(says(b.reply("beastmaster.odds"), "natures 9, none ok, one ok, two ok, bad ok, clash 0"));
+    b.reply("beastmaster.give wolf");
+    CHECK(std::regex_search(b.saved(), std::regex("n 0x00000000000000aa [a-z]+ [a-z_,-]+ 0 Wolf")));
+}
+
+TEST_CASE("nature: a joined player retrains a beast from the window in the game's look") {
+    LookRig b(true, kNatures);
+    b.r.fake.net_peer_version = 1;
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    joined_at_stable(b);
+    b.r.fake.notes.clear();
+    relay_down(b, 2);
+    b.look("ev click beast.Tusk");
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    b.look("ev click retrain");
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    const std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "Tusk needs loyalty 2 or more: retraining costs one."));  // the server answered
+}
+
+TEST_CASE("nature: the window in the game's look has the nature, the quirks and Retrain on the card") {
+    LookRig b(false, kNatures);
+    three_beasts(b);
+    at_stable(b);
+    b.reply("beastmaster.nature Tusk sturdy lazy");
+    press(b, kE);
+    b.look("ev click beast.Tusk");
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    const std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,retrain=Retrain~,S=Talents,"));
 }

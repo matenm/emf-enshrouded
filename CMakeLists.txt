@@ -692,6 +692,9 @@ target_link_libraries(emf_tests PRIVATE emf_common emf_core_lib emf_lua_lib emf_
 target_link_libraries(emf_tests PRIVATE emf_nexus_lib)
 add_dependencies(emf_tests emf_app emf_standin_server emf_standin_tar emf_standin_game emf_loader emf_test_folder_mod emf_test_needs_helper sim_rate loot_scale emf_test_mod emf_test_mod_crash emf_test_mod_reject sample_mod companion event_log big_stacks villager_jobs quick_stack clock raids loot_magnet sleep teleports bulk_craft)
 target_include_directories(emf_tests PRIVATE third_party/doctest src)
+if(MSVC)
+  set_source_files_properties(tests/test_beastmaster.cpp PROPERTIES COMPILE_OPTIONS "/bigobj")  # more sections than a plain object holds
+endif()
 add_test(NAME emf_tests COMMAND emf_tests)
 
 # --- emf_content.dll (src/content, Rust): EMF's C ABI around EML's mod loader, built from the pinned copy in

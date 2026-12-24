@@ -34,6 +34,7 @@ function M.def(m, image)
 		note()
 		d[#d + 1] = { bar = "", value = c.loyalty }
 		for _, l in ipairs(c.lines) do d[#d + 1] = { text = l.k, trailing = l.v, tooltip = l.tip } end
+		if c.retrain then d[#d + 1] = button("retrain", c.retrain.text, c.retrain.off, c.retrain.tip) end
 		d[#d + 1] = { separator = true, text = "Talents", trailing = c.talents_head and (c.talents_head:gsub("^Talents: ", "")) }
 		for _, t in ipairs(c.talents) do
 			d[#d + 1] = { text = t.text, tooltip = t.tip }

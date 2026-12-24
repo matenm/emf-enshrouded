@@ -7,9 +7,11 @@
 --   t <account> <talent:points,...> <name> (a beast's talent points spent: "strength:2,guard:1", talents.lua)
 --   g <account> <fraction> <x,y,z> <name>  (a beast in training at the Training Grounds at x,y,z, with the fraction of
 --                                           a loyalty point it has earned there: training.lua)
+--   n <account> <nature> <quirks,...|-> <retrained> <name>  (its nature, quirks and when it was retrained: nature.lua)
 -- account is world:account's text ("0x" + 16 hex digits); the name is last and may hold spaces. A player without an m
 -- line is defending.
 local talents = require("talents")
+local nature = require("nature")
 
 local M = {}
 local R = {}
@@ -130,6 +132,8 @@ function R:serialize()
 			if b.active then lines[#lines + 1] = string.format("a %s %s", account, b.name) end
 			local spent = talents.format(b)
 			if spent then lines[#lines + 1] = string.format("t %s %s %s", account, spent, b.name) end
+			local character = nature.format(b)
+			if character then lines[#lines + 1] = string.format("n %s %s %s", account, character, b.name) end
 			if b.training then
 				lines[#lines + 1] = string.format("g %s %.4f %s %s", account, b.trained or 0, b.training, b.name)
 			end
@@ -149,6 +153,7 @@ function M.parse(text)
 	local active = {}  -- a lines, the same
 	local spent = {}   -- t lines, the same
 	local trains = {}  -- g lines, the same
+	local natures = {}  -- n lines, the same
 	for line in (text or ""):gmatch("[^\r\n]+") do
 		local y_account, points, y_name = line:match("^y (%S+) (%d+) (.+)$")
 		if y_account then loyal[#loyal + 1] = { y_account, tonumber(points), y_name } end
@@ -161,6 +166,9 @@ function M.parse(text)
 		if g_account and tonumber(g_fraction) and g_key:match("^%-?[%d.]+,%-?[%d.]+,%-?[%d.]+$") then
 			trains[#trains + 1] = { g_account, tonumber(g_fraction), g_key, g_name }
 		end
+		local n_account, n_id, n_quirks, n_at, n_name = line:match("^n (%S+) (%S+) (%S+) (%d+) (.+)$")
+		local n = n_account and nature.parse(n_id, n_quirks, n_at)
+		if n then natures[#natures + 1] = { n_account, n, n_name } end
 		if line == "s 1" then r.has_stable = true end
 		local m_account, mode = line:match("^m (%S+) (%S+)$")
 		if m_account then r:set_mode(m_account, mode) end
@@ -185,6 +193,11 @@ function M.parse(text)
 	for _, t in ipairs(spent) do
 		for _, b in ipairs(r.by[t[1]] or {}) do
 			if b.name == t[3] then b.talents = t[2] end
+		end
+	end
+	for _, n in ipairs(natures) do
+		for _, b in ipairs(r.by[n[1]] or {}) do
+			if b.name == n[3] then b.nature, b.quirks, b.retrained = n[2].nature, n[2].quirks, n[2].retrained end
 		end
 	end
 	for _, g in ipairs(trains) do

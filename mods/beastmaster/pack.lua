@@ -22,6 +22,7 @@ local loyalty = require("loyalty")
 local aside_mod = require("aside")
 local beside_mod = require("beside")
 local talents = require("talents")
+local nature = require("nature")
 local fight_mod = require("fight")
 local threat_mod = require("threat")
 local idle_mod = require("idle")
@@ -366,7 +367,7 @@ end
 -- beast without Swiftness is left as the game made it (after a reset, from the step its game values are back). Only on
 -- the players' ally: an id that is not (no beast of ours now) gets the game's speeds back.
 function P:set_speed(world, id, beast)
-	local factor = talents.speed(beast)
+	local factor = talents.speed(beast) * nature.speed(beast)
 	local kept = self.speeds[id]
 	if factor == 1 and not kept then return end
 	local f = world:get("Faction", id)
@@ -403,7 +404,7 @@ end
 -- beast_health factor; 1 when nil).
 function M.health_mul(beast, pace, health)
 	local role_health = species.role(species.by_id(beast.species))
-	return role_health * loyalty.factor(loyalty.level(beast.points, pace)) * talents.health(beast) * (health or 1)
+	return role_health * loyalty.factor(loyalty.level(beast.points, pace)) * talents.health(beast) * nature.health(beast) * (health or 1)
 end
 
 -- A beast out as strong as its role, loyalty and talents: its health through the health watch (on_spawn with the
@@ -426,10 +427,39 @@ function P:strengthen(world, id, beast)
 	end
 	local dm = base.damage and world:get("DamageMod", id)
 	if dm and dm.dataStorage then
-		base.wrote = base.damage * role_damage * f * talents.damage(beast) * damage
+		base.full = base.damage * role_damage * f * talents.damage(beast) * damage
+		base.wrote = base.full * nature.damage(beast, self:situation(world, id, beast))
 		dm.dataStorage[3] = base.wrote
 	end
 	self:set_speed(world, id, beast)
+end
+
+-- What a beast's quirks go by now: {night, animal} (Night-eyed: the game's clock; Hunter: it goes for a wild animal);
+-- nil for a beast whose damage depends on neither.
+function P:situation(world, id, beast)
+	local on = nature.depends(beast)
+	if not on then return nil end
+	local now = {}
+	if on.night then now.night = nature.is_night(emf.time_of_day and emf.time_of_day(world)) end
+	if on.animal and self.env.animal then
+		local s = world:get("SelectedTargets", id)
+		local target = s and s.targets and s.targets[1] and s.targets[1].targetEntityId or 0
+		now.animal = target ~= 0 and self.env.animal(world, target)
+	end
+	return now
+end
+
+-- Its damage follows the night and its target (only a beast with a quirk that does; strengthen wrote the rest).
+function P:follow_situation(world, id, beast)
+	local base = self.base[id]
+	if not (base and base.full and nature.depends(beast) and ours(world, id)) then return end
+	local want = base.full * nature.damage(beast, self:situation(world, id, beast))
+	if math.abs(want - base.wrote) <= 1e-4 then return end
+	local dm = world:get("DamageMod", id)
+	if dm and dm.dataStorage then
+		base.wrote = want
+		dm.dataStorage[3] = want
+	end
 end
 
 -- beast_health or beast_damage changed: every beast out follows at the next step.
@@ -788,6 +818,7 @@ function P:gain(world, e)
 	local pace = self.env.setting("loyalty_pace")
 	local before = loyalty.level(b.points, pace)
 	b.points = (b.points or 0) + 1
+	if nature.extra_point(b, b.points) then b.points = b.points + 1 end
 	local after = loyalty.level(b.points, pace)
 	self.env.save()
 	if after > before then
@@ -833,7 +864,7 @@ function P:on_died(id, world)
 	e.beast.entity = nil
 	-- with back_after_rest it stays out (and holds its slot) without a body, and comes back after its rest
 	e.beast.out = self.env.setting("back_after_rest") == true
-	e.beast.rest = self.env.setting("rest_s")
+	e.beast.rest = math.floor(self.env.setting("rest_s") * nature.rest(e.beast) + 0.5)
 	self.back[e.beast] = e.beast.out or nil
 	if body then self.bodies[id] = true end
 	self.fallen[#self.fallen + 1] = e
@@ -1293,6 +1324,7 @@ function P:step(world)
 							self:leash(world, owner, b, now, account)
 						end
 						if b.entity then self:keep_order(world, b.entity, now) end
+						if b.entity then self:follow_situation(world, b.entity, b) end
 						-- its level follows its owner's (a level up while it is out); the leash may have let it go
 						local lvl, mine = b.entity and world:get("Level", b.entity), level_of(world, owner)
 						if lvl and mine and lvl.dataStorage[1] ~= mine then
