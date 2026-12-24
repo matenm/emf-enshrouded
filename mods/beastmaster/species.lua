@@ -58,7 +58,7 @@ M.list = {
 	-- ran a graph copy of its own (`also`: an old pack still installed)
 	{ id = "bear", name = "Bear", tank = true, scale = 1.4, role_health = 2.2, role_damage = 1.1, template = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02",
 		model = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f01", pack = "the bear pack (emf_beastmaster_bear)", health_mul = 2.5,
-		plural = "bears",
+		plural = "bears", family = "brown_bear",
 		graph = SABRE_GRAPH, also = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f05",
 		factions = { [WILDBEAST] = true }, min_scale = BEAR_SCALE },
 	-- the beasts pack (tools/models/packs/beastmaster_beasts.json); GUIDs fixed forever

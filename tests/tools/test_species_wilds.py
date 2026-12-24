@@ -22,6 +22,7 @@ for _, k in ipairs(w.kinds) do
 end
 local sp = require("species")
 for _, s in ipairs(sp.list) do
+  if s.bred then print(string.format("bred %s %s", s.id, s.creature)) end
   if s.young then print(string.format("young %s %s %s", s.id, tostring(s.creature), s.young)) end
   if s.carrier then print(string.format("carrier %s %s %.4f %s", s.id, s.template, s.scale, tostring(s.harness))) end
 end
@@ -55,7 +56,7 @@ class SpeciesWildsTests(unittest.TestCase):
 
     def test_every_beast_is_a_pack_creature_with_its_template_and_scale(self):
         beasts = [line for line in self.lines if line[0] == "beast"]
-        self.assertEqual(len(beasts), 32)  # 20, and the lion, lioness, hyena and jackal with two coats each
+        self.assertEqual(len(beasts), 41)  # 20, 9 bred coats, and the lion, lioness, hyena and jackal with two coats each
         for _, sid, creature, template, scale, wilds in beasts:
             with self.subTest(beast=sid):
                 self.assertIn(creature, self.pack)
@@ -76,6 +77,11 @@ class SpeciesWildsTests(unittest.TestCase):
                 grown = "wilds_lioness" if grown == "wilds_lion" else grown
                 self.assertEqual(c["texture_of"], grown)
                 self.assertEqual(self.pack[c["name"]][1], self.pack[grown][1])
+
+    def test_a_bred_coat_is_never_met_in_the_wild(self):
+        bred = {line[1]: line[2] for line in self.lines if line[0] == "bred"}
+        self.assertEqual(len(bred), 9)
+        self.assertFalse(set(bred.values()) & {line[3] for line in self.lines if line[0] == "pool"})
 
     def test_every_pool_entry_is_a_pack_creature_with_its_template(self):
         pools = [line for line in self.lines if line[0] == "pool"]

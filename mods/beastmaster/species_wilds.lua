@@ -6,7 +6,8 @@
 --   beasts: the fighting ones, tamed and called like species.lua's own (its fields; `wilds` keeps them out of
 --     species.of and of wild.lua's rare beasts; `creature` names the pack's creature). A colour version's role
 --     numbers are about 10 % above its animal's; `colour_of` names that animal; `young`
---     is its young one's template (home.lua). The panther's id is wilds_panther:
+--     is its young one's template (home.lua); `bred`: only born at a Breeding Den; `family`: the animal it pairs with
+--     as its own kind (breeding.lua). The panther's id is wilds_panther:
 --     "panther" in a world's data is Beastmaster 1.1's panther, which loads as a sabretooth (roster.lua).
 --   kinds: the game creatures that are now and then one of ours instead (replace.lua): a wild creature on `graph` in
 --     `faction`; `model` is the game's render model, read on the host's client world (it shares the server's entity
@@ -174,7 +175,7 @@ M.beasts = {
 	{ id = "lioness", name = "Lioness", plural = "lionesses", role_health = 1.2, role_damage = 1.45,
 		template = "8c80ab00-2569-4462-adf2-bbeb937eefdc", graph = SABRE_GRAPH, factions = { [WILDBEAST] = true },
 		scale = 0.82, creature = "wilds_lioness", pack = PACK, wilds = true,
-		young = "e8d0c034-1e4d-4b7b-833c-7d179e83bfb3", bait = "Food_T2_Cat_Bait" },
+		young = "e8d0c034-1e4d-4b7b-833c-7d179e83bfb3", bait = "Food_T2_Cat_Bait", family = "lion" },
 	{ id = "white_lioness", name = "White lioness", plural = "white lionesses", role_health = 1.35, role_damage = 1.6,
 		template = "49f2aaa6-437d-4e06-a792-2ff9872c55b1", graph = SABRE_GRAPH, factions = { [WILDBEAST] = true },
 		scale = 0.902, creature = "wilds_lioness_white", pack = PACK, wilds = true,
@@ -185,6 +186,52 @@ M.beasts = {
 		scale = 0.902, creature = "wilds_lioness_dark", pack = PACK, wilds = true,
 		young = "ffec7ca9-3ef8-4daf-b0eb-d1da16bee866", bait = "Food_T2_Cat_Bait",
 		colour_of = "lioness" },
+	-- only born at a Breeding Den (breeding.lua), of parents in two different coats: never in the wild
+	{ id = "frost_wolf", name = "Frost wolf", plural = "frost wolves", role_health = 1.35, role_damage = 1.25,
+		template = "35abf1cd-df97-4df5-a502-530a81d107dc", graph = WOLF_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 1.1, creature = "wilds_wolf_frost", pack = PACK, wilds = true,
+		young = "cad103e1-700b-41e5-8365-9f60d640c7e4",
+		bait = "Food_T1_raw_bad_meat_LeanMeat", sleeps = true, colour_of = "wolf", bred = true },
+	{ id = "shadow_fox", name = "Shadow fox", plural = "shadow foxes", role_health = 1.55, role_damage = 1.35,
+		template = "d3fc2e6e-c841-40de-8d26-a6b161c8babd", graph = WOLF_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 0.715, creature = "wilds_fox_shadow", pack = PACK, wilds = true,
+		young = "4b87ad6e-7b9c-45f4-bf00-139ac1489029",
+		bait = "Food_T1_raw_bad_meat_LeanMeat", sleeps = true, colour_of = "fox", bred = true },
+	{ id = "honey_bear", name = "Honey bear", plural = "honey bears", tank = true, role_health = 2.2,
+		role_damage = 1.2, template = "7773ad89-5e94-4f3e-ad0e-5aa124c91a1a", graph = SABRE_GRAPH,
+		factions = { [WILDBEAST] = true }, scale = 1.1, creature = "wilds_bear_honey", pack = PACK, wilds = true,
+		young = "1f2f7dd8-faf6-4597-8b5a-db293555f3e3",
+		bait = "Food_T1_raw_fruit_Red_Berries", colour_of = "brown_bear", bred = true },
+	{ id = "smoke_panther", name = "Smoke panther", plural = "smoke panthers", role_health = 1.25,
+		role_damage = 1.45, template = "9c718f24-ece8-4f71-a729-f58b7e8b094d", graph = SABRE_GRAPH,
+		factions = { [WILDBEAST] = true }, scale = 0.88, creature = "wilds_panther_smoke", pack = PACK, wilds = true,
+		young = "8fbae879-e512-49f7-8218-ebccbf1b4ed0",
+		bait = "Food_T2_Cat_Bait", colour_of = "wilds_panther", bred = true },
+	{ id = "gold_lynx", name = "Gold lynx", plural = "gold lynxes", role_health = 1.1, role_damage = 1.3,
+		template = "28ef0c89-1d05-429a-960b-9624b098a606", graph = SABRE_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 0.66, creature = "wilds_lynx_gold", pack = PACK, wilds = true,
+		young = "5e4a73e8-c6c0-4394-b88d-77b72f3e66f6", bait = "Food_T2_Cat_Bait",
+		colour_of = "lynx", bred = true },
+	{ id = "ink_hyena", name = "Ink hyena", plural = "ink hyenas", role_health = 1.45, role_damage = 1.35,
+		template = "fceefc0d-e2f9-4249-8e9d-31d9bf0f1d25", graph = WOLF_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 0.99, creature = "wilds_hyena_ink", pack = PACK, wilds = true,
+		young = "15095333-9a74-4948-ae25-ccf099bad88c",
+		bait = "Food_T1_raw_bad_meat_LeanMeat", sleeps = true, colour_of = "hyena", bred = true },
+	{ id = "copper_jackal", name = "Copper jackal", plural = "copper jackals", role_health = 1.5, role_damage = 1.3,
+		template = "0f6bc1fc-14d2-49b3-bc23-93f4a6d09e28", graph = WOLF_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 0.66, creature = "wilds_jackal_copper", pack = PACK, wilds = true,
+		young = "05f7a053-7fe9-400c-8076-7a2058fd36e7",
+		bait = "Food_T1_raw_bad_meat_LeanMeat", sleeps = true, colour_of = "jackal", bred = true },
+	{ id = "silver_lion", name = "Silver lion", plural = "silver lions", role_health = 1.45, role_damage = 1.55,
+		template = "de33d295-71bc-4e74-a27d-c658065cdedc", graph = SABRE_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 0.935, creature = "wilds_lion_silver", pack = PACK, wilds = true,
+		young = "eb1c90a9-15aa-46ef-ae39-224437734493", bait = "Food_T2_Cat_Bait",
+		colour_of = "lion", bred = true },
+	{ id = "silver_lioness", name = "Silver lioness", plural = "silver lionesses", role_health = 1.35, role_damage = 1.6,
+		template = "4eee2074-3af9-470e-b602-841c6d6de7df", graph = SABRE_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 0.902, creature = "wilds_lioness_silver", pack = PACK, wilds = true,
+		young = "eb1c90a9-15aa-46ef-ae39-224437734493", bait = "Food_T2_Cat_Bait",
+		colour_of = "lioness", bred = true },
 }
 
 -- the desert scorpions' pool (two kinds below share it)

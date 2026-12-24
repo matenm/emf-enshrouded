@@ -55,7 +55,16 @@
     {"key": "beastmaster.dark_lion", "template": "5039b748-2ed9-42c0-abed-a23e2ca49791", "frames": 24, "size": 192},
     {"key": "beastmaster.lioness", "template": "8c80ab00-2569-4462-adf2-bbeb937eefdc", "frames": 24, "size": 192},
     {"key": "beastmaster.white_lioness", "template": "49f2aaa6-437d-4e06-a792-2ff9872c55b1", "frames": 24, "size": 192},
-    {"key": "beastmaster.dark_lioness", "template": "77914bf9-e046-47a7-a5bd-135049b8d5d3", "frames": 24, "size": 192}
+    {"key": "beastmaster.dark_lioness", "template": "77914bf9-e046-47a7-a5bd-135049b8d5d3", "frames": 24, "size": 192},
+    {"key": "beastmaster.frost_wolf", "template": "35abf1cd-df97-4df5-a502-530a81d107dc", "frames": 24, "size": 192},
+    {"key": "beastmaster.shadow_fox", "template": "d3fc2e6e-c841-40de-8d26-a6b161c8babd", "frames": 24, "size": 192},
+    {"key": "beastmaster.honey_bear", "template": "7773ad89-5e94-4f3e-ad0e-5aa124c91a1a", "frames": 24, "size": 192},
+    {"key": "beastmaster.smoke_panther", "template": "9c718f24-ece8-4f71-a729-f58b7e8b094d", "frames": 24, "size": 192},
+    {"key": "beastmaster.gold_lynx", "template": "28ef0c89-1d05-429a-960b-9624b098a606", "frames": 24, "size": 192},
+    {"key": "beastmaster.ink_hyena", "template": "fceefc0d-e2f9-4249-8e9d-31d9bf0f1d25", "frames": 24, "size": 192},
+    {"key": "beastmaster.copper_jackal", "template": "0f6bc1fc-14d2-49b3-bc23-93f4a6d09e28", "frames": 24, "size": 192},
+    {"key": "beastmaster.silver_lion", "template": "de33d295-71bc-4e74-a27d-c658065cdedc", "frames": 24, "size": 192},
+    {"key": "beastmaster.silver_lioness", "template": "4eee2074-3af9-470e-b602-841c6d6de7df", "frames": 24, "size": 192}
   ],
   "settings": [
     {"key": "wheel_key", "type": "keybind", "default": "F3", "label": "Beast wheel (hold)", "live": true, "shared": true, "group": "Controls"},

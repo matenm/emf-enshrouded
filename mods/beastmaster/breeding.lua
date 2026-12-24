@@ -5,6 +5,7 @@
 --   A Den holds one pair, all players together, and YOUNG_ROOM young ones; the pair stays there, and cannot be called,
 --   until the birth or until it is parted (the treats are gone).
 --   What it inherits (M.inherit): its kind is one parent's, half and half, or 1 time in 20 another coat of the family;
+--   of parents in two different coats, 1 time in 12 a coat that is only born (species_wilds.lua's `bred`);
 --   its nature a parent's 7 times in 10, else rolled; each quirk of its parents 1 time in 2, at most two, a good one
 --   before a bad one about the same thing.
 --   A young one lives at the Den it was born at (at home in the stable when that is gone) and is only looked at, petted
@@ -35,6 +36,7 @@ M.YOUNG_ROOM = 2
 M.GROWN_LOYALTY = 2
 M.NEAR_M = 50      -- m: a pair is made at a Den this near its owner
 M.OTHER_COAT = 0.05
+M.BRED_COAT = 1 / 12  -- of parents in two different coats: a coat that is only born
 M.PARENT_NATURE = 0.7
 M.DEPTH = 2        -- how far back a beast's family tree goes: parents and grandparents
 local SAVE_S = 60  -- s: hours that passed are saved at most this often
@@ -45,7 +47,9 @@ local SIZES = { 0.5, 0.62, 0.75, 0.87 }  -- of its grown size, in each quarter o
 -- The family of a kind: its animal's id.
 function M.family(id)
 	local sp = species.by_id(id)
-	return sp and (sp.colour_of or sp.rare_of or sp.id) or id
+	local base = sp and (sp.colour_of or sp.rare_of or sp.id) or id
+	sp = species.by_id(base)
+	return sp and sp.family or base  -- a lioness is of the lion's
 end
 
 local function clamp_hours(v, default)
@@ -57,7 +61,10 @@ function M.inherit(a, b, random)
 	random = random or math.random
 	local out = {}
 	out.species = random() < 0.5 and a.species or b.species
-	if random() < M.OTHER_COAT then
+	local sa, sb = species.by_id(a.species), species.by_id(b.species)
+	-- parents in two coats: now and then one that is only born, never met in the wild
+	local bred = a.species ~= b.species and ((sa and sa.colour_of) or (sb and sb.colour_of)) and random() < M.BRED_COAT
+	if bred or random() < M.OTHER_COAT then
 		-- a coat neither has, from a content pack a parent comes from (that pack is installed)
 		local packs = {}
 		for _, p in ipairs({ a, b }) do
@@ -67,7 +74,7 @@ function M.inherit(a, b, random)
 		local others = {}
 		for _, sp in ipairs(species.list) do
 			if M.family(sp.id) == M.family(a.species) and sp.id ~= a.species and sp.id ~= b.species
-				and (not sp.pack or packs[sp.pack]) then
+				and (sp.bred or false) == (bred or false) and (not sp.pack or packs[sp.pack]) then
 				others[#others + 1] = sp.id
 			end
 		end

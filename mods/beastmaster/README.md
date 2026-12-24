@@ -211,6 +211,9 @@ beasts can have a young one. E at it opens the Beasts window: select a beast, cl
 - **What it inherits:** the kind and coat of one parent, half and half, and 1 time in 20 another coat of the family. Its
   nature is a parent's 7 times in 10. Each quirk of its parents comes along half the time, two at most, and a good one
   before a bad one.
+- **Coats that are only born:** when the parents wear two different coats, 1 birth in 12 has one that no wild animal has:
+  Frost wolf, Shadow fox, Honey bear, Smoke panther, Gold lynx, Ink hyena, Copper jackal, Silver lion and lioness (the
+  wilds pack 1.2.0). They are as strong as the other coats. A lion and a lioness are one family.
 - **It grows** at the Den for two game days: half size at first, then bigger in steps. You can pet it and give it treats,
   not call it. Grown, it starts at loyalty 2 and is a beast like the others.
   With the wilds pack 1.2.0 foxes, wolves, bears, big cats, lynxes, hyenas, jackals and lions have a cub's body until

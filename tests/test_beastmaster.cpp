@@ -4253,7 +4253,7 @@ TEST_CASE("beastmaster: mod.json asks EMF for a portrait of every kind, the wild
     const std::regex wild_entry(R"re(\{ id = "([a-z_]+)",[^}]*?template = "([0-9a-f-]{36})")re");
     for (auto it = std::sregex_iterator(wilds.begin(), wilds.end(), wild_entry); it != std::sregex_iterator(); ++it)
         kinds[(*it)[1]] = (*it)[2];
-    REQUIRE(kinds.size() == 46u);  // and 32 of the wilds pack
+    REQUIRE(kinds.size() == 55u);  // and 41 of the wilds pack
     std::vector<std::string> problems;
     const auto items = emf::loader::read_portrait_lists(
         {{"beastmaster", slurp(std::filesystem::path(dir + "mod.json").wstring())}}, &problems);
@@ -10027,7 +10027,7 @@ TEST_CASE("breeding: the window pairs in two clicks, parts in two, and shows a y
     CHECK((flags_at(shown(b), "pair") & EMF_UI_DISABLED) != 0u);
 }
 
-TEST_CASE("breeding: what is inherited: kinds half and half, 1 in 20 another coat, natures 7 in 10 from a parent, quirks 1 in 2") {
+TEST_CASE("breeding: what is inherited: kinds half and half, 1 in 12 a bred coat, 1 in 20 another coat, natures 7 in 10 from a parent, quirks 1 in 2") {
     BeastRig b;
     b.edit_main("local wild_mod = require(\"wild\")\n",
         "emf.command('breedtest', '', function()\n"
@@ -10036,10 +10036,11 @@ TEST_CASE("breeding: what is inherited: kinds half and half, 1 in 20 another coa
         "  math.randomseed(7)\n"
         "  local a = { species = 'white_wolf', name = 'A', nature = 'fierce', quirks = { 'brave', 'lazy' } }\n"
         "  local c = { species = 'black_wolf', name = 'C', nature = 'fierce', quirks = { 'timid', 'hunter' } }\n"
-        "  local n, white, black, other, fierce, brave, bad = 20000, 0, 0, 0, 0, 0, 0\n"
+        "  local n, white, black, other, fierce, brave, bad, bred = 20000, 0, 0, 0, 0, 0, 0, 0\n"
         "  for _ = 1, n do\n"
         "    local y = br.inherit(a, c)\n"
         "    if y.species == 'white_wolf' then white = white + 1 elseif y.species == 'black_wolf' then black = black + 1\n"
+        "    elseif y.species == 'frost_wolf' then bred = bred + 1\n"
         "    else other = other + 1; if br.family(y.species) ~= 'wolf' then bad = bad + 1 end end\n"
         "    if y.nature == 'fierce' then fierce = fierce + 1 end\n"
         "    local about = {}\n"
@@ -10051,6 +10052,13 @@ TEST_CASE("breeding: what is inherited: kinds half and half, 1 in 20 another coa
         "      if q == 'brave' then brave = brave + 1 end\n"
         "    end\n"
         "  end\n"
+        "  for _ = 1, 3000 do  -- one coat, or two animals of one plain coat: never a bred one\n"
+        "    if br.inherit(a, a).species == 'frost_wolf' then bad = bad + 1 end\n"
+        "    local cub = br.inherit({ species = 'lion', name = 'L' }, { species = 'lioness', name = 'M' }).species\n"
+        "    if br.family(cub) ~= 'lion' or cub:find('silver') then bad = bad + 1 end\n"
+        "  end\n"
+        "  if br.family('silver_lioness') ~= 'lion' or br.family('bear') ~= br.family('snow_bear') then bad = bad + 1 end\n"
+        "  if math.abs(bred / n - 1 / 12) > 0.01 then bad = bad + 1000 end\n"
         "  emf.reply(string.format('w %.2f b %.2f o %.3f f %.2f br %.2f bad %d', white / n, black / n, other / n, fierce / n, brave / n, bad))\n"
         "end)\n");
     int white = 0, black = 0, other = 0, fierce = 0, brave = 0, bad = -1;
@@ -10058,9 +10066,9 @@ TEST_CASE("breeding: what is inherited: kinds half and half, 1 in 20 another coa
     CAPTURE(s);
     REQUIRE(std::sscanf(s.c_str(), "w 0.%d b 0.%d o 0.%d f 0.%d br 0.%d bad %d", &white, &black, &other, &fierce, &brave, &bad) == 6);
     CHECK(bad == 0);
-    CHECK(std::abs(white - 47) <= 2);
-    CHECK(std::abs(black - 47) <= 2);
-    CHECK(std::abs(other - 50) <= 7);
+    CHECK(std::abs(white - 44) <= 2);
+    CHECK(std::abs(black - 44) <= 2);
+    CHECK(std::abs(other - 46) <= 7);
     CHECK(std::abs(fierce - 73) <= 2);  // 0.7 + 0.3 / 9
     CHECK(std::abs(brave - 50) <= 2);
 }
