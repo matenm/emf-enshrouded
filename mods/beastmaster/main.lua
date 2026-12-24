@@ -534,9 +534,8 @@ local window_env = {
 	den_of = function(b) return breeding:den_of(b) end,
 	pair_refused = function(b) return breeding:refused(b) end,
 	partners = function(account, b) return breeding:partners(account, b) end,
-	pair = function(world, player, account, a, b)
-		return breeding:pair(world, player, account, a, b) or "You look for treats in your bag."
-	end,
+	-- a pair begun is told as a message: a line on the card would still stand there after it
+	pair = function(world, player, account, a, b) return breeding:pair(world, player, account, a, b) end,
 	part = function(world, account, b) return stable_do.part(world, b) end,
 	can_train = function() return #training:grounds() > 0 end,
 	pack = function(world, player, account) return actions.pack(world, player, account) end,

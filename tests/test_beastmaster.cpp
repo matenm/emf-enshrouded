@@ -10182,6 +10182,7 @@ TEST_CASE("breeding: the window pairs in two clicks, parts in two, and shows a y
     b.paid(kLeanMeat, 3);
     b.seconds(2);
     CHECK(shows(shown(b), "Paired, 24 h, at the Breeding Den"));
+    CHECK_FALSE(shows(shown(b), "You look for treats"));
     click(b, "part");
     CHECK(shows(shown(b), "Click Part again"));
     click(b, "part");
