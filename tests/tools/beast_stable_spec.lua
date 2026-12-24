@@ -66,7 +66,7 @@ end
 -- (adding the placeable with this item GUID fails).
 local function run(opts)
 	opts = opts or {}
-	local calls = { placeables = {}, recipes = {}, finish = 0, created = {} }
+	local calls = { placeables = {}, recipes = {}, finish = 0, created = {}, texts = {}, icons = {} }
 	local helper = {
 		add_placeable = function(def)
 			if opts.no_bed_item then error("add_placeable: no item " .. def.clone_of .. " to copy (the game changed?)") end
@@ -80,6 +80,12 @@ local function run(opts)
 			end
 			calls.recipes[#calls.recipes + 1] = def
 			return 2
+		end,
+		id = function(guid) return "id of " .. guid end,
+		add_text = function(id, text) calls.texts[id] = text end,
+		set_icon = function(item, levels)
+			if opts.no_icons then error("set_icon: no icon on " .. item) end
+			calls.icons[item] = levels
 		end,
 		finish = function() calls.finish = calls.finish + 1 end,
 	}
@@ -112,6 +118,9 @@ local function run(opts)
 		end,
 	} }
 	package.loaded["emf_content"] = helper
+	for _, n in ipairs({ "stable", "large_stable", "training_grounds", "breeding_den" }) do
+		package.loaded["icon_" .. n] = { n }
+	end
 	local ok, err = pcall(dofile, script)
 	calls.ok, calls.err = ok, err
 	return calls
@@ -150,6 +159,27 @@ test("the Stable is a copy of the large animal bed's object, without the parts f
 	assert(p.name_guid and p.description_guid and p.description and p.debug_name, "name, description, debug name")
 	assert(has(p.strip, "keen::ecs::AnimalTarget"), "AnimalTarget stripped")
 	assert(has(p.strip, "keen::ecs::ActiveNpcTarget"), "ActiveNpcTarget stripped")
+end)
+
+test("each has a picture of its own, is its own outline while placed, and says it comes from the Workbench", function()
+	local c = run()
+	assert(c.ok, c.err)
+	for item, want in pairs({ [STABLE_ITEM] = { "stable", STABLE_MODEL }, [LARGE_ITEM] = { "large_stable", LARGE_MODEL },
+		[TRAINING_ITEM] = { "training_grounds", TRAINING_MODEL }, [DEN_ITEM] = { "breeding_den", DEN_MODEL } }) do
+		eq(c.icons[item][1], want[1], "picture")
+		local copy = { equipment = { cursorModel = BED_MODEL }, iconModel = BED_MODEL }
+		placeable(c, item).edit(copy)
+		eq(copy.equipment.cursorModel, want[2], "outline of " .. want[1])
+		eq(copy.iconModel, want[2], "icon model of " .. want[1])
+		eq(c.texts["id of " .. copy.acquisitionHint], "Workbench", "source of " .. want[1])
+	end
+	c = run({ no_icons = true })
+	assert(c.ok, c.err)
+	eq(#c.recipes, 4, "without pictures all four are still crafted")
+	c = run({ server = true })
+	assert(c.ok, c.err)
+	eq(next(c.icons), nil, "no pictures on a server")
+	eq(next(c.texts), nil, "no texts on a server")
 end)
 
 test("its template names the Stable's own render model", function()

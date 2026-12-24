@@ -1735,6 +1735,12 @@
       }
     }
   ],
+  "icons": {
+    "stable": "../../../analysis/models/place_icons/stable",
+    "large_stable": "../../../analysis/models/place_icons/large_stable",
+    "training_grounds": "../../../analysis/models/place_icons/training_grounds",
+    "breeding_den": "../../../analysis/models/place_icons/breeding_den"
+  },
   "content_scripts": [
     "beastmaster_stable.lua"
   ]

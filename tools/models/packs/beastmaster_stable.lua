@@ -22,6 +22,7 @@ local BED_MODEL   = "7dd9139a-fba7-4e60-8b5a-fa853c250ef7" -- animalprops_farm_a
 local WOOD_LOGS   = "3f4093ae-75ed-4e5d-bd0b-784ba83b88f5" -- Material_T1_Wood_Logs
 local PLANT_FIBRE = "ff00a9f6-fd7e-4933-9c6b-33c36223cd2b" -- Material_T1_Plant_Fibre
 local ANIMAL_FUR  = "66ce7d4c-ce66-4ad4-800a-ab37f7e604a2" -- Material_T1_Animal_Fur
+local SOURCE      = "4c50392a-85fc-4c07-ac14-0332784a342b" -- the "Source" line of all four: Workbench
 local LIKE        = "Prop_Decoration_Comfort1_T0_Chair"     -- the Workbench, known with the first furniture
 
 local STABLES = {
@@ -29,7 +30,7 @@ local STABLES = {
 		item = "a84e96fa-f27a-48b8-9815-89093bd142b4", template = "96a057d5-a1d9-4fc1-b313-9b923e9302fe",
 		name_guid = "3c51352b-ce1b-437b-805f-f2eaa4da7930", desc_guid = "4869485a-5566-4137-95b8-115e1ccccc89",
 		recipe = "0410f9da-8a00-4b5e-a537-33b52d43ccd9", model = "1a49170a-b3d2-498d-9062-8946f6469613",
-		debug_name = "Prop_Beastmaster_Stable", model_name = "beastmaster_stable", scale = 1,
+		debug_name = "Prop_Beastmaster_Stable", icon = "stable", model_name = "beastmaster_stable", scale = 1,
 		name = "Stable",
 		description = "A bed for your tamed beasts. Press E at it to open the Beasts window, where you choose which "
 			.. "beasts go with you (needs the Beastmaster mod).",
@@ -39,7 +40,7 @@ local STABLES = {
 		item = "439e5967-5b96-4c28-afd2-13db09d7e605", template = "c110e001-4b38-462f-a317-3a6b0d627511",
 		name_guid = "4782e479-fad2-448d-b34f-f77ffa5858af", desc_guid = "b9fa7b45-d5ed-47e1-98ab-51e2a7463a18",
 		recipe = "9a2fcde6-2dfc-48f6-92ca-0ad394df23da", model = "5879f304-0050-4ecb-96f4-5cc0e66155d9",
-		debug_name = "Prop_Beastmaster_Large_Stable", model_name = "beastmaster_large_stable", scale = 1.6,
+		debug_name = "Prop_Beastmaster_Large_Stable", icon = "large_stable", model_name = "beastmaster_large_stable", scale = 1.6,
 		name = "Large Stable",
 		description = "A big stable for your tamed beasts: the beasts you left at home live in it, walking about and "
 			.. "lying down. Press E at it to open the Beasts window, where you choose which beasts go with you (needs the "
@@ -50,7 +51,7 @@ local STABLES = {
 		item = "494d6061-2553-4636-9ba8-e254276d8076", template = "e8992a73-e950-42a7-89f6-06113a049f2c",
 		name_guid = "75f595bf-e9a3-4fd8-954e-f50f0b3a4be6", desc_guid = "133507c9-5a9a-470d-b7f4-f99a49955e1a",
 		recipe = "760447df-f144-4286-a5c3-b298848c9462", model = "bb3549a0-5088-4c3b-8057-3a7e48a59ad6",
-		debug_name = "Prop_Beastmaster_Training_Grounds", model_name = "beastmaster_training_grounds", scale = 1,
+		debug_name = "Prop_Beastmaster_Training_Grounds", icon = "training_grounds", model_name = "beastmaster_training_grounds", scale = 1,
 		name = "Training Grounds",
 		description = "A training ground for your tamed beasts. Press E at it to open the Beasts window and send a beast "
 			.. "to train: it earns loyalty while you are in the world, and you can watch it go for the dummy (needs the "
@@ -70,7 +71,7 @@ local STABLES = {
 		item = "cb85c29a-d670-4d3d-8aa9-07aac4e0bfa4", template = "fdcc17b5-5e79-4ea4-b862-b9347b2aa05b",
 		name_guid = "899eeb2f-48bc-4234-99e1-94ee8bc72313", desc_guid = "e8fb92b3-c327-4179-a842-d14b356973d9",
 		recipe = "cf823186-7b79-4286-a5df-22dfbdc9cc40", model = "d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7",
-		debug_name = "Prop_Beastmaster_Breeding_Den", model_name = "beastmaster_breeding_den", scale = 1,
+		debug_name = "Prop_Beastmaster_Breeding_Den", icon = "breeding_den", model_name = "beastmaster_breeding_den", scale = 1,
 		name = "Breeding Den",
 		description = "A nest for two of your tamed beasts. Press E at it to open the Beasts window and pair two beasts of "
 			.. "one family: their young one is born here and grows up here (needs the Beastmaster mod).",
@@ -165,6 +166,10 @@ local function add(s)
 		-- farm animals and villagers leave it alone; monsters neither target nor break it (a broken one fell to an item)
 		strip = { "keen::ecs::AnimalTarget", "keen::ecs::ActiveNpcTarget", "keen::ecs::ServerTarget",
 			"keen::ecs::Destructible", "keen::ecs::OnDestroy" },
+		-- the outline shown while placing it is the place itself, not the bed
+		edit = function(item)
+			item.equipment.cursorModel, item.iconModel, item.acquisitionHint = s.model, s.model, SOURCE
+		end,
 		edit_template = function(tpl)
 			for _, c in ipairs(tpl.components) do
 				if c.type == "keen::ecs::ModelResource" then c.value.model = s.model end
@@ -172,6 +177,11 @@ local function add(s)
 			fit_collider(tpl, s.scale, s.boxes or BOXES)
 		end,
 	}
+	if not loader.is_server then
+		content.add_text(content.id(SOURCE), "Workbench")
+		local own, no = pcall(content.set_icon, s.item, require("icon_" .. s.icon))  -- without it: the bed's picture
+		if not own then print("beastmaster stable: the " .. s.name .. " keeps the bed's picture: " .. tostring(no)) end
+	end
 	local done, why = pcall(content.add_recipe, recipe(s, LIKE))
 	if not done then
 		print("beastmaster stable: the Workbench recipe could not be copied (" .. tostring(why) .. "): the " .. s.name
