@@ -22,6 +22,7 @@ for _, k in ipairs(w.kinds) do
 end
 local sp = require("species")
 for _, s in ipairs(sp.list) do
+  if s.young then print(string.format("young %s %s %s", s.id, tostring(s.creature), s.young)) end
   if s.carrier then print(string.format("carrier %s %s %.4f %s", s.id, s.template, s.scale, tostring(s.harness))) end
 end
 """
@@ -61,6 +62,20 @@ class SpeciesWildsTests(unittest.TestCase):
                 self.assertEqual(template, self.pack[creature][0])
                 self.assertAlmostEqual(float(scale), self.pack[creature][1], places=4)
                 self.assertEqual(wilds, "true")
+
+    def test_every_beast_has_a_young_one_in_its_own_coat(self):
+        pack = json.loads((REPO / "tools" / "models" / "packs" / "beastmaster_wilds.json").read_text(encoding="utf-8"))
+        by_template = {c["template_guid"]: c for c in pack["creatures"]}
+        young = {line[1]: line[2:] for line in self.lines if line[0] == "young"}
+        self.assertEqual(set(young), {line[1] for line in self.lines if line[0] == "beast"} | {"wolf"})
+        for sid, (creature, template) in young.items():
+            with self.subTest(beast=sid):
+                c = by_template[template]
+                self.assertIn("_young", c["name"])
+                grown = "wilds_wolf" if sid == "wolf" else creature.replace("wilds_lion_", "wilds_lioness_")
+                grown = "wilds_lioness" if grown == "wilds_lion" else grown
+                self.assertEqual(c["texture_of"], grown)
+                self.assertEqual(self.pack[c["name"]][1], self.pack[grown][1])
 
     def test_every_pool_entry_is_a_pack_creature_with_its_template(self):
         pools = [line for line in self.lines if line[0] == "pool"]

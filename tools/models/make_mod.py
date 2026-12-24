@@ -22,6 +22,7 @@ pack.json:
         "model_guid": "...", "template_guid": "...",  # FIXED forever once shared (saves refer to them)
         "faction": "PlayerAlly",                      # optional: another Faction
         "texture": {"albedo_dir": "tex/wolf", "slot": 0, "flat_size": 128},  # optional: our albedo (albedo_mipNN.png)
+        "texture_of": "wolf",                         # or: wears the texture of that earlier creature of the pack
                                                       #   and, where the folder has them, normal_mipNN.png and
                                                       #   material_mipNN.png (blender/material_maps.py)
         "template_add": [{"type": "ScaleComponent", "value": {"uniformScale": 1.4}}],  # optional: whole components
@@ -333,6 +334,14 @@ local function make_model(c)
 			assert(guid, "no game material named " .. tostring(s.material_name))
 			m.materials[s.slot + 1].material = guid
 			log(string.format("%%s: slot %%d wears the game material %%s", c.name, s.slot, tostring(guid)))
+		end
+		-- the texture of an earlier creature of the pack (a young one wears its grown one's coat)
+		if c.wears then
+			if game.assets.get_resource(c.wears.material_guid, "keen::RenderMaterialResource") then
+				m.materials[c.wears.slot + 1].material = c.wears.material_guid
+			else
+				log(c.name .. ": the texture it shares was not made: it keeps the source material")
+			end
 		end
 		if c.texture then
 			local ok, result = pcall(make_material, c, m)
@@ -814,6 +823,20 @@ def listing_entry(c):
 OWN_KEYS = ("sidecar", "skeleton_guid", "reference_clip", "clips", "graph", "graph_guid")
 
 
+def worn_texture(c, creatures):
+    """{"slot", "material_guid"} of the texture creature `c` shares ("texture_of": the name of an earlier creature with a
+    texture of its own)."""
+    if c.get("texture"):
+        raise SystemExit("%s: texture or texture_of, not both" % c["name"])
+    for other in creatures:
+        if other is c:
+            break
+        if other["name"] == c["texture_of"] and other.get("texture"):
+            t = other["texture"]
+            return {"slot": int(t.get("slot", 1)), "material_guid": t["material_guid"]}
+    raise SystemExit("%s: texture_of names no earlier creature with a texture: %s" % (c["name"], c["texture_of"]))
+
+
 def attacks_entry(name, a):
     """A creature's "attacks" for the mod: the arsenal copy's GUID, and per source sequence (GUID, lower case) its
     copy's GUID and the time anchors in nanoseconds (the game's unit), checked: from [0, 0], both columns forward."""
@@ -1249,6 +1272,9 @@ def main():
                 entry["texture"]["maps"] = maps
         else:
             remove_maps(os.path.join(out, "src"), c["name"])
+            if c.get("texture_of"):
+                entry["wears"] = worn_texture(c, pack["creatures"])
+                check_texture_slot(c["name"], entry["wears"]["slot"], groups)
         listing.append(entry)
         print("%s: %d meshes, %d bytes, template %s %s" % (c["name"], len(fields["meshes"]), len(blob),
                                                             c["template_name"], c["template_guid"]))

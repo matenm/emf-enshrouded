@@ -643,6 +643,7 @@ From the mods in the EMF zip (only while that mod runs):
 - beastmaster.idle: what your beasts do while you stand still now [beastmaster]
 - beastmaster.air: each player's movement state as this world sees it, and whether they count as in the air [beastmaster]
 - beastmaster.loyalty <name or number> <1-10>: set a beast's loyalty (admin) [beastmaster]
+- beastmaster.nature <name or number> <nature> [quirk] [quirk]: set a beast's nature (admin) [beastmaster]
 - beastmaster.give <species>: add a beast to your collection (admin) [beastmaster]
 - beastmaster.spawn <species>: a wild beast 5 m in front of you, to try taming (admin) [beastmaster]
 - beastmaster.as <#k or player entity> <word> [...]: run a player's word as that player: give, loyalty, open [name], or any /beastmaster word (console only; for tests on a dedicated server) [beastmaster]

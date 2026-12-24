@@ -349,6 +349,17 @@ class MakeModTests(unittest.TestCase):
             self.assertIn("model m-2 name beast_bear_snow", out.stdout)
             self.assertIn("model m-1 name beast_bear", out.stdout.replace("beast_bear_snow", ""))
 
+    def test_a_creature_can_wear_the_texture_of_an_earlier_one(self):
+        grown = dict(BEAR, name="fox", texture={"slot": 0, "material_guid": "mat-1", "albedo_dir": "x"})
+        young = {k: v for k, v in dict(BEAR, name="fox_young", texture_of="fox").items() if k != "texture"}
+        self.assertEqual(make_mod.worn_texture(young, [grown, young]), {"slot": 0, "material_guid": "mat-1"})
+        for bad in ([young, grown], [young], [dict(grown, texture=None), young]):
+            with self.assertRaises(SystemExit):
+                make_mod.worn_texture(young, bad)
+        both = dict(young, texture=grown["texture"])
+        with self.assertRaises(SystemExit):
+            make_mod.worn_texture(both, [grown, both])
+
     def test_sub_entities_to_leave_out_are_named_by_their_template(self):
         guid = "A62E95F8-c4f8-4291-9128-526a2b92b394"
         entry = make_mod.listing_entry(dict(BEAR, template_drop_sub_entities=[guid]))

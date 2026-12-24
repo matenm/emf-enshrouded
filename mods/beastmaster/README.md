@@ -213,6 +213,8 @@ beasts can have a young one. E at it opens the Beasts window: select a beast, cl
   before a bad one.
 - **It grows** at the Den for two game days: half size at first, then bigger in steps. You can pet it and give it treats,
   not call it. Grown, it starts at loyalty 2 and is a beast like the others.
+  With the wilds pack 1.2.0 foxes, wolves, bears, big cats, lynxes, hyenas, jackals and lions have a cub's body until
+  then; the others are a smaller one of their kind.
 - Its card names its parents; point at them for its grandparents.
 - A Den taken down ends its pair, and its young ones grow up in the stable.
 

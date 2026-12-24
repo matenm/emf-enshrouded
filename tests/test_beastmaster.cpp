@@ -9976,6 +9976,25 @@ TEST_CASE("breeding: the pair shows up at the Den; the young one is half size th
     CHECK(scale_of_last() == doctest::Approx(0.75));
 }
 
+TEST_CASE("breeding: a young one has a body of its own until it is grown; without the pack that has it, a small one of its kind") {
+    const std::string young = "2a1ff4a4-f1c7-4fab-88a6-5461806c9151";  // the wilds pack's young wolf
+    const auto last = [](BeastRig& b) {
+        const auto& s = b.r.fake.spawns.back();
+        return std::vector<uint8_t>(s.guid, s.guid + 16);
+    };
+    for (const bool pack : {true, false}) {
+        CAPTURE(pack);
+        BreedRig b(std::string("w ") + kAcc + " 5.00 10.0,10.0,0.0 Pip\nd 10.0 10.0 0.0 -\n");
+        if (!pack) b.r.fake.missing_templates.insert(guid_bytes(young));
+        den(b, 970, 10, 0);
+        homes_ready(b, 9);
+        b.seconds(35);
+        REQUIRE_FALSE(b.r.fake.spawns.empty());
+        CHECK((last(b) == guid_bytes(young)) == pack);
+        CHECK(scale_given(b.r.fake.spawns.back()) == doctest::Approx(0.87));
+    }
+}
+
 TEST_CASE("breeding: the window pairs in two clicks, parts in two, and shows a young one's parents") {
     BreedRig b(std::string("f ") + kAcc + " wolf:Old%20One,wolf:Mira Rex\n");
     at_stable(b);
