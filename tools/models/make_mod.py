@@ -107,6 +107,7 @@ new_skeleton gets a whole skeleton (made from the source model's skeleton record
 a graph copy whose every clip reference is ours; a graph with IK chains or foot IK is refused (they name the game
 skeleton's joints).
 """
+import hashlib
 import json
 import os
 import re
@@ -114,6 +115,7 @@ import shutil
 import struct
 import sys
 import uuid
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import encode  # noqa: E402
@@ -1203,6 +1205,40 @@ def remove_stale(src, names, own=None):
 OPTIONAL_MAPS = ("normal", "material", "emissive")
 
 
+def cached_file(target, encoder, parts, make):
+    """Writes the text `make()` gives into `target`. With EMF_TEXTURE_CACHE (a folder) set it is kept there and taken from
+    there the next time; the key is the encoder's own source and `parts` (strings and bytes: all that `make` reads)."""
+    cache, kept = os.environ.get("EMF_TEXTURE_CACHE"), None
+    if cache:
+        key = hashlib.sha256()
+        with open(encoder.__file__, "rb") as f:
+            parts = [f.read()] + list(parts)
+        for p in parts:
+            p = p if isinstance(p, bytes) else str(p).encode("utf-8")
+            key.update(b"%d:" % len(p) + p)
+        kept = os.path.join(cache, key.hexdigest() + ".z")
+        try:
+            with open(kept, "rb") as f:
+                data = zlib.decompress(f.read())
+            os.utime(kept)
+        except (OSError, zlib.error):
+            data = None
+    if not cache or data is None:
+        data = make().encode("ascii")
+        if kept:
+            os.makedirs(cache, exist_ok=True)
+            with open("%s.%d" % (kept, os.getpid()), "wb") as f:
+                f.write(zlib.compress(data, 1))
+            os.replace(f.name, kept)
+    with open(target, "wb") as f:
+        f.write(data)
+
+
+def file_bytes(name):
+    with open(name, "rb") as f:
+        return f.read()
+
+
 def write_float_emissive(target, name, source, size):
     """<name>_emissive.lua from a linear float picture (the texture's "emissive_float"): BC6H unsigned float levels
     as they go into the texture, from `size` (None: the picture's own side) down to 1x1."""
@@ -1212,20 +1248,24 @@ def write_float_emissive(target, name, source, size):
         raise SystemExit("%s: \"emissive_float\" needs NumPy (%s)" % (name, e))
     if not os.path.isfile(source):
         raise SystemExit("%s: emissive_float '%s' not found (paths are relative to the pack)" % (name, source))
-    levels, side = emissive_bc6h.encode_levels(emissive_bc6h.load_linear(source), size)
-    with open(target, "w", encoding="ascii", newline="\n") as f:
-        f.write(emissive_bc6h.lua_module(name, levels, side, lua_bytes))
+
+    def make():
+        levels, side = emissive_bc6h.encode_levels(emissive_bc6h.load_linear(source), size)
+        return emissive_bc6h.lua_module(name, levels, side, lua_bytes)
+    cached_file(target, emissive_bc6h, ["emissive", name, size, file_bytes(source)], make)
 
 
 def write_blocks(target, name, kind, pngs):
     """<name>_<kind>.lua from PNG levels, encoded here as blocks of the kind's format."""
     try:
         import texture_blocks
-        levels, size = texture_blocks.encode_pngs(pngs, texture_blocks.FORMATS[kind])
     except ImportError as e:
         raise SystemExit("%s: \"blocks\" needs NumPy and Pillow (%s)" % (name, e))
-    with open(target, "w", encoding="ascii", newline="\n") as f:
-        f.write(texture_blocks.lua_module(name, kind, levels, size, lua_bytes))
+
+    def make():
+        levels, size = texture_blocks.encode_pngs(pngs, texture_blocks.FORMATS[kind])
+        return texture_blocks.lua_module(name, kind, levels, size, lua_bytes)
+    cached_file(target, texture_blocks, [kind, name] + [file_bytes(f) for f in pngs], make)
 
 
 def write_maps(src, name, folder, emissive_float=None, emissive_size=None, blocks=False):
