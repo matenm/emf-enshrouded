@@ -8601,6 +8601,94 @@ TEST_CASE("wilds swap: a colour version tamed is stronger by its role numbers, n
     CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(2.0 * 1.35 * 1.25));
 }
 
+TEST_CASE("wilds alpha: one in ten of our animals comes 1.2 times as big, 1.5 times as tough, and is told of once") {
+    RollRig b;
+    walked(b);
+    b.roll(0.045);  // over the 4 % of the colours by less than a tenth of the 15 %: a fox, an alpha
+    game_wolf(b, 50, 0, -40);
+    component<ecs::DamageMod>(b.r.fake, 1234).dataStorage[2] = 2.0f;
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 0.78f;
+    b.seconds(12);
+    REQUIRE(b.r.fake.spawns.size() == 1);
+    CHECK(guid_text(b.r.fake.spawns[0].guid) == kFoxTemplate);
+    CHECK(scale_given(b.r.fake.spawns[0]) == doctest::Approx(0.65 * 1.2));
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(3.0));
+    place(b.r.fake, 1234, 0, 10, -40);
+    component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kWildBeast);
+    add_entity(b.r.fake, 1234);
+    b.seconds(12);
+    CHECK(b.noted("An alpha fox is near, 40 m to the south"));
+
+    RollRig plain;  // the rest of the roll: a fox at its own size
+    walked(plain);
+    plain.roll(0.10);
+    game_wolf(plain, 50, 0, -40);
+    plain.seconds(12);
+    REQUIRE(plain.r.fake.spawns.size() == 1);
+    CHECK(scale_given(plain.r.fake.spawns[0]) == -1.0f);
+
+    RollRig off({{"wild_alpha_pct", "0"}});
+    walked(off);
+    off.roll(0.045);
+    game_wolf(off, 50, 0, -40);
+    off.seconds(12);
+    REQUIRE(off.r.fake.spawns.size() == 1);
+    CHECK(scale_given(off.r.fake.spawns[0]) == -1.0f);
+}
+
+TEST_CASE("wilds alpha: tamed it keeps its size, has a good quirk for sure, is no stronger than its kind, and is saved") {
+    RollRig b({{"natures", "1"}});
+    walked(b);
+    b.roll(0.045);
+    game_wolf(b, 50, 0, -40);
+    component<ecs::DamageMod>(b.r.fake, 1234).dataStorage[2] = 2.0f;
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 0.78f;
+    b.seconds(12);
+    REQUIRE(b.r.fake.spawns.size() == 1);
+    b.beast(1234, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 0.78f;
+    b.look(1, 0, 10.5, 0, 0);
+    CHECK(b.reply("beastmaster.inspect").find("Alpha fox") != std::string::npos);
+    b.roll(0.99);  // no quirk by chance
+    REQUIRE(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    b.seconds(4);
+    CHECK(b.noted("You tamed an alpha fox: Fox"));
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(2.0 * 1.25 * 1.25).epsilon(0.11));  // its role; a nature may add 10 %
+    b.seconds(2);
+    const std::string saved = b.saved();
+    CHECK(saved.find("l 0x00000000000000aa Fox") != std::string::npos);
+    CHECK(saved.find("n 0x00000000000000aa ") != std::string::npos);
+    const auto n = saved.find("n 0x00000000000000aa ");
+    CHECK(saved.substr(n, saved.find('\n', n) - n).find(" - ") == std::string::npos);  // a quirk
+    // called again after a load: its size on top of its kind's
+    write(b.data, saved);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.r.fake.spawns.clear();
+    b.spawnable(4);
+    b.seconds(5);
+    b.reply("beastmaster.call Fox");
+    b.seconds(2);
+    REQUIRE_FALSE(b.r.fake.spawns.empty());
+    CHECK(scale_given(b.r.fake.spawns.back()) == doctest::Approx(0.65 * 1.2));
+}
+
+TEST_CASE("nature: an alpha's sure quirk is a good one, whatever the roll") {
+    BeastRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "emf.command(\"test_alpha\", \"\", function(w, a)\n"
+                "  local nat, bad, none = require(\"nature\"), 0, 0\n"
+                "  for i = 0, 99 do\n"
+                "    local x = { species = \"wolf\", alpha = true }\n"
+                "    nat.roll(x, function() return i / 100 end)\n"
+                "    local q = x.quirks[1] and nat.find_quirk(x.quirks[1])\n"
+                "    if not q then none = none + 1 elseif q.bad then bad = bad + 1 end\n"
+                "  end\n"
+                "  emf.reply(string.format(\"bad %d none %d\", bad, none))\n"
+                "end)\n");
+    CHECK(b.reply("beastmaster.test_alpha") == "bad 0 none 0");
+}
+
 TEST_CASE("wilds swap: never in view (25 m of a player), near a base, hurt, one of our packs' (a size), or not wild") {
     RollRig b;
     flame_altar(b, 900, -100, 0);

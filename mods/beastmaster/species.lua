@@ -203,6 +203,9 @@ function M.variant(sp, roll)
 	return sp
 end
 
+-- An alpha's size against its kind's (replace.lua; it keeps it when tamed).
+M.ALPHA = 1.2
+
 -- The kind of a creature running `graph` (GUID text) in `faction` (a number) at `scale` (its ScaleComponent, nil when
 -- it has none: 1; `has_scale`: it has one), or nil. The wilds pack's beasts are never found this way (replace.lua knows
 -- its own).
@@ -214,7 +217,9 @@ function M.of(graph, faction, scale, has_scale)
 	-- sabretooths and goats have none) that replace.lua's list does not know: none of them
 	if has_scale or math.abs(scale - 1) > 0.01 then
 		for _, s in ipairs(wilds.beasts) do
-			if s.graph == graph and math.abs(scale - s.scale) < 0.005 then return nil end
+			if s.graph == graph and (math.abs(scale - s.scale) < 0.005 or math.abs(scale - s.scale * M.ALPHA) < 0.005) then
+				return nil
+			end
 		end
 	end
 	for _, s in ipairs(M.list) do

@@ -568,7 +568,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `beastmaster.spawn <species>` | **console, admin:** puts a wild beast of that species 5 m in front of you, to try taming it. Since 1.16.1 a beast being tamed stops fighting you, a tamed beast loses its debuffs (a bleed no longer kills it after taming), and a beast brought back from far away drops its chase and follows you again |
 | `beastmaster.loyalty <name or number> <1-10>` | **host console only:** set a beast's loyalty (tests); the reply says its talent points |
 | `beastmaster.give <species>` | **host console only:** add a beast to your collection without taming it (wolf, boar, sabretooth, hound, bear, aurochs, snake, crimson_snake, golden_snake, albino_snake; with the wilds pack fox, arctic_fox, silver_fox, sand_fox, white_wolf, black_wolf, red_wolf, brown_bear, black_bear, snow_bear, cinnamon_bear, wilds_panther, black_panther, jaguar, snow_leopard, tiger, lynx, snow_lynx, dark_lynx, red_lynx) |
-| `beastmaster.wild_swap <entity> [roll 0-1]` | **console:** a wild wolf, sabretooth, goat, yak, cat-deer, crocodile or desert scorpion becomes one of the wilds pack's animals now (a roll under `wild_coat_pct`: a colour version), for checks in game (1.21.0) |
+| `beastmaster.wild_swap <entity> [roll 0-1]` | **console:** a wild wolf, sabretooth, goat, yak, cat-deer, crocodile or desert scorpion becomes one of the wilds pack's animals now (a roll under `wild_coat_pct`: a colour version; the lowest tenth of either share: an alpha), for checks in game (1.21.0) |
 | `beastmaster.as <#k or player entity> <word> [...]` | **host or server console only:** run a word as that player (#2: the second player, lowest entity id first): `give`, `loyalty`, `open [name]` (their Beasts window, on that beast's tab), or any `/beastmaster` word; for tests on a dedicated server |
 | `beastmaster.species <graph guid> <faction> [scale]` | for modders: which beast a creature is, by the animation graph its template runs, its faction number and its scale (render models are not on the server world; the bear its own copy of the wolf's graph at 1.4x (the bear pack 1.0's: the wolf's graph at 1.4x), the aurochs the boar's at 1.3x, the snake and each rare snake its own copy of the wolf's graph) |
 
@@ -622,6 +622,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | All your beasts draw at most (`beasts_share_max_pct`), Of a boss (`boss_share_max_pct`) | 90 %, 35 % | |
 | Rare wild bears, aurochs and snakes (`wild_bears`), About every (`wild_bear_minutes`) | on, 30 min | needs their pack |
 | Our animals in place of the game's wild creatures (`wild_replace_pct`), Rare colour versions of them (`wild_coat_pct`), Rare colours are stronger (`wild_coat_strength`) | 15 %, 4 %, 125 % | needs the wilds pack; 0-50 %, 0-20 %, 100-200 % health and damage (1.21.0) |
+| Alphas among our wild animals (`wild_alpha_pct`) | 10 % | needs the wilds pack; of the animals and colour versions above (next version) |
 | Markers over your beasts (`beast_markers`) | off | each player can choose: `/beastmaster markers on\|off` |
 | Stables on the map (`stable_markers`) | off | each player can choose: `/beastmaster stable_markers on\|off` |
 
@@ -699,6 +700,9 @@ Mule Harness to the Workbench. With it installed:
 - The server world has no render models for creatures; on a game you host your own game's world tells a snow
   sabretooth or a mountain goat by its model. A dedicated server cannot: there they get the sabretooth's or the goat's
   animals.
+- **Alphas** (next version): one in ten of the beasts among them (`wild_alpha_pct`) is an alpha: a fifth bigger, with half
+  as much health and damage again. You are told when one is within 60 m, and Inspect names it. Tamed, it stays that
+  much bigger and has one good quirk for sure; in health and damage it is then like others of its kind.
 - **Taming:** the foxes, hyenas, jackals, coloured wolves, bears, panthers, lions, lionesses and lynxes are tamed like any beast
   (beaten down, or fed: lean meat for foxes, hyenas, jackals and wolves, red berries for bears, cat bait for panthers,
   lions, lionesses and lynxes) and called from your collection; a colour version is about 10 % stronger than its animal. The

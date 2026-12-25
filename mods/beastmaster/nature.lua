@@ -67,7 +67,7 @@ local function pick(list, random, weight)
 end
 local function even() return 1 end
 
--- Gives `b` a nature and its quirks (`random`: 0 to under 1). False for a beast that has them, or a pack beast.
+-- Gives `b` a nature and its quirks (`random`: 0 to under 1); an alpha (`b.alpha`) has one good quirk for sure. False for a beast that has them, or a pack beast.
 function M.roll(b, random)
 	if b.nature or species.is_carrier(b.species) then return false end
 	random = random or math.random
@@ -75,13 +75,14 @@ function M.roll(b, random)
 	b.quirks = {}
 	local r = random()
 	local n = r < M.CHANCE.two and 2 or r < M.CHANCE.two + M.CHANCE.one and 1 or 0
+	if b.alpha then n = math.max(n, 1) end
 	local about = {}
-	for _ = 1, n do
+	for i = 1, n do
 		local free = {}
 		for _, q in ipairs(M.QUIRKS) do
 			if not about[q.about] then free[#free + 1] = q end
 		end
-		local q = pick(free, random, function(x) return x.bad and 1 or M.GOOD_WEIGHT end)
+		local q = pick(free, random, function(x) return x.bad and (b.alpha and i == 1 and 0 or 1) or M.GOOD_WEIGHT end)
 		about[q.about] = true
 		b.quirks[#b.quirks + 1] = q.id
 	end

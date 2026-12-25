@@ -253,7 +253,14 @@ local wild = wild_mod.new({ setting = setting, now = now, on_spawn = spawned, pl
 -- our animals now and then in place of the game's wolves, sabretooths and goats (the wilds pack); taming asks it first
 -- (the server cannot tell its fox from a wolf by anything else)
 local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawned,
-	altars = function() return stables.altars end })
+	altars = function() return stables.altars end,
+	alpha_near = function(world, player, sp, x, z)
+		local px, _, pz = world:position(player)
+		if not px then return end
+		tell(world, player, string.format("An alpha %s is near, %d m to the %s: bigger and tougher than its kind. Tamed, it stays " ..
+			"big and has a good quirk.", species.word(sp), math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5),
+			track_mod.way(px, pz, x, z)))
+	end })
 tame_mod.known = function(world, id) return replace:species_of(world, id) end
 
 -- the scent a beast has of a wild animal
@@ -644,6 +651,7 @@ taming = tame_mod.new({
 	now = now,
 	tell = tell,
 	on_tamed = function(world, player, id, sp)
+		local alpha = replace:is_alpha(world, id)
 		replace:tamed(world, id)  -- a wild colour version's damage bonus comes off before the pack gives it its role
 		local account = world:account(player)
 		local b = account and beasts:add(account, sp.id, sp.name, collection_cap(world, player, account, true))
@@ -652,10 +660,11 @@ taming = tame_mod.new({
 				species.word(sp) .. " follows you until it falls.")
 			return
 		end
+		b.alpha = alpha or nil
 		local character = nature.on and nature.roll(b) and nature.words(b)
 		pack:adopt(account, b, id, world)
 		-- it takes a free slot; with none free it leaves (to the stable once the world has had one, else home)
-		local said = string.format("You tamed %s: %s", species.a(sp), b.name)
+		local said = string.format("You tamed %s: %s", alpha and "an alpha " .. species.word(sp) or species.a(sp), b.name)
 		local open = open_slots(world, player) or math.huge  -- a level not read yet: it stays
 		if beasts:stabled() then
 			if active_count(account) < open then
@@ -1043,7 +1052,7 @@ function actions.inspect(world, player, account)
 	if not sp then return "This creature cannot be tamed." .. health end
 	local pct = setting("tame_health_pct")
 	local bait = taming:bait(sp)
-	local name = sp.name:gsub("^%l", string.upper)
+	local name = replace:is_alpha(world, id) and "Alpha " .. species.word(sp) or sp.name:gsub("^%l", string.upper)
 	if bait then
 		return string.format("%s: can be tamed. Bring it under %d %% health and Tame it, or Feed it %s (%d times).%s", name,
 			pct, bait, setting("feed_count"), health)

@@ -7,6 +7,7 @@
 --   t <account> <talent:points,...> <name> (a beast's talent points spent: "strength:2,guard:1", talents.lua)
 --   g <account> <fraction> <x,y,z> <name>  (a beast in training at the Training Grounds at x,y,z, with the fraction of
 --                                           a loyalty point it has earned there: training.lua)
+--   l <account> <name>  (it was an alpha in the wild: replace.lua)
 --   n <account> <nature> <quirks,...|-> <retrained> <name>  (its nature, quirks and when it was retrained: nature.lua)
 --   h <account> <happy s> <armour tier> <share left> <name>  (treats and armour: care.lua)
 --   w <account> <game hours> <den|-> <name>  (a young one: until it is grown, the Breeding Den it lives at: breeding.lua)
@@ -142,6 +143,7 @@ function R:serialize()
 			if character then lines[#lines + 1] = string.format("n %s %s %s", account, character, b.name) end
 			local cared = care.format(b)
 			if cared then lines[#lines + 1] = string.format("h %s %s %s", account, cared, b.name) end
+			if b.alpha then lines[#lines + 1] = string.format("l %s %s", account, b.name) end
 			if b.young then lines[#lines + 1] = string.format("w %s %.2f %s %s", account, b.young, b.den or "-", b.name) end
 			if b.tired then lines[#lines + 1] = string.format("j %s %.2f %s", account, b.tired, b.name) end
 			if b.family_tree then
@@ -164,6 +166,7 @@ function M.parse(text)
 	local r = M.new()
 	local loyal = {}  -- y lines, applied once every beast is read
 	local active = {}  -- a lines, the same
+	local alphas = {}  -- l lines, the same
 	local spent = {}   -- t lines, the same
 	local trains = {}  -- g lines, the same
 	local natures = {}  -- n lines, the same
@@ -174,6 +177,8 @@ function M.parse(text)
 		if y_account then loyal[#loyal + 1] = { y_account, tonumber(points), y_name } end
 		local a_account, a_name = line:match("^a (%S+) (.+)$")
 		if a_account then active[#active + 1] = { a_account, a_name } end
+		local l_account, l_name = line:match("^l (%S+) (.+)$")
+		if l_account then alphas[#alphas + 1] = { l_account, l_name } end
 		local t_account, t_points, t_name = line:match("^t (%S+) (%S+) (.+)$")
 		local t_spent = t_account and talents.parse(t_points)
 		if t_spent then spent[#spent + 1] = { t_account, t_spent, t_name } end  -- a field with no known talent: no line
@@ -220,6 +225,11 @@ function M.parse(text)
 	for _, t in ipairs(spent) do
 		for _, b in ipairs(r.by[t[1]] or {}) do
 			if b.name == t[3] then b.talents = t[2] end
+		end
+	end
+	for _, l in ipairs(alphas) do
+		for _, b in ipairs(r.by[l[1]] or {}) do
+			if b.name == l[2] then b.alpha = true end
 		end
 	end
 	for _, n in ipairs(natures) do

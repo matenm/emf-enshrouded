@@ -15,10 +15,15 @@
 --   version's damage bonus goes on top of the game's DamageMod value each time the game writes it (its rescale to a
 --   level), while it is wild; R:tamed takes it off (a tamed one is stronger by its role numbers). A spawn the game
 --   refuses (no pack) turns the swaps off until the next world load, with one log line, and takes nothing out.
+--   Alphas: of our animals that are beasts, one in ten (wild_alpha_pct) comes as an alpha: species.ALPHA times its
+--   kind's size and M.ALPHA_STRENGTH times its health and damage, on top of a colour version's. A player within
+--   M.ALPHA_NEAR_M of one is told once. Tamed, it keeps its size (roster.lua's `alpha`) and has a good quirk for sure
+--   (nature.lua); it is no stronger than its kind then.
 --   The animals it put into the world are listed (by id, while they exist at their template's size): taming asks
 --   R:species_of first, since the server cannot tell a fox from a wolf by anything else.
 -- M.new(env) where env has: setting(key), now(world), altars() (the flame altars' places, {x, z} each, from the
--- stables' search of the world), and optionally on_spawn(world, id, species, health multiplier).
+-- stables' search of the world), and optionally on_spawn(world, id, species, health multiplier) and
+-- alpha_near(world, player, species, x, z) (a player is near an alpha for the first time).
 local species = require("species")
 local wilds = require("species_wilds")
 
@@ -31,6 +36,8 @@ M.SLICE = 500        -- entities looked at per server step during a walk
 M.NEAR_M = 25        -- m: a creature this close to a player stays the game's
 M.BASE_M = 40        -- m around a flame altar (horizontally) where nothing is swapped
 M.ASK_S = 1          -- s the host's client world has to name a creature's model
+M.ALPHA_STRENGTH = 1.5
+M.ALPHA_NEAR_M = 60
 local SIZE_EPS = 0.005
 
 local GRAPHS = {}  -- graph -> true for the kinds' graphs
@@ -118,11 +125,13 @@ local function kind_graph(world, id, f)
 	return graph
 end
 
+local tell_alphas
+
 -- Whether the creature on `id` is still the animal `e` put there (the game gives ids out again).
 local function still_ours(world, id, e)
 	if not world:position(id) then return false end
 	local sc = get(world, "ScaleComponent", id)
-	return sc ~= nil and math.abs(sc.uniformScale - e.entry.scale) < SIZE_EPS
+	return sc ~= nil and math.abs(sc.uniformScale - e.entry.scale * (e.alpha and species.ALPHA or 1)) < SIZE_EPS
 end
 
 -- The beast species a creature it put into the world is (species.lua's entry), false for one of its animals that is
@@ -135,6 +144,12 @@ function R:species_of(world, id)
 		return nil
 	end
 	return e.entry.beast and species.by_id(e.entry.beast) or false
+end
+
+-- Whether the creature on `id` is a wild alpha it put into the world.
+function R:is_alpha(world, id)
+	local e = self.ours[id]
+	return e ~= nil and e.alpha == true and still_ours(world, id, e)
 end
 
 -- A wilds beast of species `sp` put into the world on `id` another way (beastmaster.spawn): known like a swapped one.
@@ -183,11 +198,17 @@ function R:tamed(world, id)
 	if v and math.abs(v - e.wrote) <= 1e-4 then dm.dataStorage[3] = v / e.bonus end
 end
 
--- Puts `entry` (a kinds pool entry; `coat`: a colour version) into the world in place of game creature `id`.
-function R:swap(world, id, entry, coat)
+-- Whether a roll `r` of the `p` that an animal of ours comes at is an alpha's.
+local function alpha_roll(self, entry, r, p)
+	return entry.beast ~= nil and r < p * math.max(0, self.env.setting("wild_alpha_pct") or 0) / 100
+end
+
+-- Puts `entry` (a kinds pool entry; `coat`: a colour version; `alpha`: as an alpha) into the world in place of game creature `id`.
+function R:swap(world, id, entry, coat, alpha)
 	local x, y, z = world:position(id)
 	if not x then return nil end
-	local new = emf.spawn(world, entry.template, x, y, z, nil, { yaw = yaw_of(world, id) })
+	local size = alpha and { ScaleComponent = { uniformScale = entry.scale * species.ALPHA } } or nil
+	local new = emf.spawn(world, entry.template, x, y, z, size, { yaw = yaw_of(world, id) })
 	if not new or new == 0 then
 		self.off = true
 		emf.log("our animals in the wild are off until the next world load: the game has no " .. entry.name ..
@@ -202,18 +223,19 @@ function R:swap(world, id, entry, coat)
 	if lvl and level then lvl.dataStorage[1] = level end
 	local scaling = get(world, "DynamicEnemyScaling", new)
 	if scaling then scaling.nextUpdateTime = 0 end  -- the game rescales health and damage to the new level
-	local e = { entry = entry, coat = coat }
+	local e = { entry = entry, coat = coat, alpha = alpha or nil }
 	self.ours[new] = e
 	self.seen[new] = true
-	if coat then
-		local mul = (self.env.setting("wild_coat_strength") or 100) / 100
+	if coat or alpha then
+		local mul = (coat and (self.env.setting("wild_coat_strength") or 100) / 100 or 1) * (alpha and M.ALPHA_STRENGTH or 1)
 		if mul ~= 1 then
 			if self.env.on_spawn then self.env.on_spawn(world, new, nil, mul) end
 			e.bonus, e.keep = mul, true
 			keep_damage(world, new, e)
 		end
 	end
-	emf.log(string.format("our animals in the wild: entity %d is %s now (entity %d)", id, entry.name, new))
+	emf.log(string.format("our animals in the wild: entity %d is %s%s now (entity %d)", id, alpha and "an alpha " or "",
+		entry.name, new))
 	return new
 end
 
@@ -248,7 +270,25 @@ local function decide(self, world, c)
 		return
 	end
 	if #pool == 0 then return end
-	self:swap(world, c.id, pool[math.random(#pool)], coat)
+	local entry = pool[math.random(#pool)]
+	self:swap(world, c.id, entry, coat, alpha_roll(self, entry, coat and roll or roll - coat_p, coat and coat_p or rep_p))
+end
+
+-- The players near an alpha hear of it, each once per alpha.
+function tell_alphas(self, world)
+	if not self.env.alpha_near then return end
+	for id, e in pairs(self.ours) do
+		local x, _, z = world:position(id)
+		if e.alpha and x and still_ours(world, id, e) then
+			e.told = e.told or {}
+			for _, p in ipairs(self.players) do
+				if not e.told[p] and near(world, { p }, x, z, M.ALPHA_NEAR_M) then
+					e.told[p] = true
+					self.env.alpha_near(world, p, species.by_id(e.entry.beast), x, z)
+				end
+			end
+		end
+	end
 end
 
 -- A slice of the walk: new creatures of a kind become candidates (or, on the first walk, stay the game's).
@@ -283,6 +323,7 @@ local function walk_slice(self, world, now)
 		if not w.present[id] then self.ours[id] = nil end
 	end
 	self.players = w.players
+	tell_alphas(self, world)
 	if w.first and #w.players == 0 then self.first = true end  -- nobody in the world yet: the next walk marks too
 	self.walk = nil
 end
@@ -333,9 +374,12 @@ function R:roll_now(world, id, roll)
 	local k = kind_of(graph, f.faction, nil)
 	if not k then return "No kind of ours replaces it." end
 	local s = self.env.setting
-	local coat = roll < (s("wild_coat_pct") or 0) / 100
+	local coat_p = (s("wild_coat_pct") or 0) / 100
+	local coat = roll < coat_p
 	local pool = coat and k.coats or k.animals
-	local new = self:swap(world, id, pool[math.random(#pool)], coat)
+	local entry = pool[math.random(#pool)]
+	local new = self:swap(world, id, entry, coat,
+		alpha_roll(self, entry, coat and roll or roll - coat_p, coat and coat_p or (s("wild_replace_pct") or 0) / 100))
 	return new and string.format("Entity %d is %s now (entity %d).", id, self.ours[new].entry.name, new)
 		or "The spawn was refused (is the wilds pack installed?)."
 end

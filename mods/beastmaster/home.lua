@@ -419,7 +419,8 @@ function H:show(world, b, account, owner, h, spot, now)
 	local sp = species.by_id(b.species)
 	if not sp then return nil end
 	local x, y, z = spot_at(self.p, h, spot)
-	local size = loyalty.spawn_size(sp, b.points, self.env.setting("loyalty_pace"), self.env.grown and self.env.grown(b))
+	local size = loyalty.spawn_size(sp, b.points, self.env.setting("loyalty_pace"), self.env.grown and self.env.grown(b),
+		b.alpha)
 	-- a young one has a body of its own where the pack with it is installed; else it is its kind's, smaller
 	local id = b.young and sp.young and emf.spawn(world, sp.young, x, y, z, size)
 	if not id or id == 0 then id = emf.spawn(world, sp.template, x, y, z, size) end

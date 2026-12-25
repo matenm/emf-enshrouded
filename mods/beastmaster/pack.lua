@@ -316,7 +316,7 @@ function P:spawn(world, owner, account, beast)
 	end
 	if not x then return nil, "your position is not known" end
 	if self.env.leave_home then self.env.leave_home(world, beast) end  -- out of the Large Stable first
-	local size = loyalty.spawn_size(sp, beast.points, self.env.setting("loyalty_pace"))
+	local size = loyalty.spawn_size(sp, beast.points, self.env.setting("loyalty_pace"), nil, beast.alpha)
 	local id = emf.spawn(world, sp.template, x, y + 0.5, z, size)
 	if not id or id == 0 then
 		if sp.pack then return nil, no_pack(sp), true end
