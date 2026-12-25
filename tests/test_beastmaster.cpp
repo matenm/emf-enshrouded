@@ -6426,6 +6426,41 @@ TEST_CASE("home: after a reload of the script the beasts it had at home are take
     CHECK(b.r.fake.spawns.size() == 6);
 }
 
+TEST_CASE("beastmaster: after a reload of the script the body a beast had is taken out before the beast comes back; "
+          "another player's creature and a villager stay") {
+    BeastRig b({{"home_beasts", "0"}});
+    b.reply("beastmaster.give wolf");
+    b.spawnable(2);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    component<ecs::SpawnTime>(b.r.fake, 1234).spawnTime.value = kSpawnNs;
+    b.seconds(3);
+    creature(b, 1300, 3, 0, kPlayerAlly);  // no beast's graph: a villager
+    auto g = guid_bytes(kWolfGraph);
+    g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
+    b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, 1234}] = g;
+    component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 1234).guardEntityId.id = 1;
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+    b.seconds(10);
+    CHECK(destroyed(b, 1234));
+    CHECK_FALSE(destroyed(b, 1300));
+    CHECK(b.r.fake.spawns.size() == 2);
+}
+
+TEST_CASE("beastmaster: after a load a creature on a beast's old entity id that spawned at another time is left alone") {
+    BeastRig b({{"home_beasts", "0"}});
+    b.reply("beastmaster.give wolf");
+    b.spawnable(2);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    component<ecs::SpawnTime>(b.r.fake, 1234).spawnTime.value = kSpawnNs;
+    b.seconds(3);
+    CHECK(b.saved().find("v 0x00000000000000aa 1234 ") != std::string::npos);
+    live_of<ecs::SpawnTime>(b, 1234).spawnTime.value = kSpawnNs + 5000000000LL;
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+    b.seconds(10);
+    CHECK_FALSE(destroyed(b, 1234));
+    CHECK(b.r.fake.spawns.size() == 2);
+}
+
 TEST_CASE("home: an entity id the game gave to another creature is not ours any more: it is left alone, and the beast "
           "shows up again on a new one") {
     BeastRig b;

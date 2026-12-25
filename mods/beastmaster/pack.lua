@@ -126,6 +126,7 @@ function P:reset()
 	self.bodies = {}     -- fallen beasts' bodies to remove: id -> time, or true (not timed yet)
 	self.fallen = {}     -- {account, beast} fallen since the last step (to tell their owner)
 	self.last = nil
+	self.cleared = false
 	self.next_check = 0
 	self.next_save = 0
 	self.far = {}        -- entity id -> when it was first seen beyond leash_m
@@ -1171,7 +1172,25 @@ function P:owner(world, account)
 	return players(world)[account]
 end
 
+-- The creatures the beasts had when the save was written: a reload of the script (its files changed, or it paused on an
+-- error) leaves them in the world, and the beasts come back on new ones. One is taken out only while its id still names
+-- the creature with the saved SpawnTime, on the players' side. Once after a load.
+function P:clear_left(world)
+	if self.cleared then return end
+	self.cleared = true
+	local beasts = self.env.beasts()
+	for _, account in ipairs(beasts:accounts()) do
+		for _, b in ipairs(beasts:list(account)) do
+			local left = b.left
+			b.left = nil
+			local s = left and not self.ids[left.id] and ours(world, left.id) and world:get("SpawnTime", left.id)
+			if s and s.spawnTime == left.stamp then emf.destroy(world, left.id) end
+		end
+	end
+end
+
 function P:step(world)
+	self:clear_left(world)
 	local now = self.env.now(world)
 	local dt = self.last and math.max(0, now - self.last) or 0
 	self.last = now
@@ -1354,7 +1373,11 @@ function P:step(world)
 				else
 					if not self.stamp[b.entity] then
 						local st = world:get("SpawnTime", b.entity)
-						if st and st.spawnTime > 0 then self.stamp[b.entity] = st.spawnTime end
+						if st and st.spawnTime > 0 then
+							self.stamp[b.entity] = st.spawnTime
+							b.body = { id = b.entity, stamp = st.spawnTime }
+							self.env.save()
+						end
 					end
 					local ai = world:get("DynamicEnemy01BehaviorState", b.entity)
 					local guard = ai and ai.guardEntityId or 0

@@ -163,6 +163,9 @@ function R:serialize()
 			if cared then lines[#lines + 1] = string.format("h %s %s %s", account, cared, b.name) end
 			if (b.found or 0) > 0 then lines[#lines + 1] = string.format("o %s %d %s", account, b.found, b.name) end
 			if b.alpha then lines[#lines + 1] = string.format("l %s %s", account, b.name) end
+			if b.body and b.entity == b.body.id then  -- its creature in the world, for a reload of the script (pack.lua)
+				lines[#lines + 1] = string.format("v %s %d %d %s", account, b.body.id, b.body.stamp, b.name)
+			end
 			if b.young then lines[#lines + 1] = string.format("w %s %.2f %s %s", account, b.young, b.den or "-", b.name) end
 			if b.tired then lines[#lines + 1] = string.format("j %s %.2f %s", account, b.tired, b.name) end
 			if b.family_tree then
@@ -187,6 +190,7 @@ function M.parse(text)
 	local active = {}  -- a lines, the same
 	local alphas = {}  -- l lines, the same
 	local found = {}   -- o lines, the same
+	local bodies = {}  -- v lines, the same
 	local spent = {}   -- t lines, the same
 	local trains = {}  -- g lines, the same
 	local natures = {}  -- n lines, the same
@@ -199,6 +203,10 @@ function M.parse(text)
 		if a_account then active[#active + 1] = { a_account, a_name } end
 		local q_account, q_n, q_name = line:match("^o (%S+) (%d+) (.+)$")
 		if q_account then found[#found + 1] = { q_account, tonumber(q_n), q_name } end
+		local v_account, v_id, v_stamp, v_name = line:match("^v (%S+) (%d+) (%d+) (.+)$")
+		if v_account then
+			bodies[#bodies + 1] = { v_account, { id = math.tointeger(v_id), stamp = math.tointeger(v_stamp) }, v_name }
+		end
 		local l_account, l_name = line:match("^l (%S+) (.+)$")
 		if l_account then alphas[#alphas + 1] = { l_account, l_name } end
 		local t_account, t_points, t_name = line:match("^t (%S+) (%S+) (.+)$")
@@ -252,6 +260,11 @@ function M.parse(text)
 	for _, q in ipairs(found) do
 		for _, b in ipairs(r.by[q[1]] or {}) do
 			if b.name == q[3] then b.found = q[2] end
+		end
+	end
+	for _, v in ipairs(bodies) do
+		for _, b in ipairs(r.by[v[1]] or {}) do
+			if b.name == v[3] and v[2].id and v[2].stamp then b.left = v[2] end
 		end
 	end
 	for _, l in ipairs(alphas) do
