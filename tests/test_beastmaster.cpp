@@ -6870,6 +6870,18 @@ TEST_CASE("finds: with nobody to pet at the stable, /beastmaster finds there han
     CHECK(b.r.fake.puts.size() == puts);
 }
 
+TEST_CASE("finds: a mushroom is a Brown Mushroom, not the game's Mushroom_brown") {
+    BeastRig b({{"home_beasts", "0"}});
+    b.r.fake.item_names[0x503] = "Food_T1_raw_mushroom_Mushroom_brown";
+    write(b.data, "b 0x00000000000000aa bear 0 0 Bruno\n");  // finds berries, honey and mushrooms: here the last only
+    b.r.fake.session = 2;
+    fire_load(1);
+    large_stable(b, 950, 10, 0, 0);
+    b.seconds(32);
+    next_dawn(b);
+    CHECK(b.reply("beastmaster.finds").find("Brown Mushroom") != std::string::npos);
+}
+
 TEST_CASE("finds: only beasts whose owner is in the world find something; a name like \"2 Socks\" makes no Training Grounds") {
     BeastRig b;
     write(b.data, "b 0x00000000000000aa wolf 0 0 1 2 3 4\nb 0x00000000000000cc wolf 0 0 Lone\n");
