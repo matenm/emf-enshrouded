@@ -46,10 +46,10 @@ local BY_GRAPH = {
 local BY_ID = { snake = "venom" }  -- and its rare kinds
 -- The coats with a breath: which, and where the mouth is (metres ahead of the feet and over them).
 local BREATH = {
-	frost_wolf = { "frost", 1.0, 0.9 }, snow_bear = { "frost", 1.5, 1.1 }, snow_leopard = { "frost", 1.0, 0.8 },
+	frost_wolf = { "frost", 1.0, 0.9 }, snow_bear = { "frost", 1.5, 0.95 }, snow_leopard = { "frost", 1.0, 0.8 },
 	snow_lynx = { "frost", 0.8, 0.6 },
-	crimson_snake = { "fire", 0.8, 0.6 }, cinnamon_bear = { "fire", 1.5, 1.1 }, copper_jackal = { "fire", 0.7, 0.6 },
-	golden_snake = { "poison", 0.8, 0.6 }, albino_snake = { "poison", 0.8, 0.6 },
+	crimson_snake = { "fire", 0.9, 0.2 }, cinnamon_bear = { "fire", 1.5, 0.95 }, copper_jackal = { "fire", 0.7, 0.6 },
+	golden_snake = { "poison", 0.9, 0.2 }, albino_snake = { "poison", 0.9, 0.2 },
 }
 local OWN_S = 1  -- s: a hit dealt here comes back as an event within this
 

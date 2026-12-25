@@ -18,8 +18,8 @@ local ASKED_S = 10  -- a seat asked for that nothing was heard of since is forgo
 -- Where the rider sits: metres over the beast's feet and ahead of them, at its model's own size (the game scales both, and
 -- the rider, with the beast), by the kind; a colour version sits like its animal. A kind that is not here is too small.
 local SADDLE = {
-	wolf = { 0.6, 0 }, hound = { 0.68, 0 }, boar = { 0.72, 0 }, sabretooth = { 1.15, 0 }, aurochs = { 0.7, 0 },
-	bear = { 1.2, -0.3 }, brown_bear = { 0.95, -0.2 }, wilds_panther = { 0.85, 0 }, lion = { 0.85, 0 }, lioness = { 0.92, 0 },
+	wolf = { 0.6, 0 }, hound = { 0.62, 0 }, boar = { 0.72, 0 }, sabretooth = { 1.15, 0 }, aurochs = { 0.7, 0 },
+	bear = { 1.2, -0.3 }, brown_bear = { 0.95, -0.2 }, wilds_panther = { 0.85, 0 }, lion = { 0.85, 0 }, lioness = { 0.85, 0 },
 	packcamel = { 0.8, 0 }, packmule = { 0.55, 0 }, packllama = { 0.45, 0 },
 }
 
