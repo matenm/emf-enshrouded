@@ -6727,6 +6727,70 @@ TEST_CASE("home: a new game day (the dawn) lets a beast earn a point from a pet 
     CHECK(b.saved().find("y 0x00000000000000aa 2 Tusk") != std::string::npos);
 }
 
+namespace {
+void find_items(BeastRig& b) {
+    b.r.fake.item_names[0x501] = "Food_T1_raw_bad_meat_LeanMeat";
+    b.r.fake.item_names[0x502] = "Food_T1_raw_fruit_Red_Berries";
+}
+void next_dawn(BeastRig& b) {
+    set_daytime(b.r.fake, 20.0);
+    b.seconds(2);
+    set_daytime(b.r.fake, 7.0);
+    b.seconds(2);
+}
+uint32_t put_of(BeastRig& b, uint32_t item) {
+    uint32_t n = 0;
+    for (const auto& p : b.r.fake.puts)
+        if (p.entity == 1 && p.item == item) n += p.count;
+    return n;
+}
+}  // namespace
+
+TEST_CASE("finds: at a dawn the beasts at home find something; one pet hands over what all of them found") {
+    BeastRig b;
+    with_offers(b.r.api);
+    find_items(b);
+    set_daytime(b.r.fake, 12.0);
+    home_three(b);  // Fang, Tusk and Rex
+    b.seconds(2);
+    pet(b, 1, 1234);
+    CHECK(b.r.fake.puts.empty());  // nothing yet
+    next_dawn(b);
+    CHECK(noted(b, "3 of your beasts at home found something"));
+    b.seconds(2);
+    CHECK(b.saved().find("q 0x00000000000000aa 1 Fang") != std::string::npos);
+    pet(b, 2, 1234);  // another player's pet takes nothing
+    CHECK(b.r.fake.puts.empty());
+    pet(b, 1, 1234);
+    CHECK(put_of(b, 0x501) + put_of(b, 0x502) >= 4u);
+    CHECK(noted(b, "Your beasts at home found "));
+    b.seconds(2);
+    CHECK(b.saved().find("\nq ") == std::string::npos);
+    const size_t puts = b.r.fake.puts.size();
+    pet(b, 1, 1234);
+    CHECK(b.r.fake.puts.size() == puts);  // once
+}
+
+TEST_CASE("finds: a beast keeps three finds at most, over a reload too; the setting off, nobody finds or hands over") {
+    BeastRig b;
+    with_offers(b.r.api);
+    find_items(b);
+    home_three(b);
+    b.seconds(2);
+    for (int i = 0; i < 5; ++i) next_dawn(b);
+    CHECK(b.saved().find("q 0x00000000000000aa 3 Fang") != std::string::npos);
+
+    BeastRig off({{"home_finds", "0"}});
+    with_offers(off.r.api);
+    find_items(off);
+    home_three(off);
+    off.seconds(2);
+    next_dawn(off);
+    pet(off, 1, 1234);
+    CHECK(off.r.fake.puts.empty());
+    CHECK(off.saved().find("\nq ") == std::string::npos);
+}
+
 TEST_CASE("home: another player's pet: the beast turns to them and settles, but earns no point") {
     BeastRig b;
     with_offers(b.r.api);

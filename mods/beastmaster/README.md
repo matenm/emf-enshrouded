@@ -118,7 +118,10 @@ open side. They stroll about near it for a while, then rest: wolves, hounds and 
 One that wanders off is put back on its spot. At night they sleep the whole night (no strolls) and get up one by one in
 the morning. Each has the game's **E Pet** prompt: a pet turns it to you and settles it for 20 s, and your own beast
 earns a loyalty point from your first pet of each game day (a day starts at each dawn while the world runs, and when it is loaded; the next
-pet that day only makes it happy). They start no fight, but they defend
+pet that day only makes it happy). **They find things for you** (next version, setting `home_finds`): at each dawn up to
+four of your beasts at home find something, and each keeps up to three finds until you pet one of your beasts there; that
+pet hands you everything they found. Meat eaters bring meat, fur or bones, berry eaters berries, honey or mushrooms, the
+others twigs, resin or wood: two of a thing per find, three from a happy beast. A note tells you when something waits. They start no fight, but they defend
 their stable (1.30.0): when a monster hits one of them, or a player within 20 m of the stable, they go at it, then at the
 next one within 25 m, until none is left or 20 s pass without a hit. You get no loyalty from it. When a boss
 or a player hits, or with the setting `home_guards` off, they go inside out of sight instead and come back 30 s after the
@@ -581,6 +584,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beasts window (at a stable without the prompt) (`stable_key`) | E | a stable has the game's E Open prompt; this key opens the window only at a stable without the prompt (a marked prop with its own E use or no collider, a prompt the game or EMF dropped), under your crosshair within 4 m; elsewhere E does what the game does |
 | Active slot 2, 3, 4 at level (`slot2_level`, `slot3_level`, `slot4_level`) | 10, 20, 30 | 0: that slot never opens |
 | Beasts at home defend the Large Stable (`home_guards`) | on | off: they go inside when a monster comes (1.30.0) |
+| Beasts at home find things for you (`home_finds`) | on | needs a Large Stable (next version) |
 | Beasts at home live in a Large Stable (`home_beasts`) | on | off: the Large Stable stays empty, like the Stable |
 | One wheel with Necromancer's undead (`shared_wheel`) | on | off: Beastmaster's own wheel |
 | Mana to call a beast (`call_mana_pct`) | 15 % | of your maximum mana; 0 = free |

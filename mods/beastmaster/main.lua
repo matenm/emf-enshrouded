@@ -13,6 +13,7 @@ local loyalty = require("loyalty")
 local slots = require("slots")
 local stable_mod = require("stable")
 local home_mod = require("home")
+local finds_mod = require("finds")
 local training_mod = require("training")
 local grounds_mod = require("grounds")
 local breeding_mod = require("breeding")
@@ -162,7 +163,19 @@ bag.env.owns = function(id, account)
 	return e ~= nil and e.account == account and e.beast ~= nil and species.is_carrier(e.beast.species)
 end
 
+-- what the beasts at home bring
+local finds = finds_mod.new({ setting = setting, tell = tell, save = function() save() end,
+	beasts = function() return beasts end,
+	homes = function() return stables:homes() end,
+	present = function() return pack.present end,
+	at_home = function(b)
+		return not (b.out or b.young or b.training or b.rest > 0 or breeding:den_of(b))
+	end,
+	bait = function(sp) return taming:bait(sp) end })
+
 home = home_mod.new({
+	dawn = function() finds:dawn() end,
+	collect = function(world, player, account) return finds:collect(world, player, account) end,
 	now = now,
 	setting = setting,
 	beasts = function() return beasts end,
@@ -322,6 +335,7 @@ emf.on_world_data(function(world, text)
 	markers:reset()
 	tracking:reset()
 	home:reset()
+	finds:reset()
 	trainees:reset()
 	denned:reset()
 	health:reset()
@@ -1757,6 +1771,7 @@ emf.on_tick(function(world)
 	run("markers", markers.step, markers, world, pack.present, pack.ids, stables.stables, tracking.scents)
 	run("care", looks_after.step, looks_after, world)
 	run("home", home.step, home, world)
+	run("finds", finds.step, finds, world, now(world))
 	run("trainees", trainees.step, trainees, world)
 	run("training", training.step, training, world)
 	run("breeding", breeding.step, breeding, world)

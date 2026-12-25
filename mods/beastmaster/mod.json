@@ -126,6 +126,7 @@
     {"key": "fall_damage", "type": "bool", "default": false, "label": "Beasts take fall damage", "live": true, "group": "Behaviour", "help": "Off: a beast that jumps after you off a cliff lands unhurt."},
     {"key": "idle", "type": "bool", "default": true, "label": "Beasts pass the time while you stand still", "live": true, "group": "Behaviour"},
     {"key": "idle_s", "type": "slider", "min": 5, "max": 60, "step": 1, "default": 10, "label": "After you stand still for (s)", "live": true, "group": "Behaviour"},
+    {"key": "home_finds", "type": "bool", "default": true, "label": "Beasts at home find things for you", "live": true, "group": "Stable", "help": "At each dawn up to four of your beasts at home find something. Pet one at the Large Stable to get it."},
     {"key": "home_guards", "type": "bool", "default": true, "label": "Beasts at home defend the Large Stable", "live": true, "group": "Behaviour", "help": "When a monster hits you or one of them near the Large Stable they go for it. One that falls is back a minute later. Off: they go inside until it is over."},
     {"key": "track", "type": "bool", "default": true, "label": "Beasts can track (find animals to tame)", "live": true, "group": "Behaviour", "help": "On the wheel under Tame, or /beastmaster track: your beast finds the rarest animal near you that can be tamed, and it gets a marker for 3 minutes."},
     {"key": "beast_markers", "type": "bool", "default": false, "label": "Markers over your beasts (and on the map)", "live": true, "group": "Markers"},

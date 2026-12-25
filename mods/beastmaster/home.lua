@@ -42,6 +42,8 @@
 -- stable.lua S:homes()), present() (account -> player entity, nil before the first check), log(text), on_spawn(world,
 -- id, sp, health_mul) (optional: the health watch), tell(world, player, text) and gain(world, account, beast) (a
 -- loyalty point; both optional: a pet then only settles the beast).
+-- env.dawn() and env.collect(world, player, account) (optional, finds.lua's): a game day began; an owner's pet (what it
+-- handed over, as text, or nil).
 -- env.elsewhere(b) (optional): it lives at another place now (the Breeding Den's). env.grown(b) (optional): a young
 -- one's part of its grown size.
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
@@ -392,7 +394,10 @@ function H:pet(world, player, entity)
 		e.scene = "rest"
 	end
 	local tell = self.env.tell or function() end
-	if world:account(player) ~= e.account then
+	local mine = world:account(player) == e.account
+	local found = mine and self.env.collect and self.env.collect(world, player, e.account)
+	if found then tell(world, player, "Your beasts at home found " .. found .. " for you.") end
+	if not mine then
 		tell(world, player, string.format("%s enjoys it.", b.name))
 	elseif b.petted ~= self.day and self.env.gain then
 		b.petted = self.day
@@ -632,7 +637,10 @@ function H:clock_step(world)
 		return
 	end
 	local last = self.last_hour
-	if last and h >= DAWN and (last < DAWN or h < last) then self.day = self.day + 1 end
+	if last and h >= DAWN and (last < DAWN or h < last) then
+		self.day = self.day + 1
+		if self.env.dawn then self.env.dawn() end
+	end
 	self.last_hour = h
 	self.night = h >= NIGHT_FROM or h < DAWN
 end
