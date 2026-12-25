@@ -11,6 +11,7 @@
 -- A foe is a creature that is not a player and not on the players' side. Pack beasts have none.
 -- A.new(env) where env has: now(world), level(beast) (its loyalty), boss(world, id), strike(world, e, id, target, amount)
 -- (a hit from beast entity `id` of entry `e`, as fight.lua's), and for the breaths hostile(world, id) and optionally
+-- show(world, what, id) (effects.lua's: each hit of a wound is seen, its `tick`) and
 -- creatures(world) (census.lua's; without it a breath reaches the bitten foe only).
 local species = require("species")
 
@@ -23,14 +24,14 @@ M.REST_S = 15
 M.LIST = {
 	hamstring = { name = "Hamstring", secs = 6, type = 3354069196, text = "the enemy is slowed, %d s" },
 	pin = { name = "Pin", secs = 2.5, type = 2202972840, no_boss = true, text = "no walking, %.1f s; no bosses" },
-	rend = { name = "Rend", secs = 5, share = 0.6, text = "the enemy bleeds, %d s" },
-	venom = { name = "Venom", secs = 6, share = 0.6, text = "the enemy is poisoned, %d s" },
+	rend = { name = "Rend", secs = 5, share = 0.6, tick = "bleed", text = "the enemy bleeds, %d s" },
+	venom = { name = "Venom", secs = 6, share = 0.6, tick = "poison", text = "the enemy is poisoned, %d s" },
 	sunder = { name = "Sunder", secs = 5, more = 0.2, text = "+20 %% damage from beasts, %d s" },
 	frost = { name = "Frost Breath", secs = 4, type = 3354069196, text = "enemies slowed, %d s",
 		fx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e701" },
 	fire = { name = "Fire Breath", secs = 5, share = 0.6, text = "enemies burn, %d s",
 		fx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e702" },
-	poison = { name = "Poison Breath", secs = 6, share = 0.6, text = "enemies poisoned, %d s",
+	poison = { name = "Poison Breath", secs = 6, share = 0.6, tick = "poison", text = "enemies poisoned, %d s",
 		fx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e703" },
 }
 M.NEAR_M = 4
@@ -158,7 +159,7 @@ function A:on_hit(world, source, target, change, e, credited)
 		for i = 2, #ids do emf.apply_buff(world, ids[i], a.type, { seconds = a.secs, source = source }) end
 	elseif a.share then
 		for _, id in ipairs(ids) do
-			self.wounds[#self.wounds + 1] = { source = source, target = id, left = a.secs, next = now + 1,
+			self.wounds[#self.wounds + 1] = { source = source, target = id, left = a.secs, next = now + 1, tick = a.tick,
 				amount = math.max(1, math.floor(-change * a.share / a.secs / #ids + 0.5)) }
 		end
 	else
@@ -185,6 +186,7 @@ function A:step(world, ids)
 			w.next, w.left = w.next + 1, w.left - 1
 			if w.left <= 0 then table.remove(self.wounds, i) end
 			self:deal(world, ids[w.source], w.source, w.target, w.amount)
+			if w.tick and self.env.show then self.env.show(world, w.tick, w.target) end
 		end
 	end
 end

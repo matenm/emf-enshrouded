@@ -8,7 +8,8 @@
 --     part of its price, by how worn it is. It stays on the beast when it falls.
 -- Kept with the world in the roster's h lines (roster.lua): "<happy s> <tier> <share of the armour left>".
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), owner(world, account), accounts(),
--- list(account), has(account, beast), save(), changed(world, beast) (its strength follows), bait(species).
+-- list(account), has(account, beast), save(), changed(world, beast) (its strength follows), bait(species),
+-- and optionally show(world, what, id) (effects.lua's).
 local species = require("species")
 
 local M = {}
@@ -156,6 +157,7 @@ function C:treat(world, player, account, b)
 		local was = M.is_happy(b)
 		b.happy = M.HAPPY_S
 		if not was then self.env.changed(w, b) end
+		if b.entity and self.env.show then self.env.show(w, "joy", b.entity) end
 		if b.entity then
 			local c, m = emf.health(w, b.entity)
 			if c and m and c > 0 and c < m then

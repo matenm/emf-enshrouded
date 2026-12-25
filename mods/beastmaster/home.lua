@@ -44,6 +44,7 @@
 -- loyalty point; both optional: a pet then only settles the beast).
 -- env.dawn() and env.collect(world, player, account) (optional, finds.lua's): a game day began; an owner's pet (what it
 -- handed over, as text, or nil).
+-- env.show(world, what, id) (optional, effects.lua's): a pet that earns a point is seen.
 -- env.elsewhere(b) (optional): it lives at another place now (the Breeding Den's). env.grown(b) (optional): a young
 -- one's part of its grown size.
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
@@ -401,6 +402,7 @@ function H:pet(world, player, entity)
 		tell(world, player, string.format("%s enjoys it.", b.name))
 	elseif b.petted ~= self.day and self.env.gain then
 		b.petted = self.day
+		if self.env.show then self.env.show(world, "joy", e.id) end
 		self.env.gain(world, e.account, b)
 		tell(world, player, string.format("%s enjoys it: a loyalty point.", b.name))
 	else

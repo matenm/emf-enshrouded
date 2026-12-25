@@ -87,6 +87,7 @@ function M.new(env)
 		absorb = env.absorb,
 	})
 	p.abilities = abilities.new({
+		show = env.show,
 		now = env.now,
 		level = function(b) return loyalty.level(b.points, env.setting("loyalty_pace")) end,
 		boss = function(world, id) return M.boss(world, id) end,
@@ -879,7 +880,10 @@ function P:gain(world, e)
 		if owner then
 			self.env.tell(world, owner, string.format("%s reached loyalty %d: a talent point to spend at a stable.", b.name, after))
 		end
-		if b.entity then self:strengthen(world, b.entity, b) end
+		if b.entity then
+			self:strengthen(world, b.entity, b)
+			if self.env.show then self.env.show(world, "joy", b.entity) end
+		end
 	end
 end
 

@@ -24,6 +24,7 @@ std::vector<uint8_t> guid_bytes(const std::string& text) {
 // Natures are rolled at random: off (`natures`) unless a test turns them on.
 std::map<std::string, std::string> no_natures(std::map<std::string, std::string> settings) {
     settings.emplace("natures", "false");
+    settings.emplace("effects", "false");
     settings.emplace("happiness", "false");  // treats and armour the same
     settings.emplace("armour", "false");
     settings.emplace("abilities", "false");  // and the kinds' abilities
@@ -10215,6 +10216,25 @@ TEST_CASE("ability: a sabretooth's Rend and a rat's Venom deal 60 % of the bite 
     const size_t n = dead.r.fake.damages.size();
     dead.seconds(4);
     CHECK(dead.r.fake.damages.size() == n);
+}
+
+TEST_CASE("effects: each hit of a wound is seen at the foe, by the game's own effect; one the game refuses is asked for once") {
+    AbilityRig b("sabretooth");
+    b.r.fake.settings["beastmaster.effects"] = "1";
+    b.r.fake.spawns.clear();
+    b.bite();
+    b.seconds(9);
+    REQUIRE(b.r.fake.spawns.size() == 5);
+    for (const auto& s : b.r.fake.spawns) CHECK(guid_text(s.guid) == "155a3096-7dbf-429c-b909-4f6096f7e1ec");
+
+    AbilityRig no("rat");
+    no.r.fake.settings["beastmaster.effects"] = "1";
+    no.r.fake.spawns.clear();
+    no.r.fake.spawn_fails = true;
+    no.bite();
+    no.seconds(9);
+    CHECK(no.r.fake.spawns.size() <= 1);
+    CHECK(no.r.fake.damages.size() == 6);  // the wound does not need it
 }
 
 TEST_CASE("ability: a bear's Sunder: beasts deal 20 % more to that foe for 5 s; the extra hit itself adds nothing") {

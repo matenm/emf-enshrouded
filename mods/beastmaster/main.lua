@@ -14,6 +14,7 @@ local slots = require("slots")
 local stable_mod = require("stable")
 local home_mod = require("home")
 local finds_mod = require("finds")
+local effects_mod = require("effects")
 local training_mod = require("training")
 local grounds_mod = require("grounds")
 local breeding_mod = require("breeding")
@@ -128,7 +129,12 @@ bag = require("bag").new({
 	save = function() save() end,
 })
 local riding = nil  -- the beasts being ridden (made below)
+-- the game's own effects at a creature: blood, poison, a gain
+local effects = effects_mod.new({ setting = setting, log = function(text) emf.log(text) end })
+local function show(world, what, id) effects:show(world, what, id) end
+
 local pack = pack_mod.new({
+	show = show,
 	ridden = function(id) return riding:has(id) end,
 	riding = function(player) return riding:of(player) ~= nil end,
 	absorb = function(world, id, e, change) looks_after:absorb(world, id, e, change) end,
@@ -181,6 +187,7 @@ local finds = finds_mod.new({ setting = setting, tell = tell, save = function() 
 	bait = function(sp) return taming:bait(sp) end })
 
 home = home_mod.new({
+	show = show,
 	dawn = function() finds:dawn() end,
 	collect = function(world, player, account) return finds:collect(world, player, account) end,
 	now = now,
@@ -344,6 +351,7 @@ emf.on_world_data(function(world, text)
 	tracking:reset()
 	home:reset()
 	finds:reset()
+	effects:reset()
 	trainees:reset()
 	denned:reset()
 	health:reset()
@@ -496,6 +504,7 @@ end
 
 -- Treats and armour (care.lua); `key`: "treat", "repair" or "armour.<tier>". Nil: the answer comes as a message.
 looks_after = care.new({
+	show = show,
 	setting = setting,
 	now = now,
 	tell = tell,
@@ -685,6 +694,7 @@ taming = tame_mod.new({
 		b.alpha = alpha or nil
 		local character = nature.on and nature.roll(b) and nature.words(b)
 		pack:adopt(account, b, id, world)
+		show(world, "joy", id)
 		-- it takes a free slot; with none free it leaves (to the stable once the world has had one, else home)
 		local said = string.format("You tamed %s: %s", alpha and "an alpha " .. species.word(sp) or species.a(sp), b.name)
 		local open = open_slots(world, player) or math.huge  -- a level not read yet: it stays

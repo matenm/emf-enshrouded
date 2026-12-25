@@ -110,6 +110,7 @@
     {"key": "aggro_m", "type": "slider", "min": 5, "max": 40, "step": 1, "default": 25, "label": "Aggressive beasts go at foes within (m)", "live": true, "group": "Behaviour"},
     {"key": "guard_m", "type": "slider", "min": 5, "max": 30, "step": 1, "default": 15, "label": "A beast on Guard goes at foes within (m) of its spot", "live": true, "group": "Behaviour"},
     {"key": "post_far_m", "type": "slider", "min": 40, "max": 200, "step": 10, "default": 100, "label": "A beast on Stay or Guard goes home when you are (m) away", "live": true, "group": "Behaviour"},
+    {"key": "effects", "type": "bool", "default": true, "label": "Show effects for bleeding, poison and a beast's joy", "live": true, "group": "Behaviour"},
     {"key": "abilities", "type": "bool", "default": true, "label": "Beasts use their kind's ability", "live": true, "group": "Behaviour", "help": "From loyalty 2: a wolf slows, a sabretooth makes bleed, a boar pins, a bear weakens, a snake poisons what it bites. Off: none of it, and it is not shown."},
     {"key": "natures", "type": "bool", "default": true, "label": "Beasts have a nature and quirks", "live": true, "group": "Behaviour", "help": "Off: they change nothing and are not shown. What a beast has is kept."},
     {"key": "happiness", "type": "bool", "default": true, "label": "Beasts can be happy (treats)", "live": true, "group": "Behaviour", "help": "Off: no treats, and nothing of it is shown."},
