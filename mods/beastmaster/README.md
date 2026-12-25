@@ -118,7 +118,7 @@ open side. They stroll about near it for a while, then rest: wolves, hounds and 
 One that wanders off is put back on its spot. At night they sleep the whole night (no strolls) and get up one by one in
 the morning. Each has the game's **E Pet** prompt: a pet turns it to you and settles it for 20 s, and your own beast
 earns a loyalty point from your first pet of each game day (a day starts at each dawn while the world runs, and when it is loaded; the next
-pet that day only makes it happy). **They find things for you** (next version, setting `home_finds`): at each dawn up to
+pet that day only makes it happy). **They find things for you** (1.31.0, setting `home_finds`): at each dawn up to
 four of your beasts at home find something, and each keeps up to three finds until you pet one of your beasts there; that
 pet hands you everything they found. Meat eaters bring meat, fur or bones, berry eaters berries, honey or mushrooms, the
 others twigs, resin or wood: two of a thing per find, three from a happy beast. A note tells you when something waits. They start no fight, but they defend
@@ -315,9 +315,9 @@ there is no button and no talent point to spend. The beast's card names it.
 | Boar, aurochs | Pin | the foe cannot walk for 2.5 s; not a boss |
 | Bears | Sunder | the foe takes 20 % more damage from all beasts for 5 s |
 | Snakes, rat | Venom | the foe is poisoned for 6 s: 60 % of the bite's damage |
-| Frost wolf, snow bear, snow leopard, snow lynx | Frost Breath (next version) | the foe and up to 2 more within 4 m are slowed for 4 s |
-| Crimson snake, cinnamon bear, copper jackal | Fire Breath (next version) | the same reach; they burn for 5 s: 60 % of the bite's damage, shared between them |
-| Golden king snake, albino snake | Poison Breath (next version) | the same reach; poisoned for 6 s: 60 % of the bite's damage, shared between them |
+| Frost wolf, snow bear, snow leopard, snow lynx | Frost Breath (1.31.0) | the foe and up to 2 more within 4 m are slowed for 4 s |
+| Crimson snake, cinnamon bear, copper jackal | Fire Breath (1.31.0) | the same reach; they burn for 5 s: 60 % of the bite's damage, shared between them |
+| Golden king snake, albino snake | Poison Breath (1.31.0) | the same reach; poisoned for 6 s: 60 % of the bite's damage, shared between them |
 
 Pack beasts have none, and players and their beasts are never hit by one. The setting **Beasts use their kind's ability**
 turns them off. The numbers are at the top of `abilities.lua`.
@@ -390,7 +390,7 @@ the map too) until you are near it, or for 3 minutes. It picks the rarest there:
 animals, then the game's; with a kind (`track fox`) only that one. A beast smells 60 m far at loyalty 1 and 10 m more a
 level. 30 seconds between two tries. The setting `track` switches it off.
 
-**Ride (next version, needs Kiln and the Beastmaster Rides mod):** stand within 6 m of a beast that is out and choose
+**Ride (1.31.0, needs Kiln and the Beastmaster Rides mod):** stand within 6 m of a beast that is out and choose
 **Ride** on the wheel, or type `/beastmaster ride [name or number]`. You steer it like a horse: forward and back go
 where it faces, left and right turn it, and Sprint makes it gallop. Hold Sneak for a second to get off, or choose **Get
 off**. Wolves, hounds, boars, sabretooths, bears, aurochs and the big cats carry you from loyalty 3, pack beasts from
@@ -533,7 +533,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster slots` | your active slots and the level that opens the next one |
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
-| `/beastmaster gift <name or number>`, `/beastmaster accept` | offer a beast to the player beside you (within 8 m); it is theirs, with its loyalty, talents and quirks, when they type `/beastmaster accept` within a minute and have room. Not a pack beast, nor one that rests, trains or is at a Breeding Den (next version) |
+| `/beastmaster gift <name or number>`, `/beastmaster accept` | offer a beast to the player beside you (within 8 m); it is theirs, with its loyalty, talents and quirks, when they type `/beastmaster accept` within a minute and have room. Not a pack beast, nor one that rests, trains or is at a Breeding Den (1.31.0) |
 | `/beastmaster release <name or number>` | within 10 m of a stable: let a beast go for good (the same command again within 10 s) |
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |
 | `/beastmaster talent <name or number> <talent>` | within 10 m of a stable: spend a talent point (strength, toughness, swiftness, second wind, ambush, guard, menace or taunt) |
@@ -585,7 +585,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beasts window (at a stable without the prompt) (`stable_key`) | E | a stable has the game's E Open prompt; this key opens the window only at a stable without the prompt (a marked prop with its own E use or no collider, a prompt the game or EMF dropped), under your crosshair within 4 m; elsewhere E does what the game does |
 | Active slot 2, 3, 4 at level (`slot2_level`, `slot3_level`, `slot4_level`) | 10, 20, 30 | 0: that slot never opens |
 | Beasts at home defend the Large Stable (`home_guards`) | on | off: they go inside when a monster comes (1.30.0) |
-| Beasts at home find things for you (`home_finds`) | on | needs a Large Stable (next version) |
+| Beasts at home find things for you (`home_finds`) | on | needs a Large Stable (1.31.0) |
 | Beasts at home live in a Large Stable (`home_beasts`) | on | off: the Large Stable stays empty, like the Stable |
 | One wheel with Necromancer's undead (`shared_wheel`) | on | off: Beastmaster's own wheel |
 | Mana to call a beast (`call_mana_pct`) | 15 % | of your maximum mana; 0 = free |
@@ -627,7 +627,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | All your beasts draw at most (`beasts_share_max_pct`), Of a boss (`boss_share_max_pct`) | 90 %, 35 % | |
 | Rare wild bears, aurochs and snakes (`wild_bears`), About every (`wild_bear_minutes`) | on, 30 min | needs their pack |
 | Our animals in place of the game's wild creatures (`wild_replace_pct`), Rare colour versions of them (`wild_coat_pct`), Rare colours are stronger (`wild_coat_strength`) | 15 %, 4 %, 125 % | needs the wilds pack; 0-50 %, 0-20 %, 100-200 % health and damage (1.21.0) |
-| Alphas among our wild animals (`wild_alpha_pct`) | 10 % | needs the wilds pack; of the animals and colour versions above (next version) |
+| Alphas among our wild animals (`wild_alpha_pct`) | 10 % | needs the wilds pack; of the animals and colour versions above (1.31.0) |
 | Markers over your beasts (`beast_markers`) | off | each player can choose: `/beastmaster markers on\|off` |
 | Stables on the map (`stable_markers`) | off | each player can choose: `/beastmaster stable_markers on\|off` |
 
@@ -705,7 +705,7 @@ Mule Harness to the Workbench. With it installed:
 - The server world has no render models for creatures; on a game you host your own game's world tells a snow
   sabretooth or a mountain goat by its model. A dedicated server cannot: there they get the sabretooth's or the goat's
   animals.
-- **Alphas** (next version): one in ten of the beasts among them (`wild_alpha_pct`) is an alpha: a fifth bigger, with half
+- **Alphas** (1.31.0): one in ten of the beasts among them (`wild_alpha_pct`) is an alpha: a fifth bigger, with half
   as much health and damage again. You are told when one is within 60 m, and Inspect names it. Tamed, it stays that
   much bigger and has one good quirk for sure; in health and damage it is then like others of its kind.
 - **Taming:** the foxes, hyenas, jackals, coloured wolves, bears, panthers, lions, lionesses and lynxes are tamed like any beast
