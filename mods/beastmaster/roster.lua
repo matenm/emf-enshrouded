@@ -20,6 +20,7 @@ local talents = require("talents")
 local nature = require("nature")
 local care = require("care")
 local breeding = require("breeding")
+local cut = require("text").cut
 
 local M = {}
 local R = {}
@@ -113,6 +114,22 @@ function R:remove(account, beast)
 		end
 	end
 	return false
+end
+
+-- `beast` goes from `from`'s collection to `to`'s, stabled, under a name free there.
+function R:hand_over(from, to, beast)
+	if not self:remove(from, beast) then return false end
+	local list = self.by[to] or {}
+	local base, name, n = beast.name, beast.name, 1
+	while taken(list, name) do
+		n = n + 1
+		local tail = " " .. n
+		name = cut(base, 20 - #tail) .. tail
+	end
+	beast.name, beast.active = name, nil
+	list[#list + 1] = beast
+	self.by[to] = list
+	return true
 end
 
 function R:accounts()

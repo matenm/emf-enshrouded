@@ -6727,6 +6727,42 @@ TEST_CASE("home: a new game day (the dawn) lets a beast earn a point from a pet 
     CHECK(b.saved().find("y 0x00000000000000aa 2 Tusk") != std::string::npos);
 }
 
+TEST_CASE("gift: a beast offered to the player beside is theirs, as it is, once they accept") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 1 Fang\ny 0x00000000000000aa 100 Fang\nb 0x00000000000000bb boar 0 0 Fang\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(2);
+    CHECK(b.reply("beastmaster.gift Fang").find("within 8 m") != std::string::npos);  // player 2 stands 30 m away
+    CHECK(b.reply("beastmaster.accept", 2, 0xBB) == "Nobody offers you a beast now.");
+    place(b.r.fake, 2, 3, 10, 0);
+    CHECK(b.reply("beastmaster.gift Fang").rfind("You offer Fang", 0) == 0);
+    CHECK(b.reply("beastmaster.list").find("Fang") != std::string::npos);  // still theirs
+    CHECK(b.reply("beastmaster.accept", 2, 0xBB).rfind("Fang 2 is yours now", 0) == 0);  // the name was taken there
+    CHECK(b.reply("beastmaster.list").find("Fang") == std::string::npos);
+    CHECK(b.reply("beastmaster.accept", 2, 0xBB) == "Nobody offers you a beast now.");
+    b.seconds(2);
+    CHECK(b.saved().find("y 0x00000000000000bb 100 Fang 2") != std::string::npos);
+    CHECK(b.saved().find("b 0x00000000000000aa") == std::string::npos);
+}
+
+TEST_CASE("gift: an offer ends after a minute, when the beast is gone, or when the two part") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa boar 40 0 Tusk\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(2);
+    place(b.r.fake, 2, 3, 10, 0);
+    CHECK(b.reply("beastmaster.gift Tusk").find("rests") != std::string::npos);
+    b.reply("beastmaster.gift Fang");
+    b.seconds(61);
+    CHECK(b.reply("beastmaster.accept", 2, 0xBB) == "Nobody offers you a beast now.");
+    b.reply("beastmaster.gift Fang");
+    place(b.r.fake, 2, 30, 10, 0);
+    CHECK(b.reply("beastmaster.accept", 2, 0xBB).find("within 8 m") != std::string::npos);
+    CHECK(b.reply("beastmaster.list").find("Fang") != std::string::npos);
+}
+
 namespace {
 void find_items(BeastRig& b) {
     b.r.fake.item_names[0x501] = "Food_T1_raw_bad_meat_LeanMeat";

@@ -533,6 +533,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster slots` | your active slots and the level that opens the next one |
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
+| `/beastmaster gift <name or number>`, `/beastmaster accept` | offer a beast to the player beside you (within 8 m); it is theirs, with its loyalty, talents and quirks, when they type `/beastmaster accept` within a minute and have room. Not a pack beast, nor one that rests, trains or is at a Breeding Den (next version) |
 | `/beastmaster release <name or number>` | within 10 m of a stable: let a beast go for good (the same command again within 10 s) |
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |
 | `/beastmaster talent <name or number> <talent>` | within 10 m of a stable: spend a talent point (strength, toughness, swiftness, second wind, ambush, guard, menace or taunt) |

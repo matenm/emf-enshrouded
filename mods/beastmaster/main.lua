@@ -43,6 +43,7 @@ local window                  -- the Beasts window (made below)
 local on_first_stable         -- the world's first stable was found or marked (made below)
 local on_stables_changed      -- the reported stables changed (made below: saved)
 local at_stable_open          -- a player pressed E at a stable's prompt (made below)
+local offered = {}             -- account -> {from, beast, at, giver}: a beast offered to them (reset with each world)
 local release_asked = {}      -- account -> {name, at}: a release by chat asked once (reset with each world)
 local next_hud = 0            -- when the HUD line is written next (reset with each world: the clock may restart)
 local remote                  -- the screens of players who joined, sent to their games (made below)
@@ -329,6 +330,7 @@ emf.on_world_data(function(world, text)
 	window:reset()
 	if remote then remote:reset() end
 	release_asked = {}
+	offered = {}
 	census:reset()
 	pack:reset()
 	riding:reset()
@@ -1296,6 +1298,76 @@ stable_command("release", "<name or number>: let a beast go for good (at a stabl
 		release_asked[account] = { name = b.name, at = t }
 		return string.format("Type the same command again within %d s to let %s go for good.", CHAT_CONFIRM_S, b.name)
 	end)
+
+-- ---- a beast given to another player ----
+local GIVE_M = 8       -- the two players this near each other
+local OFFER_S = 60     -- an offer holds this long
+
+local function apart(world, a, b)
+	local x, y, z = world:position(a)
+	local u, v, w = world:position(b)
+	return x and u and math.sqrt((x - u) ^ 2 + (y - v) ^ 2 + (z - w) ^ 2) or math.huge
+end
+
+-- Why `b` cannot be given away now, or nil.
+local function kept(b)
+	if species.is_carrier(b.species) then return b.name .. " carries your things: a pack beast cannot be given away." end
+	if b.rest > 0 then return b.name .. " rests: give it away when it is well again." end
+	if b.training then return b.name .. " is training: bring it back first." end
+	if breeding:den_of(b) then return b.name .. " is at a Breeding Den: part the pair first, or wait until it has grown up." end
+	return nil
+end
+
+function actions.give(world, player, account, key)
+	if not account then return "Your account is not known yet." end
+	local b = beasts:find(account, key)
+	if not b then return NO_BEAST end
+	local why = kept(b)
+	if why then return why end
+	local to, near_m, to_account
+	for acc, p in pairs(players_now(world)) do
+		local d = acc ~= account and apart(world, player, p) or math.huge
+		if d <= GIVE_M and (not near_m or d < near_m) then to, near_m, to_account = p, d, acc end
+	end
+	if not to then return string.format("Stand within %d m of the player who shall get %s.", GIVE_M, b.name) end
+	offered[to_account] = { from = account, beast = b, at = now(world), giver = player }
+	tell(world, to, string.format("The player beside you offers you %s (%s, loyalty %d): type /beastmaster accept within %d s to take it.",
+		b.name, species.word(b.species), loyalty_of(b), OFFER_S))
+	return string.format("You offer %s to the player beside you: it is theirs when they accept.", b.name)
+end
+
+function actions.accept(world, player, account)
+	if not account then return "Your account is not known yet." end
+	local o = offered[account]
+	offered[account] = nil
+	if not o or now(world) - o.at > OFFER_S then return "Nobody offers you a beast now." end
+	local b, mine = o.beast, false
+	for _, x in ipairs(beasts:list(o.from)) do mine = mine or x == b end
+	if not mine or kept(b) then return "That beast is not to be had any more." end
+	if world:account(o.giver) ~= o.from or apart(world, player, o.giver) > GIVE_M then
+		return string.format("Stand within %d m of the player who offers it.", GIVE_M)
+	end
+	if #beasts:list(account) >= collection_cap(world, player, account, false) then
+		return beasts:stabled() and "Your stable is full." or "Your collection is full."
+	end
+	local was = b.name
+	if b.out then pack:dismiss(world, o.from, b) end
+	home:leave(world, b)
+	beasts:hand_over(o.from, account, b)
+	save()
+	tell(world, o.giver, was .. " has a new owner: they accepted.")
+	return string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it")
+end
+
+command("gift", "<name or number>: offer a beast to the player beside you (they type /beastmaster accept)", function(world, args)
+	local player, account = who(world)
+	emf.reply(actions.give(world, player, account, table.concat(args, " ")))
+end)
+
+command("accept", ": take the beast a player beside you offers", function(world, args)
+	local player, account = who(world)
+	emf.reply(actions.accept(world, player, account))
+end)
 
 -- Treats and armour by chat, anywhere (the card has them at a stable).
 local function care_command(word, help, key_of)
