@@ -935,6 +935,28 @@ TEST_CASE("beastmaster: beasts on assist hold back until their owner hits someth
     CHECK(ordered(b, 1234) == 0u);  // it fell: they hold back again
 }
 
+TEST_CASE("beastmaster: on assist a foe just left (its bleed still ticks) does not pull the beasts back, unless the new one falls") {
+    BeastRig b;
+    wolf_out(b);
+    creature(b, 70, 0, 20, kSkeletonFoe);
+    creature(b, 71, 0, 12, kVukahFoe);
+    armed(b, 1234);
+    b.reply("beastmaster.mode assist");
+    deliver(b.r.fake, "HitEvent", hit_event(1, 70));
+    b.seconds(1);
+    deliver(b.r.fake, "HitEvent", hit_event(1, 71));
+    b.seconds(1);
+    REQUIRE(ordered(b, 1234) == 71u);
+    deliver(b.r.fake, "HitEvent", hit_event(1, 70));
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 71u);
+    b.r.fake.attrs[{71, EMF_ATTR_HEALTH}] = 0;
+    b.seconds(1);
+    deliver(b.r.fake, "HitEvent", hit_event(1, 70));
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 70u);
+}
+
 TEST_CASE("beastmaster: only assist follows the owner's hits; hits on players, allies and oneself never send a beast") {
     BeastRig b;
     wolf_out(b);
@@ -6794,14 +6816,15 @@ TEST_CASE("finds: at a dawn the beasts at home find something; one pet hands ove
     next_dawn(b);
     CHECK(noted(b, "3 of your beasts at home found something"));
     b.seconds(2);
-    CHECK(b.saved().find("q 0x00000000000000aa 1 Fang") != std::string::npos);
+    CHECK(b.saved().find("o 0x00000000000000aa 1 Fang") != std::string::npos);
     pet(b, 2, 1234);  // another player's pet takes nothing
     CHECK(b.r.fake.puts.empty());
     pet(b, 1, 1234);
     CHECK(put_of(b, 0x501) + put_of(b, 0x502) >= 4u);
-    CHECK(noted(b, "Your beasts at home found "));
+    CHECK(noted(b, "Lean Meat"));
+    CHECK_FALSE(noted(b, "meat Lean"));
     b.seconds(2);
-    CHECK(b.saved().find("\nq ") == std::string::npos);
+    CHECK(b.saved().find("\no ") == std::string::npos);
     const size_t puts = b.r.fake.puts.size();
     pet(b, 1, 1234);
     CHECK(b.r.fake.puts.size() == puts);  // once
@@ -6814,7 +6837,7 @@ TEST_CASE("finds: a beast keeps three finds at most, over a reload too; the sett
     home_three(b);
     b.seconds(2);
     for (int i = 0; i < 5; ++i) next_dawn(b);
-    CHECK(b.saved().find("q 0x00000000000000aa 3 Fang") != std::string::npos);
+    CHECK(b.saved().find("o 0x00000000000000aa 3 Fang") != std::string::npos);
 
     BeastRig off({{"home_finds", "0"}});
     with_offers(off.r.api);
@@ -6824,7 +6847,39 @@ TEST_CASE("finds: a beast keeps three finds at most, over a reload too; the sett
     next_dawn(off);
     pet(off, 1, 1234);
     CHECK(off.r.fake.puts.empty());
-    CHECK(off.saved().find("\nq ") == std::string::npos);
+    CHECK(off.saved().find("\no ") == std::string::npos);
+}
+
+TEST_CASE("finds: with nobody to pet at the stable, /beastmaster finds there hands them over; far from it, it says where") {
+    BeastRig b({{"home_beasts", "0"}});
+    find_items(b);
+    three_beasts(b);
+    large_stable(b, 950, 10, 0, 0);
+    b.seconds(32);
+    next_dawn(b);
+    CHECK(noted(b, "/beastmaster finds"));
+    place(b.r.fake, 1, 200, 10, 0);
+    CHECK(b.reply("beastmaster.finds").find("Large Stable") != std::string::npos);
+    CHECK(b.r.fake.puts.empty());
+    place(b.r.fake, 1, 0, 10, 0);
+    CHECK(b.reply("beastmaster.finds").find("found") != std::string::npos);
+    CHECK_FALSE(b.r.fake.puts.empty());
+    const size_t puts = b.r.fake.puts.size();
+    CHECK(b.reply("beastmaster.finds").find("nothing") != std::string::npos);
+    CHECK(b.r.fake.puts.size() == puts);
+}
+
+TEST_CASE("finds: only beasts whose owner is in the world find something; a name like \"2 Socks\" makes no Training Grounds") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 1 2 3 4\nb 0x00000000000000cc wolf 0 0 Lone\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    large_stable(b, 950, 10, 0, 0);
+    b.seconds(32);
+    next_dawn(b);
+    CHECK(b.saved().find("o 0x00000000000000aa 1 1 2 3 4") != std::string::npos);
+    CHECK(b.saved().find("o 0x00000000000000cc") == std::string::npos);
+    CHECK(b.saved().find("\nq ") == std::string::npos);
 }
 
 TEST_CASE("home: another player's pet: the beast turns to them and settles, but earns no point") {

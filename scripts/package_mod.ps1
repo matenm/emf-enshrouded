@@ -53,7 +53,7 @@ foreach ($k in @($Kiln | ForEach-Object { $_ -split "," })) {
     if (-not (Test-Path -LiteralPath $km -PathType Leaf)) { throw "-Kiln: $k has no kiln.mod.json (name the built mod's folder)" }
     $kj = Get-Content -Raw -Encoding UTF8 -LiteralPath $km | ConvertFrom-Json
     if ("$($kj.id)" -notmatch '^[a-z0-9][a-z0-9._-]{0,63}$') { throw "-Kiln: $km has no usable id" }
-    $kilnMods += [pscustomobject]@{ Dir = (Get-Item -LiteralPath $k).FullName; Id = "$($kj.id)"; Name = "$($kj.name)"; Version = "$($kj.version)" }
+    $kilnMods += [pscustomobject]@{ Dir = (Get-Item -LiteralPath $k).FullName; Id = "$($kj.id)"; Name = "$($kj.name)"; Version = "$($kj.version)"; About = "$($kj.description)".Trim().TrimEnd(".") }
 }
 
 $name = (($title -replace '[^A-Za-z0-9]+', '-').Trim('-')) + "-$version"
@@ -86,15 +86,17 @@ try {
         $dest = Join-Path $root "kiln\mods\$($k.Id)"
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
         Get-ChildItem -LiteralPath $k.Dir -File | Where-Object { $_.Extension -ne ".pdb" } | Copy-Item -Destination $dest
-        $lines += "- $($k.Name) $($k.Version) (kiln\mods\$($k.Id)): draws $title's window in the game's look; $title works without it"
+        $about = if ($k.About) { $k.About } else { "a mod for Kiln that goes with it" }
+        $lines += "- $($k.Name) $($k.Version) (kiln\mods\$($k.Id)): $about. $title works without it"
     }
     $parts = if ($found.Count -eq 1) { "$title and its creature pack" } elseif ($found) { "$title and its $($found.Count) creature packs" } else { $title }
-    $shown = if ($found) { "$($found.Count + 1) entries appear: $parts." } else { "$title appears as one entry." }
+    if ($kilnMods) { $parts += ", and " + (@($kilnMods | ForEach-Object { $_.Name }) -join ", ") }
+    $shown = if ($found -or $kilnMods) { "$($found.Count + $kilnMods.Count + 1) entries appear: $parts." } else { "$title appears as one entry." }
     $lines += @("", "Install with Kiln:",
                 "- From kiln.nexus: press ""Install with Kiln"" on $title's page. The Kiln Launcher opens and adds $parts.",
                 "- From this zip: in the Kiln Launcher, on the Play page, press ""Add mods"" and pick the zip (do not unpack",
                 "  it), or drop the zip on the launcher window. $shown",
-                "Leave $(if ($found) { 'them' } else { 'it' }) switched on and press Play.")
+                "Leave $(if ($found -or $kilnMods) { 'them' } else { 'it' }) switched on and press Play.")
     if ($found) { $lines += "Every player in a world that uses these creatures needs the same packs: the simplest way is that everyone installs the same version." }
     $lines += @("", "Settings: Kiln's menu in the game (Settings, $title) or the launcher.",
                 "Update: install the new version the same way.",

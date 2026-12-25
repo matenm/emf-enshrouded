@@ -120,7 +120,7 @@ the morning. Each has the game's **E Pet** prompt: a pet turns it to you and set
 earns a loyalty point from your first pet of each game day (a day starts at each dawn while the world runs, and when it is loaded; the next
 pet that day only makes it happy). **They find things for you** (1.31.0, setting `home_finds`): at each dawn up to
 four of your beasts at home find something, and each keeps up to three finds until you pet one of your beasts there; that
-pet hands you everything they found. Meat eaters bring meat, fur or bones, berry eaters berries, honey or mushrooms, the
+pet hands you everything they found (so does `/beastmaster finds` near the stable, when none of yours has room in it). Meat eaters bring meat, fur or bones, berry eaters berries, honey or mushrooms, the
 others twigs, resin or wood: two of a thing per find, three from a happy beast. A note tells you when something waits. They start no fight, but they defend
 their stable (1.30.0): when a monster hits one of them, or a player within 20 m of the stable, they go at it, then at the
 next one within 25 m, until none is left or 20 s pass without a hit. You get no loyalty from it. When a boss
@@ -533,6 +533,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster slots` | your active slots and the level that opens the next one |
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
+| `/beastmaster finds` | near a Large Stable: take what your beasts at home found (1.31.0) |
 | `/beastmaster gift <name or number>`, `/beastmaster accept` | offer a beast to the player beside you (within 8 m); it is theirs, with its loyalty, talents and quirks, when they type `/beastmaster accept` within a minute and have room. Not a pack beast, nor one that rests, trains or is at a Breeding Den (1.31.0) |
 | `/beastmaster release <name or number>` | within 10 m of a stable: let a beast go for good (the same command again within 10 s) |
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |

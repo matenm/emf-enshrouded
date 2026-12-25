@@ -55,6 +55,7 @@ local REFUSALS = 3      -- a pack beast's call-back refused this many checks in 
 -- creatures guard. Seen in game (2026-12-23): a beast told to guard a Base_Door_Collision walked back to where it was
 -- called, its AI's home; so the post is written as its home too (homeZonePosition), as a finished move order does.
 M.POST_MARK = "6d71f70d-602c-4d55-9de2-73e5b84133b5"
+local ASSIST_LEFT_S = 8  -- on assist: how long the foe the player left does not call the beasts back
 local HURT_S = 10        -- a beast told to Stay or on assist fights back this long after something hit it
 local STAY_M = 12        -- a beast told to Stay is sent back to its spot from this far
 local LIE_M = 4          -- and held still (the game's Sleep state) within this of it
@@ -133,6 +134,7 @@ function P:reset()
 	self.refused = {}    -- beast -> checks in a row the game refused to bring it back
 	self.sent = {}       -- entity id -> until when Attack's order holds (a passive beast fights it until then)
 	self.orders = {}     -- entity id -> the creature Attack sent it at (written as its pick until the order ends)
+	self.assists = {}    -- account -> {target, left, left_until}: what it hit last, and the foe before that (P:assist)
 	self.hunts = {}      -- entity id -> true while its order is aggressive mode's hunt (not the player's Attack)
 	self.gone = {}       -- entity id -> {account, beast, until_s}: a beast whose creature the game removed lately
 	self.stamp = {}      -- entity id -> the SpawnTime first read from our creature (the game gives ids out again)
@@ -696,10 +698,11 @@ function P:end_order(world, id)
 	if a and not a.allowTargetSwitches then a.allowTargetSwitches = true end
 end
 
--- Whether a beast of `account` has an order to fight now.
+-- Whether a beast of `account` has an order to fight now (one on Guard has orders of its own: not counted).
 function P:any_order(account)
 	for id in pairs(self.orders) do
-		if self.ids[id] and self.ids[id].account == account then return true end
+		local e = self.ids[id]
+		if e and e.account == account and not (e.beast and self.posts[e.beast]) then return true end
 	end
 	return false
 end
@@ -709,9 +712,16 @@ end
 function P:assist(world, source, target)
 	if not source or source == 0 or source == target or self.ids[target] or self.credited[target] then return end
 	local account = world:get("PlayerState", source) and world:account(source)
-	if account and self.env.mode and self.env.mode(account) == "assist" and M.fightable(world, target) then
-		self:attack(world, account, target)
+	if not (account and self.env.mode and self.env.mode(account) == "assist" and M.fightable(world, target)) then return end
+	-- a foe the player left for another a moment ago does not call them back while that one stands (a bleed or a burn on
+	-- it goes on hitting in the player's name)
+	local now, a = self.env.now(world), self.assists[account]
+	if a and a.target ~= target then
+		if a.left == target and now < a.left_until and M.fightable(world, a.target) then return end
+		a = { target = target, left = a.target, left_until = now + ASSIST_LEFT_S }
 	end
+	self.assists[account] = a or { target = target }
+	self:attack(world, account, target)
 end
 
 -- beastmaster.attack: every beast of `account` that is out goes for `target` at once, for SENT_S or until it dies.

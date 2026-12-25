@@ -7,7 +7,7 @@
 --   t <account> <talent:points,...> <name> (a beast's talent points spent: "strength:2,guard:1", talents.lua)
 --   g <account> <fraction> <x,y,z> <name>  (a beast in training at the Training Grounds at x,y,z, with the fraction of
 --                                           a loyalty point it has earned there: training.lua)
---   q <account> <finds> <name>  (what it found at home and nobody took yet: finds.lua)
+--   o <account> <finds> <name>  (what it found at home and nobody took yet: finds.lua)
 --   l <account> <name>  (it was an alpha in the wild: replace.lua)
 --   n <account> <nature> <quirks,...|-> <retrained> <name>  (its nature, quirks and when it was retrained: nature.lua)
 --   h <account> <happy s> <armour tier> <share left> <name>  (treats and armour: care.lua)
@@ -161,7 +161,7 @@ function R:serialize()
 			if character then lines[#lines + 1] = string.format("n %s %s %s", account, character, b.name) end
 			local cared = care.format(b)
 			if cared then lines[#lines + 1] = string.format("h %s %s %s", account, cared, b.name) end
-			if (b.found or 0) > 0 then lines[#lines + 1] = string.format("q %s %d %s", account, b.found, b.name) end
+			if (b.found or 0) > 0 then lines[#lines + 1] = string.format("o %s %d %s", account, b.found, b.name) end
 			if b.alpha then lines[#lines + 1] = string.format("l %s %s", account, b.name) end
 			if b.young then lines[#lines + 1] = string.format("w %s %.2f %s %s", account, b.young, b.den or "-", b.name) end
 			if b.tired then lines[#lines + 1] = string.format("j %s %.2f %s", account, b.tired, b.name) end
@@ -186,7 +186,7 @@ function M.parse(text)
 	local loyal = {}  -- y lines, applied once every beast is read
 	local active = {}  -- a lines, the same
 	local alphas = {}  -- l lines, the same
-	local found = {}   -- q lines, the same
+	local found = {}   -- o lines, the same
 	local spent = {}   -- t lines, the same
 	local trains = {}  -- g lines, the same
 	local natures = {}  -- n lines, the same
@@ -197,7 +197,7 @@ function M.parse(text)
 		if y_account then loyal[#loyal + 1] = { y_account, tonumber(points), y_name } end
 		local a_account, a_name = line:match("^a (%S+) (.+)$")
 		if a_account then active[#active + 1] = { a_account, a_name } end
-		local q_account, q_n, q_name = line:match("^q (%S+) (%d+) (.+)$")
+		local q_account, q_n, q_name = line:match("^o (%S+) (%d+) (.+)$")
 		if q_account then found[#found + 1] = { q_account, tonumber(q_n), q_name } end
 		local l_account, l_name = line:match("^l (%S+) (.+)$")
 		if l_account then alphas[#alphas + 1] = { l_account, l_name } end

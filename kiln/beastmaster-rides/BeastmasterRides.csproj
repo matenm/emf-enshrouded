@@ -4,7 +4,7 @@
     <KilnModName>Beastmaster Rides</KilnModName>
     <Description>Lets players ride their Beastmaster beasts. Beastmaster itself decides which beasts can be ridden.</Description>
     <Authors>EMF contributors</Authors>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <KilnSide>both</KilnSide>
     <KilnClients>mod</KilnClients>
     <KilnBoot>true</KilnBoot>

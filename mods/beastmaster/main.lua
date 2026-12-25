@@ -172,6 +172,12 @@ local finds = finds_mod.new({ setting = setting, tell = tell, save = function() 
 	at_home = function(b)
 		return not (b.out or b.young or b.training or b.rest > 0 or breeding:den_of(b))
 	end,
+	shown = function(account)
+		for _, e in pairs(home.at) do
+			if e.account == account then return true end
+		end
+		return false
+	end,
 	bait = function(sp) return taming:bait(sp) end })
 
 home = home_mod.new({
@@ -1362,6 +1368,11 @@ end
 command("gift", "<name or number>: offer a beast to the player beside you (they type /beastmaster accept)", function(world, args)
 	local player, account = who(world)
 	emf.reply(actions.give(world, player, account, table.concat(args, " ")))
+end)
+
+command("finds", ": take what your beasts at home found (at a Large Stable)", function(world, args)
+	local player, account = who(world)
+	emf.reply(account and finds:ask(world, player, account) or "Your account is not known yet.")
 end)
 
 command("accept", ": take the beast a player beside you offers", function(world, args)

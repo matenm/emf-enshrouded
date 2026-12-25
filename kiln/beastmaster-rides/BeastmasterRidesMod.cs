@@ -20,7 +20,8 @@ public sealed class BeastmasterRidesMod : Mod
     private const double StrikeRestSeconds = 2.5;
     private const string BackSlot = "Chest";   // every four-legged body of the game has it
     private const double StillSeconds = 1;     // the beast stood this long: its chest is where it is at rest
-    private const float RestOff = 0.05f;       // m
+    private const double LookAgainSeconds = 0.25;  // two readings this far apart that agree are the chest at rest
+    private const double GiveUpSeconds = 4;    // standing, but its chest never still: the seat stays as it is
     private const int BodyWaitTicks = 180;  // a beast just called needs a few steps before it can carry anyone
 
     // The game's own loop of a player sitting on a chair (Sit_Chair_Loop).
@@ -44,8 +45,9 @@ public sealed class BeastmasterRidesMod : Mod
         internal Guid? Strike;
         internal double StrikeRest;
         internal bool JumpHeld;
-        internal Vector3? Rest;   // where the chest was at rest, as the seat has it
-        internal double Still;
+        internal AttachmentOffset? Rest;   // where the chest was at rest, as the seat has it
+        internal AttachmentOffset? Seen;
+        internal double Still, NextLook;
         internal WorldPosition? At;
     }
 
@@ -159,7 +161,7 @@ public sealed class BeastmasterRidesMod : Mod
         if (RideSeats.SlotPlace(body, BackSlot) is { } rest)
         {
             seat = seat with { Slot = new RideSlot(BackSlot) { Rest = rest } };
-            ride.Rest = rest.Position;
+            ride.Rest = rest;
         }
         var asked = RideSeats.Board(seat, ride.Rider);
         if (asked.Status != RideStatus.Refused) ride.Id = asked.Id;
@@ -167,20 +169,36 @@ public sealed class BeastmasterRidesMod : Mod
     }
 
     // The chest's place at rest was read when the rider climbed on; the beast may have been getting up then, and the rider
-    // would sit too high or too low for the whole ride. Read again each time it has stood still.
+    // would sit too high, too low or tilted for the whole ride. Read again each time it has stood still: two readings that
+    // agree (one that turns on the spot or looks about moves its chest).
     private static void KeepRest(uint entity, Ride ride, double seconds)
     {
         var at = World.Position(new EntityId(entity));
         var moved = at is not { } a || ride.At is not { } b || Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Math.Abs(a.Z - b.Z) > 0.005;
         ride.At = at;
-        var before = ride.Still;
-        ride.Still = moved || ride.StrikeRest > 0 ? 0 : before + seconds;
-        if (before >= StillSeconds || ride.Still < StillSeconds) return;
+        if (moved || ride.StrikeRest > 0)
+        {
+            ride.Still = 0;
+            ride.NextLook = StillSeconds;
+            ride.Seen = null;
+            return;
+        }
+        ride.Still += seconds;
+        if (ride.Still < ride.NextLook || ride.Still > GiveUpSeconds) return;
+        ride.NextLook = ride.Still + LookAgainSeconds;
         if (Attachments.Capture(ride.Body) is not { } body || RideSeats.SlotPlace(body, BackSlot) is not { } rest) return;
-        if (ride.Rest is { } old && Vector3.Distance(old, rest.Position) < RestOff) return;
+        var agree = ride.Seen is { } seen && Same(seen, rest, 0.01f, 1.5f);
+        ride.Seen = rest;
+        if (!agree) return;
+        ride.NextLook = double.MaxValue;  // until it has moved
+        if (ride.Rest is { } old && Same(old, rest, 0.05f, 4f)) return;
         if (RideSeats.SetSlot(ride.Id, new RideSlot(BackSlot) { Rest = rest }, TimeSpan.FromSeconds(0.3)).Reason == RideReason.None)
-            ride.Rest = rest.Position;
+            ride.Rest = rest;
     }
+
+    private static bool Same(AttachmentOffset a, AttachmentOffset b, float metres, float degrees) =>
+        Vector3.Distance(a.Position, b.Position) < metres
+        && Math.Abs(Quaternion.Dot(Quaternion.Normalize(a.Orientation), Quaternion.Normalize(b.Orientation))) > MathF.Cos(degrees * MathF.PI / 360);
 
     private void GetOff(uint entity, Ride ride)
     {
