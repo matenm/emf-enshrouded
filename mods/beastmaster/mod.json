@@ -145,7 +145,7 @@
     {"key": "wild_replace_pct", "type": "slider", "min": 0, "max": 50, "step": 1, "default": 15, "label": "Our animals in place of the game's wild creatures (%; needs the wilds pack)", "live": true, "group": "World"},
     {"key": "wild_coat_pct", "type": "slider", "min": 0, "max": 20, "step": 1, "default": 4, "label": "Rare colour versions of them (%)", "live": true, "group": "World"},
     {"key": "wild_alpha_pct", "type": "slider", "min": 0, "max": 100, "step": 1, "default": 10, "label": "Alphas among our wild animals (%): bigger, tougher, a good quirk", "live": true, "group": "World"},
-    {"key": "wild_legend_pct", "type": "slider", "min": 0, "max": 100, "step": 1, "default": 1, "label": "Legends among our wild animals (%): rare, named, won over with food", "live": true, "group": "World"},
+    {"key": "wild_legend_pct", "type": "slider", "min": 0, "max": 100, "step": 1, "default": 3, "label": "Legends among our wild animals (%): rare, named, won over with food", "live": true, "group": "World"},
     {"key": "wild_coat_strength", "type": "slider", "min": 100, "max": 200, "step": 5, "default": 125, "label": "Rare colours are stronger (% health and damage)", "live": true, "group": "World"}
   ]
 }
