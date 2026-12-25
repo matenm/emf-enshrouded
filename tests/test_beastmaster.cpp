@@ -6437,6 +6437,8 @@ TEST_CASE("beastmaster: after a reload of the script the body a beast had is tak
     component<ecs::SpawnTime>(b.r.fake, 1234).spawnTime.value = kSpawnNs;
     b.seconds(3);
     creature(b, 1300, 3, 0, kPlayerAlly);  // no beast's graph: a villager
+    b.beast(1301, kWolfGraph, 28, 0, kPlayerAlly, 100, 100);  // a wolf of another mod that guards player 2
+    component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 1301).guardEntityId.id = 2;
     auto g = guid_bytes(kWolfGraph);
     g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
     b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, 1234}] = g;
@@ -6445,6 +6447,7 @@ TEST_CASE("beastmaster: after a reload of the script the body a beast had is tak
     b.seconds(10);
     CHECK(destroyed(b, 1234));
     CHECK_FALSE(destroyed(b, 1300));
+    CHECK_FALSE(destroyed(b, 1301));
     CHECK(b.r.fake.spawns.size() == 2);
 }
 
@@ -6923,7 +6926,7 @@ TEST_CASE("notes: a message shows in the box over the beasts' line, wrapped, for
     b.beast(500, kWolfGraph, 10, 0, kWildBeast, 100, 100);
     b.seconds(4);
     CHECK(box(b) == "The wolf near you can be yours. Beat it below 25 % health and\n"
-                           "choose Tame on the beast wheel (F3), or choose Feed three\ntimes with Lean Meat in your bag.");
+                           "choose Tame on the beast wheel (F3), or choose Feed 3 times\nwith Lean Meat in your bag.");
     CHECK_FALSE(b.noted("can be yours"));
     b.seconds(6);
     CHECK(box(b) != "");
@@ -6957,29 +6960,64 @@ TEST_CASE("tips: a player with no beast near one that can be tamed hears once ho
     place(b.r.fake, 500, 10, 10, 0);
     b.seconds(8);
     CHECK(noted(b, "The wolf near you can be yours. Beat it below 25 % health and choose Tame on the beast wheel (F3), or "
-                   "choose Feed three times with Lean Meat in your bag."));
-    CHECK(b.saved().find("i 0x00000000000000aa w") != std::string::npos);
+                   "choose Feed 3 times with Lean Meat in your bag."));
+    CHECK(b.saved().find("i 0x00000000000000aa nw") != std::string::npos);
     b.r.fake.notes.clear();
     b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
     b.seconds(60);
     CHECK_FALSE(noted(b, "can be yours"));
 }
 
-TEST_CASE("tips: a first beast brings a tip 30 s later, a second beast none; a player who had one before hears none") {
+TEST_CASE("tips: a first beast brings a tip once it was out 30 s, a second beast none; a player who had one before hears none") {
     BeastRig b({{"tips", "1"}});
     b.seconds(8);
     b.reply("beastmaster.give wolf");
+    b.seconds(40);
+    CHECK_FALSE(noted(b, "follows you and fights for you"));  // at home it follows nobody
+    b.spawnable(2);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
     b.seconds(20);
     CHECK_FALSE(noted(b, "follows you and fights for you"));
     b.seconds(20);
     CHECK(noted(b, "Wolf follows you and fights for you. Hold the beast wheel (F3) to call it, send it home or choose how it "
                    "fights. At a stable you give it talents."));
+    b.r.fake.notes.clear();
+    b.reply("beastmaster.give wolf");
+    b.seconds(80);
+    CHECK_FALSE(noted(b, "follows you and fights for you"));
     BeastRig c({{"tips", "1"}});
     write(c.data, "b 0x00000000000000aa wolf 0 0 Fang\n");
     c.r.fake.session = 2;
     fire_load(1);
     c.seconds(90);
     CHECK_FALSE(noted(c, "follows you and fights for you"));
+}
+
+TEST_CASE("tips: a pack beast is no first beast: the taming tip still comes, and it is not said to fight") {
+    BeastRig b({{"tips", "1"}});
+    write(b.data, "b 0x00000000000000aa packllama 0 1 Lily\ni 0x00000000000000aa n\n");
+    b.spawnable(1);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(70);
+    CHECK_FALSE(noted(b, "fights for you"));
+    b.beast(500, kWolfGraph, 10, 0, kWildBeast, 100, 100);
+    b.seconds(8);
+    CHECK(noted(b, "The wolf near you can be yours."));
+}
+
+TEST_CASE("tips: the first beast's tip comes after a reload of the script too; the taming tip names the feeds the world asks for") {
+    BeastRig b({{"tips", "1"}, {"feed_count", "5"}});
+    b.beast(500, kWolfGraph, 10, 0, kWildBeast, 100, 100);
+    b.seconds(8);
+    CHECK(noted(b, "choose Feed 5 times with"));
+    b.reply("beastmaster.give wolf");
+    b.spawnable(2);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    b.seconds(5);
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+    b.seconds(60);
+    CHECK(noted(b, "Wolf follows you and fights for you."));
 }
 
 TEST_CASE("tips: with the setting off nobody hears any") {
@@ -7651,6 +7689,17 @@ TEST_CASE("beastmaster net: the line goes away on a joined player's game when th
     b.r.fake.net_peer_version = 0;  // another server, or it left
     client_steps(b, 60);
     CHECK(b.hud("out") == "");
+}
+
+TEST_CASE("beastmaster net: a server's note shows in the box on a joined player's game and goes when its time is up") {
+    BeastRig b({{"notes_at", "box"}}, true);
+    b.r.fake.net_peer_version = 1;
+    client_steps(b, 181);
+    from_server(b, R"({"t":"note","text":"Grey reached loyalty 3: a talent point to spend at a stable."})");
+    client_steps(b, 60);
+    CHECK(box(b) == "Grey reached loyalty 3: a talent point to spend at a stable.");
+    client_steps(b, 60 * 7);
+    CHECK(box(b) == "");
 }
 
 TEST_CASE("beastmaster: beastmaster.as runs a player's word as that player from the console; from the chat it is refused") {

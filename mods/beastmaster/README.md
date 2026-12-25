@@ -608,7 +608,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beast damage (`beast_damage`) | 125 % | the same for the damage they deal (1.20.0; before: 100 %) |
 | Beasts have a nature and quirks (`natures`) | on | off: they change nothing and are not shown; what a beast has is kept (1.27.0) |
 | Messages (`notes_at`) | box | where Beastmaster's messages show: `box`, over the beasts' line at the bottom left, wrapped and there for 5 to 14 s by their length; or `top`, one line at the top of the screen for a few seconds |
-| Tips for new players (`tips`) | on | three short notes, each told once to a player in a world: how to tame, when they have no beast and one is within 25 m; what to do with it, 30 s after their first; and that a beast lets them ride it, the first time one does |
+| Tips for new players (`tips`) | on | three short notes, each told once to a player in a world: how to tame, when they have no beast and one is within 25 m; what to do with it, when their first was out 30 s; and that a beast lets them ride it, the first time one does |
 | Show effects for bleeding, poison and a beast's joy (`effects`) | on | the game's own effects: blood and poison at each hit of a wound, a glow on a beast you tame, treat, or pet for its point, and at a new loyalty (1.31.0) |
 | Beasts use their kind's ability (`abilities`) | on | off: none of it, and it is not shown (1.29.0) |
 | Beasts can be happy (`happiness`) | on | off: no treats, nothing of it is shown (1.28.0) |
