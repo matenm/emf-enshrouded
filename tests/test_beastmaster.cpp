@@ -1928,6 +1928,63 @@ TEST_CASE("stable: two wolves can be out with two slots; one slot allows one bea
     CHECK(one.r.fake.spawns.size() == 1);
 }
 
+TEST_CASE("journal: it counts every kind a player has had once, also from an older save, and keeps it when the beast is gone") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa packllama 0 0 Lily\n");  // no u line
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    std::string j = b.reply("beastmaster.journal");
+    CAPTURE(j);
+    CHECK(j.find("Your journal: 1 of ") == 0);  // the pack llama is no kind of it
+    CHECK(j.find("\nWolf 1/") != std::string::npos);
+    CHECK(j.find("Not yet: ") != std::string::npos);
+    b.reply("beastmaster.give white_wolf");
+    b.reply("beastmaster.give white_wolf");
+    at_stable(b);
+    b.seconds(1);
+    b.reply("beastmaster.release Fang");
+    CHECK(b.reply("beastmaster.release Fang") == "Fang is gone: you let it go.");
+    b.seconds(2);
+    CHECK(b.reply("beastmaster.list").find("Fang") == std::string::npos);
+    CHECK(b.saved().find("u 0x00000000000000aa packllama,white_wolf,wolf") != std::string::npos);
+    CHECK(b.reply("beastmaster.journal").find("Your journal: 2 of ") == 0);
+    const std::string saved = b.saved();
+    BeastRig c;
+    write(c.data, saved);
+    c.r.fake.session = 2;
+    fire_load(1);
+    c.seconds(1);
+    CHECK(c.reply("beastmaster.journal").find("Your journal: 2 of ") == 0);
+    CHECK(c.reply("beastmaster.journal", 2, 0xBB).find("Your journal: 0 of ") == 0);  // each player their own
+}
+
+TEST_CASE("journal: a family's page lists its coats, had or not, and says which are only born") {
+    BeastRig b;
+    b.reply("beastmaster.give wolf");
+    const std::string page = b.reply("beastmaster.journal wolf");
+    CAPTURE(page);
+    CHECK(page.find("Wolf 1/") == 0);
+    CHECK(page.find("\n[x] Wolf") != std::string::npos);
+    CHECK(page.find("\n[ ] White wolf") != std::string::npos);
+    CHECK(page.find("\n[ ] Frost wolf (only born at a Breeding Den)") != std::string::npos);
+    CHECK(b.reply("beastmaster.journal white wolf") == page);  // any of its coats
+    CHECK(b.reply("beastmaster.journal unicorn") == "No kind of beast is called unicorn.");
+}
+
+TEST_CASE("journal: a beast of a new kind says so when it is tamed or given; a second one of the kind does not") {
+    BeastRig b;
+    place(b.r.fake, 2, 3, 10, 0);
+    b.reply("beastmaster.give wolf");
+    b.reply("beastmaster.gift Wolf");
+    CHECK(b.reply("beastmaster.accept", 2, 0xBB).find("New in your journal: 1 of ") != std::string::npos);
+    b.reply("beastmaster.give wolf");
+    b.reply("beastmaster.gift Wolf");
+    const std::string second = b.reply("beastmaster.accept", 2, 0xBB);
+    CHECK(second.find("is yours now") != std::string::npos);
+    CHECK(second.find("journal") == std::string::npos);
+}
+
 TEST_CASE("call all: as many beasts as there are free slots come at once; the resting and the pack beast stay home") {
     BeastRig b;  // level 10: two slots
     write(b.data, "b 0x00000000000000aa packllama 0 0 Lily\nb 0x00000000000000aa wolf 40 0 Fang\n"
@@ -9057,6 +9114,7 @@ TEST_CASE("wilds alpha: tamed it keeps its size, has a good quirk for sure, is n
     REQUIRE(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
     b.seconds(4);
     CHECK(b.noted("You tamed an alpha fox: Fox"));
+    CHECK(b.noted("New in your journal: 1 of "));
     CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(2.0 * 1.25 * 1.25).epsilon(0.11));  // its role; a nature may add 10 %
     b.seconds(2);
     const std::string saved = b.saved();
@@ -10746,6 +10804,7 @@ TEST_CASE("breeding: six treats, 24 game hours, then a young one that grows for 
     CHECK_FALSE(says(b.saved(), "wolf 0 0 Wolf"));
     b.hours(4);
     CHECK(b.noted("Rex and Luna the Grey have a young one: Wolf"));
+    CHECK_FALSE(b.noted("New in your journal"));  // a wolf of wolves
     const std::string s = b.saved();
     CAPTURE(s);
     CHECK(says(s, std::string("w ") + kAcc + " 48.00 10.0,10.0,0.0 Wolf"));

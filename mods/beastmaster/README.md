@@ -532,6 +532,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Command | What |
 |---|---|
 | `/beastmaster list` | your beasts and their loyalty: "1. Wolf - wolf, loyalty 3, out, active", "2. Bear - bear, loyalty 1, rests 0:40" (", active" once your world has a stable) |
+| `/beastmaster journal [kind]` | the kinds of beast you have had, by family; with a kind (`journal wolf`) all its coats, and which are only born |
 | `/beastmaster slots` | your active slots and the level that opens the next one |
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |

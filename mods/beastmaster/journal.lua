@@ -1,0 +1,84 @@
+-- The journal: every kind of beast a player has had once, each coat a kind of its own; pack beasts are not in it. It
+-- keeps a kind when the beast is gone. Kept with the world in the roster's u lines ("u <account> <kind,...>"); a beast
+-- of a save without one counts when the save is read (roster.lua).
+local species = require("species")
+local breeding = require("breeding")
+
+local M = {}
+
+-- The kinds by family, in the order of species.lua's list: { {id, name, kinds = {species, ...}}, ... }, and their number.
+local families, total
+local function all()
+	if families then return families, total end
+	local by = {}
+	families, total = {}, 0
+	for _, sp in ipairs(species.list) do
+		if not sp.carrier then
+			local id = breeding.family(sp.id)
+			if not by[id] then
+				by[id] = { id = id, name = species.by_id(id).name, kinds = {} }
+				families[#families + 1] = by[id]
+			end
+			local kinds = by[id].kinds
+			kinds[#kinds + 1] = sp
+			total = total + 1
+		end
+	end
+	return families, total
+end
+
+local function had_of(f, had)
+	local names = {}
+	for _, sp in ipairs(f.kinds) do
+		if had[sp.id] then names[#names + 1] = sp.name end
+	end
+	return names
+end
+
+local function count(had)
+	local n = 0
+	for _, f in ipairs((all())) do n = n + #had_of(f, had) end
+	return n, total
+end
+
+-- " New in your journal: 7 of 50 kinds (/beastmaster journal)." when `new`, else "".
+function M.news(had, new)
+	if not new then return "" end
+	return string.format(" New in your journal: %d of %d kinds (/beastmaster journal).", count(had))
+end
+
+-- The whole journal of a player who has had `had` (kind -> true).
+function M.text(had)
+	local lines = { string.format("Your journal: %d of %d kinds. /beastmaster journal <kind> shows its coats.", count(had)) }
+	local missing = {}
+	for _, f in ipairs((all())) do
+		local names = had_of(f, had)
+		if #names > 0 then
+			lines[#lines + 1] = string.format("%s %d/%d: %s", f.name, #names, #f.kinds, table.concat(names, ", "))
+		else
+			missing[#missing + 1] = f.name
+		end
+	end
+	if #missing > 0 then lines[#lines + 1] = "Not yet: " .. table.concat(missing, ", ") end
+	return table.concat(lines, "\n")
+end
+
+-- The page of the family that a kind called `word` (its name or id, any case) belongs to.
+function M.page(had, word)
+	local w = word:lower()
+	for _, f in ipairs((all())) do
+		for _, sp in ipairs(f.kinds) do
+			if sp.id == w or sp.name:lower() == w then
+				local lines = { string.format("%s %d/%d", f.name, #had_of(f, had), #f.kinds) }
+				for _, k in ipairs(f.kinds) do
+					lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. k.name ..
+						(k.bred and " (only born at a Breeding Den)" or "")
+				end
+				return table.concat(lines, "\n")
+			end
+		end
+	end
+	return "No kind of beast is called " .. word .. "."
+end
+
+return M

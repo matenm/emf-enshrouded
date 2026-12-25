@@ -20,6 +20,7 @@ local effects_mod = require("effects")
 local training_mod = require("training")
 local grounds_mod = require("grounds")
 local breeding_mod = require("breeding")
+local journal = require("journal")
 local window_mod = require("beasts_window")
 local nature = require("nature")
 local care = require("care")
@@ -71,6 +72,11 @@ end
 
 local function now(world)
 	return world:tick() / 60
+end
+
+-- What a message about a new beast ends with when it is the first of its kind its owner has.
+local function news(account, b)
+	return journal.news(beasts:kinds(account), b.first)
 end
 
 -- the players and creatures of the server world, found a slice of entities per step (census.lua)
@@ -271,6 +277,7 @@ breeding = breeding_mod.new({
 	setting = setting,
 	beasts = function() return beasts end,
 	dens = function() return stables:dens() end,
+	news = news,
 	present = function() return pack.present end,
 	place_free = function(world, account, player) return stable_do.place_free(world, account, player) end,
 	pay = function(world, player, account, b, count, done, failed)
@@ -699,6 +706,13 @@ command("list", ": your beasts", function(world, args)
 	emf.reply(table.concat(lines, "\n"))
 end)
 
+command("journal", "[kind]: the kinds of beast you have had; with a kind (journal wolf), all its coats", function(world, args)
+	local _, account = who(world)
+	if not account then emf.reply("Your account is not known yet.") return end
+	local had, word = beasts:kinds(account), table.concat(args, " ")
+	emf.reply(word == "" and journal.text(had) or journal.page(had, word))
+end)
+
 emf.command("species", "<animation graph guid> <faction number> [scale]: which beast a creature is (for modders)",
 	function(world, args)
 		local s = species.of(args[1], tonumber(args[2] or ""), tonumber(args[3] or ""))
@@ -745,7 +759,7 @@ taming = tame_mod.new({
 		end
 		if character then said = said:gsub("%.$", "") .. ". It is " .. character .. "." end
 		save()
-		tell(world, player, said)
+		tell(world, player, said .. news(account, b))
 	end,
 })
 
@@ -1438,7 +1452,7 @@ function actions.accept(world, player, account)
 	beasts:hand_over(o.from, account, b)
 	save()
 	tell(world, o.giver, was .. " has a new owner: they accepted.")
-	return string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it")
+	return string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it") .. news(account, b)
 end
 
 command("gift", "<name or number>: offer a beast to the player beside you (they type /beastmaster accept)", function(world, args)

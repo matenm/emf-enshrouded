@@ -15,6 +15,7 @@
 --   j <account> <game hours> <name>       (it rests from pairing)
 --   f <account> <tree> <name>             (its parents: breeding.lua's format_tree)
 --   p <account> <t|b> <account> <name>    (tamed or bred, and by whom: a gift keeps it)
+--   u <account> <kind,...>                (the kinds of beast they have had: journal.lua)
 -- account is world:account's text ("0x" + 16 hex digits); the name is last and may hold spaces. A player without an m
 -- line is defending.
 local talents = require("talents")
@@ -31,7 +32,7 @@ M.MODES = { "passive", "assist", "defending", "aggressive" }
 local MODE = { passive = true, assist = true, defending = true, aggressive = true }
 
 function M.new()
-	return setmetatable({ by = {}, modes = {}, tips = {}, has_stable = false }, R)
+	return setmetatable({ by = {}, modes = {}, tips = {}, had = {}, has_stable = false }, R)
 end
 
 -- Whether the world has had a stable (it stays so).
@@ -66,7 +67,21 @@ local function taken(list, name)
 	return false
 end
 
--- Adds a beast; nil and why when the collection holds `max` already.
+-- `account` has a beast of `kind` now; true when it is their first of it.
+function R:met(account, kind)
+	local had = self.had[account] or {}
+	self.had[account] = had
+	if had[kind] then return false end
+	had[kind] = true
+	return true
+end
+
+-- The kinds `account` has had: kind -> true.
+function R:kinds(account)
+	return self.had[account] or {}
+end
+
+-- Adds a beast (its `first`: the first of its kind that `account` has); nil and why when the collection holds `max` already.
 function R:add(account, species_id, base_name, max)
 	local list = self.by[account] or {}
 	if #list >= max then return nil, string.format("the collection is full (%d beasts)", max) end
@@ -75,7 +90,8 @@ function R:add(account, species_id, base_name, max)
 		n = n + 1
 		name = base_name .. " " .. n
 	end
-	local beast = { species = species_id, name = name, rest = 0, out = false, points = 0 }
+	local beast = { species = species_id, name = name, rest = 0, out = false, points = 0,
+		first = self:met(account, species_id) }
 	list[#list + 1] = beast
 	self.by[account] = list
 	return beast
@@ -128,6 +144,7 @@ function R:hand_over(from, to, beast)
 		name = cut(base, 20 - #tail) .. tail
 	end
 	beast.name, beast.active = name, nil
+	beast.first = self:met(to, beast.species)
 	list[#list + 1] = beast
 	self.by[to] = list
 	return true
@@ -191,6 +208,15 @@ function R:serialize()
 	for account in pairs(self.tips) do tipped[#tipped + 1] = account end
 	table.sort(tipped)
 	for _, account in ipairs(tipped) do lines[#lines + 1] = string.format("i %s %s", account, self.tips[account]) end
+	local met = {}
+	for account in pairs(self.had) do met[#met + 1] = account end
+	table.sort(met)
+	for _, account in ipairs(met) do
+		local kinds = {}
+		for kind in pairs(self.had[account]) do kinds[#kinds + 1] = kind end
+		table.sort(kinds)
+		lines[#lines + 1] = string.format("u %s %s", account, table.concat(kinds, ","))
+	end
 	if self.has_stable then lines[#lines + 1] = "s 1" end
 	return table.concat(lines, "\n")
 end
@@ -251,6 +277,8 @@ function M.parse(text)
 		if line == "s 1" then r.has_stable = true end
 		local i_account, i_told = line:match("^i (%S+) (%l+)$")
 		if i_account then r.tips[i_account] = i_told end  -- the tips told (tips.lua)
+		local u_account, u_kinds = line:match("^u (%S+) (%S+)$")
+		for kind in (u_kinds or ""):gmatch("[%w_]+") do r:met(u_account, kind) end
 		local m_account, mode = line:match("^m (%S+) (%S+)$")
 		if m_account then r:set_mode(m_account, mode) end
 		local account, species, rest, out, name = line:match("^b (%S+) (%S+) (%d+) ([01]) (.+)$")
@@ -259,6 +287,7 @@ function M.parse(text)
 			species = RETIRED[species] or species
 			list[#list + 1] = { species = species, name = name, rest = tonumber(rest), out = out == "1", points = 0 }
 			r.by[account] = list
+			r:met(account, species)
 		end
 	end
 	for _, y in ipairs(loyal) do  -- by name only (a name that looks like a number is not a place in the list)
