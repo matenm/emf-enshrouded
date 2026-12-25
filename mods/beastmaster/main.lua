@@ -722,6 +722,7 @@ taming = tame_mod.new({
 			return
 		end
 		b.alpha = alpha or nil
+		b.origin = { how = "t", by = account }
 		local character = nature.on and nature.roll(b) and nature.words(b)
 		pack:adopt(account, b, id, world)
 		show(world, "joy", id)

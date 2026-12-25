@@ -20,6 +20,7 @@ local species = require("species")
 local loyalty = require("loyalty")
 local nature = require("nature")
 local care = require("care")
+local roster = require("roster")
 local breeding = require("breeding")
 local cut = require("text").cut
 local abilities = require("abilities")
@@ -305,6 +306,7 @@ function W:facts(world, b)
 	out.state = state:sub(1, 1):upper() .. state:sub(2) ..
 		(at_den and ", at the Breeding Den" or b.active and ", active" or ", in the stable")
 	out.parents, out.tree = breeding.parents_text(b), breeding.tree_text(b)
+	out.origin = roster.origin_text(b, self.account)
 	out.nature, out.quirks = nature.text(b), nature.quirk_texts(b)
 	if out.nature and env.retrain then
 		local wait = nature.retrain_wait(b, os.time())
@@ -356,6 +358,7 @@ function W:beast_rows(world, rows, b)
 		end
 	end
 	for _, q in ipairs(f.quirks) do rows[#rows + 1] = { text = q, tooltip = "A quirk" } end
+	if f.origin then rows[#rows + 1] = { text = "Origin: " .. f.origin } end
 	if f.parents then rows[#rows + 1] = { text = "Parents: " .. f.parents, tooltip = f.tree } end
 	if f.mood then rows[#rows + 1] = { text = f.mood, tooltip = "Its mood" } end
 	if f.armour then rows[#rows + 1] = { text = "Armour: " .. f.armour } end
@@ -510,6 +513,7 @@ function W:model(world)
 		if f.ability then card.lines[#card.lines + 1] = { k = "Ability", v = f.ability } end
 		if f.nature then card.lines[#card.lines + 1] = { k = "Nature", v = f.nature } end
 		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = "Quirk", v = q } end
+		if f.origin then card.lines[#card.lines + 1] = { k = "Origin", v = f.origin } end
 		if f.parents then card.lines[#card.lines + 1] = { k = "Parents", v = f.parents, tip = f.tree } end
 		if f.mood then card.lines[#card.lines + 1] = { k = "Mood", v = f.mood } end
 		if f.armour then card.lines[#card.lines + 1] = { k = "Armour", v = f.armour } end

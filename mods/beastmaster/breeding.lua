@@ -419,6 +419,7 @@ function B:birth(world, player, p, i)
 	young.nature, young.quirks = got.nature, got.quirks
 	young.young, young.den = clamp_hours(env.setting("growing_hours"), 48), p.key
 	young.family_tree = M.tree_of(p.a, p.b)
+	young.origin = { how = "b", by = p.account }
 	p.a.tired, p.b.tired = M.REST_H, M.REST_H
 	table.remove(self.pairs, i)
 	env.save()

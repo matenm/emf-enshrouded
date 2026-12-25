@@ -6826,6 +6826,24 @@ TEST_CASE("gift: an offer ends after a minute, when the beast is gone, or when t
     CHECK(b.reply("beastmaster.list").find("Fang") != std::string::npos);
 }
 
+TEST_CASE("origin: a gift keeps who made it: its new owner's save names the tamer, and back again it is their own") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\np 0x00000000000000aa t 0x00000000000000aa Fang\n"
+                  "b 0x00000000000000bb boar 0 0 Fang\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(2);
+    place(b.r.fake, 2, 3, 10, 0);
+    b.reply("beastmaster.gift Fang");
+    REQUIRE(b.reply("beastmaster.accept", 2, 0xBB).rfind("Fang 2 is yours now", 0) == 0);
+    b.seconds(2);
+    CHECK(b.saved().find("p 0x00000000000000bb t 0x00000000000000aa Fang 2") != std::string::npos);
+    b.reply("beastmaster.gift Fang 2", 2, 0xBB);
+    REQUIRE(b.reply("beastmaster.accept").rfind("Fang 2 is yours now", 0) == 0);
+    b.seconds(2);
+    CHECK(b.saved().find("p 0x00000000000000aa t 0x00000000000000aa Fang 2") != std::string::npos);
+}
+
 namespace {
 void find_items(BeastRig& b) {
     b.r.fake.item_names[0x501] = "Food_T1_raw_bad_meat_LeanMeat";
@@ -9004,6 +9022,7 @@ TEST_CASE("wilds alpha: tamed it keeps its size, has a good quirk for sure, is n
     b.seconds(2);
     const std::string saved = b.saved();
     CHECK(saved.find("l 0x00000000000000aa Fox") != std::string::npos);
+    CHECK(saved.find("p 0x00000000000000aa t 0x00000000000000aa Fox") != std::string::npos);
     CHECK(saved.find("n 0x00000000000000aa ") != std::string::npos);
     const auto n = saved.find("n 0x00000000000000aa ");
     CHECK(saved.substr(n, saved.find('\n', n) - n).find(" - ") == std::string::npos);  // a quirk
@@ -10693,6 +10712,7 @@ TEST_CASE("breeding: six treats, 24 game hours, then a young one that grows for 
     CHECK(says(s, std::string("w ") + kAcc + " 48.00 10.0,10.0,0.0 Wolf"));
     CHECK(says(s, std::string("f ") + kAcc + " wolf:Rex,wolf:Luna%20the%20Grey Wolf"));
     CHECK(says(s, std::string("j ") + kAcc + " 72.00 Rex"));
+    CHECK(says(s, std::string("p ") + kAcc + " b " + kAcc + " Wolf"));
     CHECK(says(s, std::string("n ") + kAcc));
     CHECK_FALSE(says(s, "\ne "));
     CHECK(says(b.reply("beastmaster.call Wolf"), "Wolf is young: it is grown in 48 game hours"));
@@ -10824,6 +10844,22 @@ TEST_CASE("breeding: a young one has a body of its own until it is grown; withou
         REQUIRE_FALSE(b.r.fake.spawns.empty());
         CHECK((last(b) == guid_bytes(young)) == pack);
         CHECK(scale_given(b.r.fake.spawns.back()) == doctest::Approx(0.87));
+    }
+}
+
+TEST_CASE("origin: the card says who tamed or bred a beast; one from an older save says nothing") {
+    const std::pair<const char*, const char*> cases[] = {
+        {"t 0x00000000000000aa", "Origin: Tamed by you"}, {"b 0x00000000000000aa", "Origin: Bred by you"},
+        {"t 0x00000000000000bb", "Origin: A gift, tamed by a friend"}, {"b 0x00000000000000bb", "Origin: A gift, bred by a friend"},
+        {"", ""}, {"x 0x00000000000000aa", ""}};
+    for (const auto& [line, text] : cases) {
+        CAPTURE(line);
+        BreedRig b(*line ? std::string("p ") + kAcc + " " + line + " Rex\n" : std::string());
+        at_stable(b);
+        press(b, kE);
+        click(b, "beast.Rex");
+        if (*text) CHECK(shows(shown(b), text));
+        else CHECK_FALSE(shows(shown(b), "Origin"));
     }
 }
 
