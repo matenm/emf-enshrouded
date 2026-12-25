@@ -918,6 +918,7 @@ end
 
 -- ---- orders (1.25): Stay, Guard here and Follow, for the beast you look at or for every beast out ----
 local ORDER_RANGE_M = 40
+local GO_RANGE_M = 30  -- how far they can be sent
 local ORDER_WORDS = { stay = "stay", guard = "guard", follow = "follow" }
 
 -- The player's own beast under their crosshair (out, within ORDER_RANGE_M), or nil.
@@ -931,7 +932,8 @@ end
 
 -- `key`: "stay", "guard" or "follow", then optionally a beast's name or number ("stay Wolf"). With no name: the beast
 -- the player looks at, else every beast of theirs that is out.
-function actions.order(world, player, account, key)
+-- `spot` (optional, for guard): they go there and guard it.
+function actions.order(world, player, account, key, spot)
 	if not account then return "Your account is not known yet." end
 	local word, name = tostring(key or ""):match("^(%S*)%s*(.-)%s*$")
 	word = ORDER_WORDS[word:lower()]
@@ -964,7 +966,7 @@ function actions.order(world, player, account, key)
 		if word == "follow" then
 			if pack:follow(world, player, b) then done[#done + 1] = b end
 		else
-			local ok, what = pack:post(world, account, b, word)
+			local ok, what = pack:post(world, account, b, word, spot)
 			if ok then
 				done[#done + 1] = b
 				if #list == 1 then got = what end  -- a pack beast told to guard stays
@@ -980,13 +982,44 @@ function actions.order(world, player, account, key)
 	if #done == 1 then
 		local n = done[1].name
 		if word == "follow" then return n .. " follows you again." end
+		if spot then return n .. (got == "stay" and " goes there and stays." or " goes there and guards the spot.") end
 		if got == "stay" then return n .. " stays here. Follow on the wheel (or /beastmaster follow) brings it along again." end
 		return string.format("%s guards this spot: it goes at monsters within %d m of it.", n, setting("guard_m") or 15)
 	end
 	if word == "follow" then return string.format("Your beasts follow you again (%d).", #done) end
 	if word == "stay" then return string.format("Your beasts stay where they are (%d).", #done) end
+	if spot then return string.format("Your beasts go there and guard the spot (%d).", #done) end
 	return string.format("Your beasts guard where they stand (%d).", #done)
 end
+
+-- Go there: every beast out (or the one named) walks to the ground under the crosshair and guards it. The ground's height
+-- is asked for, and once more where the crosshair meets that height (a slope); the answer comes a moment later.
+function actions.go(world, player, account, name)
+	if not account then return "Your account is not known yet." end
+	local out = false
+	for _, b in ipairs(beasts:list(account)) do out = out or b.out end
+	if not out then return "No beast of yours is out." end
+	local _, py = world:position(player)
+	local x, z = aim.level(world, player, py or 0, GO_RANGE_M)
+	if not x then return "Look at the ground where they should go (within " .. GO_RANGE_M .. " m)." end
+	local function ask(w, ax, az, last)
+		return emf.ground_at(w, ax, az, function(w2, ok, gx, gy, gz)
+			if not loaded or w2:account(player) ~= account then return end  -- they left meanwhile
+			local text
+			if ok and not last then
+				local nx, nz = aim.level(w2, player, gy, GO_RANGE_M)
+				if nx and ask(w2, nx, nz, true) then return end
+			end
+			if ok then text = actions.order(w2, player, account, "guard " .. (name or ""), { x = gx, y = gy, z = gz }) end
+			tell(w2, player, text or "They cannot go there.")
+		end)
+	end
+	if not ask(world, x, z) then return "They cannot go there." end
+end
+command("go", "[name or number]: your beasts out (or the one named) go to the ground you look at and guard it", function(world, args)
+	local player, account = who(world)
+	emf.reply(actions.go(world, player, account, table.concat(args, " ")) or "Go!")
+end)
 
 for _, w in ipairs({ "stay", "guard", "follow" }) do
 	local help = w == "stay" and "[name or number]: the beast you look at (or the one named, else every beast out) stays where it is"
@@ -1669,6 +1702,7 @@ local function wheel_tree(world, player)
 		local g, at = group("Orders")
 		leaf(g, at, "Stay", { action = "order", key = "stay" })
 		leaf(g, at, "Guard here", { action = "order", key = "guard" })
+		leaf(g, at, "Go there", { action = "go" })
 		leaf(g, at, "Follow", { action = "order", key = "follow" })
 	end
 	if #home == 1 then

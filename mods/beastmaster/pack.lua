@@ -61,6 +61,7 @@ local STAY_M = 12        -- a beast told to Stay is sent back to its spot from t
 local LIE_M = 4          -- and held still (the game's Sleep state) within this of it
 local POST_SLACK_M = 5   -- a beast on Guard is sent back from twice guard_m plus this
 local POST_FAR_M = 20    -- and one this much farther still, for 3 s, is put back on its spot
+local GOING_S = 20       -- a beast sent to a spot has this long to walk there
 M.POSTS = { stay = true, guard = true }
 
 function M.new(env)
@@ -985,7 +986,8 @@ end
 
 -- Stay or Guard here (`kind`): the beast keeps the spot it stands on. Returns true and the kind it got (a pack beast
 -- told to guard stays: it never fights), or false and why.
-function P:post(world, account, beast, kind)
+-- `spot` ({x, y, z}, optional): it walks there and keeps that spot instead.
+function P:post(world, account, beast, kind, spot)
 	if not M.POSTS[kind] then return false, "an order is stay, guard or follow" end
 	local id = beast.out and beast.entity
 	if not id or not ours(world, id) then return false, beast.name .. " is not out" end
@@ -993,6 +995,9 @@ function P:post(world, account, beast, kind)
 	local x, y, z = world:position(id)
 	self:unpost(world, beast)
 	local post = { kind = kind, x = x, y = y, z = z, sc = {} }  -- sc: what holds it still (idle.lua's scene record)
+	if spot then
+		post.x, post.y, post.z, post.going = spot.x, spot.y, spot.z, self.env.now(world) + GOING_S
+	end
 	local mark = self:mark(world, post)
 	if not mark then return false, "the game refused the spot (see the log)" end
 	self.posts[beast] = post
@@ -1028,6 +1033,9 @@ function P:hold(world, b, post, mark, now)
 	local d = math.sqrt((post.x - bx) ^ 2 + (post.y - by) ^ 2 + (post.z - bz) ^ 2)
 	local guard_m = self.env.setting("guard_m") or 15
 	local limit = post.kind == "guard" and guard_m * 2 + POST_SLACK_M or STAY_M
+	if post.going then  -- on its way there: not put there by a teleport
+		if d <= LIE_M or now >= post.going then post.going = nil else limit = LIE_M end
+	end
 	if post.kind == "stay" then
 		local hurt = now - (self.hurt[id] or -math.huge) <= HURT_S
 		if hurt or d > LIE_M or not species.stays(species.by_id(b.species)) then
@@ -1059,7 +1067,7 @@ function P:hold(world, b, post, mark, now)
 		end
 	end
 	if d > limit and now >= (self.recall[id] or 0) then back() end
-	if d <= limit + POST_FAR_M then
+	if post.going or d <= limit + POST_FAR_M then
 		self.far[id] = nil
 		return
 	end

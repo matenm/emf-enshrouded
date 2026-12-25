@@ -9339,6 +9339,71 @@ TEST_CASE("beastmaster orders: the wheel has one entry for the orders, the next 
     CHECK(index_of(b.r.fake.wheels[2].items, "Stay") < 0);
 }
 
+namespace {
+// Player 1's camera at (0, 12, 0), looking north and `down` degrees down.
+void look_down(BeastRig& b, double down) {
+    auto& cam = component<ecs::PlayerInput>(b.r.fake, 1).fromClient.camera;  // all zero
+    cam.position.y = 12ll << 32;
+    auto& q = cam.orientation;
+    q.x = static_cast<float>(std::sin(down * 3.14159265358979 / 360.0));
+    q.w = static_cast<float>(std::cos(down * 3.14159265358979 / 360.0));
+}
+// The core's answer to the ground asked for last: `y`, or none.
+void ground(BeastRig& b, double y, bool ok = true) {
+    REQUIRE(!b.r.fake.ground_asks.empty());
+    const auto ask = b.r.fake.ground_asks.back();
+    EmfGround g{};
+    g.size = sizeof g;
+    g.status = ok ? EMF_GROUND_OK : EMF_GROUND_FAILED;
+    g.x = ask.x;
+    g.y = y;
+    g.z = ask.z;
+    g.why = "";
+    ask.cb(ask.world, &g, ask.user);
+}
+}  // namespace
+
+TEST_CASE("beastmaster go: a beast walks to the ground looked at and guards it; it is not teleported there") {
+    BeastRig b;
+    wolf_out(b);
+    look_down(b, 5.71);  // 1 in 10: level with the player's feet (y 10) 20 m ahead
+    CHECK(b.reply("beastmaster.go") == "Go!");
+    REQUIRE(b.r.fake.ground_asks.size() == 1);
+    CHECK(b.r.fake.ground_asks[0].z == doctest::Approx(20).epsilon(0.01));
+    ground(b, 11);  // a slope: the crosshair meets y 11 at 10 m, so that spot is asked for
+    REQUIRE(b.r.fake.ground_asks.size() == 2);
+    CHECK(b.r.fake.ground_asks[1].z == doctest::Approx(10).epsilon(0.01));
+    const size_t guards = b.guards().size();
+    ground(b, 11);
+    CHECK(b.noted("Wolf goes there and guards the spot."));
+    CHECK(b.guards().size() > guards);
+    place(b.r.fake, 1234, 0, 10, -45);  // far off: it walks
+    const size_t put = teleports_of(b.r.fake, 1234);
+    b.seconds(10);
+    CHECK(teleports_of(b.r.fake, 1234) == put);
+    CHECK(b.guards().size() > guards + 1);  // told again on the way
+    b.seconds(15);
+    CHECK(teleports_of(b.r.fake, 1234) > put);  // it did not get there in its 20 s
+}
+
+TEST_CASE("beastmaster go: not to the sky, too far off, where no ground is, or with no beast out") {
+    BeastRig b;
+    look_down(b, 5.71);
+    CHECK(b.reply("beastmaster.go") == "No beast of yours is out.");
+    wolf_out(b);
+    look_down(b, -10);
+    CHECK(says(b.reply("beastmaster.go"), "Look at the ground"));
+    look_down(b, 2);  // level ground 57 m away
+    CHECK(says(b.reply("beastmaster.go"), "Look at the ground"));
+    CHECK(b.r.fake.ground_asks.empty());
+    look_down(b, 5.71);
+    b.reply("beastmaster.go");
+    ground(b, 0, false);
+    CHECK(b.noted("They cannot go there."));
+    b.r.fake.ground_ok = false;
+    CHECK(b.reply("beastmaster.go") == "They cannot go there.");
+}
+
 TEST_CASE("beastmaster inspect: a wild wolf can be tamed and takes its bait; your own beast says what it does; other creatures cannot be tamed") {
     BeastRig b;
     CHECK(b.reply("beastmaster.inspect") == "Look at a creature (within 40 m) to inspect it.");

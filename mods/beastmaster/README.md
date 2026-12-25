@@ -375,13 +375,15 @@ beast that is out).
   hit).
 - **Guard here:** it keeps to its spot, wandering up to about 10 m around it, and goes at monsters that come within
   15 m of the spot (`guard_m`), whatever your mode; it drops one that leads it more than twice that far away.
+- **Go there (1.31.0):** your beasts walk to the ground you look at, up to 30 m away, and guard that spot. On the wheel
+  under **Orders** (a wheel with rings), or `/beastmaster go`.
 - **Follow:** it comes along again. Calling it, or sending it home, ends its order too.
 
 A beast on Stay or Guard keeps its active slot, and Attack and the aggressive mode leave it on its spot. It goes home
 by itself when you are more than 100 m from the spot (`post_far_m`), and comes back beside you after it fell or after
 you left the world and came back. While you build next to it it steps aside like the others and is back on its spot
 after. The line at the bottom left says "Wolf (stays)" or "Wolf (guards)", and `/beastmaster list` how far from its
-spot it is now. On a wheel with rings the three orders are
+spot it is now. On a wheel with rings the orders are
 a ring under **Orders**; on a wheel without, one entry names the next order (Stay, then Guard here, then Follow).
 
 **Track (1.30.0):** choose **Track** on the wheel (under **Tame** on a wheel with rings) or type `/beastmaster track
@@ -558,6 +560,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster attack` | your beasts that are out attack the creature you look at at once (else the nearest monster where you look, else what hit you last) |
 | `/beastmaster stay [name or number]` | the beast you look at (or the one named, else every beast out) stays where it is |
 | `/beastmaster guard [name or number]` | it stays and goes at monsters that come near its spot |
+| `/beastmaster go [name or number]` | your beasts out (or the one named) go to the ground you look at, up to 30 m away, and guard it (1.31.0) |
 | `/beastmaster follow [name or number]` | it follows you again |
 | `/beastmaster track [kind]` | your beast finds the rarest animal near you that can be tamed (or one of that kind) and it gets a marker |
 | `/beastmaster ride [name or number]` | ride a beast that is out, within 6 m; again: get off |

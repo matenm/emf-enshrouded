@@ -19,6 +19,18 @@ function M.ray(world, player)
 		dx = fx / len, dy = fy / len, dz = fz / len }
 end
 
+-- Where the player's crosshair meets level ground at height `y`: x, z, or nil when that is nowhere within `range` m of
+-- them (they look up, or too far off).
+function M.level(world, player, y, range)
+	local ray = M.ray(world, player)
+	local px, _, pz = world:position(player)
+	if not ray or not px or ray.dy > -0.01 then return nil end
+	local t = (y - ray.oy) / ray.dy
+	local x, z = ray.ox + ray.dx * t, ray.oz + ray.dz * t
+	if t <= 0 or (x - px) ^ 2 + (z - pz) ^ 2 > range * range then return nil end
+	return x, z
+end
+
 -- The entity under the player's crosshair for which filter(id) is true, or nil. `ids` (optional): the entities to look
 -- at (census.lua's creatures); without it every entity of the world.
 function M.pick(world, player, range, filter, max_ray, ids)
