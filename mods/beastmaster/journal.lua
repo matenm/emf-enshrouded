@@ -63,18 +63,32 @@ function M.text(had)
 	return table.concat(lines, "\n")
 end
 
+local function coats(f, had)
+	local lines = {}
+	for _, k in ipairs(f.kinds) do
+		lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. k.name .. (k.bred and " (only born at a Breeding Den)" or "")
+	end
+	return table.concat(lines, "\n")
+end
+
+-- For the Beasts window: the heading and a row for each family ({text, tooltip = its coats}).
+function M.rows(had)
+	local rows = { { heading = string.format("Journal: %d of %d kinds", count(had)) } }
+	for _, f in ipairs((all())) do
+		local names = had_of(f, had)
+		rows[#rows + 1] = { text = string.format("%s %d/%d%s", f.name, #names, #f.kinds,
+			#names > 0 and ": " .. table.concat(names, ", ") or ""), tooltip = coats(f, had) }
+	end
+	return rows
+end
+
 -- The page of the family that a kind called `word` (its name or id, any case) belongs to.
 function M.page(had, word)
 	local w = word:lower()
 	for _, f in ipairs((all())) do
 		for _, sp in ipairs(f.kinds) do
 			if sp.id == w or sp.name:lower() == w then
-				local lines = { string.format("%s %d/%d", f.name, #had_of(f, had), #f.kinds) }
-				for _, k in ipairs(f.kinds) do
-					lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. k.name ..
-						(k.bred and " (only born at a Breeding Den)" or "")
-				end
-				return table.concat(lines, "\n")
+				return string.format("%s %d/%d\n%s", f.name, #had_of(f, had), #f.kinds, coats(f, had))
 			end
 		end
 	end

@@ -1,5 +1,5 @@
--- The Beasts window (the host presses E at a stable), with two tabs: Stable (the active slots and every beast of the
--- collection) and the selected beast's own (its stats and talents). Selecting a beast (its row or its slot) opens its
+-- The Beasts window (the host presses E at a stable), with three tabs: Stable (the active slots and every beast of the
+-- collection) the selected beast's own (its stats and talents) and Journal (journal.lua). Selecting a beast (its row or its slot) opens its
 -- tab; Stable goes back. Both have Make active, Store and Release for the selected beast; Release asks for a second click
 -- within CONFIRM_S. The window is drawn again after every click, and once a second when what it shows changed (a beast
 -- fell, rests, came).
@@ -22,6 +22,7 @@ local nature = require("nature")
 local care = require("care")
 local roster = require("roster")
 local breeding = require("breeding")
+local journal = require("journal")
 local cut = require("text").cut
 local abilities = require("abilities")
 local slots = require("slots")
@@ -174,7 +175,7 @@ function W:reset()
 	self.open = false
 	self.account, self.player = nil, nil
 	self.selected = nil  -- the selected beast's name
-	self.tab = "stable"  -- "stable" or "beast" (the selected beast's)
+	self.tab = "stable"  -- "stable", "beast" (the selected beast's) or "journal"
 	self.confirm = nil   -- {name, at}: Release clicked once
 	self.pairing = nil   -- the beast whose partner is being picked (its name)
 	self.note = nil      -- the line under the buttons: what the last click did
@@ -204,10 +205,13 @@ function W:open_slots(world)
 	return slots.unlocked(self.env.level(world, self.player), self.env.setting)
 end
 
--- The tab buttons: Stable, and the selected beast's name; the open one lit.
-local function tabs(rows, sel, on_beast)
-	rows[#rows + 1] = { button = "tab.stable", text = "Stable", selected = not on_beast }
-	if sel then rows[#rows + 1] = { button = "tab.beast", text = sel.name, same_line = true, selected = on_beast } end
+-- The tab buttons: Stable, the selected beast's name, and Journal; the `open` one lit.
+local function tabs(rows, sel, open)
+	rows[#rows + 1] = { button = "tab.stable", text = "Stable", selected = open == "stable" }
+	if sel then
+		rows[#rows + 1] = { button = "tab.beast", text = sel.name, same_line = true, selected = open == "beast" }
+	end
+	rows[#rows + 1] = { button = "tab.journal", text = "Journal", same_line = true, selected = open == "journal" }
 	rows[#rows + 1] = { separator = true }
 end
 
@@ -387,8 +391,13 @@ function W:rows(world)
 	local open = self:open_slots(world)
 	local sel = self:selection()
 	local rows = {}
-	tabs(rows, sel, sel ~= nil and self.tab == "beast")
-	if sel and self.tab == "beast" then return self:beast_rows(world, rows, sel) end
+	local tab = self.tab == "beast" and not sel and "stable" or self.tab
+	tabs(rows, sel, tab)
+	if tab == "journal" then
+		for _, row in ipairs(journal.rows(env.beasts():kinds(self.account))) do rows[#rows + 1] = row end
+		return rows
+	end
+	if tab == "beast" then return self:beast_rows(world, rows, sel) end
 	rows[#rows + 1] = { heading = string.format("Active %d/%d", #active, open) }
 	local shown = 0
 	for i = 1, slots.MAX do
@@ -711,6 +720,8 @@ function W:on_event(world, ev)
 	local sel = self:selection()
 	if key == "tab.stable" then
 		self.tab, self.confirm = "stable", nil
+	elseif key == "tab.journal" then
+		self.tab, self.confirm = "journal", nil
 	elseif key == "tab.beast" then
 		if sel then self.tab, self.confirm = "beast", nil end
 	elseif slot then

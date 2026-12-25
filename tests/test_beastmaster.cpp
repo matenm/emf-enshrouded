@@ -1972,6 +1972,29 @@ TEST_CASE("journal: a family's page lists its coats, had or not, and says which 
     CHECK(b.reply("beastmaster.journal unicorn") == "No kind of beast is called unicorn.");
 }
 
+TEST_CASE("journal: the Beasts window has a tab for it: a row for each family, its coats when pointed at") {
+    BeastRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    CHECK(text_at(shown(b), "tab.journal") == "Journal");
+    CHECK((flags_at(shown(b), "tab.journal") & EMF_UI_SELECTED) == 0u);
+    click(b, "tab.journal");
+    CHECK((flags_at(shown(b), "tab.journal") & EMF_UI_SELECTED) != 0u);
+    CHECK((flags_at(shown(b), "tab.stable") & EMF_UI_SELECTED) == 0u);
+    CHECK(shows(shown(b), "Journal: 3 of "));
+    CHECK(shows(shown(b), "Wolf 1/5: Wolf"));
+    CHECK(shows(shown(b), "Fox 0/"));
+    CHECK(row_at(shown(b), "make_active") == -1);  // nothing to do to a beast here
+    click(b, "tab.stable");
+    CHECK((flags_at(shown(b), "tab.stable") & EMF_UI_SELECTED) != 0u);
+    click(b, "beast.Tusk");
+    click(b, "tab.journal");
+    CHECK((flags_at(shown(b), "tab.beast") & EMF_UI_SELECTED) == 0u);
+    click(b, "tab.beast");
+    CHECK((flags_at(shown(b), "tab.beast") & EMF_UI_SELECTED) != 0u);
+}
+
 TEST_CASE("journal: a beast of a new kind says so when it is tamed or given; a second one of the kind does not") {
     BeastRig b;
     place(b.r.fake, 2, 3, 10, 0);
