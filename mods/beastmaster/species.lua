@@ -178,12 +178,19 @@ end
 -- How a text names a kind (a species or its id): "albino snake", its name in lower case.
 function M.word(sp)
 	if type(sp) == "string" then sp = by_id[sp] or { name = sp } end
-	return sp.name:lower()
+	return sp.legend and sp.name or sp.name:lower()  -- a legend's is its own name
+end
+
+-- "the wolf"; a legend: "Stormcrest".
+function M.the(sp)
+	if type(sp) == "string" then sp = by_id[sp] or { name = sp } end
+	return (sp.legend and "" or "the ") .. M.word(sp)
 end
 
 -- "a wolf", "an aurochs", "an albino snake".
 function M.a(sp)
 	local w = M.word(sp)
+	if w:find("^%u") then return w end  -- a legend
 	return (w:find("^[aeiou]") and "an " or "a ") .. w
 end
 

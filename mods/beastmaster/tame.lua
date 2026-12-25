@@ -230,7 +230,7 @@ function T:tame(world, player)
 		.. self.env.setting("tame_range_m") .. " m)." end
 	local sp = M.species_of(world, id)
 	local other = holder(self, id)
-	if other and other ~= player then return "Someone else is taming the " .. species.word(sp) .. "." end
+	if other and other ~= player then return "Someone else is taming " .. species.the(sp) .. "." end
 	if sp.legend then
 		return string.format("%s is a legend: only food wins it over. Choose Feed with %s in your bag (%d times).", sp.name,
 			food_word(bait_of(self, sp)), self:feeds(sp))
@@ -257,7 +257,7 @@ function T:tame(world, player)
 	end
 	self.channels[player] = ch
 	hold(world, ch)
-	return string.format("Taming the %s... stay within %d m for %d s.", species.word(sp), self.env.setting("tame_range_m"), secs)
+	return string.format("Taming %s... stay within %d m for %d s.", species.the(sp), self.env.setting("tame_range_m"), secs)
 end
 
 -- beastmaster.feed: one bait into the beast in front of the player. Returns the reply text.
@@ -266,7 +266,7 @@ function T:feed(world, player)
 	if not id then return "There is no beast to feed near you." end
 	local sp = M.species_of(world, id)
 	local other = holder(self, id)
-	if other and other ~= player then return "Someone else is taming the " .. species.word(sp) .. "." end
+	if other and other ~= player then return "Someone else is taming " .. species.the(sp) .. "." end
 	local bait = bait_of(self, sp)
 	if not bait then
 		return string.format("The %s takes no bait: bring it under %d %% health to tame it.", species.word(sp),
@@ -287,14 +287,14 @@ function T:feed(world, player)
 	local called, ok = pcall(emf.take, world, player, bait, 1, function(w, taken)
 		if self.channels[player] ~= ch then return end  -- broken off meanwhile
 		if (taken or 0) < 1 then
-			self:stop(w, player, "You have no " .. food_word(bait) .. " to feed the " .. species.word(sp) .. ".")
+			self:stop(w, player, "You have no " .. food_word(bait) .. " to feed " .. species.the(sp) .. ".")
 			return
 		end
 		ch.feeds = ch.feeds + 1
 		if ch.feeds >= need then
 			self:succeed(w, player, ch)
 		else
-			self.env.tell(w, player, string.format("The %s eats (%d/%d).", species.word(sp), ch.feeds, need))
+			self.env.tell(w, player, string.format("%s eats (%d/%d).", (species.the(sp):gsub("^t", "T")), ch.feeds, need))
 		end
 	end)
 	if not called then
@@ -305,7 +305,7 @@ function T:feed(world, player)
 		return string.format("The game has no item named %s: check the setting bait_%s.", tostring(bait), sp.id)
 	end
 	if not ok then return "Feeding did not work just now; try again." end
-	return string.format("You offer the %s some %s.", species.word(sp), food_word(bait))
+	return string.format("You offer %s some %s.", species.the(sp), food_word(bait))
 end
 
 function T:on_died(id)
@@ -319,7 +319,8 @@ function T:step(world)
 	local now = self.env.now(world)
 	guard(self, world, now)
 	for player, ch in pairs(self.channels) do
-		local what = species.word(ch.sp)
+		local what = species.the(ch.sp)
+		local What = what:gsub("^t", "T")
 		local bx, by, bz = world:position(ch.id)
 		local spot = ch.spot
 		if spot and bx and math.sqrt((bx - spot[1]) ^ 2 + (by - spot[2]) ^ 2 + (bz - spot[3]) ^ 2) > HOLD_M
@@ -331,15 +332,15 @@ function T:step(world)
 		local far = distance(world, player, ch.id) > self.env.setting("tame_range_m")
 		if far then ch.far_since = ch.far_since or now else ch.far_since = nil end
 		if self.dead[ch.id] or not alive(world, ch.id) then
-			self:stop(world, player, "The " .. what .. " died: taming stopped.")
+			self:stop(world, player, What .. " died: taming stopped.")
 		elseif far and now - ch.far_since >= FAR_GRACE_S then
-			self:stop(world, player, "You went too far from the " .. what .. ": taming stopped.")
+			self:stop(world, player, "You went too far from " .. what .. ": taming stopped.")
 		elseif far then
 			-- waits: it may still come back
 		elseif ch.mode == "defeat" and now >= ch.ends then
 			self:succeed(world, player, ch)
 		elseif ch.mode == "bait" and now - ch.first > self.env.setting("feed_window_s") then
-			self:stop(world, player, "The " .. what .. " lost interest: feed it faster.")
+			self:stop(world, player, What .. " lost interest: feed it faster.")
 		end
 	end
 	self.dead = {}

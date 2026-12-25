@@ -9143,6 +9143,7 @@ TEST_CASE("legend: a wild wolf can turn out to be Stormcrest: told of once, only
     component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 1.23f;
     b.look(1, 0, 10.5, 0, 0);
     CHECK(b.reply("beastmaster.tame") == "Stormcrest is a legend: only food wins it over. Choose Feed with Lean Meat in your bag (6 times).");
+    CHECK(b.reply("beastmaster.feed") == "You offer Stormcrest some Lean Meat.");
     CHECK(b.reply("beastmaster.inspect").find("Stormcrest: a legendary wolf. Only food wins it over: Feed it Lean Meat (6 times).") == 0);
 }
 
