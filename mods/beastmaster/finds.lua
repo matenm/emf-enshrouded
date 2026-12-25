@@ -39,7 +39,7 @@ function F:reset()
 end
 
 -- "Animal Fur" for "Material_T1_Animal_Fur".
-local WORDS = { Food_T1_raw_mushroom_Mushroom_brown = "Brown Mushroom" }
+local WORDS = { Food_T1_raw_mushroom_Mushroom_brown = "Brown Mushrooms" }
 local function word(item)
 	if WORDS[item] then return WORDS[item] end
 	return care.food_word((item:gsub("^Material_T%d+_", ""):gsub("^Food_T%d+_raw_bad_meat_", ""):gsub("^Food_T%d+_raw_%l+_", "")))

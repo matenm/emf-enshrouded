@@ -15,6 +15,7 @@ local stable_mod = require("stable")
 local home_mod = require("home")
 local finds_mod = require("finds")
 local tips_mod = require("tips")
+local notes_mod = require("notes")
 local effects_mod = require("effects")
 local training_mod = require("training")
 local grounds_mod = require("grounds")
@@ -55,11 +56,14 @@ local function setting(key)
 	return emf.setting(key)
 end
 
+-- the messages for the player at this game (as `text`; only their own game's)
+local notes = notes_mod.new({ setting = setting, hud = function(...) emf.hud(...) end, notify = function(t) emf.notify(t) end })
+
 -- A note for a player: on screen for the host and for a player who joined with Beastmaster on their game (a message),
 -- else a chat line.
 local function tell(world, player, text)
 	if player == emf.local_player() then
-		emf.notify(text)
+		notes:add(text)
 	elseif not (remote and remote:note(world, player, text)) then
 		emf.tell(world, player, text)
 	end
@@ -376,6 +380,7 @@ emf.on_world_data(function(world, text)
 	home:reset()
 	finds:reset()
 	tips:reset()
+	notes:clear()
 	effects:reset()
 	trainees:reset()
 	denned:reset()
@@ -1835,7 +1840,7 @@ remote = remote_mod.new({
 		end
 	end,
 })
-client = client_mod.new({ now = now, log = emf.log })
+client = client_mod.new({ now = now, log = emf.log, note = function(text) notes:add(text) end })
 if emf.net and emf.net.channel then
 	emf.net.channel(wire.CHANNEL, {
 		version = wire.VERSION,
@@ -1915,6 +1920,7 @@ emf.on_tick(function(world)
 			client_steps = client_steps + 1
 			if client_steps > stable_mod.CLIENT_STEPS then
 				client:step(world)  -- someone else's game
+				notes:step(now(world))
 			else
 				stables:client_step(world)
 				replace:client_step(world)
@@ -1949,9 +1955,10 @@ emf.on_tick(function(world)
 		pending = nil
 		local player = emf.local_player()
 		local account = world:account(player)
-		emf.notify(actions[p.action](world, player, account, p.key))
+		notes:add(actions[p.action](world, player, account, p.key))
 	end
 	run("hud", update_hud, world)
+	run("notes", notes.step, notes, now(world))
 	if t0 then perf.add("whole step", (os.clock() - t0) * 1000) end
 end)
 

@@ -26,6 +26,7 @@ std::map<std::string, std::string> no_natures(std::map<std::string, std::string>
     settings.emplace("natures", "false");
     settings.emplace("effects", "false");
     settings.emplace("tips", "false");
+    settings.emplace("notes_at", "top");  // the messages where `noted` reads them
     settings.emplace("happiness", "false");  // treats and armour the same
     settings.emplace("armour", "false");
     settings.emplace("abilities", "false");  // and the kinds' abilities
@@ -6906,6 +6907,44 @@ TEST_CASE("finds: with nobody to pet at the stable, /beastmaster finds there han
     CHECK(b.r.fake.puts.size() == puts);
 }
 
+namespace {
+std::string box(BeastRig& b) {  // the messages' rows, as the box shows them
+    std::string t;
+    for (int i = 1; i <= 9; ++i) {
+        const std::string row = b.hud("note" + std::to_string(i));
+        if (!row.empty()) t += (t.empty() ? "" : "\n") + row;
+    }
+    return t;
+}
+}  // namespace
+
+TEST_CASE("notes: a message shows in the box over the beasts' line, wrapped, for as long as it takes to read") {
+    BeastRig b({{"notes_at", "box"}, {"tips", "1"}});
+    b.beast(500, kWolfGraph, 10, 0, kWildBeast, 100, 100);
+    b.seconds(4);
+    CHECK(box(b) == "The wolf near you can be yours. Beat it below 25 % health and\n"
+                           "choose Tame on the beast wheel (F3), or choose Feed three\ntimes with Lean Meat in your bag.");
+    CHECK_FALSE(b.noted("can be yours"));
+    b.seconds(6);
+    CHECK(box(b) != "");
+    b.seconds(8);
+    CHECK(box(b) == "");
+}
+
+TEST_CASE("notes: three messages at most, the newest last; a new world starts with none") {
+    BeastRig b({{"notes_at", "box"}});
+    b.edit_main("local function now(world)\n\treturn world:tick() / 60\nend\n",
+                "emf.command(\"test_note\", \"<text>\", function(w, a) tell(w, emf.local_player(), table.concat(a, \" \")) end)\n");
+    for (const char* t : {"one", "two", "three", "four"}) b.reply(std::string("beastmaster.test_note ") + t);
+    CHECK(box(b) == "two\nthree\nfour");
+    b.reply("beastmaster.test_note three");  // the same again: once, last
+    CHECK(box(b) == "two\nfour\nthree");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    CHECK(box(b) == "");
+}
+
 TEST_CASE("tips: a player with no beast near one that can be tamed hears once how, over a reload too") {
     BeastRig b({{"tips", "1"}});
     b.beast(500, kWolfGraph, 40, 0, kWildBeast, 100, 100);  // a wild wolf, 40 m away
@@ -6946,7 +6985,7 @@ TEST_CASE("tips: with the setting off nobody hears any") {
     CHECK_FALSE(noted(b, "can be yours"));
 }
 
-TEST_CASE("finds: a mushroom is a Brown Mushroom, not the game's Mushroom_brown") {
+TEST_CASE("finds: a mushroom is found as Brown Mushrooms, not the game's Mushroom_brown") {
     BeastRig b({{"home_beasts", "0"}});
     b.r.fake.item_names[0x503] = "Food_T1_raw_mushroom_Mushroom_brown";
     write(b.data, "b 0x00000000000000aa bear 0 0 Bruno\n");  // finds berries, honey and mushrooms: here the last only
@@ -6955,7 +6994,7 @@ TEST_CASE("finds: a mushroom is a Brown Mushroom, not the game's Mushroom_brown"
     large_stable(b, 950, 10, 0, 0);
     b.seconds(32);
     next_dawn(b);
-    CHECK(b.reply("beastmaster.finds").find("Brown Mushroom") != std::string::npos);
+    CHECK(b.reply("beastmaster.finds").find("Brown Mushrooms") != std::string::npos);
 }
 
 TEST_CASE("finds: only beasts whose owner is in the world find something; a name like \"2 Socks\" makes no Training Grounds") {

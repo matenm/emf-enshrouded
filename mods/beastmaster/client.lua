@@ -2,7 +2,7 @@
 -- what the server's Beastmaster sends (notes, the Beasts window) and decides nothing itself: a click goes back to the
 -- server, which acts and sends the window again. It also tells the server which stables its client world shows (the
 -- server has no render models), and asks for the window when the stable key is pressed near one.
--- M.new(env) where env has: now(world), log(text).
+-- M.new(env) where env has: now(world), log(text), note(text) (a message for the player here).
 local wire = require("wire")
 local window_mod = require("beasts_window")
 local game_screen = require("game_screen")
@@ -156,7 +156,7 @@ end
 -- the way: a pick must be from the wheel it answers last).
 function C:on_wheel_key(world)
 	if not wire.server_peer() then
-		emf.notify(NO_SERVER_WHEEL)
+		self.env.note(NO_SERVER_WHEEL)
 		return
 	end
 	local t = self.env.now(world)
@@ -259,7 +259,7 @@ end
 -- Each handler answers "bad" when the message's fields are not what its kind has (logged once per kind).
 function on.note(self, world, msg)
 	if type(msg.text) ~= "string" then return "bad" end
-	emf.notify(msg.text)
+	self.env.note(msg.text)
 end
 
 -- Window n from the server: drawn again when it is open here (one that cannot be drawn again goes), opened when the
@@ -290,7 +290,7 @@ function on.win(self, world, msg)
 		wire.log_once("unasked window", "a window the server opened without a key press here was not shown")
 		if not self.told_not_shown then
 			self.told_not_shown = true
-			emf.notify(NOT_SHOWN)
+			self.env.note(NOT_SHOWN)
 		end
 		wire.send({ t = "closed", n = msg.n })
 		return
