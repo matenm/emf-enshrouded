@@ -6937,6 +6937,10 @@ TEST_CASE("notes: three messages at most, the newest last; a new world starts wi
                 "emf.command(\"test_note\", \"<text>\", function(w, a) tell(w, emf.local_player(), table.concat(a, \" \")) end)\n");
     for (const char* t : {"one", "two", "three", "four"}) b.reply(std::string("beastmaster.test_note ") + t);
     CHECK(box(b) == "two\nthree\nfour");
+    const auto colour = [&](const char* line) { return b.r.fake.hud_style[std::string("beastmaster.") + line].second; };
+    CHECK(colour("note3") == 0xFFD98CFFu);  // the newest stands out
+    CHECK(colour("note1") == 0xA8A08CFFu);
+    CHECK(colour("note2") == 0xA8A08CFFu);
     b.reply("beastmaster.test_note three");  // the same again: once, last
     CHECK(box(b) == "two\nfour\nthree");
     b.r.fake.session = 2;

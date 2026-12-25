@@ -10,6 +10,8 @@ N.__index = N
 M.WIDE = 62       -- characters a row
 M.MOST = 3        -- messages at once: a new one takes the oldest one's room
 M.ROWS = 9        -- rows at once (a line of the box holds 160 bytes, so each row is a line of its own: note1 to note9)
+M.NEWEST = "#ffd98c"  -- the newest message's colour, and the older ones' while they are still there
+M.OLDER = "#a8a08c"
 M.LEAST_S = 5
 M.LONGEST_S = 14
 M.LETTERS_S = 14  -- characters read in a second
@@ -44,15 +46,16 @@ end
 
 local function draw(self)
 	local rows = {}
-	for _, n in ipairs(self.list) do
-		for row in n.text:gmatch("[^\n]+") do rows[#rows + 1] = row end
+	for i, n in ipairs(self.list) do
+		for row in n.text:gmatch("[^\n]+") do rows[#rows + 1] = { row, i == #self.list and M.NEWEST or M.OLDER } end
 	end
 	local skip = math.max(0, #rows - M.ROWS)
 	for i = 1, M.ROWS do
-		local row = rows[skip + i] or ""
-		if row ~= (self.drawn[i] or "") then
-			self.drawn[i] = row
-			self.env.hud("note" .. i, row, "bottom_left")
+		local row = rows[skip + i]
+		local as = row and row[1] .. row[2] or ""
+		if as ~= (self.drawn[i] or "") then
+			self.drawn[i] = as
+			self.env.hud("note" .. i, row and row[1] or "", "bottom_left", row and row[2] or nil)
 		end
 	end
 end
