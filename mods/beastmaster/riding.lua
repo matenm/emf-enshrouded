@@ -1,7 +1,8 @@
 -- Riding your own beasts: who may ride which, and what the rest of the mod leaves alone meanwhile. Beastmaster Rides, a
 -- small C# mod for Kiln, holds the rider and steers the beast (emf.libraries is Kiln's bridge to C# mods); without it, or
 -- on a core without the bridge, nobody rides.
---   "beastmaster-rides:ride.begin" v1 {entity, rider, height, forward} and "ride.end" v1 {entity} answer {ok, error};
+--   "beastmaster-rides:ride.begin" v1 {entity, rider, height, forward, strike} and "ride.end" v1 {entity} answer
+--   {ok, error}; `strike` is the attack the beast makes when its rider presses Jump (a game sequence's GUID);
 --   "beastmaster-rides:ride.changed" v1 tells {entity, rider, state = "riding" | "ended", reason}.
 -- M.new(env) where env has: api (emf.libraries or nil), now(world), tell(world, player, text), level(beast) (its loyalty)
 local species = require("species")
@@ -22,6 +23,19 @@ local SADDLE = {
 	bear = { 1.2, -0.3 }, brown_bear = { 0.95, -0.2 }, wilds_panther = { 0.85, 0 }, lion = { 0.85, 0 }, lioness = { 0.85, 0 },
 	packcamel = { 0.8, 0 }, packmule = { 0.55, 0 }, packllama = { 0.45, 0 },
 }
+
+-- What a ridden beast does when its rider presses Jump: its own lunge, by the animation graph it runs. The hit is the
+-- beast's, as in any fight (its loyalty, talents and ability count). Pack beasts have none.
+local STRIKE = {
+	["3180813f-a50d-47fc-be92-29a2383bd47d"] = "8c0f4ec7-f7db-4bce-9f71-5e4fb5fda344",  -- wolf, hound
+	["aed0ecec-8a98-4fd3-a450-ab4c508b0ad4"] = "c4aa690e-1ce3-4c45-802e-0c5437eceffd",  -- boar, aurochs
+	["9c1b120e-4901-495c-9cc0-5de134fbe140"] = "e22bf248-6bee-414e-8fc3-b95f920498ec",  -- sabretooth, bears, big cats
+}
+
+function M.strike(id)
+	local sp = species.by_id(id)
+	return sp and not species.is_carrier(id) and STRIKE[sp.graph] or nil
+end
 
 -- The saddle of a kind (a species id): its height and how far ahead; or nil.
 function M.saddle(id)
@@ -84,9 +98,10 @@ function R:begin(world, p, b, before)
 	if why then return why, false end
 	local id = b.entity
 	local height, forward = M.saddle(b.species)
+	local strike = M.strike(b.species)
 	local ride = { rider = p, beast = b, at = self.env.now(world) }
 	local asked = self.env.api.call(world, M.MOD .. ":ride.begin", 1,
-		{ entity = id, rider = p, height = height, forward = forward }, function(w, reply, err)
+		{ entity = id, rider = p, height = height, forward = forward, strike = strike }, function(w, reply, err)
 			if self.rides[id] ~= ride or not err and type(reply) == "table" and reply.ok then return end
 			self.rides[id] = nil
 			self.env.tell(w, p, "You cannot ride " .. b.name .. " now: " .. tostring(err or reply and reply.error) .. ".")
@@ -97,7 +112,8 @@ function R:begin(world, p, b, before)
 	end
 	before()
 	self.rides[id] = ride
-	return string.format("You climb on %s. Hold Sneak to get off.", b.name), true
+	return string.format(strike and "You climb on %s. Jump: it attacks. Hold Sneak to get off."
+		or "You climb on %s. Hold Sneak to get off.", b.name), true
 end
 
 -- The player gets off. Returns what to tell them, or nil when they do not ride.

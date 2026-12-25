@@ -1,9 +1,10 @@
 // Beastmaster Rides: the saddle for Beastmaster's beasts. Beastmaster (the Lua mod) decides who may ride which beast and
 // asks here over Kiln's bridge; Kiln's ride seat holds the rider, steers the beast and sets them down safely.
-//   beastmaster-rides:ride.begin v1  {entity, rider, height, forward}  -> {ok, error}
+//   beastmaster-rides:ride.begin v1  {entity, rider, height, forward, strike?}  -> {ok, error}
 //   beastmaster-rides:ride.end v1    {entity}                          -> {ok, error}
 //   beastmaster-rides:ride.changed v1 (notice, on the server)          {entity, rider, state, reason}
 //     state: "riding" once the rider sits, "ended" when the ride is over (also when it never began).
+//     strike: the attack sequence (a GUID) the beast plays when its rider presses Jump.
 // The rider holds Sneak for a second to get off.
 using System.Collections.Concurrent;
 using System.Numerics;
@@ -16,13 +17,14 @@ public sealed class BeastmasterRidesMod : Mod
 {
     private const float BoardingRange = 6;
     private const double GetOffSeconds = 1;
+    private const double StrikeRestSeconds = 2.5;
     private const int BodyWaitTicks = 180;  // a beast just called needs a few steps before it can carry anyone
 
     // The game's own loop of a player sitting on a chair (Sit_Chair_Loop).
     private const string SitPose = "sit", SitClip = "8eda1470-8ed4-4070-bf05-93cc27fe7b73";
 
     private abstract record Request(uint Entity);
-    private sealed record Begin(uint Entity, uint Rider, float Height, float Forward) : Request(Entity);
+    private sealed record Begin(uint Entity, uint Rider, float Height, float Forward, Guid? Strike) : Request(Entity);
     private sealed record Stop(uint Entity) : Request(Entity);
 
     private sealed class Ride
@@ -36,6 +38,9 @@ public sealed class BeastmasterRidesMod : Mod
         internal PlayerInputSession? Input;
         internal AnimationLease? Sit;
         internal double Sneaked;
+        internal Guid? Strike;
+        internal double StrikeRest;
+        internal bool JumpHeld;
     }
 
     private readonly ConcurrentQueue<Request> _requests = new();
@@ -51,7 +56,8 @@ public sealed class BeastmasterRidesMod : Mod
     public override void OnLoad()
     {
         _changed = Context.EmfLua.Hook("ride.changed", 1);
-        Context.EmfLua.Provide("ride.begin", 1, (_, r) => Take(r, e => new Begin(e, Id(r, "rider"), Num(r, "height"), Num(r, "forward"))));
+        Context.EmfLua.Provide("ride.begin", 1, (_, r) => Take(r, e => new Begin(e, Id(r, "rider"), Num(r, "height"), Num(r, "forward"),
+            r.TryGetProperty("strike", out var s) && s.ValueKind == JsonValueKind.String && s.TryGetGuid(out var strike) ? strike : null)));
         Context.EmfLua.Provide("ride.end", 1, (_, r) => Take(r, e => new Stop(e)));
         Context.Tick.Pre += OnTick;
     }
@@ -92,6 +98,7 @@ public sealed class BeastmasterRidesMod : Mod
                 {
                     Rider = new EntityId(b.Rider), Body = EntityRef.Of(new EntityId(b.Entity)),
                     Saddle = new AttachmentOffset(new Vector3(0, b.Height, b.Forward), Quaternion.Identity),
+                    Strike = b.Strike,
                 };
         }
         foreach (var (entity, ride) in _rides.ToArray()) Step(entity, ride, tick.ClockDeltaTime.TotalSeconds);
@@ -121,8 +128,16 @@ public sealed class BeastmasterRidesMod : Mod
             Tell(entity, ride, "riding", "");
         }
         if (ride.Input is not { } input) return;
-        ride.Sneaked = (PlayerStates.InputOf(input).Held & PlayerInputButtons.Sneak) != 0 ? ride.Sneaked + seconds : 0;
+        var held = PlayerStates.InputOf(input).Held;
+        ride.Sneaked = (held & PlayerInputButtons.Sneak) != 0 ? ride.Sneaked + seconds : 0;
         if (ride.Sneaked >= GetOffSeconds) RideSeats.End(ride.Id);
+        var jump = (held & PlayerInputButtons.Jump) != 0;
+        ride.StrikeRest = Math.Max(0, ride.StrikeRest - seconds);
+        if (jump && !ride.JumpHeld && ride.StrikeRest <= 0 && ride.Strike is { } strike
+            && Capabilities.Is("kiln.abilities") && Capabilities.Is("abilities.sequences")
+            && Abilities.PlaySequence(new EntityId(entity), strike, false))
+            ride.StrikeRest = StrikeRestSeconds;
+        ride.JumpHeld = jump;
     }
 
     private void Board(uint entity, Ride ride)

@@ -10340,7 +10340,7 @@ struct RideRig : BeastRig {
                   "  call = function(world, name, v, value, cb)\n"
                   "    if RIDES.absent then return nil, 'unavailable' end\n"
                   "    RIDES.cb = cb\n"
-                  "    RIDES.log[#RIDES.log + 1] = string.format('%s %s %s %s', name:match('ride%.%a+'), tostring(value.entity), tostring(value.rider), tostring(value.height))\n"
+                  "    RIDES.log[#RIDES.log + 1] = string.format('%s %s %s %s %s', name:match('ride%.%a+'), tostring(value.entity), tostring(value.rider), tostring(value.height), tostring(value.strike))\n"
                   "    return true\n"
                   "  end,\n"
                   "}\n"
@@ -10371,14 +10371,29 @@ struct RideRig : BeastRig {
 TEST_CASE("riding: /beastmaster ride asks for a seat on the wolf at its saddle height; ride again gets off") {
     RideRig b;
     b.wolf();
-    CHECK(b.reply("beastmaster.ride Wolf") == "You climb on Wolf. Hold Sneak to get off.");
-    CHECK(b.rides() == "beastmaster-rides:ride.changed server|ride.begin 1234 1 0.6");
+    CHECK(b.reply("beastmaster.ride Wolf") == "You climb on Wolf. Jump: it attacks. Hold Sneak to get off.");
+    CHECK(b.rides() == "beastmaster-rides:ride.changed server|ride.begin 1234 1 0.6 8c0f4ec7-f7db-4bce-9f71-5e4fb5fda344");
     b.rides("answer ok");
     b.rides("tell 1234 riding");
     CHECK(b.reply("beastmaster.ride") == "You get off Wolf.");
     CHECK(says(b.rides(), ";ride.end 1234"));
     b.rides("tell 1234 ended Voluntary");
     CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
+}
+
+TEST_CASE("riding: every kind with a saddle but the pack beasts has an attack of its own body") {
+    RideRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "emf.command(\"strikes\", \"test\", function()\n"
+                "  local r, t, n = require('riding'), {}, 0\n"
+                "  for _, sp in ipairs(require('species').list) do if r.saddle(sp.id) then n = n + 1\n"
+                "    if not r.strike(sp.id) ~= (sp.carrier == true) then t[#t + 1] = sp.id end end end\n"
+                "  emf.reply(n .. ':' .. table.concat(t, ' '))\n"
+                "end)\n");
+    const std::string s = b.reply("beastmaster.strikes");
+    CAPTURE(s);
+    CHECK(s.back() == ':');
+    CHECK(std::atoi(s.c_str()) > 12);
 }
 
 TEST_CASE("riding: refused too far away, too small, too young a friendship, or not out") {
