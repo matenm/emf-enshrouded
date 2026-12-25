@@ -309,6 +309,9 @@ there is no button and no talent point to spend. The beast's card names it.
 | Boar, aurochs | Pin | the foe cannot walk for 2.5 s; not a boss |
 | Bears | Sunder | the foe takes 20 % more damage from all beasts for 5 s |
 | Snakes, rat | Venom | the foe is poisoned for 6 s: 60 % of the bite's damage |
+| Frost wolf, snow bear, snow leopard, snow lynx | Frost Breath (next version) | the foe and up to 2 more within 4 m are slowed for 4 s |
+| Crimson snake, cinnamon bear, copper jackal | Fire Breath (next version) | the same reach; they burn for 5 s: 60 % of the bite's damage, shared between them |
+| Golden king snake, albino snake | Poison Breath (next version) | the same reach; poisoned for 6 s: 60 % of the bite's damage, shared between them |
 
 Pack beasts have none, and players and their beasts are never hit by one. The setting **Beasts use their kind's ability**
 turns them off. The numbers are at the top of `abilities.lua`.

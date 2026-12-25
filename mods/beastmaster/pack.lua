@@ -86,6 +86,8 @@ function M.new(env)
 		level = function(b) return loyalty.level(b.points, env.setting("loyalty_pace")) end,
 		boss = function(world, id) return M.boss(world, id) end,
 		strike = function(world, e, id, target, amount) p:strike(world, e, id, target, amount) end,
+		hostile = function(world, id) return M.hostile(world, id) end,
+		creatures = env.census and function(world) return env.census:creatures(world) end or nil,
 	})
 	p.idle = idle_mod.new({
 		now = env.now,

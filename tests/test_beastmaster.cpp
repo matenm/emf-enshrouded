@@ -9814,8 +9814,7 @@ struct AbilityRig : BeastRig {
     explicit AbilityRig(const std::string& kind, int loyalty = 2, const char* on = "1")
         : BeastRig(std::map<std::string, std::string>{{"abilities", on}}) {
         reply("beastmaster.give " + kind);
-        std::string pet = kind;
-        pet[0] = static_cast<char>(pet[0] - 32);  // it is named after its kind
+        const std::string pet = "1";  // the first on the list
         reply("beastmaster.loyalty " + pet + " " + std::to_string(loyalty));
         next_beast(*this, 1234);
         const std::string said = reply("beastmaster.call " + pet);
@@ -9941,6 +9940,85 @@ TEST_CASE("ability: the card says it, and from which loyalty") {
     CHECK(kiln_has(s, "-=Ability"));
 }
 
+namespace {
+constexpr const char* kFrostFx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e701";
+constexpr const char* kFireFx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e702";
+constexpr const char* kPoisonFx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e703";
+}  // namespace
+
+TEST_CASE("ability: a frost wolf's Frost Breath slows the bitten foe and up to two more near it for 4 s, in place of Hamstring") {
+    AbilityRig b("frost_wolf");
+    place(b.r.fake, 1234, 0, 10, 7);
+    creature(b, 71, 2, 10, kSkeletonFoe);
+    creature(b, 72, 0, 13, kSkeletonFoe);
+    creature(b, 73, -3, 10, kSkeletonFoe);    // the third near it: one too many
+    creature(b, 74, 0, 16, kSkeletonFoe);     // 6 m from the bitten one
+    creature(b, 75, 1, 10, kPlayerAlly);
+    creature(b, 76, 1, 11, kWildlifeAnimal);  // no foe: it did nothing
+    b.r.fake.spawns.clear();
+    b.bite();
+    REQUIRE(b.r.fake.buff_asks.size() == 3u);
+    std::set<uint32_t> hit_ids;
+    for (const auto& a : b.r.fake.buff_asks) {
+        CHECK(a.type == 3354069196u);
+        CHECK(a.source == 1234u);
+        CHECK(a.ns == 4'000'000'000LL);
+        hit_ids.insert(a.target);
+    }
+    CHECK(hit_ids == std::set<uint32_t>{70, 71, 72});  // the nearest two
+    CHECK(b.r.fake.damages.empty());
+    REQUIRE(b.r.fake.spawns.size() == 1u);  // the effect, ahead of the wolf's head, toward the foe
+    const auto& fx = b.r.fake.spawns[0];
+    CHECK(guid_text(fx.guid) == kFrostFx);
+    CHECK(fx.x == doctest::Approx(0.0).epsilon(0.01));
+    CHECK(fx.z > 7.3);
+    CHECK(fx.z < 9.0);
+    CHECK(fx.y > 10.3);
+    CHECK(fx.facing);
+    CHECK(fx.yaw == doctest::Approx(0.0f));
+    b.seconds(5);
+    b.bite();
+    CHECK(b.r.fake.spawns.size() == 1u);  // it rests
+}
+
+TEST_CASE("ability: a fire or poison breath shares 60 % of the bite between the foes it reaches") {
+    for (const auto& [kind, fx, secs] : {std::tuple{"crimson_snake", kFireFx, 5u}, std::tuple{"golden_snake", kPoisonFx, 6u}}) {
+        CAPTURE(kind);
+        AbilityRig one(kind);
+        one.r.fake.spawns.clear();
+        one.bite(70, -100);
+        REQUIRE(one.r.fake.spawns.size() == 1u);
+        CHECK(guid_text(one.r.fake.spawns[0].guid) == fx);
+        for (int i = 0; i < 9; ++i) one.seconds(1);
+        REQUIRE(one.r.fake.damages.size() == secs);
+        for (const auto& d : one.r.fake.damages) CHECK(d == Dealt{1234, 70, static_cast<int>(60 / secs)});
+
+        AbilityRig two(kind);
+        creature(two, 71, 2, 10, kSkeletonFoe);
+        two.bite(70, -100);
+        for (int i = 0; i < 9; ++i) two.seconds(1);
+        REQUIRE(two.r.fake.damages.size() == 2 * secs);
+        int first = 0, second = 0;
+        for (const auto& [from, to, amount] : two.r.fake.damages) (to == 70 ? first : second) += amount;
+        CHECK(first == 30);
+        CHECK(second == 30);
+    }
+}
+
+TEST_CASE("ability: a breath works without its effect, and a killed foe ends its own share only") {
+    AbilityRig b("crimson_snake");
+    creature(b, 71, 2, 10, kSkeletonFoe);
+    b.spawnable(0);
+    b.bite(70, -100);
+    b.seconds(2);
+    b.r.fake.attrs[{70, EMF_ATTR_HEALTH}] = 0;
+    b.clear();
+    b.seconds(1);
+    b.seconds(1);
+    REQUIRE(!b.r.fake.damages.empty());
+    for (const auto& [from, to, amount] : b.r.fake.damages) CHECK(to == 71u);
+}
+
 // A line of the card holds about 40 letters; a longer one runs over its label.
 TEST_CASE("ability: every ability's line fits the card, also before its loyalty") {
     std::ifstream f(std::string(EMF_SOURCE_DIR) + "/mods/beastmaster/abilities.lua");
@@ -9956,7 +10034,7 @@ TEST_CASE("ability: every ability's line fits the card, also before its loyalty"
         CHECK((who + ", from loyalty 2").size() <= 40);
         ++n;
     }
-    CHECK(n == 5);
+    CHECK(n == 8);
 }
 
 // --- breeding (1.30.0): two beasts of one family at a Breeding Den ------------------------------------------------------
