@@ -9,7 +9,8 @@
 -- a moment of either (the hotbar scrolled past a placeable item, a state read for a step) sent the beasts aside in a
 -- fight or on a road (a player's report from a dedicated server, 1.23).
 -- (Necromancer ships its own copy of this rule: mods/necromancer/aside.lua.)
--- M.new(env) where env has setting(key); the setting "make_room" switches stepping aside while building on and off.
+-- M.new(env) where env has setting(key); the setting "make_room" switches stepping aside while building on and off;
+-- and riding(player) (optional): one on a beast counts as falling for the game, and is not in the air here.
 local M = {}
 local A = {}
 A.__index = A
@@ -104,6 +105,7 @@ function A:watch_air(world, p, now)
 	local ok, loc = pcall(function() return world:get("DynamicLocomotion", p) end)
 	local state = ok and loc and loc.state or nil
 	a.state, a.off = state, GLIDE[state] or FALL[state] or false
+	if a.off and self.env.riding and self.env.riding(p) then a.off = false end
 	local moving = a.moved ~= nil and now - a.moved <= AIR_STILL_S
 	if not a.off or not moving then  -- on the ground, or a state left over while standing still
 		a.since = nil

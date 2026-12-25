@@ -1,0 +1,131 @@
+-- Riding your own beasts: who may ride which, and what the rest of the mod leaves alone meanwhile. Beastmaster Rides, a
+-- small C# mod for Kiln, holds the rider and steers the beast (emf.libraries is Kiln's bridge to C# mods); without it, or
+-- on a core without the bridge, nobody rides.
+--   "beastmaster-rides:ride.begin" v1 {entity, rider, height, forward} and "ride.end" v1 {entity} answer {ok, error};
+--   "beastmaster-rides:ride.changed" v1 tells {entity, rider, state = "riding" | "ended", reason}.
+-- M.new(env) where env has: api (emf.libraries or nil), now(world), tell(world, player, text), level(beast) (its loyalty)
+local species = require("species")
+
+local M = {}
+local R = {}
+R.__index = R
+
+M.MOD = "beastmaster-rides"
+M.FROM_LOYALTY = 3
+M.REACH_M = 6    -- the rider stands this close (the C# mod's own limit too)
+local ASKED_S = 10  -- a seat asked for that nothing was heard of since is forgotten
+
+-- Where the rider sits: metres over the beast's feet at its model's own size (the game scales it with the beast), by the
+-- kind; a colour version sits like its animal. A kind that is not here is too small to ride.
+local SADDLE = {
+	wolf = 0.6, hound = 0.6, boar = 0.65, sabretooth = 1.0, bear = 0.85, brown_bear = 0.85, aurochs = 0.6,
+	wilds_panther = 0.85, lion = 0.85, lioness = 0.85, packcamel = 0.8, packmule = 0.55, packllama = 0.45,
+}
+
+-- The saddle height of a kind (a species id), or nil.
+function M.saddle(id)
+	local sp = species.by_id(id)
+	return sp and (SADDLE[sp.id] or SADDLE[sp.colour_of or sp.rare_of]) or nil
+end
+
+local WHY = {  -- Kiln's reasons a ride did not begin, in the player's words
+	OutOfRange = "you were too far away", SeatBusy = "somebody rides it", RiderBusy = "you ride already",
+	Ineligible = "your game needs the Beastmaster Rides mod too", TimedOut = "it did not hold still",
+}
+
+function M.new(env)
+	local r = setmetatable({ env = env, rides = {} }, R)
+	if env.api then
+		r.token = env.api.subscribe(M.MOD .. ":ride.changed", 1, function(world, ev, err)
+			if not err and type(ev) == "table" then r:changed(world, ev) end
+		end, "server")
+	end
+	return r
+end
+
+-- A new world (or a reload): nobody rides.
+function R:reset() self.rides = {} end
+
+function R:available() return self.token ~= nil and not self.absent end
+
+-- Whether beast entity `id` is ridden, or about to be.
+function R:has(id) return self.rides[id] ~= nil end
+
+-- The ride of player entity `p`: its beast's entity and the ride {rider, beast, riding, at}, or nil.
+function R:of(p)
+	for id, ride in pairs(self.rides) do
+		if ride.rider == p then return id, ride end
+	end
+end
+
+-- Why player `p` cannot ride their beast `b` now, or nil. Second: true when only the distance is in the way.
+function R:refusal(world, p, b)
+	if not M.saddle(b.species) then return b.name .. " is too small to ride." end
+	if b.young then return b.name .. " is too young to ride." end
+	if not b.out or not b.entity or not world:position(b.entity) then return b.name .. " is not out: call it first." end
+	if self.env.level(b) < M.FROM_LOYALTY then
+		return string.format("%s does not carry you yet: from loyalty %d on.", b.name, M.FROM_LOYALTY)
+	end
+	if not self:available() then
+		return "Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln)."
+	end
+	local x, y, z = world:position(p)
+	local bx, by, bz = world:position(b.entity)
+	if not x then return "You are not in the world." end
+	local d = math.sqrt((x - bx) ^ 2 + (y - by) ^ 2 + (z - bz) ^ 2)
+	if d > M.REACH_M then return string.format("Go to %s first: it is %.0f m away.", b.name, d), true end
+end
+
+-- Asks for the seat. `before()` runs once it is sure that it is asked. Returns what to tell the player, and whether.
+function R:begin(world, p, b, before)
+	local why = self:refusal(world, p, b)
+	if why then return why, false end
+	local id = b.entity
+	local ride = { rider = p, beast = b, at = self.env.now(world) }
+	local asked = self.env.api.call(world, M.MOD .. ":ride.begin", 1,
+		{ entity = id, rider = p, height = M.saddle(b.species), forward = 0 }, function(w, reply, err)
+			if self.rides[id] ~= ride or not err and type(reply) == "table" and reply.ok then return end
+			self.rides[id] = nil
+			self.env.tell(w, p, "You cannot ride " .. b.name .. " now: " .. tostring(err or reply and reply.error) .. ".")
+		end)
+	if not asked then
+		self.absent = true
+		return self:refusal(world, p, b), false
+	end
+	before()
+	self.rides[id] = ride
+	return string.format("You climb on %s. Hold Sneak to get off.", b.name), true
+end
+
+-- The player gets off. Returns what to tell them, or nil when they do not ride.
+function R:finish(world, p)
+	local id, ride = self:of(p)
+	if not id then return nil end
+	self.env.api.call(world, M.MOD .. ":ride.end", 1, { entity = id }, function() end)
+	return "You get off " .. ride.beast.name .. "."
+end
+
+function R:changed(world, ev)
+	local ride = self.rides[ev.entity]
+	if not ride or ride.rider ~= ev.rider then return end
+	if ev.state == "riding" then
+		ride.riding = true
+	elseif ev.state == "ended" then
+		self.rides[ev.entity] = nil
+		if not ride.riding and ev.reason ~= "Voluntary" then
+			self.env.tell(world, ride.rider, string.format("You cannot ride %s now: %s.", ride.beast.name,
+				WHY[ev.reason] or "the game refused it (" .. tostring(ev.reason) .. ")"))
+		end
+	end
+end
+
+function R:step(world)
+	for id, ride in pairs(self.rides) do
+		if not world:position(id) or ride.beast.entity ~= id
+			or not ride.riding and self.env.now(world) - ride.at > ASKED_S then
+			self.rides[id] = nil
+		end
+	end
+end
+
+return M

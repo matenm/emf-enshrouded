@@ -124,7 +124,10 @@ bag = require("bag").new({
 	tell = tell,
 	save = function() save() end,
 })
+local riding = nil  -- the beasts being ridden (made below)
 local pack = pack_mod.new({
+	ridden = function(id) return riding:has(id) end,
+	riding = function(player) return riding:of(player) ~= nil end,
 	absorb = function(world, id, e, change) looks_after:absorb(world, id, e, change) end,
 	bag = bag,
 	animal = function(world, id) return tame_mod.species_of(world, id) ~= nil end,  -- a wild animal (Hunter)
@@ -145,6 +148,12 @@ local pack = pack_mod.new({
 		training:back(b)  -- called: its training ends
 	end,
 	at_home = function(id) return home:has(id) or trainees:has(id) or denned:has(id) end,
+})
+riding = require("riding").new({
+	api = emf.libraries,
+	now = now,
+	tell = tell,
+	level = function(b) return loyalty.level(b.points or 0, setting("loyalty_pace")) end,
 })
 -- the bag follows only the account's pack llama out in the world (a fallen one, or an id taken by something else, not)
 bag.env.owns = function(id, account)
@@ -300,6 +309,7 @@ emf.on_world_data(function(world, text)
 	release_asked = {}
 	census:reset()
 	pack:reset()
+	riding:reset()
 	markers:reset()
 	tracking:reset()
 	home:reset()
@@ -348,6 +358,7 @@ local function state_text(b, aside)
 	if b.out and rest then return rest .. ", then comes back" end  -- it fell and comes back by itself (back_after_rest)
 	if b.out and aside then return "aside" end
 	if b.out then
+		if b.entity and riding:has(b.entity) then return "out, ridden" end
 		local post = pack:posted(b)
 		return post == "stay" and "out, stays" or post == "guard" and "out, guards" or "out"
 	end
@@ -899,6 +910,12 @@ function actions.order(world, player, account, key)
 	end
 	if #list == 0 then return "No beast of yours is out." end
 	if word ~= "follow" and pack:is_aside(account) then return "Your beasts are aside: bring them back first." end
+	for i = #list, 1, -1 do  -- the one being ridden goes where its rider steers it
+		if word ~= "follow" and list[i].entity and riding:has(list[i].entity) then
+			if #list == 1 then return "You are riding " .. list[i].name .. ": get off first." end
+			table.remove(list, i)
+		end
+	end
 	local done, why, got = {}, nil, word
 	for _, b in ipairs(list) do
 		if word == "follow" then
@@ -937,6 +954,37 @@ for _, w in ipairs({ "stay", "guard", "follow" }) do
 		emf.reply(actions.order(world, player, account, w .. " " .. table.concat(args, " ")))
 	end)
 end
+
+-- ---- riding (1.31) ----
+-- Gets off, or climbs on the beast named, the one looked at, or the nearest one that can carry its owner.
+function actions.ride(world, player, account, name)
+	if not account then return "Your account is not known yet." end
+	local off = riding:finish(world, player)
+	if off then return off end
+	local b
+	if name and name ~= "" then
+		b = beasts:find(account, name)
+		if not b then return "No such beast (beastmaster.list shows yours)." end
+	else
+		b = own_beast_aimed(world, player, account)
+		for _, o in ipairs(b and {} or beasts:list(account)) do
+			if not b and not riding:refusal(world, player, o) then b = o end
+		end
+		if not b then
+			return riding:available() and "No beast of yours that can carry you is near."
+				or "Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln)."
+		end
+	end
+	return (riding:begin(world, player, b, function()
+		pack:follow(world, player, b)
+		pack:end_order(world, b.entity)
+	end))
+end
+command("ride", "[name or number]: ride the beast you stand beside (the one you look at, or named); again: get off",
+	function(world, args)
+		local player, account = who(world)
+		emf.reply(actions.ride(world, player, account, table.concat(args, " ")))
+	end)
 
 -- ---- track (1.30): the wild animal your beast smells ----
 -- The nearest beast out smells out a wild animal to tame (track.lua); `kind` (optional): the kind to look for.
@@ -1398,6 +1446,9 @@ local function wheel_items(world, player)
 			break
 		end
 	end
+	if player and riding:available() and (riding:of(player) or pack:out_count(account) > 0) then
+		add(riding:of(player) and "Get off" or "Ride", { action = "ride" })
+	end
 	local out = 0
 	for _, b in ipairs(list) do
 		if b.out then
@@ -1488,6 +1539,7 @@ local function wheel_tree(world, player)
 		leaf(g, at, "Stay", { action = "order", key = "stay" })
 		leaf(g, at, "Guard here", { action = "order", key = "guard" })
 		leaf(g, at, "Follow", { action = "order", key = "follow" })
+		if riding:available() then leaf(g, at, riding:of(player) and "Get off" or "Ride", { action = "ride" }) end
 	end
 	if #home == 1 then
 		leaf(tree, "", "Call " .. named(home[1]), { action = "call", key = home[1].name })
@@ -1675,6 +1727,7 @@ emf.on_tick(function(world)
 	run("census", census.step, census, world)
 	run("stables", stables.step, stables, world)
 	run("taming", taming.step, taming, world)
+	run("riding", riding.step, riding, world)
 	run("pack", pack.step, pack, world)
 	run("bag", bag.step, bag, world)
 	run("tracking", tracking.step, tracking, world, pack.present)

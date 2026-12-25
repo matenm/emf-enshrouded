@@ -10248,3 +10248,150 @@ TEST_CASE("breeding: what is inherited: kinds half and half, 1 in 12 a bred coat
     CHECK(std::abs(fierce - 73) <= 2);  // 0.7 + 0.3 / 9
     CHECK(std::abs(brave - 50) <= 2);
 }
+
+// ---- riding (1.31): Beastmaster Rides, a C# mod on Kiln, seats the player; the rules are here ----
+namespace {
+// Beastmaster with a stand-in for Kiln's bridge: ride.begin and ride.end calls are kept, answered by `rides answer`, and
+// ride.changed is told by `rides tell <entity> <state> [reason]`. `rides absent`: the C# mod is not there.
+struct RideRig : BeastRig {
+    RideRig() {
+        edit_main("local wild_mod = require(\"wild\")\n",
+                  "RIDES = { log = {}, absent = false }\n"
+                  "emf.libraries = {\n"
+                  "  subscribe = function(name, v, fn, side) if name:find('ride%.changed') then RIDES.fn = fn; RIDES.sub = name .. ' ' .. side end return 1 end,\n"
+                  "  call = function(world, name, v, value, cb)\n"
+                  "    if RIDES.absent then return nil, 'unavailable' end\n"
+                  "    RIDES.cb = cb\n"
+                  "    RIDES.log[#RIDES.log + 1] = string.format('%s %s %s %s', name:match('ride%.%a+'), tostring(value.entity), tostring(value.rider), tostring(value.height))\n"
+                  "    return true\n"
+                  "  end,\n"
+                  "}\n"
+                  "emf.command(\"rides\", \"test\", function(w, a)\n"
+                  "  if a[1] == 'absent' then RIDES.absent = true\n"
+                  "  elseif a[1] == 'answer' then RIDES.cb(w, a[2] == 'ok' and { ok = true } or { ok = false, error = 'no seat' })\n"
+                  "  elseif a[1] == 'tell' then RIDES.fn(w, { entity = tonumber(a[2]), rider = 1, state = a[3], reason = a[4] or '' })\n"
+                  "  else emf.reply(tostring(RIDES.sub) .. '|' .. table.concat(RIDES.log, ';')) end\n"
+                  "end)\n");
+    }
+    std::string rides(const std::string& what = "state") { return reply("beastmaster.rides " + what); }
+    // Wolf (1234) out beside its owner at loyalty 3.
+    void wolf() {
+        wolf_out(*this);
+        reply("beastmaster.loyalty Wolf 3");
+        place(r.fake, 1234, 2, 10, 0);
+        seconds(1);
+    }
+    void mounted() {
+        wolf();
+        reply("beastmaster.ride Wolf");
+        rides("answer ok");
+        rides("tell 1234 riding");
+    }
+};
+}  // namespace
+
+TEST_CASE("riding: /beastmaster ride asks for a seat on the wolf at its saddle height; ride again gets off") {
+    RideRig b;
+    b.wolf();
+    CHECK(b.reply("beastmaster.ride Wolf") == "You climb on Wolf. Hold Sneak to get off.");
+    CHECK(b.rides() == "beastmaster-rides:ride.changed server|ride.begin 1234 1 0.6");
+    b.rides("answer ok");
+    b.rides("tell 1234 riding");
+    CHECK(b.reply("beastmaster.ride") == "You get off Wolf.");
+    CHECK(says(b.rides(), ";ride.end 1234"));
+    b.rides("tell 1234 ended Voluntary");
+    CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
+}
+
+TEST_CASE("riding: refused too far away, too small, too young a friendship, or not out") {
+    RideRig b;
+    wolf_out(b);
+    CHECK(b.reply("beastmaster.ride Wolf") == "Wolf does not carry you yet: from loyalty 3 on.");
+    b.reply("beastmaster.loyalty Wolf 3");
+    place(b.r.fake, 1234, 20, 10, 0);
+    CHECK(b.reply("beastmaster.ride Wolf") == "Go to Wolf first: it is 20 m away.");
+    CHECK(b.reply("beastmaster.ride") == "No beast of yours that can carry you is near.");
+    place(b.r.fake, 1234, 2, 10, 0);
+    b.reply("beastmaster.give rat");
+    CHECK(b.reply("beastmaster.ride Rat") == "Rat is too small to ride.");
+    CHECK(b.reply("beastmaster.ride Nobody") == "No such beast (beastmaster.list shows yours).");
+    b.reply("beastmaster.dismiss Wolf");
+    CHECK(b.reply("beastmaster.ride Wolf") == "Wolf is not out: call it first.");
+    CHECK(says(b.rides(), "server|"));
+    CHECK(!says(b.rides(), "ride.begin"));
+}
+
+TEST_CASE("riding: without the C# mod the player hears what is missing, and the wheel offers no ride") {
+    RideRig b;
+    b.wolf();
+    const auto on_wheel = [&b](const char* label) {
+        b.r.fake.wheels.clear();
+        press(b, VK_F3);
+        REQUIRE(b.r.fake.wheels.size() == 1);
+        return index_of(b.r.fake.wheels[0].items, label) >= 0;
+    };
+    CHECK(on_wheel("Ride"));
+    b.reply("beastmaster.ride Wolf");
+    CHECK(on_wheel("Get off"));
+    b.reply("beastmaster.ride");
+    b.rides("tell 1234 ended Voluntary");
+    b.rides("absent");
+    CHECK(b.reply("beastmaster.ride Wolf") == "Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln).");
+    CHECK(!on_wheel("Ride"));
+}
+
+TEST_CASE("riding: a refused seat, or a ride that never began, leaves no ride behind") {
+    RideRig b;
+    b.wolf();
+    b.reply("beastmaster.ride Wolf");
+    b.rides("answer no");
+    CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
+    b.rides("answer ok");
+    b.rides("tell 1234 ended OutOfRange");
+    CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
+    b.seconds(12);  // no word of it any more
+    CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
+}
+
+TEST_CASE("riding: the rider counts as falling, but no beast steps aside for it; on foot again a fall counts") {
+    RideRig b;
+    b.mounted();
+    moving_as(b.r.fake, 1, 2);
+    for (int i = 1; i <= 5; ++i) {  // down a long slope, 4 m a second
+        place(b.r.fake, 1, 4.0 * i, 60 - 4.0 * i, 0);
+        place(b.r.fake, 1234, 4.0 * i, 60 - 4.0 * i, 0);
+        b.seconds(1);
+    }
+    CHECK(!contains(b.r.fake.destroyed, 1234));
+    b.rides("tell 1234 ended Voluntary");
+    for (int i = 1; i <= 5; ++i) {
+        place(b.r.fake, 1, 20, 40 - 6.0 * i, 0);
+        b.seconds(1);
+    }
+    CHECK(contains(b.r.fake.destroyed, 1234));
+}
+
+TEST_CASE("riding: a ridden beast is not pulled back and leaves its post; after the ride the leash is back") {
+    RideRig b;
+    b.wolf();
+    b.reply("beastmaster.stay Wolf");
+    b.reply("beastmaster.ride Wolf");
+    b.rides("answer ok");
+    b.rides("tell 1234 riding");
+    CHECK(says(b.reply("beastmaster.list"), "Wolf"));
+    CHECK(!says(b.reply("beastmaster.list"), "out, stays"));
+    CHECK(says(b.reply("beastmaster.list"), "out, ridden"));
+    place(b.r.fake, 1234, 90, 10, 0);
+    b.seconds(5);
+    CHECK(teleports_of(b.r.fake, 1234) == 0);
+    b.rides("tell 1234 ended Voluntary");
+    b.seconds(5);
+    CHECK(teleports_of(b.r.fake, 1234) >= 1);
+}
+
+TEST_CASE("riding: Attack and Stay leave the ridden beast to its rider") {
+    RideRig b;
+    b.mounted();
+    CHECK(b.reply("beastmaster.stay Wolf") == "You are riding Wolf: get off first.");
+    CHECK(!says(b.reply("beastmaster.list"), "out, stays"));
+}

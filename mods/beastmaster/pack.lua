@@ -63,7 +63,7 @@ local POST_FAR_M = 20    -- and one this much farther still, for 3 s, is put bac
 M.POSTS = { stay = true, guard = true }
 
 function M.new(env)
-	local p = setmetatable({ env = env, aside = aside_mod.new({ setting = env.setting }), beside = beside_mod.new() }, P)
+	local p = setmetatable({ env = env, aside = aside_mod.new({ setting = env.setting, riding = env.riding }), beside = beside_mod.new() }, P)
 	p.threat = threat_mod.new({
 		now = env.now,
 		setting = env.setting,
@@ -93,13 +93,13 @@ function M.new(env)
 		ids = function() return p.ids end,
 		busy = function(world, id)
 			local now = env.now(world)
-			return now < (p.sent[id] or 0) or now < (p.recall[id] or 0)
+			return p:ridden(id) or now < (p.sent[id] or 0) or now < (p.recall[id] or 0)
 		end,
 		held = function(account) return p.threat:holds(account) end,
 		building = function(world, account, owner) return aside_mod.building(world, owner) or p.aside:is_aside(account) end,
 		called_at = function(id) return p.called[id] end,
 		kept = function(id)  -- held asleep by another part: a beast at home, or one told to Stay
-			if env.at_home ~= nil and env.at_home(id) then return true end
+			if env.at_home ~= nil and env.at_home(id) or p:ridden(id) then return true end
 			local e = p.ids[id]
 			local post = e and p.posts[e.beast]
 			return post ~= nil and post.sc ~= nil and post.sc.held == true
@@ -677,6 +677,9 @@ end
 
 -- The order over: the game picks for the beast again, and a passive beast is calm again at once (an order that ended
 -- early, its target dead or friendly or the chase dropped, does not leave the rest of SENT_S to fight anything).
+-- Whether beast entity `id` is ridden (riding.lua): it goes where its rider steers it.
+function P:ridden(id) return self.env.ridden ~= nil and self.env.ridden(id) end
+
 function P:end_order(world, id)
 	self.sent[id] = nil
 	self.hunts[id] = nil
@@ -695,6 +698,7 @@ function P:attack(world, account, target, hunting)
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if b.out and b.entity and ours(world, b.entity) and not species.is_carrier(b.species)  -- a pack beast never fights
 			and not self.posts[b]  -- one told to Stay or Guard keeps its spot
+			and not self:ridden(b.entity)
 			and not (hunting and self.orders[b.entity]) then
 			self.sent[b.entity] = now + SENT_S
 			self.orders[b.entity] = target
@@ -1177,7 +1181,7 @@ function P:step(world)
 			and not (post and post.kind == "guard")
 		local stays = post ~= nil and post.kind == "stay" and now - (self.hurt[id] or -math.huge) > HURT_S
 		local carrier = e.beast ~= nil and species.is_carrier(e.beast.species)  -- a pack beast never fights: always calm
-		if passive or stays or carrier or now < (self.recall[id] or 0) then
+		if passive or stays or carrier or self:ridden(id) or now < (self.recall[id] or 0) then
 			calm(world, id)
 		else
 			calm(world, id, "pacified", self.orders[id], spared)
@@ -1292,7 +1296,7 @@ function P:step(world)
 						b.out = false
 						self.env.save()
 					end
-				elseif not owner or (away and not (post and why == "air")) then  -- one on a post waits there while they fly
+				elseif not owner or (away and not (post and why == "air") and not self:ridden(b.entity)) then  -- one on a post waits there while they fly
 					if self.env.bag then self.env.bag:gone(world, b.entity) end  -- a pack beast's bag is kept
 					emf.destroy(world, b.entity)  -- the owner left, or it steps aside: back when that ends (still out)
 					self.ids[b.entity] = nil
@@ -1307,7 +1311,8 @@ function P:step(world)
 					local guard = ai and ai.guardEntityId or 0
 					-- another mod walks it somewhere (EMF move orders, Lua 1.33): it guards the move's waypoint meanwhile; it is
 					-- not taken for another creature, not leashed and not sent back (EMF gives it back to its owner after)
-					local moving = emf.enemy_moving ~= nil and emf.enemy_moving(world, b.entity) ~= nil
+					local ridden = self:ridden(b.entity)
+					local moving = ridden or emf.enemy_moving ~= nil and emf.enemy_moving(world, b.entity) ~= nil
 					local want = owner  -- what it guards: its owner, or its post's mark
 					if post then
 						want = self:mark(world, post)

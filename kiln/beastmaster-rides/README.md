@@ -1,0 +1,11 @@
+# Beastmaster Rides
+
+A small C# mod for Kiln that lets players ride their Beastmaster beasts. Beastmaster (the Lua mod) decides who may ride
+which beast and where the saddle sits (`mods/beastmaster/riding.lua`); this mod holds the rider with Kiln's ride seat,
+has them sit, and steers the beast with the normal movement keys. Hold Sneak for a second to get off.
+
+A player who joins needs it too, in the same version. Without it Beastmaster works as before, and nobody rides.
+
+Build: put `Kiln.Api` and `Kiln.Sdk` (the `.nupkg` files of a Kiln release) in `build\kiln-sdk`, then
+`dotnet build -c Release`. `BeastmasterRides.dll` and `kiln.mod.json` from `bin\Release\net10.0` go in
+`<game>\kiln\mods\beastmaster-rides`.
