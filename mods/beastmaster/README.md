@@ -48,6 +48,9 @@ and Kiln takes Beastmaster's settings from EMF's at its first start.
    - **Defending** (the first): they fight what attacks you or them, and what you send them at with Attack.
    - **Passive:** they ignore fights and keep following you; Attack still sends them at a creature (for 20 s, or until
      it falls, turns friendly or they drop the chase: then they are calm again at once).
+   - **Assist:** they hold back, and draw no monsters, until you hit something; then they all go for it, and for the
+     next thing you hit. A beast that is bitten defends itself. Good for sneaking, hunting together and picking one
+     foe at a time (use Passive to weaken an animal you want to tame).
    - **Aggressive:** they also go after hostile creatures within 25 m of you (never wildlife, farm animals, bosses or
      players).
    - In every mode they leave alone creatures the game keeps peaceful toward you, such as the Vukah after the game's
@@ -344,7 +347,7 @@ resting and active or in the stable, then "Talents: 3 points (1 left)", a row pe
 +8 % damage") and a **+** (off when the talent is full or no point is left; Second Wind says "ready" or when it works
 again while the beast is out), **Reset talents**, and Make active, Store and Release.
 
-**The wheel (hold F3):** Tame, Feed, Attack, **Mode** (steps passive, defending, aggressive), **Stable: animal bed** (with the beasts pack: **Stable: Workbench**) while your world has no stable (it says what to build), **Come back** while your beasts stepped aside by `/beastmaster aside`,
+**The wheel (hold F3):** Tame, Feed, Attack, **Mode** (steps defending, aggressive, passive, assist), **Stable: animal bed** (with the beasts pack: **Stable: Workbench**) while your world has no stable (it says what to build), **Come back** while your beasts stepped aside by `/beastmaster aside`,
 **Dismiss <name>** for each beast that is out (and **Dismiss all** with two or more out), then **Call <name>** for up
 to 6 beasts that are at home or resting (once your world has a stable: the active ones); a resting one shows its time
 left. The labels are short so they fit the

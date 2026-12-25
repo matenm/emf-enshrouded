@@ -1,6 +1,6 @@
 -- Every player's collection of tamed beasts and their mode, kept with the world (one line per beast, one per mode):
 --   b <account> <species> <rest seconds left> <out 0|1> <name>
---   m <account> <passive|defending|aggressive>
+--   m <account> <passive|assist|defending|aggressive>
 --   y <account> <loyalty points> <name>   (a beast with points; none: 0)
 --   a <account> <name>                    (an active beast: in one of its owner's active slots)
 --   s 1                                   (the world has had a stable: from then on only active beasts are called)
@@ -23,8 +23,8 @@ local M = {}
 local R = {}
 R.__index = R
 
-M.MODES = { "passive", "defending", "aggressive" }
-local MODE = { passive = true, defending = true, aggressive = true }
+M.MODES = { "passive", "assist", "defending", "aggressive" }
+local MODE = { passive = true, assist = true, defending = true, aggressive = true }
 
 function M.new()
 	return setmetatable({ by = {}, modes = {}, has_stable = false }, R)
@@ -39,7 +39,7 @@ function R:set_stabled()
 	self.has_stable = true
 end
 
--- How a player's beasts fight: passive, defending (the first) or aggressive.
+-- How a player's beasts fight: passive, assist, defending (the first) or aggressive.
 function R:mode(account)
 	return self.modes[account] or "defending"
 end

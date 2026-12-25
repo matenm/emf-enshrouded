@@ -55,7 +55,7 @@ local REFUSALS = 3      -- a pack beast's call-back refused this many checks in 
 -- creatures guard. Seen in game (2026-12-23): a beast told to guard a Base_Door_Collision walked back to where it was
 -- called, its AI's home; so the post is written as its home too (homeZonePosition), as a finished move order does.
 M.POST_MARK = "6d71f70d-602c-4d55-9de2-73e5b84133b5"
-local HURT_S = 10        -- a beast told to Stay fights back this long after something hit it
+local HURT_S = 10        -- a beast told to Stay or on assist fights back this long after something hit it
 local STAY_M = 12        -- a beast told to Stay is sent back to its spot from this far
 local LIE_M = 4          -- and held still (the game's Sleep state) within this of it
 local POST_SLACK_M = 5   -- a beast on Guard is sent back from twice guard_m plus this
@@ -69,7 +69,11 @@ function M.new(env)
 		setting = env.setting,
 		tell = env.tell,
 		ids = function() return p.ids end,
-		mode = function(account) return env.mode and env.mode(account) or "defending" end,
+		mode = function(account)
+			local mode = env.mode and env.mode(account) or "defending"
+			-- beasts on assist draw monsters only while they fight
+			return mode == "assist" and not p:any_order(account) and "passive" or mode
+		end,
 		hostile = function(world, id) return M.hostile(world, id) end,
 		boss = function(world, id) return M.boss(world, id) end,
 		creatures = env.census and function(world) return env.census:creatures(world) end or nil,
@@ -692,6 +696,24 @@ function P:end_order(world, id)
 	if a and not a.allowTargetSwitches then a.allowTargetSwitches = true end
 end
 
+-- Whether a beast of `account` has an order to fight now.
+function P:any_order(account)
+	for id in pairs(self.orders) do
+		if self.ids[id] and self.ids[id].account == account then return true end
+	end
+	return false
+end
+
+-- Assist: what the player hits, their beasts go for (an animal too). Not a foe the mod's own killing blow in their name
+-- just struck (P:credit).
+function P:assist(world, source, target)
+	if not source or source == 0 or source == target or self.ids[target] or self.credited[target] then return end
+	local account = world:get("PlayerState", source) and world:account(source)
+	if account and self.env.mode and self.env.mode(account) == "assist" and M.fightable(world, target) then
+		self:attack(world, account, target)
+	end
+end
+
 -- beastmaster.attack: every beast of `account` that is out goes for `target` at once, for SENT_S or until it dies.
 -- `hunting` (aggressive mode): a beast with an order keeps it (the player's Attack, or the foe it hunts already).
 function P:attack(world, account, target, hunting)
@@ -794,6 +816,7 @@ function P:on_hit(world, source, target, change)
 	if source and source ~= 0 and (self.ids[target] or world:get("PlayerState", target)) and M.critter(world, source) then
 		self.provoked[source] = now + PROVOKED_S
 	end
+	self:assist(world, source, target)
 	if not (self.ids[source] or self.ids[target]) then return end
 	if self.ids[source] then self.fought[source] = now end
 	if self.ids[target] then
@@ -1172,7 +1195,7 @@ function P:step(world)
 			if world:position(id) and (not cur or cur <= 0) then emf.destroy(world, id) end
 		end
 	end
-	-- every step: passive beasts (unless Attack sent them) and beasts coming back from a chase fight nothing; the others
+	-- every step: passive beasts (unless Attack sent them), beasts on assist nothing was hit for (one bitten defends itself) and beasts coming back from a chase fight nothing; the others
 	-- nothing the game keeps pacified, but for the creature an order sent them at
 	local spared = function(e) return self:spared(world, e, now) end
 	local falls_hurt = self.env.setting("fall_damage") == true
@@ -1180,8 +1203,9 @@ function P:step(world)
 		if not falls_hurt then soften_fall(world, id) end
 		local post = e.beast ~= nil and self.posts[e.beast] or nil
 		-- one on Guard fights whatever its owner's mode; one told to Stay only what hit it lately
-		local passive = self.env.mode and self.env.mode(e.account) == "passive" and now >= (self.sent[id] or 0)
-			and not (post and post.kind == "guard")
+		local mode = self.env.mode and self.env.mode(e.account)
+		local passive = (mode == "passive" or mode == "assist" and now - (self.hurt[id] or -math.huge) > HURT_S)
+			and now >= (self.sent[id] or 0) and not (post and post.kind == "guard")
 		local stays = post ~= nil and post.kind == "stay" and now - (self.hurt[id] or -math.huge) > HURT_S
 		local carrier = e.beast ~= nil and species.is_carrier(e.beast.species)  -- a pack beast never fights: always calm
 		if passive or stays or carrier or self:ridden(id) or now < (self.recall[id] or 0) then

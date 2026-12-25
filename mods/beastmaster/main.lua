@@ -1138,10 +1138,11 @@ end)
 -- ---- modes: how all of a player's beasts fight ----
 local MODE_SAYS = {
 	passive = "Your beasts are passive: they ignore fights and follow you (Attack still sends them).",
+	assist = "Your beasts are on assist: they hold back until you hit something, then all go for it.",
 	defending = "Your beasts are defending: they fight what attacks you or them.",
 	aggressive = "Your beasts are aggressive: they also go after hostile creatures near you.",
 }
-local NEXT_MODE = { defending = "aggressive", aggressive = "passive", passive = "defending" }
+local NEXT_MODE = { defending = "aggressive", aggressive = "passive", passive = "assist", assist = "defending" }
 
 -- `word`: the mode to set (the wheel's Mode ring); nothing: the next one in turn.
 function actions.mode(world, player, account, word)
@@ -1153,7 +1154,7 @@ function actions.mode(world, player, account, word)
 	return MODE_SAYS[m]
 end
 
-command("mode", "[passive, defending or aggressive]: how your beasts fight; nothing: the mode now", function(world, args)
+command("mode", "[passive, assist, defending or aggressive]: how your beasts fight; nothing: the mode now", function(world, args)
 	local _, account = who(world)
 	if not account then
 		emf.reply("Your account is not known yet.")
@@ -1163,7 +1164,7 @@ command("mode", "[passive, defending or aggressive]: how your beasts fight; noth
 	if not word then
 		emf.reply(MODE_SAYS[beasts:mode(account)])
 	elseif not beasts:set_mode(account, word) then
-		emf.reply("A mode is passive, defending or aggressive.")
+		emf.reply("A mode is passive, assist, defending or aggressive.")
 	else
 		pack:end_orders(world, account)
 		save()
@@ -1494,7 +1495,7 @@ end
 -- The same for a wheel with rings: the modes, the beasts to call and the beasts to dismiss are each one entry with a
 -- ring of its own, so every beast fits (no six-call limit) and the first ring stays short. Returns the entries for
 -- emf.wheel and emf.wheel_section (texts, and tables with a label and sub-entries) and what each pick does by its path.
-local MODES = { "passive", "defending", "aggressive" }
+local MODES = roster.MODES
 local function wheel_tree(world, player)
 	local account = player and world:account(player)
 	local tree, does = {}, {}

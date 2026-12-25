@@ -849,7 +849,7 @@ TEST_CASE("beastmaster: mode is defending at first; /beastmaster mode sets passi
     CHECK(b.reply("beastmaster.mode").find("defending") != std::string::npos);
     CHECK(b.reply("beastmaster.mode aggressive").find("aggressive") != std::string::npos);
     CHECK(b.reply("beastmaster.mode").find("aggressive") != std::string::npos);
-    CHECK(b.reply("beastmaster.mode sleepy").find("passive, defending or aggressive") != std::string::npos);
+    CHECK(b.reply("beastmaster.mode sleepy").find("passive, assist, defending or aggressive") != std::string::npos);
     CHECK(b.reply("beastmaster.mode").find("aggressive") != std::string::npos);  // unchanged
     CHECK(b.reply("beastmaster.mode Passive").find("passive") != std::string::npos);
     CHECK(b.reply("beastmaster.mode", 2, 0xBB).find("defending") != std::string::npos);  // each player their own
@@ -864,12 +864,12 @@ TEST_CASE("beastmaster: mode is defending at first; /beastmaster mode sets passi
     CHECK(b.reply("beastmaster.list").find("Fang") != std::string::npos);
 }
 
-TEST_CASE("beastmaster: the wheel's Mode item steps defending, aggressive, passive; the line at the bottom left names it") {
+TEST_CASE("beastmaster: the wheel's Mode item steps defending, aggressive, passive, assist; the line at the bottom left names it") {
     BeastRig b;
     wolf_out(b);
     b.seconds(2);
     CHECK(b.hud("out").find("Beasts (defending): Wolf (out)") != std::string::npos);
-    for (const char* next : {"aggressive", "passive", "defending"}) {
+    for (const char* next : {"aggressive", "passive", "assist", "defending"}) {
         CAPTURE(next);
         b.r.fake.wheels.clear();
         press(b, VK_F3);
@@ -879,7 +879,7 @@ TEST_CASE("beastmaster: the wheel's Mode item steps defending, aggressive, passi
         REQUIRE(mode >= 0);
         w.cb(kClient, mode, w.user);
         b.seconds(2);
-        CHECK(b.noted(std::string("Your beasts are ") + next));
+        CHECK(b.noted(std::string("Your beasts are ") + (next == std::string("assist") ? "on assist" : next)));
         CHECK(b.hud("out").find(std::string("Beasts (") + next + "): Wolf (out)") != std::string::npos);
     }
 }
@@ -907,6 +907,66 @@ TEST_CASE("beastmaster: aggressive beasts go at the nearest hostile creature wit
     unpick(b, 1234);
     b.seconds(3);
     CHECK(ordered(b, 1234) == 0u);           // passive: none
+}
+
+TEST_CASE("beastmaster: beasts on assist hold back until their owner hits something, then go for the last thing hit") {
+    BeastRig b;
+    wolf_out(b);
+    creature(b, 70, 0, 20, kSkeletonFoe);
+    creature(b, 71, 0, 12, kVukahFoe);
+    creature(b, 72, 3, 3, kWildlifeAnimal);
+    armed(b, 1234);
+    b.reply("beastmaster.mode assist");
+    b.seconds(2);
+    CHECK(ordered(b, 1234) == 0u);  // nothing hit yet: they hold back with foes near
+    deliver(b.r.fake, "HitEvent", hit_event(3, 71));  // another creature's hit is no call
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 0u);
+    deliver(b.r.fake, "HitEvent", hit_event(1, 70));
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 70u);
+    deliver(b.r.fake, "HitEvent", hit_event(1, 72));  // the last thing hit, an animal too (a hunt together)
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 72u);
+    b.r.fake.attrs[{72, EMF_ATTR_HEALTH}] = 0;
+    b.seconds(2);
+    unpick(b, 1234);
+    b.seconds(2);
+    CHECK(ordered(b, 1234) == 0u);  // it fell: they hold back again
+}
+
+TEST_CASE("beastmaster: only assist follows the owner's hits; hits on players, allies and oneself never send a beast") {
+    BeastRig b;
+    wolf_out(b);
+    creature(b, 70, 0, 20, kSkeletonFoe);
+    creature(b, 74, 4, 0, 11);  // an ally
+    armed(b, 1234);
+    b.reply("beastmaster.mode passive");
+    deliver(b.r.fake, "HitEvent", hit_event(1, 70));
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 0u);
+    b.reply("beastmaster.mode assist");
+    for (uint32_t target : {74u, 2u, 1u, 1234u}) deliver(b.r.fake, "HitEvent", hit_event(1, target));
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 0u);
+}
+
+TEST_CASE("beastmaster: a beast on assist that is bitten defends itself for 10 s, then holds back again") {
+    BeastRig b;
+    wolf_out(b);
+    creature(b, 70, 0, 12, kSkeletonFoe);
+    armed(b, 1234);
+    b.reply("beastmaster.mode assist");
+    b.seconds(1);
+    component<ecs::SelectedTargets>(b.r.fake, 1234).targets[0].targetEntityId.id = 70;  // the game's own pick
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 0u);
+    deliver(b.r.fake, "HitEvent", hit_event(70, 1234));
+    component<ecs::SelectedTargets>(b.r.fake, 1234).targets[0].targetEntityId.id = 70;
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 70u);
+    b.seconds(11);
+    CHECK(ordered(b, 1234) == 0u);
 }
 
 TEST_CASE("beastmaster: aggressive beasts leave bosses and players alone") {
