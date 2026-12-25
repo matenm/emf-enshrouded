@@ -607,6 +607,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beast health (`beast_health`) | 150 % | every beast's health against its kind's own (its role, loyalty and talents on top); applies at once to the beasts out and (1.20.1) the beasts at home (1.20.0; before: 100 %) |
 | Beast damage (`beast_damage`) | 125 % | the same for the damage they deal (1.20.0; before: 100 %) |
 | Beasts have a nature and quirks (`natures`) | on | off: they change nothing and are not shown; what a beast has is kept (1.27.0) |
+| Tips for new players (`tips`) | on | three short notes, each told once to a player in a world: how to tame, when they have no beast and one is within 25 m; what to do with it, 30 s after their first; and that a beast lets them ride it, the first time one does |
 | Show effects for bleeding, poison and a beast's joy (`effects`) | on | the game's own effects: blood and poison at each hit of a wound, a glow on a beast you tame, treat, or pet for its point, and at a new loyalty (1.31.0) |
 | Beasts use their kind's ability (`abilities`) | on | off: none of it, and it is not shown (1.29.0) |
 | Beasts can be happy (`happiness`) | on | off: no treats, nothing of it is shown (1.28.0) |

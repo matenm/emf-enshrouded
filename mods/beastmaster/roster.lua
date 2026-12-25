@@ -30,7 +30,7 @@ M.MODES = { "passive", "assist", "defending", "aggressive" }
 local MODE = { passive = true, assist = true, defending = true, aggressive = true }
 
 function M.new()
-	return setmetatable({ by = {}, modes = {}, has_stable = false }, R)
+	return setmetatable({ by = {}, modes = {}, tips = {}, has_stable = false }, R)
 end
 
 -- Whether the world has had a stable (it stays so).
@@ -176,6 +176,10 @@ function R:serialize()
 			end
 		end
 	end
+	local tipped = {}
+	for account in pairs(self.tips) do tipped[#tipped + 1] = account end
+	table.sort(tipped)
+	for _, account in ipairs(tipped) do lines[#lines + 1] = string.format("i %s %s", account, self.tips[account]) end
 	if self.has_stable then lines[#lines + 1] = "s 1" end
 	return table.concat(lines, "\n")
 end
@@ -232,6 +236,8 @@ function M.parse(text)
 		local tree = f_account and breeding.parse_tree(f_tree)
 		if tree then bred[#bred + 1] = { f_account, f_name, family_tree = tree } end
 		if line == "s 1" then r.has_stable = true end
+		local i_account, i_told = line:match("^i (%S+) (%l+)$")
+		if i_account then r.tips[i_account] = i_told end  -- the tips told (tips.lua)
 		local m_account, mode = line:match("^m (%S+) (%S+)$")
 		if m_account then r:set_mode(m_account, mode) end
 		local account, species, rest, out, name = line:match("^b (%S+) (%S+) (%d+) ([01]) (.+)$")

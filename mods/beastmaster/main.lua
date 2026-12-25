@@ -14,6 +14,7 @@ local slots = require("slots")
 local stable_mod = require("stable")
 local home_mod = require("home")
 local finds_mod = require("finds")
+local tips_mod = require("tips")
 local effects_mod = require("effects")
 local training_mod = require("training")
 local grounds_mod = require("grounds")
@@ -186,6 +187,29 @@ local finds = finds_mod.new({ setting = setting, tell = tell, save = function() 
 	end,
 	bait = function(sp) return taming:bait(sp) end })
 
+-- what a new player is told, once each
+local tips = tips_mod.new({ setting = setting, tell = tell, save = function() save() end,
+	beasts = function() return beasts end,
+	present = function() return pack.present end,
+	near = function(world, player)
+		local x, y, z = world:position(player)
+		if not x then return nil end
+		for _, id in ipairs(creatures_now(world)) do
+			local ex, ey, ez = world:position(id)
+			if ex and (ex - x) ^ 2 + (ey - y) ^ 2 + (ez - z) ^ 2 <= tips_mod.NEAR_M ^ 2 then
+				local sp = tame_mod.species_of(world, id)
+				if sp and not sp.small and (emf.health(world, id) or 0) > 0 then return sp end  -- rats are everywhere
+			end
+		end
+	end,
+	bait = function(sp)
+		local item = taming:bait(sp)
+		return item and care.food_word(item)
+	end,
+	carries = function(world, player, b) return riding:refusal(world, player, b) == nil end,
+	host = function(player) return player == emf.local_player() end,
+})
+
 home = home_mod.new({
 	show = show,
 	dawn = function() finds:dawn() end,
@@ -351,6 +375,7 @@ emf.on_world_data(function(world, text)
 	tracking:reset()
 	home:reset()
 	finds:reset()
+	tips:reset()
 	effects:reset()
 	trainees:reset()
 	denned:reset()
@@ -1911,6 +1936,7 @@ emf.on_tick(function(world)
 	run("care", looks_after.step, looks_after, world)
 	run("home", home.step, home, world)
 	run("finds", finds.step, finds, world, now(world))
+	run("tips", tips.step, tips, world, now(world))
 	run("trainees", trainees.step, trainees, world)
 	run("training", training.step, training, world)
 	run("breeding", breeding.step, breeding, world)

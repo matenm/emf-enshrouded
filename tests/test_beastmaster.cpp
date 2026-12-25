@@ -25,6 +25,7 @@ std::vector<uint8_t> guid_bytes(const std::string& text) {
 std::map<std::string, std::string> no_natures(std::map<std::string, std::string> settings) {
     settings.emplace("natures", "false");
     settings.emplace("effects", "false");
+    settings.emplace("tips", "false");
     settings.emplace("happiness", "false");  // treats and armour the same
     settings.emplace("armour", "false");
     settings.emplace("abilities", "false");  // and the kinds' abilities
@@ -6905,6 +6906,46 @@ TEST_CASE("finds: with nobody to pet at the stable, /beastmaster finds there han
     CHECK(b.r.fake.puts.size() == puts);
 }
 
+TEST_CASE("tips: a player with no beast near one that can be tamed hears once how, over a reload too") {
+    BeastRig b({{"tips", "1"}});
+    b.beast(500, kWolfGraph, 40, 0, kWildBeast, 100, 100);  // a wild wolf, 40 m away
+    b.seconds(8);
+    CHECK_FALSE(noted(b, "can be yours"));
+    place(b.r.fake, 500, 10, 10, 0);
+    b.seconds(8);
+    CHECK(noted(b, "The wolf near you can be yours. Beat it below 25 % health and choose Tame on the beast wheel (F3), or "
+                   "choose Feed three times with Lean Meat in your bag."));
+    CHECK(b.saved().find("i 0x00000000000000aa w") != std::string::npos);
+    b.r.fake.notes.clear();
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+    b.seconds(60);
+    CHECK_FALSE(noted(b, "can be yours"));
+}
+
+TEST_CASE("tips: a first beast brings a tip 30 s later, a second beast none; a player who had one before hears none") {
+    BeastRig b({{"tips", "1"}});
+    b.seconds(8);
+    b.reply("beastmaster.give wolf");
+    b.seconds(20);
+    CHECK_FALSE(noted(b, "follows you and fights for you"));
+    b.seconds(20);
+    CHECK(noted(b, "Wolf follows you and fights for you. Hold the beast wheel (F3) to call it, send it home or choose how it "
+                   "fights. At a stable you give it talents."));
+    BeastRig c({{"tips", "1"}});
+    write(c.data, "b 0x00000000000000aa wolf 0 0 Fang\n");
+    c.r.fake.session = 2;
+    fire_load(1);
+    c.seconds(90);
+    CHECK_FALSE(noted(c, "follows you and fights for you"));
+}
+
+TEST_CASE("tips: with the setting off nobody hears any") {
+    BeastRig b({{"tips", "0"}});
+    b.beast(500, kWolfGraph, 10, 0, kWildBeast, 100, 100);
+    b.seconds(20);
+    CHECK_FALSE(noted(b, "can be yours"));
+}
+
 TEST_CASE("finds: a mushroom is a Brown Mushroom, not the game's Mushroom_brown") {
     BeastRig b({{"home_beasts", "0"}});
     b.r.fake.item_names[0x503] = "Food_T1_raw_mushroom_Mushroom_brown";
@@ -10767,7 +10808,7 @@ namespace {
 // Beastmaster with a stand-in for Kiln's bridge: ride.begin and ride.end calls are kept, answered by `rides answer`, and
 // ride.changed is told by `rides tell <entity> <state> [reason]`. `rides absent`: the C# mod is not there.
 struct RideRig : BeastRig {
-    RideRig() {
+    explicit RideRig(const std::map<std::string, std::string>& settings = {}) : BeastRig(settings) {
         edit_main("local wild_mod = require(\"wild\")\n",
                   "RIDES = { log = {}, absent = false }\n"
                   "emf.libraries = {\n"
@@ -10816,6 +10857,21 @@ TEST_CASE("riding: /beastmaster ride asks for a seat on the wolf at its saddle h
     CHECK(says(b.rides(), ";ride.end 1234"));
     b.rides("tell 1234 ended Voluntary");
     CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
+}
+
+TEST_CASE("tips: the first beast that lets its owner ride it is told once, with the key; not below loyalty 3") {
+    RideRig b({{"tips", "1"}});
+    wolf_out(b);
+    place(b.r.fake, 1234, 2, 10, 0);
+    b.seconds(70);
+    CHECK_FALSE(noted(b, "lets you ride it"));
+    RideRig c({{"tips", "1"}});
+    c.wolf();
+    c.seconds(70);
+    CHECK(noted(c, "Wolf lets you ride it now: stand beside it and press End."));
+    c.r.fake.notes.clear();
+    c.seconds(70);
+    CHECK_FALSE(noted(c, "lets you ride it"));
 }
 
 TEST_CASE("riding: the ride key climbs on the beast beside you, and again gets off; the game leaves the key free") {
