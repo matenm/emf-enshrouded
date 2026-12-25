@@ -381,6 +381,13 @@ the map too) until you are near it, or for 3 minutes. It picks the rarest there:
 animals, then the game's; with a kind (`track fox`) only that one. A beast smells 60 m far at loyalty 1 and 10 m more a
 level. 30 seconds between two tries. The setting `track` switches it off.
 
+**Ride (next version, needs Kiln and the Beastmaster Rides mod):** stand within 6 m of a beast that is out and choose
+**Ride** on the wheel (under **Orders** on a wheel with rings), or type `/beastmaster ride [name or number]`. You steer
+it with your movement keys. Hold Sneak for a second to get off, or choose **Get off**. Wolves, hounds, boars,
+sabretooths, bears, aurochs, the big cats and the pack beasts carry you, from loyalty 3; smaller animals and young ones
+do not. The beast you ride does not fight or wander, and your other beasts follow. You are drawn at the beast's size: on
+a big one you are bigger too. Every player who joins needs the Rides mod as well.
+
 **Inspect (1.25.0):** look at a creature and press Home (`inspect_key`), choose **Inspect** on the wheel (under
 **Tame** when the wheel has rings), or type
 `/beastmaster inspect`: a note says what it is, whether you can tame it, at what health and with what bait, and its
@@ -540,6 +547,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster guard [name or number]` | it stays and goes at monsters that come near its spot |
 | `/beastmaster follow [name or number]` | it follows you again |
 | `/beastmaster track [kind]` | your beast finds the rarest animal near you that can be tamed (or one of that kind) and it gets a marker |
+| `/beastmaster ride [name or number]` | ride a beast that is out, within 6 m; again: get off |
 | `/beastmaster inspect` | what the creature you look at is, whether it can be tamed and with what bait |
 | `/beastmaster aside` | your beasts that are out step aside (leave for now), or come back; they do it on their own while someone builds next to them |
 | `/beastmaster mode [passive, defending or aggressive]` | how all your beasts fight; without a word, the mode now |

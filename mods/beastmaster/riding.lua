@@ -15,17 +15,19 @@ M.FROM_LOYALTY = 3
 M.REACH_M = 6    -- the rider stands this close (the C# mod's own limit too)
 local ASKED_S = 10  -- a seat asked for that nothing was heard of since is forgotten
 
--- Where the rider sits: metres over the beast's feet at its model's own size (the game scales it with the beast), by the
--- kind; a colour version sits like its animal. A kind that is not here is too small to ride.
+-- Where the rider sits: metres over the beast's feet and ahead of them, at its model's own size (the game scales both, and
+-- the rider, with the beast), by the kind; a colour version sits like its animal. A kind that is not here is too small.
 local SADDLE = {
-	wolf = 0.6, hound = 0.6, boar = 0.65, sabretooth = 1.0, bear = 0.85, brown_bear = 0.85, aurochs = 0.6,
-	wilds_panther = 0.85, lion = 0.85, lioness = 0.85, packcamel = 0.8, packmule = 0.55, packllama = 0.45,
+	wolf = { 0.6, 0 }, hound = { 0.68, 0 }, boar = { 0.72, 0 }, sabretooth = { 1.15, 0 }, aurochs = { 0.7, 0 },
+	bear = { 1.2, -0.3 }, brown_bear = { 0.95, -0.2 }, wilds_panther = { 0.85, 0 }, lion = { 0.85, 0 }, lioness = { 0.92, 0 },
+	packcamel = { 0.8, 0 }, packmule = { 0.55, 0 }, packllama = { 0.45, 0 },
 }
 
--- The saddle height of a kind (a species id), or nil.
+-- The saddle of a kind (a species id): its height and how far ahead; or nil.
 function M.saddle(id)
 	local sp = species.by_id(id)
-	return sp and (SADDLE[sp.id] or SADDLE[sp.colour_of or sp.rare_of]) or nil
+	local at = sp and (SADDLE[sp.id] or SADDLE[sp.colour_of or sp.rare_of])
+	if at then return at[1], at[2] end
 end
 
 local WHY = {  -- Kiln's reasons a ride did not begin, in the player's words
@@ -81,9 +83,10 @@ function R:begin(world, p, b, before)
 	local why = self:refusal(world, p, b)
 	if why then return why, false end
 	local id = b.entity
+	local height, forward = M.saddle(b.species)
 	local ride = { rider = p, beast = b, at = self.env.now(world) }
 	local asked = self.env.api.call(world, M.MOD .. ":ride.begin", 1,
-		{ entity = id, rider = p, height = M.saddle(b.species), forward = 0 }, function(w, reply, err)
+		{ entity = id, rider = p, height = height, forward = forward }, function(w, reply, err)
 			if self.rides[id] ~= ride or not err and type(reply) == "table" and reply.ok then return end
 			self.rides[id] = nil
 			self.env.tell(w, p, "You cannot ride " .. b.name .. " now: " .. tostring(err or reply and reply.error) .. ".")
