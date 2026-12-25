@@ -579,6 +579,36 @@ function P:call(world, owner, account, beast)
 	return string.format("%s the %s comes.", beast.name, species.word(beast.species))
 end
 
+-- The beasts of `account` that Call all brings: at home, well and callable, none in training, no pack beast, as many as there are
+-- free slots.
+function P:ready(world, owner, account)
+	if not account then return {} end
+	local free, list = (self.env.slots(world, owner) or 1) - self:out_count(account), {}
+	for _, b in ipairs(self.env.beasts():list(account)) do
+		if #list < free and not b.out and b.rest <= 0 and not b.training and not species.is_carrier(b.species) and not self.env.busy(b)
+			and (b.active or not self.env.stabled()) then list[#list + 1] = b end
+	end
+	return list
+end
+
+-- beastmaster.call all: one call for all of them, each at its mana; the first that cannot come ends it. Returns the reply.
+function P:call_all(world, owner, account)
+	local list, said = self:ready(world, owner, account), {}
+	if #list == 0 then
+		local n, max = self:out_count(account), self.env.slots(world, owner) or 1
+		if n >= max then
+			return string.format("You have %s out (%s): dismiss one first.", plural(n, "beast"), plural(max, "active slot"))
+		end
+		return "You have no beast at home that can come now."
+	end
+	for i, b in ipairs(list) do
+		if i > 1 then self.last_call[account] = nil end  -- the wait between calls is for the next call
+		said[i] = self:call(world, owner, account, b)
+		if not b.out then break end
+	end
+	return table.concat(said, "\n")
+end
+
 -- The reply when the command's aside ends: they come at once, or once the building next to them stops.
 local function coming_back(self, world, account, owner)
 	local busy, why = self.aside:building(world, account, owner, self.env.now(world), self:spots(account))

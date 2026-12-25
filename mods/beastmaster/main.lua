@@ -154,6 +154,7 @@ local pack = pack_mod.new({
 	on_spawn = spawned,
 	mode = function(account) return beasts:mode(account) end,
 	slots = open_slots,
+	busy = function(b) return breeding:busy_text(b) ~= nil end,
 	stabled = function() return beasts:stabled() end,
 	leave_home = function(world, b)
 		home:leave(world, b)
@@ -776,6 +777,7 @@ function actions.feed(world, player)
 end
 
 function actions.call(world, player, account, key)
+	if account and key == "all" then return pack:call_all(world, player, account) end
 	local b = account and beasts:find(account, key)
 	if not b then return "No such beast (/beastmaster list shows yours)." end
 	local busy = breeding:busy_text(b)
@@ -1219,7 +1221,7 @@ command("part", "<name or number>: end the pair a beast is in (its treats are go
 	emf.reply(b and stable_do.part(world, b) or "No such beast (/beastmaster list shows yours).")
 end)
 
-command("call", "<name or number>: call a beast of your collection to your side", function(world, args)
+command("call", "<name, number or all>: call a beast of your collection to your side; all: as many as you have free slots", function(world, args)
 	local player, account = who(world)
 	emf.reply(actions.call(world, player, account, table.concat(args, " ")))
 end)
@@ -1652,6 +1654,7 @@ local function wheel_items(world, player)
 		end
 	end
 	if out > 1 then add("Dismiss all", { action = "dismiss", key = "all" }) end
+	if #pack:ready(world, player, account) > 1 then add("Call all", { action = "call", key = "all" }) end
 	local shown = 0
 	local stabled = beasts:stabled()
 	for _, b in ipairs(list) do
@@ -1741,6 +1744,7 @@ local function wheel_tree(world, player)
 	elseif #home > 1 then
 		local g, at = group("Call (" .. #home .. " at home)")
 		for _, b in ipairs(home) do leaf(g, at, named(b), { action = "call", key = b.name }) end
+		if #pack:ready(world, player, account) > 1 then leaf(g, at, "All", { action = "call", key = "all" }) end
 	end
 	if #out == 1 then
 		leaf(tree, "", "Dismiss " .. out[1].name .. (rests(out[1]) or ""), { action = "dismiss", key = out[1].name })

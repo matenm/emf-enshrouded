@@ -351,8 +351,8 @@ resting and active or in the stable, then "Talents: 3 points (1 left)", a row pe
 again while the beast is out), **Reset talents**, and Make active, Store and Release.
 
 **The wheel (hold F3):** Tame, Feed, Attack, **Mode** (steps defending, aggressive, passive, assist), **Stable: animal bed** (with the beasts pack: **Stable: Workbench**) while your world has no stable (it says what to build), **Come back** while your beasts stepped aside by `/beastmaster aside`,
-**Dismiss <name>** for each beast that is out (and **Dismiss all** with two or more out), then **Call <name>** for up
-to 6 beasts that are at home or resting (once your world has a stable: the active ones); a resting one shows its time
+**Dismiss <name>** for each beast that is out (and **Dismiss all** with two or more out), then **Call all** (as many as you have free
+slots, with two or more to come) and **Call <name>** for up to 6 beasts that are at home or resting (once your world has a stable: the active ones); a resting one shows its time
 left. The labels are short so they fit the
 wheel; the mouse wheel turns the page when there are more than 8 items.
 
@@ -554,7 +554,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster markers on\|off` | markers over your beasts, for you (see Markers) |
 | `/beastmaster stable_markers on\|off` | the stables on your map and nearby, for you |
 | `/beastmaster feed` | feed the beast you look at (else the nearest) its bait: 3 times to tame it |
-| `/beastmaster call <name or number>` | call a beast from your collection |
+| `/beastmaster call <name, number or all>` | call a beast from your collection; `all`: as many as you have free slots |
 | `/beastmaster dismiss <name or number>` | send that beast home |
 | `/beastmaster dismiss` (or `dismiss all`) | send every beast that is out home |
 | `/beastmaster attack` | your beasts that are out attack the creature you look at at once (else the nearest monster where you look, else what hit you last) |

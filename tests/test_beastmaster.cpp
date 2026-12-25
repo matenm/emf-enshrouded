@@ -822,7 +822,7 @@ TEST_CASE("beastmaster: the wheel lists the actions and up to 6 beasts to call; 
     for (const char* a : {"Tame", "Feed", "Attack"}) CHECK(index_of(w.items, a) >= 0);
     CHECK(index_of(w.items, "Dismiss") < 0);  // none out: nothing to dismiss
     int calls = 0;
-    for (const auto& it : w.items) calls += it.rfind("Call ", 0) == 0;
+    for (const auto& it : w.items) calls += it.rfind("Call ", 0) == 0 && it != "Call all";
     CHECK(calls == 6);  // 7 beasts at home: 6 on the wheel
     const int wolf = index_of(w.items, "Call Wolf");
     REQUIRE(wolf >= 0);
@@ -1926,6 +1926,45 @@ TEST_CASE("stable: two wolves can be out with two slots; one slot allows one bea
     one.seconds(11);
     CHECK(one.reply("beastmaster.call Boar") == "You have 1 beast out (1 active slot): dismiss one first.");
     CHECK(one.r.fake.spawns.size() == 1);
+}
+
+TEST_CASE("call all: as many beasts as there are free slots come at once; the resting and the pack beast stay home") {
+    BeastRig b;  // level 10: two slots
+    write(b.data, "b 0x00000000000000aa packllama 0 0 Lily\nb 0x00000000000000aa wolf 40 0 Fang\n"
+                  "b 0x00000000000000aa boar 0 0 Tusk\nb 0x00000000000000aa hound 0 0 Rex\nb 0x00000000000000aa wolf 0 0 Grey\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    b.spawnable(4);
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1);
+    const auto w = b.r.fake.wheels[0];
+    REQUIRE(index_of(w.items, "Call all") >= 0);
+    w.cb(kClient, index_of(w.items, "Call all"), w.user);
+    b.seconds(1);
+    CHECK(b.r.fake.spawns.size() == 2);
+    CHECK(b.noted("Tusk the boar comes.\nRex the hound comes."));
+    CHECK(b.reply("beastmaster.call all") == "You have 2 beasts out (2 active slots): dismiss one first.");
+    b.reply("beastmaster.dismiss Tusk");
+    CHECK(b.reply("beastmaster.call all").find("Calling again needs a moment") != std::string::npos);  // a call like any other
+    press(b, VK_F3);  // one free slot: no Call all
+    REQUIRE(b.r.fake.wheels.size() == 2);
+    CHECK(index_of(b.r.fake.wheels[1].items, "Call all") < 0);
+    b.seconds(11);
+    CHECK(b.reply("beastmaster.call all") == "Tusk the boar comes.");
+}
+
+TEST_CASE("call all: each beast costs its mana; the ones it does not reach for stay home, and the player hears why") {
+    BeastRig b;
+    b.reply("beastmaster.give wolf");
+    b.reply("beastmaster.give boar");
+    b.spawnable(2);
+    b.r.fake.attrs[{1, EMF_ATTR_MANA}] = 20;
+    const std::string said = b.reply("beastmaster.call all");
+    CHECK(said.find("Wolf the wolf comes.\nNot enough mana: calling costs") != std::string::npos);
+    CHECK(b.r.fake.spawns.size() == 1);
+    BeastRig none;
+    CHECK(none.reply("beastmaster.call all") == "You have no beast at home that can come now.");
 }
 
 TEST_CASE("stable: before a stable any beast can be called; after it only active ones (a stored one says to make it active at a stable)") {
@@ -11241,8 +11280,9 @@ TEST_CASE("ability: a breath leaves a rat near the bitten foe alone, unless crit
     }
 }
 
-TEST_CASE("riding: Get off is on the ring wheel, also while the beasts are aside") {
-    RideRig b;
+namespace {
+// Gives the mod a wheel with rings; "beastmaster.tree" replies its entries, those of the rings too, joined with |.
+void ring_wheel(BeastRig& b) {
     b.edit_main("local wild_mod = require(\"wild\")\n",
                 "emf.wheel_rings = function() return 3 end\n"
                 "emf.wheel_section = function(g, n, t) TREE = t end\n"
@@ -11250,10 +11290,16 @@ TEST_CASE("riding: Get off is on the ring wheel, also while the beasts are aside
                 "emf.command(\"tree\", \"test\", function()\n"
                 "  local out = {}\n"
                 "  local function walk(t) for _, e in ipairs(t or {}) do out[#out + 1] = type(e) == 'table' and (e.label or e[1]) or tostring(e)\n"
-                "    if type(e) == 'table' then walk(e.items) end end end\n"
+                "    if type(e) == 'table' then walk(e) end end end\n"
                 "  walk(TREE)\n"
                 "  emf.reply(table.concat(out, '|'))\n"
                 "end)\n");
+}
+}  // namespace
+
+TEST_CASE("riding: Get off is on the ring wheel, also while the beasts are aside") {
+    RideRig b;
+    ring_wheel(b);
     b.mounted();
     b.reply("beastmaster.aside");
     b.seconds(1);
@@ -11261,4 +11307,21 @@ TEST_CASE("riding: Get off is on the ring wheel, also while the beasts are aside
     const std::string t = b.reply("beastmaster.tree");
     CAPTURE(t);
     CHECK(says(t, "Get off"));
+}
+
+TEST_CASE("call all: on the ring wheel All is in the Call ring while two or more can come") {
+    BeastRig b;  // level 10: two slots
+    ring_wheel(b);
+    for (const char* s : {"wolf", "boar", "hound"}) b.reply(std::string("beastmaster.give ") + s);
+    b.spawnable(1);
+    press(b, VK_F3);
+    std::string t = b.reply("beastmaster.tree");
+    CAPTURE(t);
+    CHECK(says(t, "Call (3 at home)|Wolf|Boar|Hound|All"));
+    b.reply("beastmaster.call Wolf");
+    b.seconds(1);
+    press(b, VK_F3);
+    t = b.reply("beastmaster.tree");
+    CHECK(says(t, "Call (2 at home)|Boar|Hound"));
+    CHECK_FALSE(says(t, "|All"));
 }
