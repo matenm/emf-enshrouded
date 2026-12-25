@@ -385,12 +385,13 @@ animals, then the game's; with a kind (`track fox`) only that one. A beast smell
 level. 30 seconds between two tries. The setting `track` switches it off.
 
 **Ride (next version, needs Kiln and the Beastmaster Rides mod):** stand within 6 m of a beast that is out and choose
-**Ride** on the wheel, or type `/beastmaster ride [name or number]`. You steer
-it with your movement keys. Hold Sneak for a second to get off, or choose **Get off**. Wolves, hounds, boars,
-sabretooths, bears, aurochs and the big cats carry you from loyalty 3, pack beasts from the start; smaller animals and
-young ones do not. Press **Jump** and the beast you ride attacks what is in front of it with its own lunge (pack beasts
-have none), at most every 2.5 seconds. It picks no fights of its own and does not wander, and your other beasts follow. You are drawn at the beast's size: on
-a big one you are bigger too. Every player who joins needs the Rides mod as well.
+**Ride** on the wheel, or type `/beastmaster ride [name or number]`. You steer it like a horse: forward and back go
+where it faces, left and right turn it, and Sprint makes it gallop. Hold Sneak for a second to get off, or choose **Get
+off**. Wolves, hounds, boars, sabretooths, bears, aurochs and the big cats carry you from loyalty 3, pack beasts from
+the start; smaller animals and young ones do not. Press **Jump** and the beast you ride attacks what is in front of it
+with its own lunge (pack beasts have none), at most every 2.5 seconds. It picks no fights of its own and does not
+wander, and your other beasts follow. You are drawn at the beast's size: on a big one you are bigger too. Every player
+who joins needs the Rides mod as well.
 
 **Inspect (1.25.0):** look at a creature and press Home (`inspect_key`), choose **Inspect** on the wheel (under
 **Tame** when the wheel has rings), or type

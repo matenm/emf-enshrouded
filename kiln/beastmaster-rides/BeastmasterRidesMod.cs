@@ -5,7 +5,7 @@
 //   beastmaster-rides:ride.changed v1 (notice, on the server)          {entity, rider, state, reason}
 //     state: "riding" once the rider sits, "ended" when the ride is over (also when it never began).
 //     strike: the attack sequence (a GUID) the beast plays when its rider presses Jump.
-// The rider holds Sneak for a second to get off.
+// The rider moves with the beast's chest, so they lean and bob with it. The rider holds Sneak for a second to get off.
 using System.Collections.Concurrent;
 using System.Numerics;
 using System.Text.Json;
@@ -18,6 +18,9 @@ public sealed class BeastmasterRidesMod : Mod
     private const float BoardingRange = 6;
     private const double GetOffSeconds = 1;
     private const double StrikeRestSeconds = 2.5;
+    private const string BackSlot = "Chest";   // every four-legged body of the game has it
+    private const double StillSeconds = 1;     // the beast stood this long: its chest is where it is at rest
+    private const float RestOff = 0.05f;       // m
     private const int BodyWaitTicks = 180;  // a beast just called needs a few steps before it can carry anyone
 
     // The game's own loop of a player sitting on a chair (Sit_Chair_Loop).
@@ -41,6 +44,9 @@ public sealed class BeastmasterRidesMod : Mod
         internal Guid? Strike;
         internal double StrikeRest;
         internal bool JumpHeld;
+        internal Vector3? Rest;   // where the chest was at rest, as the seat has it
+        internal double Still;
+        internal WorldPosition? At;
     }
 
     private readonly ConcurrentQueue<Request> _requests = new();
@@ -138,6 +144,7 @@ public sealed class BeastmasterRidesMod : Mod
             && Abilities.PlaySequence(new EntityId(entity), strike, false))
             ride.StrikeRest = StrikeRestSeconds;
         ride.JumpHeld = jump;
+        KeepRest(entity, ride, seconds);
     }
 
     private void Board(uint entity, Ride ride)
@@ -149,9 +156,30 @@ public sealed class BeastmasterRidesMod : Mod
         }
         if (Attachments.Capture(ride.Body) is not { } body) return;
         var seat = new RideSeat(body, ride.Saddle, BoardingRange, InheritScale: true) { GroundBlows = true };
+        if (RideSeats.SlotPlace(body, BackSlot) is { } rest)
+        {
+            seat = seat with { Slot = new RideSlot(BackSlot) { Rest = rest } };
+            ride.Rest = rest.Position;
+        }
         var asked = RideSeats.Board(seat, ride.Rider);
         if (asked.Status != RideStatus.Refused) ride.Id = asked.Id;
         else if (asked.Reason != RideReason.Stale) End(entity, ride, asked.Reason.ToString());
+    }
+
+    // The chest's place at rest was read when the rider climbed on; the beast may have been getting up then, and the rider
+    // would sit too high or too low for the whole ride. Read again each time it has stood still.
+    private static void KeepRest(uint entity, Ride ride, double seconds)
+    {
+        var at = World.Position(new EntityId(entity));
+        var moved = at is not { } a || ride.At is not { } b || Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Math.Abs(a.Z - b.Z) > 0.005;
+        ride.At = at;
+        var before = ride.Still;
+        ride.Still = moved || ride.StrikeRest > 0 ? 0 : before + seconds;
+        if (before >= StillSeconds || ride.Still < StillSeconds) return;
+        if (Attachments.Capture(ride.Body) is not { } body || RideSeats.SlotPlace(body, BackSlot) is not { } rest) return;
+        if (ride.Rest is { } old && Vector3.Distance(old, rest.Position) < RestOff) return;
+        if (RideSeats.SetSlot(ride.Id, new RideSlot(BackSlot) { Rest = rest }, TimeSpan.FromSeconds(0.3)).Reason == RideReason.None)
+            ride.Rest = rest.Position;
     }
 
     private void GetOff(uint entity, Ride ride)
