@@ -390,7 +390,7 @@ the map too) until you are near it, or for 3 minutes. It picks the rarest there:
 animals, then the game's; with a kind (`track fox`) only that one. A beast smells 60 m far at loyalty 1 and 10 m more a
 level. 30 seconds between two tries. The setting `track` switches it off.
 
-**Ride (1.31.0, needs Kiln and the Beastmaster Rides mod):** stand within 6 m of a beast that is out and press **K**
+**Ride (1.31.0, needs Kiln and the Beastmaster Rides mod):** stand within 6 m of a beast that is out and press **End**
 (`ride_key`), choose **Ride** on the wheel, or type `/beastmaster ride [name or number]`. You steer it like a horse:
 forward and back go where it faces, left and right turn it, and Sprint makes it gallop. Hold Sneak for a second to get
 off, or choose **Get off**. Wolves, hounds, boars, sabretooths, bears, aurochs and the big cats carry you from loyalty
@@ -582,7 +582,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Setting | Default | What it does |
 |---|---|---|
 | Beast wheel (`wheel_key`) | F3 | hold it for the wheel (any key the game does not use; B is its backpack key) |
-| Ride the beast beside you, or get off (`ride_key`) | F9 | as Ride on the wheel; for players who joined too (1.31.0) |
+| Ride the beast beside you, or get off (`ride_key`) | End | as Ride on the wheel; for players who joined too (1.31.0) |
 | Inspect the creature you look at (`inspect_key`) | Home | a note about the creature under your crosshair (the host's game) |
 | Beasts window (at a stable without the prompt) (`stable_key`) | E | a stable has the game's E Open prompt; this key opens the window only at a stable without the prompt (a marked prop with its own E use or no collider, a prompt the game or EMF dropped), under your crosshair within 4 m; elsewhere E does what the game does |
 | Active slot 2, 3, 4 at level (`slot2_level`, `slot3_level`, `slot4_level`) | 10, 20, 30 | 0: that slot never opens |

@@ -10710,12 +10710,12 @@ TEST_CASE("riding: the ride key climbs on the beast beside you, and again gets o
     CHECK_FALSE(game_bindings::is_game_key(game_bindings::manifest_default("mods/beastmaster/mod.json", "ride_key")));
     RideRig b;
     b.wolf();
-    press(b, VK_F9);
+    press(b, VK_END);
     CHECK(says(b.rides(), "ride.begin 1234 1"));
     CHECK(b.noted("You climb on Wolf"));
     b.rides("answer ok");
     b.rides("tell 1234 riding");
-    press(b, VK_F9);
+    press(b, VK_END);
     CHECK(says(b.rides(), "ride.end 1234"));
 }
 
