@@ -209,7 +209,7 @@ local tips = tips_mod.new({ setting = setting, tell = tell, save = function() sa
 			local ex, ey, ez = world:position(id)
 			if ex and (ex - x) ^ 2 + (ey - y) ^ 2 + (ez - z) ^ 2 <= tips_mod.NEAR_M ^ 2 then
 				local sp = tame_mod.species_of(world, id)
-				if sp and not sp.small and (emf.health(world, id) or 0) > 0 then return sp end  -- rats are everywhere
+				if sp and not sp.small and not sp.legend and (emf.health(world, id) or 0) > 0 then return sp end  -- rats are everywhere
 			end
 		end
 	end,
@@ -320,6 +320,12 @@ local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawn
 	alpha_near = function(world, player, sp, x, z)
 		local px, _, pz = world:position(player)
 		if not px then return end
+		if sp.legend then
+			tell(world, player, string.format("%s is near, %d m to the %s: %s. Only food wins it over (%s).", sp.name,
+				math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5), track_mod.way(px, pz, x, z), species.legend_text(sp),
+				care.food_word(taming:bait(sp))))
+			return
+		end
 		tell(world, player, string.format("An alpha %s is near, %d m to the %s: bigger and tougher than its kind. Tamed, it stays " ..
 			"big and has a good quirk.", species.word(sp), math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5),
 			track_mod.way(px, pz, x, z)))
@@ -742,7 +748,8 @@ taming = tame_mod.new({
 		pack:adopt(account, b, id, world)
 		show(world, "joy", id)
 		-- it takes a free slot; with none free it leaves (to the stable once the world has had one, else home)
-		local said = string.format("You tamed %s: %s", alpha and "an alpha " .. species.word(sp) or species.a(sp), b.name)
+		local said = sp.legend and string.format("You won over %s, %s", b.name, species.legend_text(sp))
+			or string.format("You tamed %s: %s", alpha and "an alpha " .. species.word(sp) or species.a(sp), b.name)
 		local open = open_slots(world, player) or math.huge  -- a level not read yet: it stays
 		if beasts:stabled() then
 			if active_count(account) < open then
@@ -1164,6 +1171,10 @@ function actions.inspect(world, player, account)
 	if not sp then return "This creature cannot be tamed." .. health end
 	local pct = setting("tame_health_pct")
 	local bait = taming:bait(sp)
+	if sp.legend then
+		return string.format("%s: %s. Only food wins it over: Feed it %s (%d times).%s", sp.name, species.legend_text(sp),
+			care.food_word(bait), taming:feeds(sp), health)
+	end
 	local name = replace:is_alpha(world, id) and "Alpha " .. species.word(sp) or sp.name:gsub("^%l", string.upper)
 	if bait then
 		return string.format("%s: can be tamed. Bring it under %d %% health and Tame it, or Feed it %s (%d times).%s", name,

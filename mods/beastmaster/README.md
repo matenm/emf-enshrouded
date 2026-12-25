@@ -637,6 +637,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Rare wild bears, aurochs and snakes (`wild_bears`), About every (`wild_bear_minutes`) | on, 30 min | needs their pack |
 | Our animals in place of the game's wild creatures (`wild_replace_pct`), Rare colour versions of them (`wild_coat_pct`), Rare colours are stronger (`wild_coat_strength`) | 15 %, 4 %, 125 % | needs the wilds pack; 0-50 %, 0-20 %, 100-200 % health and damage (1.21.0) |
 | Alphas among our wild animals (`wild_alpha_pct`) | 10 % | needs the wilds pack; of the animals and colour versions above (1.31.0) |
+| Legends among our wild animals (`wild_legend_pct`) | 1 % | needs the wilds pack; 0: none |
 | Markers over your beasts (`beast_markers`) | off | each player can choose: `/beastmaster markers on\|off` |
 | Stables on the map (`stable_markers`) | off | each player can choose: `/beastmaster stable_markers on\|off` |
 
@@ -717,6 +718,11 @@ Mule Harness to the Workbench. With it installed:
 - **Alphas** (1.31.0): one in ten of the beasts among them (`wild_alpha_pct`) is an alpha: a fifth bigger, with half
   as much health and damage again. You are told when one is within 60 m, and Inspect names it. Tamed, it stays that
   much bigger and has one good quirk for sure; in health and damage it is then like others of its kind.
+- **Legends:** one in a hundred of our animals is one of four with a name and a look of its own: **Stormcrest**, a wolf with
+  ice crystals on its neck; **Mossback**, a bear with moss and mushrooms on its back; **Sunmane**, a lion with ram's horns;
+  **Thornveil**, a black panther with red thorns. You are told when one is within 60 m, and there is never a second one
+  of it in the wild. It cannot be beaten into friendship: only food wins it over, twice as much as for others. Each has a
+  breath. In a fight it is as strong as its kind's best coat, and it never has young like itself.
 - **Taming:** the foxes, hyenas, jackals, coloured wolves, bears, panthers, lions, lionesses and lynxes are tamed like any beast
   (beaten down, or fed: lean meat for foxes, hyenas, jackals and wolves, red berries for bears, cat bait for panthers,
   lions, lionesses and lynxes) and called from your collection; a colour version is about 10 % stronger than its animal. The

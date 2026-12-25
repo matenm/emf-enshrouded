@@ -66,7 +66,7 @@ end
 local function coats(f, had)
 	local lines = {}
 	for _, k in ipairs(f.kinds) do
-		lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. k.name .. (k.bred and " (only born at a Breeding Den)" or "")
+		lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. k.name .. (k.bred and " (only born at a Breeding Den)" or k.legend and " (legendary)" or "")
 	end
 	return table.concat(lines, "\n")
 end

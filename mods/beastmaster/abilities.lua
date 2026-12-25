@@ -50,6 +50,8 @@ local BREATH = {
 	frost_wolf = { "frost", 1.0, 0.9 }, snow_bear = { "frost", 1.5, 0.95 }, snow_leopard = { "frost", 1.0, 0.8 },
 	snow_lynx = { "frost", 0.8, 0.6 },
 	crimson_snake = { "fire", 0.9, 0.2 }, cinnamon_bear = { "fire", 1.5, 0.95 }, copper_jackal = { "fire", 0.7, 0.6 },
+	stormcrest = { "frost", 1.1, 1.0 }, mossback = { "poison", 1.75, 1.1 }, sunmane = { "fire", 1.3, 1.0 },
+	thornveil = { "poison", 1.15, 0.9 },
 	golden_snake = { "poison", 0.9, 0.2 }, albino_snake = { "poison", 0.9, 0.2 },
 }
 local OWN_S = 1  -- s: a hit dealt here comes back as an event within this

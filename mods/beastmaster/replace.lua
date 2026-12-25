@@ -23,7 +23,7 @@
 --   R:species_of first, since the server cannot tell a fox from a wolf by anything else.
 -- M.new(env) where env has: setting(key), now(world), altars() (the flame altars' places, {x, z} each, from the
 -- stables' search of the world), and optionally on_spawn(world, id, species, health multiplier) and
--- alpha_near(world, player, species, x, z) (a player is near an alpha for the first time).
+-- alpha_near(world, player, species, x, z) (a player is near an alpha or a legend for the first time).
 local species = require("species")
 local wilds = require("species_wilds")
 
@@ -203,8 +203,22 @@ local function alpha_roll(self, entry, r, p)
 	return entry.beast ~= nil and r < p * math.max(0, self.env.setting("wild_alpha_pct") or 0) / 100
 end
 
+-- The legend that comes in place of `entry` for a roll `r` of the `p` that an animal of ours comes at, or nil: the last
+-- wild_legend_pct of the rolls (the first are the alphas'), and never one that is out in the wild now.
+local function legend_roll(self, world, k, r, p)
+	if not k.legends or r < p * (1 - math.max(0, self.env.setting("wild_legend_pct") or 0) / 100) then return nil end
+	local free = {}
+	for _, l in ipairs(k.legends) do
+		local out = false
+		for id, e in pairs(self.ours) do out = out or e.entry.beast == l.beast and still_ours(world, id, e) end
+		if not out then free[#free + 1] = l end
+	end
+	return free[math.random(math.max(1, #free))]
+end
+
 -- Puts `entry` (a kinds pool entry; `coat`: a colour version; `alpha`: as an alpha) into the world in place of game creature `id`.
-function R:swap(world, id, entry, coat, alpha)
+function R:swap(world, id, entry, coat, alpha, legend)
+	if legend then entry, coat, alpha = legend, true, nil end
 	local x, y, z = world:position(id)
 	if not x then return nil end
 	local size = alpha and { ScaleComponent = { uniformScale = entry.scale * species.ALPHA } } or nil
@@ -223,11 +237,11 @@ function R:swap(world, id, entry, coat, alpha)
 	if lvl and level then lvl.dataStorage[1] = level end
 	local scaling = get(world, "DynamicEnemyScaling", new)
 	if scaling then scaling.nextUpdateTime = 0 end  -- the game rescales health and damage to the new level
-	local e = { entry = entry, coat = coat, alpha = alpha or nil }
+	local e = { entry = entry, coat = coat, alpha = alpha or nil, legend = legend and true or nil }
 	self.ours[new] = e
 	self.seen[new] = true
 	if coat or alpha then
-		local mul = (coat and (self.env.setting("wild_coat_strength") or 100) / 100 or 1) * (alpha and M.ALPHA_STRENGTH or 1)
+		local mul = (coat and (self.env.setting("wild_coat_strength") or 100) / 100 or 1) * ((alpha or legend) and M.ALPHA_STRENGTH or 1)
 		if mul ~= 1 then
 			if self.env.on_spawn then self.env.on_spawn(world, new, nil, mul) end
 			e.bonus, e.keep = mul, true
@@ -271,7 +285,8 @@ local function decide(self, world, c)
 	end
 	if #pool == 0 then return end
 	local entry = pool[math.random(#pool)]
-	self:swap(world, c.id, entry, coat, alpha_roll(self, entry, coat and roll or roll - coat_p, coat and coat_p or rep_p))
+	local r, p = coat and roll or roll - coat_p, coat and coat_p or rep_p
+	self:swap(world, c.id, entry, coat, alpha_roll(self, entry, r, p), legend_roll(self, world, k, r, p))
 end
 
 -- The players near an alpha hear of it, each once per alpha.
@@ -279,7 +294,7 @@ function tell_alphas(self, world)
 	if not self.env.alpha_near then return end
 	for id, e in pairs(self.ours) do
 		local x, _, z = world:position(id)
-		if e.alpha and x and still_ours(world, id, e) then
+		if (e.alpha or e.legend) and x and still_ours(world, id, e) then
 			e.told = e.told or {}
 			for _, p in ipairs(self.players) do
 				if not e.told[p] and near(world, { p }, x, z, M.ALPHA_NEAR_M) then
@@ -378,8 +393,8 @@ function R:roll_now(world, id, roll)
 	local coat = roll < coat_p
 	local pool = coat and k.coats or k.animals
 	local entry = pool[math.random(#pool)]
-	local new = self:swap(world, id, entry, coat,
-		alpha_roll(self, entry, coat and roll or roll - coat_p, coat and coat_p or (s("wild_replace_pct") or 0) / 100))
+	local r, p = coat and roll or roll - coat_p, coat and coat_p or (s("wild_replace_pct") or 0) / 100
+	local new = self:swap(world, id, entry, coat, alpha_roll(self, entry, r, p), legend_roll(self, world, k, r, p))
 	return new and string.format("Entity %d is %s now (entity %d).", id, self.ours[new].entry.name, new)
 		or "The spawn was refused (is the wilds pack installed?)."
 end

@@ -1983,7 +1983,7 @@ TEST_CASE("journal: the Beasts window has a tab for it: a row for each family, i
     CHECK((flags_at(shown(b), "tab.journal") & EMF_UI_SELECTED) != 0u);
     CHECK((flags_at(shown(b), "tab.stable") & EMF_UI_SELECTED) == 0u);
     CHECK(shows(shown(b), "Journal: 3 of "));
-    CHECK(shows(shown(b), "Wolf 1/5: Wolf"));
+    CHECK(shows(shown(b), "Wolf 1/6: Wolf"));
     CHECK(shows(shown(b), "Fox 0/"));
     CHECK(row_at(shown(b), "make_active") == -1);  // nothing to do to a beast here
     click(b, "tab.stable");
@@ -4457,7 +4457,7 @@ TEST_CASE("beastmaster: mod.json asks EMF for a portrait of every kind, the wild
     const std::regex wild_entry(R"re(\{ id = "([a-z_]+)",[^}]*?template = "([0-9a-f-]{36})")re");
     for (auto it = std::sregex_iterator(wilds.begin(), wilds.end(), wild_entry); it != std::sregex_iterator(); ++it)
         kinds[(*it)[1]] = (*it)[2];
-    REQUIRE(kinds.size() == 55u);  // and 41 of the wilds pack
+    REQUIRE(kinds.size() == 59u);  // and 41 of the wilds pack
     std::vector<std::string> problems;
     const auto items = emf::loader::read_portrait_lists(
         {{"beastmaster", slurp(std::filesystem::path(dir + "mod.json").wstring())}}, &problems);
@@ -9118,6 +9118,54 @@ TEST_CASE("wilds alpha: one in ten of our animals comes 1.2 times as big, 1.5 ti
     off.seconds(12);
     REQUIRE(off.r.fake.spawns.size() == 1);
     CHECK(scale_given(off.r.fake.spawns[0]) == -1.0f);
+}
+
+TEST_CASE("legend: a wild wolf can turn out to be Stormcrest: told of once, only one in the world, won over with food alone") {
+    RollRig b({{"wild_legend_pct", "100"}, {"natures", "1"}});
+    b.r.fake.item_names[0x501] = "Food_T1_raw_bad_meat_LeanMeat";
+    walked(b);
+    b.roll(0.10);
+    game_wolf(b, 50, 0, -40);
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 1.23f;
+    b.seconds(12);
+    REQUIRE(b.r.fake.spawns.size() == 1);
+    CHECK(guid_text(b.r.fake.spawns[0].guid) == "1fd9169d-3877-4526-9144-9a0e97260dbc");
+    CHECK(scale_given(b.r.fake.spawns[0]) == -1.0f);  // its template's size: never an alpha on top
+    b.beast(1234, kWolfGraph, 0, -40, kWildBeast, 100, 100);
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 1.23f;
+    b.seconds(12);
+    CHECK(b.noted("Stormcrest is near, 40 m to the south: a legendary wolf. Only food wins it over (Lean Meat)."));
+    game_wolf(b, 51, 0, -45);  // a second wolf while it lives: one of the others
+    b.seconds(12);
+    REQUIRE(b.r.fake.spawns.size() == 2);
+    CHECK(guid_text(b.r.fake.spawns[1].guid) == kFoxTemplate);
+    b.beast(1234, kWolfGraph, 0, 5, kWildBeast, 10, 100);
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 1.23f;
+    b.look(1, 0, 10.5, 0, 0);
+    CHECK(b.reply("beastmaster.tame") == "Stormcrest is a legend: only food wins it over. Choose Feed with Lean Meat in your bag (6 times).");
+    CHECK(b.reply("beastmaster.inspect").find("Stormcrest: a legendary wolf. Only food wins it over: Feed it Lean Meat (6 times).") == 0);
+}
+
+TEST_CASE("legend: with the setting at 0 none comes; a legend's young one is of its family's plain kind; the journal marks it") {
+    RollRig off({{"wild_legend_pct", "0"}});
+    walked(off);
+    off.roll(0.1899);  // the last of the rolls an animal of ours comes at
+    game_wolf(off, 50, 0, -40);
+    off.seconds(12);
+    REQUIRE(off.r.fake.spawns.size() == 1);
+    CHECK(guid_text(off.r.fake.spawns[0].guid) == kFoxTemplate);
+    BeastRig b;
+    b.reply("beastmaster.give stormcrest");
+    CHECK(b.reply("beastmaster.journal wolf").find("\n[x] Stormcrest (legendary)") != std::string::npos);
+    CHECK(b.reply("beastmaster.journal lion").find("\n[ ] Sunmane (legendary)") != std::string::npos);
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "emf.command(\"young\", \"test\", function()\n"
+                "  local seen = {}\n"
+                "  for i = 0, 39 do local n = 0\n"
+                "    seen[require(\"breeding\").inherit({ species = \"stormcrest\" }, { species = \"white_wolf\" }, function() n = n + 1 return n == 1 and i % 2 * 0.6 or (i / 40) end).species] = true end\n"
+                "  emf.reply((seen.stormcrest and \"a legend\" or \"none\") .. (seen.wolf and \", wolves\" or \"\"))\n"
+                "end)\n");
+    CHECK(b.reply("beastmaster.young") == "none, wolves");
 }
 
 TEST_CASE("wilds alpha: tamed it keeps its size, has a good quirk for sure, is no stronger than its kind, and is saved") {

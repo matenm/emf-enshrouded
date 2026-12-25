@@ -1,7 +1,7 @@
 {
  "id": "emf_beastmaster_wilds",
  "title": "Beastmaster: wilds",
- "version": "1.3.0",
+ "version": "1.4.0",
  "out": "../../../analysis/models/mods/emf_beastmaster_wilds",
  "description": "Wild animals for the Beastmaster mod, made in the game's style: fox, wolf, bear, panther, lynx, goat, ram, deer, elk, wild ox, lion, lioness, hyena, jackal, ibex, bison, musk ox, antelope, mule, monitor lizard, a pack llama, a pack camel and a pack mule, most in several coats. Every animal stands on a game animal's skeleton and moves with that animal's own clips.",
  "authors": [
@@ -9,7 +9,8 @@
  ],
  "notes": "Each model was generated standing as its game animal stands at rest (two pictures made from renders of the game animal's body, then Meshy multi-image-to-3D at 12000 polygons) and fitted straight onto that animal's skeleton with blender/fit_to_game_skeleton.py --keep-uvs --material <slot> (the fox also --sides), without own proportions: the game's skeleton, clips and graph play, so the pack adds no skeleton, clip or graph. Fox and wolf stand on the wolf (material 0), bear, panther and lynx on the sabretooth (material 1), goat, ram, deer, elk and llama on the goat (material 0), the ox on the yak (material 0); the goat has no attack clips, so those five cannot fight. A coat is the same fitted model with another texture (a Meshy retexture that kept the model's UVs) at 512 px, 1.1 times the size; a base animal's texture is 1024 px. The bear, panther and lynx were made with the sabretooth's hanging front toes; what lies under the ground when they stand is flattened into a sole. The lion and the lioness stand on the sabretooth, the hyena and the jackal on the wolf, the ibex on the goat, the bison and the musk ox on the yak, the antelope and the mule on the wild cat-deer (wildlife: they graze and flee), the monitor lizard on the crocodile, the pack camel on the cat-deer companion with the pack llama's bag. The content script beastmaster_harness.lua adds the Llama Harness, the Camel Saddle and the Mule Harness (the pack mule is the mule's model on the cat-deer companion). Template and model GUIDs are fixed. 1.2.0 (the young, Beastmaster 1.30.0): a young fox, wolf, bear, panther, lynx, hyena, jackal and lion in every coat. Each is its grown model reshaped by blender/young.py (a big head with a short muzzle, a round body, thick legs, a short tail) with every joint left in place, so it plays the same animations and wears the same texture (texture_of). Bear, panther, lynx and lioness: paw=1.15 leg=1.3 muzzle=0.6; the others the script's defaults. A lion's young has the lioness's shape: no mane. Beastmaster sets their size as they grow. The bred coats (Frost wolf, Shadow fox, Honey bear, Smoke panther, Gold lynx, Ink hyena, Copper jackal, Silver lion and lioness): only born at a Breeding Den; textures recoloured from the pack's own by a script (analysis/models/cubs/bred_coats.py), 512 px.",
  "content_scripts": [
-  "beastmaster_harness.lua", "beastmaster_breaths.lua"
+  "beastmaster_harness.lua",
+  "beastmaster_breaths.lua"
  ],
  "creatures": [
   {
@@ -3136,6 +3137,106 @@
      "type": "ScaleComponent",
      "value": {
       "uniformScale": 0.902
+     }
+    }
+   ]
+  },
+  {
+   "name": "wilds_legend_stormcrest",
+   "glb": "../../../analysis/models/wilds/legend_stormcrest.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Legend_Stormcrest",
+   "model_guid": "f2e05c9a-1f0d-48c1-af44-8c2b3c38e8bb",
+   "template_guid": "1fd9169d-3877-4526-9144-9a0e97260dbc",
+   "texture": {
+    "albedo_dir": "../../../analysis/models/wilds/tex/legend_stormcrest",
+    "slot": 0,
+    "flat_size": 64,
+    "material_guid": "09a8057c-1863-486d-b4ac-2ef5db053079"
+   },
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.23
+     }
+    }
+   ]
+  },
+  {
+   "name": "wilds_legend_mossback",
+   "glb": "../../../analysis/models/wilds/legend_mossback.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Legend_Mossback",
+   "model_guid": "5a52025e-9711-4ccb-a2b9-50aad260cc95",
+   "template_guid": "1f7ded1e-f064-41c3-a804-d61093513d13",
+   "texture": {
+    "albedo_dir": "../../../analysis/models/wilds/tex/legend_mossback",
+    "slot": 1,
+    "flat_size": 64,
+    "material_guid": "d32f1fb6-d894-4d03-a092-bf03bf750bf1"
+   },
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.28
+     }
+    }
+   ]
+  },
+  {
+   "name": "wilds_legend_sunmane",
+   "glb": "../../../analysis/models/wilds/legend_sunmane.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Legend_Sunmane",
+   "model_guid": "ee681830-cace-40f1-8680-cfc471738871",
+   "template_guid": "b2f62933-f28c-477c-953c-8cbfd96a679d",
+   "texture": {
+    "albedo_dir": "../../../analysis/models/wilds/tex/legend_sunmane",
+    "slot": 1,
+    "flat_size": 64,
+    "material_guid": "a708072e-0921-4866-bb5e-0a95d751330e"
+   },
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.07
+     }
+    }
+   ]
+  },
+  {
+   "name": "wilds_legend_thornveil",
+   "glb": "../../../analysis/models/wilds/legend_thornveil.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Legend_Thornveil",
+   "model_guid": "72354284-3843-4591-8e61-6fae52503472",
+   "template_guid": "2e82e304-71d6-4e6a-b5c3-05c8bfd51c4f",
+   "texture": {
+    "albedo_dir": "../../../analysis/models/wilds/tex/legend_thornveil",
+    "slot": 1,
+    "flat_size": 64,
+    "material_guid": "9beb2752-bdd7-41e7-80ed-5cfe5d3f557d"
+   },
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.02
      }
     }
    ]

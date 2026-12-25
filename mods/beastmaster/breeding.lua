@@ -74,12 +74,14 @@ function M.inherit(a, b, random)
 		local others = {}
 		for _, sp in ipairs(species.list) do
 			if M.family(sp.id) == M.family(a.species) and sp.id ~= a.species and sp.id ~= b.species
-				and (sp.bred or false) == (bred or false) and (not sp.pack or packs[sp.pack]) then
+				and (sp.bred or false) == (bred or false) and not sp.legend and (not sp.pack or packs[sp.pack]) then
 				others[#others + 1] = sp.id
 			end
 		end
 		if #others > 0 then out.species = others[math.floor(random() * #others) + 1] end
 	end
+	local legend = species.by_id(out.species)
+	if legend and legend.legend then out.species = legend.colour_of end  -- a legend is never born
 	local rolled = { species = out.species }
 	nature.roll(rolled, random)
 	out.nature = rolled.nature

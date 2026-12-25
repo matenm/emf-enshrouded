@@ -69,6 +69,11 @@ function T:bait(sp)
 	return bait_of(self, sp)
 end
 
+-- How many baits tame a beast of `sp`: a legend takes twice as many.
+function T:feeds(sp)
+	return self.env.setting("feed_count") * (sp.legend and 2 or 1)
+end
+
 -- The kinds a player can tame, for a message: "wolf, boar, ..., or snake" (the game's and the packs' own, not the rare
 -- ones or the wilds pack's, which are told apart only when met).
 local function kinds_text()
@@ -226,6 +231,10 @@ function T:tame(world, player)
 	local sp = M.species_of(world, id)
 	local other = holder(self, id)
 	if other and other ~= player then return "Someone else is taming the " .. species.word(sp) .. "." end
+	if sp.legend then
+		return string.format("%s is a legend: only food wins it over. Choose Feed with %s in your bag (%d times).", sp.name,
+			food_word(bait_of(self, sp)), self:feeds(sp))
+	end
 	local cur, max = emf.health(world, id)
 	local pct = self.env.setting("tame_health_pct")
 	if not max or max <= 0 or cur * 100 > max * pct then
@@ -272,7 +281,7 @@ function T:feed(world, player)
 		self.channels[player] = ch
 		hold(world, ch)
 	end
-	local need = self.env.setting("feed_count")
+	local need = self:feeds(sp)
 	-- emf.take raises an error for an item name the game does not know (a typo in the setting, a game update): that
 	-- must not stop the mod
 	local called, ok = pcall(emf.take, world, player, bait, 1, function(w, taken)

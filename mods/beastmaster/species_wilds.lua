@@ -6,14 +6,15 @@
 --   beasts: the fighting ones, tamed and called like species.lua's own (its fields; `wilds` keeps them out of
 --     species.of and of wild.lua's rare beasts; `creature` names the pack's creature). A colour version's role
 --     numbers are about 10 % above its animal's; `colour_of` names that animal; `young`
---     is its young one's template (home.lua); `bred`: only born at a Breeding Den; `family`: the animal it pairs with
+--     is its young one's template (home.lua); `bred`: only born at a Breeding Den; `legend`: a legend
+--     (see below); `family`: the animal it pairs with
 --     as its own kind (breeding.lua). The panther's id is wilds_panther:
 --     "panther" in a world's data is Beastmaster 1.1's panther, which loads as a sabretooth (roster.lua).
 --   kinds: the game creatures that are now and then one of ours instead (replace.lua): a wild creature on `graph` in
 --     `faction`; `model` is the game's render model, read on the host's client world (it shares the server's entity
 --     ids); a kind with `needs_model` is only known by it (otherwise the first kind of its graph and faction stands in:
 --     a dedicated server has no client world). `animals` come at wild_replace_pct, `coats` (stronger colour
---     versions) at wild_coat_pct; `beast` names a beasts entry (none: the goat, ram, deer and elk run the wildlife AI
+--     versions) at wild_coat_pct, and wild_legend_pct of either is one of `legends`; `beast` names a beasts entry (none: the goat, ram, deer and elk run the wildlife AI
 --     and cannot fight, so they are never tamed).
 local WOLF_GRAPH = "3180813f-a50d-47fc-be92-29a2383bd47d"
 local SABRE_GRAPH = "9c1b120e-4901-495c-9cc0-5de134fbe140"
@@ -232,6 +233,24 @@ M.beasts = {
 		scale = 0.902, creature = "wilds_lioness_silver", pack = PACK, wilds = true,
 		young = "eb1c90a9-15aa-46ef-ae39-224437734493", bait = "Food_T2_Cat_Bait",
 		colour_of = "lioness", bred = true },
+	-- the legends: one of each at most in a world's wild (replace.lua), won over with food alone (tame.lua), never born
+	-- (breeding.lua) and so never young
+	{ id = "stormcrest", name = "Stormcrest", plural = "stormcrests", role_health = 1.35, role_damage = 1.25,
+		template = "1fd9169d-3877-4526-9144-9a0e97260dbc", graph = WOLF_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 1.23, creature = "wilds_legend_stormcrest", pack = PACK, wilds = true, bait = "Food_T1_raw_bad_meat_LeanMeat",
+		sleeps = true, colour_of = "wolf", legend = true },
+	{ id = "mossback", name = "Mossback", plural = "mossbacks", role_health = 2.2, role_damage = 1.2, tank = true,
+		template = "1f7ded1e-f064-41c3-a804-d61093513d13", graph = SABRE_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 1.28, creature = "wilds_legend_mossback", pack = PACK, wilds = true, bait = "Food_T1_raw_fruit_Red_Berries",
+		colour_of = "brown_bear", legend = true },
+	{ id = "sunmane", name = "Sunmane", plural = "sunmanes", role_health = 1.45, role_damage = 1.55,
+		template = "b2f62933-f28c-477c-953c-8cbfd96a679d", graph = SABRE_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 1.07, creature = "wilds_legend_sunmane", pack = PACK, wilds = true, bait = "Food_T2_Cat_Bait",
+		colour_of = "lion", legend = true },
+	{ id = "thornveil", name = "Thornveil", plural = "thornveils", role_health = 1.25, role_damage = 1.45,
+		template = "2e82e304-71d6-4e6a-b5c3-05c8bfd51c4f", graph = SABRE_GRAPH, factions = { [WILDBEAST] = true },
+		scale = 1.02, creature = "wilds_legend_thornveil", pack = PACK, wilds = true, bait = "Food_T2_Cat_Bait",
+		colour_of = "wilds_panther", legend = true },
 }
 
 -- the desert scorpions' pool (two kinds below share it)
@@ -251,8 +270,14 @@ local DESERT_COATS = {
 	{ name = "wilds_hyena_pale", template = "c182acd1-07e9-48dd-b6ec-19e06cd85de8", scale = 0.99, beast = "pale_hyena" },
 }
 
+local WOLF_LEGENDS = { { name = "wilds_legend_stormcrest", template = "1fd9169d-3877-4526-9144-9a0e97260dbc", scale = 1.23, beast = "stormcrest" } }
+local CAT_LEGENDS = { { name = "wilds_legend_mossback", template = "1f7ded1e-f064-41c3-a804-d61093513d13", scale = 1.28, beast = "mossback" },
+			{ name = "wilds_legend_thornveil", template = "2e82e304-71d6-4e6a-b5c3-05c8bfd51c4f", scale = 1.02, beast = "thornveil" } }
+local DESERT_LEGENDS = { { name = "wilds_legend_sunmane", template = "b2f62933-f28c-477c-953c-8cbfd96a679d", scale = 1.07, beast = "sunmane" } }
+
 M.kinds = {
 	{ id = "wolf", graph = WOLF_GRAPH, faction = WILDBEAST, model = "91e2d4cc-01c9-4203-a92e-b08769364522",
+		legends = WOLF_LEGENDS,
 		animals = {
 			{ name = "wilds_fox", template = "2e377d42-ff1e-4e6e-b77a-1596e9404afd", scale = 0.65, beast = "fox" },
 			{ name = "wilds_jackal", template = "40375c39-dcff-4cab-96c5-1dd4e99bd693", scale = 0.6, beast = "jackal" },
@@ -277,6 +302,7 @@ M.kinds = {
 		},
 	},
 	{ id = "sabretooth", graph = SABRE_GRAPH, faction = WILDBEAST, model = "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+		legends = CAT_LEGENDS,
 		animals = {
 			{ name = "wilds_bear", template = "ebb758bf-64b9-4b77-ad45-931e2dcfa78c", scale = 1.0,
 				beast = "brown_bear" },
@@ -305,10 +331,11 @@ M.kinds = {
 	-- hyena instead; no wolf or sabretooth lives in the desert. The game has two scorpions on that graph, each with its
 	-- own model (a hosted game names it): one kind each, the same pool
 	{ id = "scorpion", graph = SCORPION_GRAPH, faction = WILDBEAST, model = "008cb5a3-aa21-4932-a77b-14017e6089ff",
-		animals = DESERT_ANIMALS, coats = DESERT_COATS },
+		animals = DESERT_ANIMALS, coats = DESERT_COATS, legends = DESERT_LEGENDS },
 	{ id = "fire_scorpion", graph = SCORPION_GRAPH, faction = WILDBEAST, model = "ace9ce59-fd58-4f12-b05d-2209db6cbf70",
-		animals = DESERT_ANIMALS, coats = DESERT_COATS },
+		animals = DESERT_ANIMALS, coats = DESERT_COATS, legends = DESERT_LEGENDS },
 	{ id = "snow_sabretooth", graph = SABRE_GRAPH, faction = WILDBEAST, model = "3d555869-f7ef-4462-b341-06cad1b2d7e6",
+		legends = CAT_LEGENDS,
 		needs_model = true,
 		animals = {
 			{ name = "wilds_bear", template = "ebb758bf-64b9-4b77-ad45-931e2dcfa78c", scale = 1.0,

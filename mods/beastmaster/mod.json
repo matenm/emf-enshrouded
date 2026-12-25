@@ -64,7 +64,11 @@
     {"key": "beastmaster.ink_hyena", "template": "fceefc0d-e2f9-4249-8e9d-31d9bf0f1d25", "frames": 24, "size": 192},
     {"key": "beastmaster.copper_jackal", "template": "0f6bc1fc-14d2-49b3-bc23-93f4a6d09e28", "frames": 24, "size": 192},
     {"key": "beastmaster.silver_lion", "template": "de33d295-71bc-4e74-a27d-c658065cdedc", "frames": 24, "size": 192},
-    {"key": "beastmaster.silver_lioness", "template": "4eee2074-3af9-470e-b602-841c6d6de7df", "frames": 24, "size": 192}
+    {"key": "beastmaster.silver_lioness", "template": "4eee2074-3af9-470e-b602-841c6d6de7df", "frames": 24, "size": 192},
+    {"key": "beastmaster.stormcrest", "template": "1fd9169d-3877-4526-9144-9a0e97260dbc", "frames": 24, "size": 192},
+    {"key": "beastmaster.mossback", "template": "1f7ded1e-f064-41c3-a804-d61093513d13", "frames": 24, "size": 192},
+    {"key": "beastmaster.sunmane", "template": "b2f62933-f28c-477c-953c-8cbfd96a679d", "frames": 24, "size": 192},
+    {"key": "beastmaster.thornveil", "template": "2e82e304-71d6-4e6a-b5c3-05c8bfd51c4f", "frames": 24, "size": 192}
   ],
   "settings": [
     {"key": "wheel_key", "type": "keybind", "default": "F3", "label": "Beast wheel (hold)", "live": true, "shared": true, "group": "Controls"},
@@ -141,6 +145,7 @@
     {"key": "wild_replace_pct", "type": "slider", "min": 0, "max": 50, "step": 1, "default": 15, "label": "Our animals in place of the game's wild creatures (%; needs the wilds pack)", "live": true, "group": "World"},
     {"key": "wild_coat_pct", "type": "slider", "min": 0, "max": 20, "step": 1, "default": 4, "label": "Rare colour versions of them (%)", "live": true, "group": "World"},
     {"key": "wild_alpha_pct", "type": "slider", "min": 0, "max": 100, "step": 1, "default": 10, "label": "Alphas among our wild animals (%): bigger, tougher, a good quirk", "live": true, "group": "World"},
+    {"key": "wild_legend_pct", "type": "slider", "min": 0, "max": 100, "step": 1, "default": 1, "label": "Legends among our wild animals (%): rare, named, won over with food", "live": true, "group": "World"},
     {"key": "wild_coat_strength", "type": "slider", "min": 100, "max": 200, "step": 5, "default": 125, "label": "Rare colours are stronger (% health and damage)", "live": true, "group": "World"}
   ]
 }

@@ -16,12 +16,13 @@ for _, b in ipairs(w.beasts) do
 end
 for _, k in ipairs(w.kinds) do
   print(string.format("kind %s %s %s %s", k.id, k.graph, k.faction, k.model))
-  for _, label in ipairs({ "animals", "coats" }) do
-    for _, e in ipairs(k[label]) do print(string.format("pool %s %s %s %s", k.id, label, e.name, e.template)) end
+  for _, label in ipairs({ "animals", "coats", "legends" }) do
+    for _, e in ipairs(k[label] or {}) do print(string.format("pool %s %s %s %s", k.id, label, e.name, e.template)) end
   end
 end
 local sp = require("species")
 for _, s in ipairs(sp.list) do
+  if s.legend then print(string.format("legend %s %s", s.id, s.creature)) end
   if s.bred then print(string.format("bred %s %s", s.id, s.creature)) end
   if s.young then print(string.format("young %s %s %s", s.id, tostring(s.creature), s.young)) end
   if s.carrier then print(string.format("carrier %s %s %.4f %s", s.id, s.template, s.scale, tostring(s.harness))) end
@@ -56,7 +57,7 @@ class SpeciesWildsTests(unittest.TestCase):
 
     def test_every_beast_is_a_pack_creature_with_its_template_and_scale(self):
         beasts = [line for line in self.lines if line[0] == "beast"]
-        self.assertEqual(len(beasts), 41)  # 20, 9 bred coats, and the lion, lioness, hyena and jackal with two coats each
+        self.assertEqual(len(beasts), 45)  # 20, 9 bred coats, 4 legends, and the lion, lioness, hyena and jackal with two coats each
         for _, sid, creature, template, scale, wilds in beasts:
             with self.subTest(beast=sid):
                 self.assertIn(creature, self.pack)
@@ -68,7 +69,9 @@ class SpeciesWildsTests(unittest.TestCase):
         pack = json.loads((REPO / "tools" / "models" / "packs" / "beastmaster_wilds.json").read_text(encoding="utf-8"))
         by_template = {c["template_guid"]: c for c in pack["creatures"]}
         young = {line[1]: line[2:] for line in self.lines if line[0] == "young"}
-        self.assertEqual(set(young), {line[1] for line in self.lines if line[0] == "beast"} | {"wolf"})
+        legends = {line[1] for line in self.lines if line[0] == "legend"}
+        self.assertEqual(len(legends), 4)  # none of them is ever young
+        self.assertEqual(set(young), {line[1] for line in self.lines if line[0] == "beast"} - legends | {"wolf"})
         for sid, (creature, template) in young.items():
             with self.subTest(beast=sid):
                 c = by_template[template]

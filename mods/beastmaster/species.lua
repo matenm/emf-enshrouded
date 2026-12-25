@@ -203,6 +203,11 @@ function M.variant(sp, roll)
 	return sp
 end
 
+-- "a legendary wolf" for a legend.
+function M.legend_text(sp)
+	return "a legendary " .. M.word(M.by_id(sp.colour_of))
+end
+
 -- An alpha's size against its kind's (replace.lua; it keeps it when tamed).
 M.ALPHA = 1.2
 
