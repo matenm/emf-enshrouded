@@ -10706,6 +10706,31 @@ TEST_CASE("riding: /beastmaster ride asks for a seat on the wolf at its saddle h
     CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
 }
 
+TEST_CASE("riding: the ride key climbs on the beast beside you, and again gets off; the game leaves the key free") {
+    CHECK_FALSE(game_bindings::is_game_key(game_bindings::manifest_default("mods/beastmaster/mod.json", "ride_key")));
+    RideRig b;
+    b.wolf();
+    press(b, VK_F9);
+    CHECK(says(b.rides(), "ride.begin 1234 1"));
+    CHECK(b.noted("You climb on Wolf"));
+    b.rides("answer ok");
+    b.rides("tell 1234 riding");
+    press(b, VK_F9);
+    CHECK(says(b.rides(), "ride.end 1234"));
+}
+
+TEST_CASE("riding: a joined player's ride key asks the server, which answers for their own beasts") {
+    BeastRig b({}, true);
+    wolf_out(b);  // the host's
+    b.seconds(1);
+    from_player(b, 2, 0xBB, R"({"t":"ride"})");
+    b.seconds(1);
+    bool told = false;
+    for (const auto& m : take_sent(b, 2)) told = told || m.find("Riding needs the Beastmaster Rides mod") != std::string::npos;
+    for (const auto& [player, text] : b.r.fake.tells) told = told || (player == 2 && text.find("Riding needs") != std::string::npos);
+    CHECK(told);
+}
+
 TEST_CASE("riding: every kind with a saddle but the pack beasts has an attack of its own body") {
     RideRig b;
     b.edit_main("local wild_mod = require(\"wild\")\n",

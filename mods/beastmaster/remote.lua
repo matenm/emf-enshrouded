@@ -180,6 +180,13 @@ function on.open(self, world, player, account, msg)
 	if self.env.stable_key(world, player) then self:open_window(world, player) end
 end
 
+-- The ride key on the player's game: they climb on the beast beside them, or get off.
+function on.ride(self, world, player, account, msg)
+	if not self.env.loaded() then return end
+	local text = self.env.run(world, player, account, { action = "ride" })
+	if text then self.env.tell(world, player, text) end
+end
+
 -- The wheel key on the player's game: their wheel's items (as the host's are made, for their account).
 function on.wheel(self, world, player, account, msg)
 	local labels, entries = self.env.wheel_items(world, player)

@@ -1722,6 +1722,18 @@ local function publish(world)
 	return labels
 end
 
+-- The ride key: on the beast beside you, or off it. Without the Rides mod it does nothing.
+emf.on_key("ride_key", function(world)
+	if not world:is_server() then
+		if wire.server_peer() then wire.send({ t = "ride" }) end
+		return
+	end
+	local player = emf.local_player()
+	if not loaded or not player or player == 0 or not riding:available() then return end
+	local text = actions.ride(world, player, world:account(player))
+	if text then tell(world, player, text) end
+end)
+
 emf.on_key("wheel_key", function(world)
 	if not world:is_server() then  -- someone else's game: the server sends the items
 		client:on_wheel_key(world)
