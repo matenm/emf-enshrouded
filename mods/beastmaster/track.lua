@@ -93,7 +93,7 @@ function T:start(world, player, account, out, kind)
 	self.scents[account] = { id = best.id, species = best.species, reach = reach, player = player,
 		until_t = now + M.TRACK_S, text = (species.word(best.species):gsub("^%l", string.upper)), beast = b.name }
 	local bx, by, bz = world:position(id)
-	if bx and emf.teleport then
+	if bx and emf.teleport and not self.env.ridden(id) then
 		emf.teleport(world, id, bx, by, bz, { yaw = math.deg(math.atan(best.x - bx, best.z - bz)) % 360 })
 	end
 	return string.format("%s has a scent: %s, %d m to the %s.", b.name, species.a(best.species), math.floor(best.d + 0.5),

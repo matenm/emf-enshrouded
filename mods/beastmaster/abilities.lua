@@ -120,7 +120,7 @@ function A:reached(world, target)
 		local ox, oy, oz = world:position(id)
 		if ox and id ~= target then
 			local d = math.sqrt((ox - x) ^ 2 + (oy - y) ^ 2 + (oz - z) ^ 2)
-			if d <= M.NEAR_M and self.env.hostile(world, id) and foe(world, id) then near[#near + 1] = { id = id, d = d } end
+			if d <= M.NEAR_M and self.env.hostile(world, id) and foe(world, id) and not self.env.spared(world, id) then near[#near + 1] = { id = id, d = d } end
 		end
 	end
 	table.sort(near, function(a, b) return a.d < b.d end)

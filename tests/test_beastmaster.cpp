@@ -10339,6 +10339,7 @@ struct RideRig : BeastRig {
                   "  subscribe = function(name, v, fn, side) if name:find('ride%.changed') then RIDES.fn = fn; RIDES.sub = name .. ' ' .. side end return 1 end,\n"
                   "  call = function(world, name, v, value, cb)\n"
                   "    if RIDES.absent then return nil, 'unavailable' end\n"
+                  "    if RIDES.busy then return nil, 'busy' end\n"
                   "    RIDES.cb = cb\n"
                   "    RIDES.log[#RIDES.log + 1] = string.format('%s %s %s %s %s', name:match('ride%.%a+'), tostring(value.entity), tostring(value.rider), tostring(value.height), tostring(value.strike))\n"
                   "    return true\n"
@@ -10346,6 +10347,7 @@ struct RideRig : BeastRig {
                   "}\n"
                   "emf.command(\"rides\", \"test\", function(w, a)\n"
                   "  if a[1] == 'absent' then RIDES.absent = true\n"
+                  "  elseif a[1] == 'busy' then RIDES.busy = a[2] == 'on'\n"
                   "  elseif a[1] == 'answer' then RIDES.cb(w, a[2] == 'ok' and { ok = true } or { ok = false, error = 'no seat' })\n"
                   "  elseif a[1] == 'tell' then RIDES.fn(w, { entity = tonumber(a[2]), rider = 1, state = a[3], reason = a[4] or '' })\n"
                   "  else emf.reply(tostring(RIDES.sub) .. '|' .. table.concat(RIDES.log, ';')) end\n"
@@ -10488,4 +10490,120 @@ TEST_CASE("riding: Attack and Stay leave the ridden beast to its rider") {
     b.mounted();
     CHECK(b.reply("beastmaster.stay Wolf") == "You are riding Wolf: get off first.");
     CHECK(!says(b.reply("beastmaster.list"), "out, stays"));
+}
+
+// ---- a review's finds (2026-12) ----
+TEST_CASE("known buildings: only a player whose game shows them, in the world a while, can miss one") {
+    BeastRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "emf.command(\"knowntest\", \"test\", function()\n"
+                "  local present = { b = 2 }\n"
+                "  local w = { position = function() return 5, 0, 0 end }\n"
+                "  local k = require('known').new('d', { found = function() return {} end, present = function() return present end })\n"
+                "  k:load('d 0.0 0.0 0.0 -')\n"
+                "  local at, gone = 0, nil\n"
+                "  local function run(s) for _ = 1, s do at = at + 1; k:refresh(w, at, function() gone = at end) end end\n"
+                "  run(200)\n"  // player 2 has no Beastmaster on their game
+                "  local out = tostring(gone)\n"
+                "  present = { a = 1 }; run(60)\n"  // the host, whose world may still stream in
+                "  out = out .. ' ' .. tostring(gone); run(20)\n"
+                "  emf.reply(out .. ' ' .. tostring(gone ~= nil))\n"
+                "end)\n");
+    CHECK(b.reply("beastmaster.knowntest") == "nil nil true");
+}
+
+TEST_CASE("names are cut between characters, never inside one") {
+    BeastRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "emf.command(\"cuttest\", \"test\", function()\n"
+                "  local breeding, zh = require('breeding'), ('\\u{72FC}'):rep(6)\n"
+                "  emf.reply(breeding.parents_text({ family_tree = { { name = zh }, { name = 'Bartholomew the Great' } } }))\n"
+                "end)\n");
+    CHECK(b.reply("beastmaster.cuttest") == "\xE7\x8B\xBC\xE7\x8B\xBC\xE7\x8B\xBC\xE7\x8B\xBC.. and Bartholomew th..");
+}
+
+TEST_CASE("track: the beast turns toward the scent, but not under its rider") {
+    BeastRig a;
+    wolf_out(a);
+    a.beast(50, kWolfGraph, 0, 30, kWildBeast, 100, 100);
+    a.reply("beastmaster.track");
+    CHECK(teleports_of(a.r.fake, 1234) == 1);
+    RideRig b;
+    b.mounted();
+    b.beast(50, kWolfGraph, 0, 30, kWildBeast, 100, 100);
+    CHECK(says(b.reply("beastmaster.track"), "has a scent"));
+    CHECK(teleports_of(b.r.fake, 1234) == 0);
+}
+
+TEST_CASE("riding: a pack beast carries you at once, as it earns no loyalty, and with it alone out Ride is on the wheel") {
+    RideRig b;
+    b.reply("beastmaster.give packcamel");
+    out_at(b, "1", 1234, 2, 0);
+    b.seconds(1);
+    b.r.fake.wheels.clear();
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1);
+    CHECK(index_of(b.r.fake.wheels[0].items, "Ride") >= 0);
+    CHECK(says(b.reply("beastmaster.ride 1"), "You climb on Pack camel. Hold Sneak"));
+}
+
+TEST_CASE("riding: a busy bridge refuses one try, not riding for good") {
+    RideRig b;
+    b.wolf();
+    b.rides("busy on");
+    CHECK(says(b.reply("beastmaster.ride Wolf"), "You cannot ride Wolf now"));
+    b.rides("busy off");
+    CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
+}
+
+TEST_CASE("riding: a beast lying down gets up when its owner climbs on, and stays up") {
+    RideRig b;
+    b.reply("beastmaster.give wolf");
+    roaming(b, "Wolf", 1234, 0, 4);
+    b.reply("beastmaster.loyalty Wolf 3");
+    b.seconds(12);
+    for (int i = 0; i < 120 && !asleep(b, 1234); ++i) b.seconds(1);
+    REQUIRE(asleep(b, 1234));
+    b.reply("beastmaster.ride Wolf");
+    b.rides("answer ok");
+    b.rides("tell 1234 riding");
+    b.seconds(1);
+    CHECK(awake(b, 1234));
+    b.seconds(15);
+    CHECK(awake(b, 1234));
+}
+
+TEST_CASE("ability: a breath leaves a rat near the bitten foe alone, unless critters are foes") {
+    for (const bool spare : {true, false}) {
+        AbilityRig b("frost_wolf");
+        b.r.fake.settings["beastmaster.spare_critters"] = spare ? "1" : "0";
+        place(b.r.fake, 1234, 0, 10, 7);
+        b.beast(72, kRatGraph, 1, 10, kWildBeast, 30, 30);
+        b.seconds(2);
+        b.clear();
+        b.bite();
+        CHECK(b.r.fake.buff_asks.size() == (spare ? 1u : 2u));
+    }
+}
+
+TEST_CASE("riding: Get off is on the ring wheel, also while the beasts are aside") {
+    RideRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "emf.wheel_rings = function() return 3 end\n"
+                "emf.wheel_section = function(g, n, t) TREE = t end\n"
+                "emf.wheel = function() return true end\n"
+                "emf.command(\"tree\", \"test\", function()\n"
+                "  local out = {}\n"
+                "  local function walk(t) for _, e in ipairs(t or {}) do out[#out + 1] = type(e) == 'table' and (e.label or e[1]) or tostring(e)\n"
+                "    if type(e) == 'table' then walk(e.items) end end end\n"
+                "  walk(TREE)\n"
+                "  emf.reply(table.concat(out, '|'))\n"
+                "end)\n");
+    b.mounted();
+    b.reply("beastmaster.aside");
+    b.seconds(1);
+    press(b, VK_F3);
+    const std::string t = b.reply("beastmaster.tree");
+    CAPTURE(t);
+    CHECK(says(t, "Get off"));
 }

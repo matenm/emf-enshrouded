@@ -87,6 +87,7 @@ function M.new(env)
 		boss = function(world, id) return M.boss(world, id) end,
 		strike = function(world, e, id, target, amount) p:strike(world, e, id, target, amount) end,
 		hostile = function(world, id) return M.hostile(world, id) end,
+		spared = function(world, id) return p:spared(world, id, env.now(world)) end,
 		creatures = env.census and function(world) return env.census:creatures(world) end or nil,
 	})
 	p.idle = idle_mod.new({

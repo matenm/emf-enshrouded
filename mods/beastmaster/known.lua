@@ -1,9 +1,12 @@
 -- The buildings of one kind a world has (the Training Grounds, the Breeding Den): kept with the world by place, so that
 -- what beasts do there goes on while nobody is near. A building's key is "x,y,z" to 0.1 m, from where it was first
 -- known: one found again within SAME_M of a known one is that one (places come rounded differently from a joined
--- player's report). One that a player within SEE_M has not seen for GONE_S was taken down.
+-- player's report). One that a player within SEE_M has not seen for GONE_S was taken down; only a player counts whose game tells which
+-- buildings it shows (the host's, or one with Beastmaster), and only after its first SETTLE_S (it still streams in).
 -- Kept as lines "<letter> <x> <y> <z> <qx> <qy> <qz> <qw>" (or "-" for no turn).
 -- M.new(letter, env) where env has: found() (the ones found now, {x, y, z, q}), present() (account -> player entity).
+local wire = require("wire")
+
 local M = {}
 local K = {}
 K.__index = K
@@ -11,6 +14,7 @@ K.__index = K
 local SAME_M = 1   -- m
 local SEE_M = 30   -- m: a player this near a known one would see it
 local GONE_S = 30  -- s
+local SETTLE_S = 45  -- s: a game shows its world and has told of it (stable.lua's own SETTLE_S, and the loading before it)
 
 function M.new(letter, env)
 	local k = setmetatable({ letter = letter, env = env }, K)
@@ -21,6 +25,7 @@ end
 function K:reset()
 	self.by_key = {}   -- key -> {x, y, z, q}
 	self.missing = {}  -- key -> since when a player near it did not see it
+	self.since = {}    -- player entity -> since when it is in the world
 end
 
 function M.key(g)
@@ -108,14 +113,21 @@ function K:refresh(world, now, gone)
 			changed = true
 		end
 	end
-	local present = self.env.present() or {}
+	local since, seers = {}, {}
+	for _, player in pairs(self.env.present() or {}) do
+		since[player] = self.since[player] or now
+		if now - since[player] >= SETTLE_S and (player == emf.local_player() or wire.peer(world, player)) then
+			seers[#seers + 1] = player
+		end
+	end
+	self.since = since
 	for _, g in ipairs(self:list()) do
 		local k = g.key
 		if found[k] then
 			self.missing[k] = nil
 		else
 			local near = false
-			for _, player in pairs(present) do
+			for _, player in ipairs(seers) do
 				local px, py, pz = world:position(player)
 				if px and (px - g.x) ^ 2 + (py - g.y) ^ 2 + (pz - g.z) ^ 2 <= SEE_M * SEE_M then near = true end
 			end

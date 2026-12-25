@@ -27,6 +27,7 @@ local client_mod = require("client")
 local beast_line = require("beast_line")
 local markers_mod = require("markers")
 local track_mod = require("track")
+local riding_mod = require("riding")
 local perf = require("perf")
 local census_mod = require("census")
 
@@ -149,7 +150,7 @@ local pack = pack_mod.new({
 	end,
 	at_home = function(id) return home:has(id) or trainees:has(id) or denned:has(id) end,
 })
-riding = require("riding").new({
+riding = riding_mod.new({
 	api = emf.libraries,
 	now = now,
 	tell = tell,
@@ -259,6 +260,7 @@ tame_mod.known = function(world, id) return replace:species_of(world, id) end
 local tracking = track_mod.new({ setting = setting, now = now, tell = tell,
 	level = function(b) return loyalty.level(b.points or 0, setting("loyalty_pace")) end,
 	species_of = function(world, id) return tame_mod.species_of(world, id) end,
+	ridden = function(id) return riding:has(id) end,
 	creatures = function(world) return census:creatures(world) end })
 
 -- the slayer's bonus for a wild rare snake
@@ -956,6 +958,15 @@ for _, w in ipairs({ "stay", "guard", "follow" }) do
 end
 
 -- ---- riding (1.31) ----
+-- "Get off", "Ride" (with a beast out that can carry its owner), or nil: the wheel's entry.
+function actions.ride_label(player, account)
+	if not player or not riding:available() then return nil end
+	if riding:of(player) then return "Get off" end
+	for _, b in ipairs(account and beasts:list(account) or {}) do
+		if b.out and not b.young and riding_mod.saddle(b.species) then return "Ride" end
+	end
+end
+
 -- Gets off, or climbs on the beast named, the one looked at, or the nearest one that can carry its owner.
 function actions.ride(world, player, account, name)
 	if not account then return "Your account is not known yet." end
@@ -976,6 +987,7 @@ function actions.ride(world, player, account, name)
 		end
 	end
 	return (riding:begin(world, player, b, function()
+		pack.idle:stop(world, account)
 		pack:follow(world, player, b)
 		pack:end_order(world, b.entity)
 	end))
@@ -1425,9 +1437,8 @@ local function wheel_items(world, player)
 	add("Feed (bait)", { action = "feed" })
 	add("Attack", { action = "attack" })
 	-- on the first page (8 items)
-	if player and riding:available() and (riding:of(player) or pack:out_count(account) > 0) then
-		add(riding:of(player) and "Get off" or "Ride", { action = "ride" })
-	end
+	local ride = actions.ride_label(player, account)
+	if ride then add(ride, { action = "ride" }) end
 	add("Inspect", { action = "inspect" })
 	add("Track", { action = "track" })
 	if account then add("Mode: " .. beasts:mode(account):gsub("^%l", string.upper), { action = "mode" }) end
@@ -1535,12 +1546,13 @@ local function wheel_tree(world, player)
 		if b.name:lower():find(species.word(b.species), 1, true) == 1 then return b.name end
 		return string.format("%s (%s)", b.name, species.word(b.species))
 	end
+	local ride = actions.ride_label(player, account)
+	if ride and (ride == "Get off" or not pack:is_aside(account)) then leaf(tree, "", ride, { action = "ride" }) end
 	if #out > 0 and not pack:is_aside(account) then
 		local g, at = group("Orders")
 		leaf(g, at, "Stay", { action = "order", key = "stay" })
 		leaf(g, at, "Guard here", { action = "order", key = "guard" })
 		leaf(g, at, "Follow", { action = "order", key = "follow" })
-		if riding:available() then leaf(g, at, riding:of(player) and "Get off" or "Ride", { action = "ride" }) end
 	end
 	if #home == 1 then
 		leaf(tree, "", "Call " .. named(home[1]), { action = "call", key = home[1].name })

@@ -114,7 +114,7 @@ are not out with you (active or in the stable) show up in it: each on a spot of 
 open side. They stroll about near it for a while, then rest: wolves, hounds and bears lie down, the others stand still.
 One that wanders off is put back on its spot. At night they sleep the whole night (no strolls) and get up one by one in
 the morning. Each has the game's **E Pet** prompt: a pet turns it to you and settles it for 20 s, and your own beast
-earns a loyalty point from your first pet of each game day (a day starts at each dawn while the world runs; the next
+earns a loyalty point from your first pet of each game day (a day starts at each dawn while the world runs, and when it is loaded; the next
 pet that day only makes it happy). They start no fight, but they defend
 their stable (1.30.0): when a monster hits one of them, or a player within 20 m of the stable, they go at it, then at the
 next one within 25 m, until none is left or 20 s pass without a hit. You get no loyalty from it. When a boss
@@ -385,10 +385,11 @@ animals, then the game's; with a kind (`track fox`) only that one. A beast smell
 level. 30 seconds between two tries. The setting `track` switches it off.
 
 **Ride (next version, needs Kiln and the Beastmaster Rides mod):** stand within 6 m of a beast that is out and choose
-**Ride** on the wheel (under **Orders** on a wheel with rings), or type `/beastmaster ride [name or number]`. You steer
+**Ride** on the wheel, or type `/beastmaster ride [name or number]`. You steer
 it with your movement keys. Hold Sneak for a second to get off, or choose **Get off**. Wolves, hounds, boars,
-sabretooths, bears, aurochs, the big cats and the pack beasts carry you, from loyalty 3; smaller animals and young ones
-do not. The beast you ride does not fight or wander, and your other beasts follow. You are drawn at the beast's size: on
+sabretooths, bears, aurochs and the big cats carry you from loyalty 3, pack beasts from the start; smaller animals and
+young ones do not. Press **Jump** and the beast you ride attacks what is in front of it with its own lunge (pack beasts
+have none), at most every 2.5 seconds. It picks no fights of its own and does not wander, and your other beasts follow. You are drawn at the beast's size: on
 a big one you are bigger too. Every player who joins needs the Rides mod as well.
 
 **Inspect (1.25.0):** look at a creature and press Home (`inspect_key`), choose **Inspect** on the wheel (under

@@ -60,7 +60,7 @@ function M.new(env)
 end
 
 -- A new world (or a reload): nobody rides.
-function R:reset() self.rides = {} end
+function R:reset() self.rides, self.absent = {}, nil end
 
 function R:available() return self.token ~= nil and not self.absent end
 
@@ -79,7 +79,7 @@ function R:refusal(world, p, b)
 	if not M.saddle(b.species) then return b.name .. " is too small to ride." end
 	if b.young then return b.name .. " is too young to ride." end
 	if not b.out or not b.entity or not world:position(b.entity) then return b.name .. " is not out: call it first." end
-	if self.env.level(b) < M.FROM_LOYALTY then
+	if self.env.level(b) < M.FROM_LOYALTY and not species.is_carrier(b.species) then  -- a pack beast earns no loyalty
 		return string.format("%s does not carry you yet: from loyalty %d on.", b.name, M.FROM_LOYALTY)
 	end
 	if not self:available() then
@@ -100,15 +100,15 @@ function R:begin(world, p, b, before)
 	local height, forward = M.saddle(b.species)
 	local strike = M.strike(b.species)
 	local ride = { rider = p, beast = b, at = self.env.now(world) }
-	local asked = self.env.api.call(world, M.MOD .. ":ride.begin", 1,
+	local asked, no = self.env.api.call(world, M.MOD .. ":ride.begin", 1,
 		{ entity = id, rider = p, height = height, forward = forward, strike = strike }, function(w, reply, err)
 			if self.rides[id] ~= ride or not err and type(reply) == "table" and reply.ok then return end
 			self.rides[id] = nil
 			self.env.tell(w, p, "You cannot ride " .. b.name .. " now: " .. tostring(err or reply and reply.error) .. ".")
 		end)
 	if not asked then
-		self.absent = true
-		return self:refusal(world, p, b), false
+		self.absent = no == "unavailable" or nil
+		return self:refusal(world, p, b) or "You cannot ride " .. b.name .. " now: try again in a moment.", false
 	end
 	before()
 	self.rides[id] = ride

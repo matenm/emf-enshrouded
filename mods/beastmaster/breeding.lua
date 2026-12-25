@@ -155,7 +155,7 @@ function M.parse_tree(text)
 	return tree and at > #text and tree or nil
 end
 
-local function cut(name, n) return #name <= n and name or name:sub(1, n - 2) .. ".." end
+local cut = require("text").cut
 
 -- "Rex and Luna", or nil for a beast that was tamed.
 function M.parents_text(b)

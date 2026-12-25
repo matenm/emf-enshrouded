@@ -21,6 +21,7 @@ local loyalty = require("loyalty")
 local nature = require("nature")
 local care = require("care")
 local breeding = require("breeding")
+local cut = require("text").cut
 local abilities = require("abilities")
 local slots = require("slots")
 local talents = require("talents")
@@ -255,7 +256,7 @@ function W:pair_buttons(b)
 	end
 	local out = {}
 	for i, x in ipairs(partners) do
-		out[i] = { key = "pair.with." .. x.name, text = #x.name > 12 and x.name:sub(1, 10) .. ".." or x.name,
+		out[i] = { key = "pair.with." .. x.name, text = cut(x.name, 12),
 			line = PAIR_LINE + math.floor((i - 1) / PARTNERS_A_LINE),
 			tip = string.format("%s, %s, loyalty %d%s", x.name, species.word(x.species), self:loyalty_of(x),
 				nature.words(x) and " (" .. nature.words(x) .. ")" or "") }
