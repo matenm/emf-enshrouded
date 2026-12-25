@@ -10406,7 +10406,8 @@ TEST_CASE("riding: without the C# mod the player hears what is missing, and the 
         b.r.fake.wheels.clear();
         press(b, VK_F3);
         REQUIRE(b.r.fake.wheels.size() == 1);
-        return index_of(b.r.fake.wheels[0].items, label) >= 0;
+        const int at = index_of(b.r.fake.wheels[0].items, label);
+        return at >= 0 && at < 8;  // on the first page
     };
     CHECK(on_wheel("Ride"));
     b.reply("beastmaster.ride Wolf");

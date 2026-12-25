@@ -1424,6 +1424,10 @@ local function wheel_items(world, player)
 	add("Tame (weakened)", { action = "tame" })
 	add("Feed (bait)", { action = "feed" })
 	add("Attack", { action = "attack" })
+	-- on the first page (8 items)
+	if player and riding:available() and (riding:of(player) or pack:out_count(account) > 0) then
+		add(riding:of(player) and "Get off" or "Ride", { action = "ride" })
+	end
 	add("Inspect", { action = "inspect" })
 	add("Track", { action = "track" })
 	if account then add("Mode: " .. beasts:mode(account):gsub("^%l", string.upper), { action = "mode" }) end
@@ -1445,9 +1449,6 @@ local function wheel_items(world, player)
 			end
 			break
 		end
-	end
-	if player and riding:available() and (riding:of(player) or pack:out_count(account) > 0) then
-		add(riding:of(player) and "Get off" or "Ride", { action = "ride" })
 	end
 	local out = 0
 	for _, b in ipairs(list) do
