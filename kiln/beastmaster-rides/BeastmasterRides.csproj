@@ -1,0 +1,15 @@
+<Project Sdk="Kiln.Sdk/0.2.0-dev.33.33">
+  <PropertyGroup>
+    <KilnModId>beastmaster-rides</KilnModId>
+    <KilnModName>Beastmaster Rides</KilnModName>
+    <Description>Lets players ride their Beastmaster beasts. Beastmaster itself decides which beasts can be ridden.</Description>
+    <Authors>EMF contributors</Authors>
+    <Version>0.1.0</Version>
+    <KilnSide>both</KilnSide>
+    <KilnClients>mod</KilnClients>
+    <KilnBoot>true</KilnBoot>
+    <KilnServices>CreatureControl;Gameplay;PlayerAnim;Players;World</KilnServices>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);KILN150</NoWarn>
+  </PropertyGroup>
+</Project>
