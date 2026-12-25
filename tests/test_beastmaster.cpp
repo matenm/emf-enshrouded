@@ -2065,7 +2065,7 @@ TEST_CASE("stable: a joined player makes a beast active and stores it by chat ne
     CHECK(b.saved().find("a 0x00000000000000bb Grey") == std::string::npos);
     place(b.r.fake, 2, 60, 10, 0);  // 27 m from it
     CHECK(b.reply("beastmaster.active Grey", 2, 0xBB) == "Go to a stable (within 10 m) to do that.");
-    CHECK(b.reply("beastmaster.active Wolfie", 2, 0xBB) == "No such beast (beastmaster.list shows yours).");
+    CHECK(b.reply("beastmaster.active Wolfie", 2, 0xBB) == "No such beast (/beastmaster list shows yours).");
 }
 
 TEST_CASE("stable: chat release needs the same command again within 10 s") {
@@ -2078,7 +2078,7 @@ TEST_CASE("stable: chat release needs the same command again within 10 s") {
     CHECK(b.reply("beastmaster.release Hog", 2, 0xBB).rfind("Type the same command again", 0) == 0);   // asks again
     CHECK(b.reply("beastmaster.release Hog", 2, 0xBB) == "Hog is gone: you let it go.");
     CHECK(b.saved().find("Hog") == std::string::npos);
-    CHECK(b.reply("beastmaster.release Hog", 2, 0xBB) == "No such beast (beastmaster.list shows yours).");
+    CHECK(b.reply("beastmaster.release Hog", 2, 0xBB) == "No such beast (/beastmaster list shows yours).");
 }
 
 TEST_CASE("stable: a change saved more than 2 s of real time after the rig's last tick still lands (the rig's file clock)") {
@@ -3784,8 +3784,8 @@ TEST_CASE("beastmaster: a species_extra.lua beast is fed the bait its entry name
     CHECK(b.reply("beastmaster.feed") == "The ogre takes no bait: bring it under 25 % health to tame it.");
     CHECK(b.r.fake.takes.empty());
     b.look(1, 0, 10.5, 0, 90);
-    CHECK(b.reply("beastmaster.tame").find("feed it its bait (Food_T2_Dog_Bait)") != std::string::npos);
-    CHECK(b.reply("beastmaster.feed") == "You offer the troll some Food_T2_Dog_Bait.");
+    CHECK(b.reply("beastmaster.tame").find("or feed it: choose Feed with Dog Bait in your bag.") != std::string::npos);
+    CHECK(b.reply("beastmaster.feed") == "You offer the troll some Dog Bait.");
     REQUIRE(b.r.fake.takes.size() == 1);
     CHECK(b.r.fake.takes.back().item == kDogBait);
 }
@@ -3904,8 +3904,8 @@ TEST_CASE("talent: spending and reset at a stable; refused away from one, when f
                               "<name or number> <talent>";
     CHECK(say("beastmaster talent Grey shield") == which);
     CHECK(say("beastmaster talent Grey") == which);
-    CHECK(say("beastmaster talent Nobody strength") == "No such beast (beastmaster.list shows yours).");
-    CHECK(say("beastmaster talents Nobody") == "No such beast (beastmaster.list shows yours).");
+    CHECK(say("beastmaster talent Nobody strength") == "No such beast (/beastmaster list shows yours).");
+    CHECK(say("beastmaster talents Nobody") == "No such beast (/beastmaster list shows yours).");
     place(b.r.fake, 2, 60, 10, 0);  // 27 m from the stable
     CHECK(say("beastmaster talent Grey ambush") == "Go to a stable (an animal bed in your base) within 10 m to do that.");
     CHECK(say("beastmaster talents Grey reset") == "Go to a stable (an animal bed in your base) within 10 m to do that.");
@@ -6952,6 +6952,17 @@ TEST_CASE("notes: three messages at most, the newest last; a new world starts wi
     CHECK(box(b) == "");
 }
 
+TEST_CASE("beastmaster: the feeding messages name the bait as the game's bag does, not by its internal name") {
+    BeastRig b;
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 100, 100);
+    b.r.fake.item_names[0x501] = "Food_T1_raw_bad_meat_LeanMeat";
+    CHECK(b.reply("beastmaster.tame") == "The wolf is too strong: bring it under 25 % health, or feed it: choose Feed with Lean Meat in "
+                                         "your bag.");
+    CHECK(b.reply("beastmaster.feed") == "You offer the wolf some Lean Meat.");
+    b.seconds(2);
+    for (const auto& n : b.r.fake.notes) CHECK(n.find("Food_") == std::string::npos);
+}
+
 TEST_CASE("tips: a player with no beast near one that can be tamed hears once how, over a reload too") {
     BeastRig b({{"tips", "1"}});
     b.beast(500, kWolfGraph, 40, 0, kWildBeast, 100, 100);  // a wild wolf, 40 m away
@@ -9591,8 +9602,8 @@ TEST_CASE("beastmaster inspect: a wild wolf can be tamed and takes its bait; you
     b.beast(50, kWolfGraph, 0, 6, kWildBeast, 50, 100);
     const std::string wild = b.reply("beastmaster.inspect");
     CHECK(wild.find("Wolf: can be tamed") != std::string::npos);
+    CHECK(wild.find("Feed it Lean Meat (3 times)") != std::string::npos);
     CHECK(wild.find("under 25 % health") != std::string::npos);
-    CHECK(wild.find("LeanMeat (3 times)") != std::string::npos);
     CHECK(wild.find("Health 50 %") != std::string::npos);
 CHECK_FALSE(game_bindings::is_game_key(game_bindings::manifest_default("mods/beastmaster/mod.json", "inspect_key")));
         press(b, VK_HOME);  // the inspect key (Home: the game, Kiln (Insert is its menu) and the other mods leave it free) says the same on screen
@@ -11017,7 +11028,7 @@ TEST_CASE("riding: refused too far away, too small, too young a friendship, or n
     place(b.r.fake, 1234, 2, 10, 0);
     b.reply("beastmaster.give rat");
     CHECK(b.reply("beastmaster.ride Rat") == "Rat is too small to ride.");
-    CHECK(b.reply("beastmaster.ride Nobody") == "No such beast (beastmaster.list shows yours).");
+    CHECK(b.reply("beastmaster.ride Nobody") == "No such beast (/beastmaster list shows yours).");
     b.reply("beastmaster.dismiss Wolf");
     CHECK(b.reply("beastmaster.ride Wolf") == "Wolf is not out: call it first.");
     CHECK(says(b.rides(), "server|"));

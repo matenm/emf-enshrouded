@@ -776,7 +776,7 @@ end
 
 function actions.call(world, player, account, key)
 	local b = account and beasts:find(account, key)
-	if not b then return "No such beast (beastmaster.list shows yours)." end
+	if not b then return "No such beast (/beastmaster list shows yours)." end
 	local busy = breeding:busy_text(b)
 	if busy then return busy end
 	return pack:call(world, player, account, b)
@@ -857,7 +857,7 @@ function actions.dismiss(world, player, account, key)
 		return #said > 0 and table.concat(said, "\n") or "No beast is out."
 	end
 	local b = beasts:find(account, key)
-	if not b then return "No such beast (beastmaster.list shows yours)." end
+	if not b then return "No such beast (/beastmaster list shows yours)." end
 	return pack:dismiss(world, account, b)
 end
 
@@ -865,12 +865,12 @@ end
 function actions.train(world, player, account, key)
 	if not account then return "Your account is not known yet." end
 	local b = beasts:find(account, key)
-	if not b then return "No such beast (beastmaster.list shows yours)." end
+	if not b then return "No such beast (/beastmaster list shows yours)." end
 	if species.is_carrier(b.species) then return b.name .. " carries your things: it does not train." end
 	local busy = breeding:busy_text(b)
 	if busy then return busy end
-	if b.training then return b.name .. " is training already (beastmaster.untrain brings it back)." end
-	if b.out then return b.name .. " is out: send it home first (beastmaster.dismiss)." end
+	if b.training then return b.name .. " is training already (/beastmaster untrain brings it back)." end
+	if b.out then return b.name .. " is out: send it home first (/beastmaster dismiss)." end
 	if #training:grounds() == 0 then
 		return "No Training Grounds in this world yet: build one in your base (the beasts pack's, crafted at the Workbench)."
 	end
@@ -896,7 +896,7 @@ end
 function actions.untrain(world, player, account, key)
 	if not account then return "Your account is not known yet." end
 	local b = beasts:find(account, key)
-	if not b then return "No such beast (beastmaster.list shows yours)." end
+	if not b then return "No such beast (/beastmaster list shows yours)." end
 	if not training:back(b) then return b.name .. " is not training." end
 	trainees:leave(world, b)
 	return b.name .. " is back in the stable."
@@ -972,7 +972,7 @@ function actions.order(world, player, account, key, spot)
 	local one = nil
 	if name ~= "" then
 		one = beasts:find(account, name)
-		if not one then return "No such beast (beastmaster.list shows yours)." end
+		if not one then return "No such beast (/beastmaster list shows yours)." end
 	else
 		one = own_beast_aimed(world, player, account)
 	end
@@ -1079,7 +1079,7 @@ function actions.ride(world, player, account, name)
 	local b
 	if name and name ~= "" then
 		b = beasts:find(account, name)
-		if not b then return "No such beast (beastmaster.list shows yours)." end
+		if not b then return "No such beast (/beastmaster list shows yours)." end
 	else
 		b = own_beast_aimed(world, player, account)
 		for _, o in ipairs(b and {} or beasts:list(account)) do
@@ -1150,7 +1150,7 @@ function actions.inspect(world, player, account)
 	local name = replace:is_alpha(world, id) and "Alpha " .. species.word(sp) or sp.name:gsub("^%l", string.upper)
 	if bait then
 		return string.format("%s: can be tamed. Bring it under %d %% health and Tame it, or Feed it %s (%d times).%s", name,
-			pct, bait, setting("feed_count"), health)
+			pct, care.food_word(bait), setting("feed_count"), health)
 	end
 	return string.format("%s: can be tamed. Bring it under %d %% health and Tame it (it takes no bait).%s", name, pct, health)
 end
@@ -1206,7 +1206,7 @@ command("pair", "<name or number> with <name or number>: pair two beasts of one 
 	if not first and #args == 2 then first, second = args[1], args[2] end
 	local a, b = beasts:find(account, first), beasts:find(account, second)
 	if not (a and b) then
-		emf.reply("Say which two: /beastmaster pair Rex with Luna (beastmaster.list shows yours).")
+		emf.reply("Say which two: /beastmaster pair Rex with Luna (/beastmaster list shows yours).")
 		return
 	end
 	emf.reply(breeding:pair(world, player, account, a, b) or "You look for treats in your bag.")
@@ -1215,7 +1215,7 @@ end)
 command("part", "<name or number>: end the pair a beast is in (its treats are gone)", function(world, args)
 	local _, account = who(world)
 	local b = account and beasts:find(account, table.concat(args, " "))
-	emf.reply(b and stable_do.part(world, b) or "No such beast (beastmaster.list shows yours).")
+	emf.reply(b and stable_do.part(world, b) or "No such beast (/beastmaster list shows yours).")
 end)
 
 command("call", "<name or number>: call a beast of your collection to your side", function(world, args)
@@ -1311,7 +1311,7 @@ command("rename", "<name or number> <new name>: rename one of your beasts (1-20 
 	local _, account = who(world)
 	local b = account and beasts:find(account, args[1])
 	if not b then
-		emf.reply("No such beast (beastmaster.list shows yours).")
+		emf.reply("No such beast (/beastmaster list shows yours).")
 		return
 	end
 	local old = b.name
@@ -1337,7 +1337,7 @@ local function away_from_stable(world, player, bed)
 	return string.format("Go to a stable (within %d m) to do that.", CHAT_STABLE_M)
 end
 
-local NO_BEAST = "No such beast (beastmaster.list shows yours)."
+local NO_BEAST = "No such beast (/beastmaster list shows yours)."
 
 local function stable_command(word, help, fn)
 	command(word, help, function(world, args)
@@ -2076,7 +2076,7 @@ local function loyalty_command(world, args)
 	local _, account = who(world)
 	local b = account and beasts:find(account, args[1])
 	if not b then
-		emf.reply("No such beast (beastmaster.list shows yours).")
+		emf.reply("No such beast (/beastmaster list shows yours).")
 		return
 	end
 	local n = tonumber(args[2] or "")
@@ -2101,7 +2101,7 @@ local function nature_command(world, args)
 	local b = account and beasts:find(account, args[1])
 	local n = nature.find(args[2])
 	if not (b and n) then
-		emf.reply(b and "No such nature." or "No such beast (beastmaster.list shows yours).")
+		emf.reply(b and "No such nature." or "No such beast (/beastmaster list shows yours).")
 		return
 	end
 	local quirks = {}

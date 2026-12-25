@@ -8,6 +8,7 @@
 -- gets more than HOLD_M away from there (a player who walks away does not drag it along: the channel breaks).
 local aim = require("aim")
 local species = require("species")
+local food_word = require("care").food_word  -- a bait as players know it
 
 local M = {}
 local T = {}
@@ -230,8 +231,8 @@ function T:tame(world, player)
 	if not max or max <= 0 or cur * 100 > max * pct then
 		local bait = bait_of(self, sp)
 		if not bait then return string.format("The %s is too strong: bring it under %d %% health.", species.word(sp), pct) end
-		return string.format("The %s is too strong: bring it under %d %% health, or feed it its bait (%s) with "
-			.. "beastmaster.feed.", species.word(sp), pct, bait)
+		return string.format("The %s is too strong: bring it under %d %% health, or feed it: choose Feed with %s in "
+			.. "your bag.", species.word(sp), pct, food_word(bait))
 	end
 	local secs = self.env.setting("tame_channel_s")
 	local ch = { id = id, sp = sp, mode = "defeat", ends = self.env.now(world) + secs }
@@ -277,7 +278,7 @@ function T:feed(world, player)
 	local called, ok = pcall(emf.take, world, player, bait, 1, function(w, taken)
 		if self.channels[player] ~= ch then return end  -- broken off meanwhile
 		if (taken or 0) < 1 then
-			self:stop(w, player, "You have no " .. bait .. " to feed the " .. species.word(sp) .. ".")
+			self:stop(w, player, "You have no " .. food_word(bait) .. " to feed the " .. species.word(sp) .. ".")
 			return
 		end
 		ch.feeds = ch.feeds + 1
@@ -295,7 +296,7 @@ function T:feed(world, player)
 		return string.format("The game has no item named %s: check the setting bait_%s.", tostring(bait), sp.id)
 	end
 	if not ok then return "Feeding did not work just now; try again." end
-	return string.format("You offer the %s some %s.", species.word(sp), bait)
+	return string.format("You offer the %s some %s.", species.word(sp), food_word(bait))
 end
 
 function T:on_died(id)
