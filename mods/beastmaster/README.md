@@ -153,7 +153,7 @@ until the next search), E opens the window too, looking at it within 4 m. It has
 and the selected beast's name (the open one lit). The Stable tab shows your active slots (a beast and its loyalty, an
 empty slot, or a locked one with the level that opens it; an active beast that rests shows its time under them) and
 the stable: the beasts not in a slot, with their kind, loyalty and whether they are at home or resting. The stable holds
-8 beasts besides the active ones (setting `collection_max`; before your world has a stable, that is your whole
+8 beasts besides the active ones (setting `collection_max`, more with milestones; before your world has a stable, that is your whole
 collection): a full stable takes no beast you store, and a beast you tame then needs a free active slot. Click a beast (or a slot) to select it: its own tab opens (see Talents); the
 **Stable** tab brings you back, the beast still selected. On both tabs:
 - **Make active**: into a free slot (it can be called);
@@ -220,7 +220,7 @@ beasts can have a young one. E at it opens the Beasts window: select a beast, cl
 - **When:** the young one is born after a game day (24 game hours) with you in the world, wherever you are. The pair
   stays at the Den until then; **Part** ends the pair, the treats are gone. A Den holds one pair and two young ones.
 - **It needs a place** in your stable like any other beast; with none free it waits. Its parents then rest from pairing
-  for three game days.
+  for three game days (less with milestones).
 - **What it inherits:** the kind and coat of one parent, half and half, and 1 time in 20 another coat of the family. Its
   nature is a parent's 7 times in 10. Each quirk of its parents comes along half the time, two at most, and a good one
   before a bad one.
@@ -333,7 +333,7 @@ Nothing here ever makes a beast weaker than it is without it.
 
 - **Treat** on a beast's card (or Feed while you look at your own beast, or `/beastmaster treat <name or number>`) costs
   one of the food its kind is tamed with, Lean Meat for a kind without a bait. It heals the beast 25 % and makes it
-  **happy** for 30 minutes of play: +5 % damage and health. Another treat starts the 30 minutes again. The beast line says
+  **happy** for 30 minutes of play (longer with milestones): +5 % damage and health. Another treat starts the time again. The beast line says
   who is happy. A beast that is not happy is content: as strong as ever.
 - **Armour** takes hits before the beast's health does, until it is worn through; **Repair** makes it whole for a part of
   the price, by how worn it is. A blow bigger than the beast's health still kills it. It stays on when the beast falls.
@@ -530,6 +530,34 @@ world's stables show on the map and, within 200 m, in the world. Both are **off*
 - Players who joined need Kiln on their own game (it draws the markers there); Beastmaster on their game is not needed.
 - The markers hide while a menu or the map shows its own screen, and while EMF's console is open.
 
+## Journal and milestones
+
+The **Journal** (its tab in the Beasts window, or `/beastmaster journal`) counts every kind of beast you have had, each coat
+a kind of its own, also when the beast is gone (1.32.0).
+
+**Milestones** (1.34.0) are nine goals for a collector. Each is reached once and kept for good, and most make life with many
+beasts a little easier; none makes a beast stronger. The Journal shows how far you are, and the last one you reached in this
+list is your title there.
+
+| Milestone | Goal | Reward |
+|---|---|---|
+| Beast Friend | have had 5 kinds | a treat's happy time is 10 min longer |
+| Alpha Tamer | tame an alpha | a treat's happy time is 10 min longer |
+| Collector | have had 15 kinds | 1 more place in your stable |
+| Breeder | breed a young one | parents rest 12 game hours less from pairing |
+| Sworn Friend | bring a beast of your own to loyalty 10 | a treat's happy time is 10 min longer |
+| Beast Keeper | have had 30 kinds | 1 more place in your stable |
+| Legend Seeker | have had a legendary beast | 1 more place in your stable |
+| Bloodline | have had every coat of one family (of three coats or more) | parents rest 12 game hours less from pairing |
+| Beastmaster | have had every kind | 1 more place in your stable |
+
+All nine together: 4 places, a happy time of 60 minutes, and one day of rest from pairing in place of three. The goals from 15
+kinds on, the alpha and the legend need the wilds pack. A beast another player gave you counts for the kinds, not for Alpha
+Tamer, Breeder or Sworn Friend. If you update from an older version, you get what your save still proves some seconds after you
+come into the world, in one message; a beast you let go before counts only as a kind. Each player has their own, kept with
+the world, also on a server. The setting **Milestones give rewards** turns the rewards off, and the sizes are settings beside
+it (group Milestones). With fewer places than beasts nothing is lost: the stable only takes no more.
+
 ## Commands
 
 All of these work from the game's chat for every player (`/beastmaster <word>`), and in the console
@@ -538,7 +566,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Command | What |
 |---|---|
 | `/beastmaster list` | your beasts and their loyalty: "1. Wolf - wolf, loyalty 3, out, active", "2. Bear - bear, loyalty 1, rests 0:40" (", active" once your world has a stable) |
-| `/beastmaster journal [kind]` | (1.32.0) the kinds of beast you have had, by family; with a kind (`journal wolf`) all its coats, and which are only born |
+| `/beastmaster journal [kind or milestones]` | (1.32.0) the kinds of beast you have had, by family, and how far your milestones are; with a kind (`journal wolf`) all its coats, and which are only born; `journal milestones`: every goal and its reward (1.34.0) |
 | `/beastmaster slots` | your active slots and the level that opens the next one |
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
@@ -550,7 +578,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |
 | `/beastmaster talent <name or number> <talent>` | within 10 m of a stable: spend a talent point (strength, toughness, swiftness, second wind, ambush, guard, menace or taunt) |
 | `/beastmaster talents <name or number> reset` | within 10 m of a stable: every talent point back, free |
-| `/beastmaster treat <name or number>` | a treat from your bag: it heals and is happy for 30 min |
+| `/beastmaster treat <name or number>` | a treat from your bag: it heals and is happy for 30 min (longer with milestones) |
 | `/beastmaster armour <hide, bone or metal> <name or number>` | armour for materials from your bag |
 | `/beastmaster repair <name or number>` | makes its armour whole |
 | `/beastmaster retrain <name or number>` | within 10 m of a stable, typed twice: another nature for one loyalty, once a day |
@@ -609,6 +637,10 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Rest after a beast falls (`rest_s`) | 60 s | |
 | A fallen beast comes back by itself after its rest (`back_after_rest`) | on | free, beside you, until you dismiss it; it keeps its active slot while it rests. Off: it waits at home after its rest |
 | Beasts in the stable, besides the active ones (`collection_max`; before a stable, the whole collection) | 8 | 1-16 |
+| Milestones give rewards (`milestone_rewards`) | on | off: the goals stay in the Journal and give nothing (1.34.0) |
+| Places in the stable, from each of 4 milestones (`milestone_places`) | 1 | 0-2 (1.34.0) |
+| Longer happy time from a treat, from each of 3 milestones (`milestone_treat_min`) | 10 min | 0-30 (1.34.0) |
+| Shorter rest from pairing, from each of 2 milestones (`milestone_rest_h`) | 12 game hours | 0-24 (1.34.0) |
 | Tame by defeat below (`tame_health_pct`) | 25 % | |
 | Taming takes (`tame_channel_s`) | 3 s | |
 | Taming range (`tame_range_m`) | 8 m | |

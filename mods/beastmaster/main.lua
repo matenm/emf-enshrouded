@@ -23,6 +23,7 @@ local training_mod = require("training")
 local grounds_mod = require("grounds")
 local breeding_mod = require("breeding")
 local journal = require("journal")
+local milestones_mod = require("milestones")
 local window_mod = require("beasts_window")
 local nature = require("nature")
 local care = require("care")
@@ -107,12 +108,13 @@ end
 
 local training  -- the beasts in training at a Training Grounds (made below; save() writes its lines)
 local breeding  -- the pairs and the young ones at a Breeding Den (made below; save() writes its lines)
+local milestones  -- the collectors' goals (made below; save() writes its lines)
 local bag  -- the pack llama's bag (bag.lua, made below)
 local function save()
 	if not loaded then return end
 	local text = beasts:serialize()
 	for _, more in ipairs({ stables:serialize(), training and training:serialize() or "", breeding and breeding:serialize() or "",
-		bag and bag:serialize() or "" }) do
+		bag and bag:serialize() or "", milestones and milestones:serialize() or "" }) do
 		if more ~= "" then text = text ~= "" and (text .. "\n" .. more) or more end
 	end
 	emf.save_world_data(text)
@@ -231,6 +233,12 @@ local welcome = welcome_mod.new({ setting = setting, tell = tell, save = functio
 	pairs = function() return breeding.pairs end,
 	finds = function(account, all) return finds:count(account, all) end,
 })
+-- the collectors' goals and their small rewards
+milestones = milestones_mod.new({ setting = setting, now = now, tell = tell, save = function() save() end,
+	beasts = function() return beasts end,
+	present = function() return pack.present end,
+	ready = function(world, player) return level_of(world, player) > 0 end,
+})
 local function missed(account, text) welcome:missed(account, text) end
 
 home = home_mod.new({
@@ -297,6 +305,7 @@ breeding = breeding_mod.new({
 		local food = stable_do.treat_food(b)
 		return looks_after:pay(world, player, account, b, food, care.food_word(food), count, done, failed)
 	end,
+	rest_less = function(account) return milestones:sum(account, "rest") end,
 	refund = function(world, player, b, count) pcall(emf.give, world, player, stable_do.treat_food(b), count) end,
 	tell = tell,
 	missed = missed,
@@ -392,6 +401,7 @@ emf.on_world_data(function(world, text)
 	training:load(text)
 	breeding:load(text)
 	bag:load(text)
+	milestones:load(text)
 	give_natures()
 	care.follow(setting)
 	abilities.follow(setting)
@@ -483,16 +493,16 @@ local function active_count(account)
 	return n
 end
 
--- The beasts in the stable: all but the active ones once the world has a stable (it holds collection_max of them);
+-- The beasts in the stable: all but the active ones once the world has a stable (it holds milestones:places of them, collection_max and more);
 -- before that the whole collection.
 local function stored_count(account)
 	return #beasts:list(account) - carrier_count(account) - (beasts:stabled() and active_count(account) or 0)
 end
 
--- How many beasts `player` may have in all: collection_max in the stable besides the active ones (before a stable,
--- collection_max). `joins_active`: a new beast takes a free active slot when there is one (a tame).
+-- How many beasts `player` may have in all: milestones:places in the stable besides the active ones (before a stable,
+-- the same number). `joins_active`: a new beast takes a free active slot when there is one (a tame).
 local function collection_cap(world, player, account, joins_active)
-	local max = setting("collection_max") + carrier_count(account)  -- a pack beast is not counted
+	local max = milestones:places(account) + carrier_count(account)  -- a pack beast is not counted
 	if not beasts:stabled() then return max end
 	local active = active_count(account)
 	local free = (joins_active and active < (open_slots(world, player) or math.huge)) and 1 or 0
@@ -519,7 +529,7 @@ end
 
 function stable_do.store(world, account, b)
 	if not b.active then return b.name .. " is in the stable already." end
-	local max = setting("collection_max")
+	local max = milestones:places(account)
 	if stored_count(account) >= max then
 		return string.format("Your stable is full (%d beasts): release one first.", max)
 	end
@@ -579,6 +589,7 @@ looks_after = care.new({
 	save = function() save() end,
 	changed = function(world, b) pack:retalent(world, b) end,
 	bait = function(sp) return sp and taming:bait(sp) end,
+	happy_more = function(account) return milestones:sum(account, "treats") * 60 end,
 })
 function stable_do.treat_food(b)
 	local sp = species.by_id(b.species)
@@ -625,6 +636,7 @@ local actions = {}  -- each returns the text to show (a command's reply, a note 
 local window_env = {
 	setting = setting,
 	now = now,
+	milestones = milestones,
 	beasts = function() return beasts end,
 	level = level_of,
 	state = function(b, account) return state_text(b, pack:is_aside(account)) end,
@@ -712,10 +724,10 @@ command("list", ": your beasts", function(world, args)
 		emf.reply("You have no beasts yet. Tame one: beat a wild wolf, boar, sabretooth, hound, rat, bear, aurochs or snake down, or feed it its bait.")
 		return
 	end
-	local head = string.format("Your beasts (%d/%d):", #list, setting("collection_max"))
+	local head = string.format("Your beasts (%d/%d):", #list, milestones:places(account))
 	if beasts:stabled() then
 		head = string.format("Your beasts (%d active, %d/%d in the stable):", active_count(account), stored_count(account),
-			setting("collection_max"))
+			milestones:places(account))
 	end
 	local lines = { head }
 	local aside = pack:is_aside(account)
@@ -731,11 +743,13 @@ command("list", ": your beasts", function(world, args)
 	emf.reply(table.concat(lines, "\n"))
 end)
 
-command("journal", "[kind]: the kinds of beast you have had; with a kind (journal wolf), all its coats", function(world, args)
+command("journal", "[kind or milestones]: the kinds of beast you have had; with a kind (journal wolf), all its coats", function(world, args)
 	local _, account = who(world)
 	if not account then emf.reply("Your account is not known yet.") return end
 	local had, word = beasts:kinds(account), table.concat(args, " ")
-	emf.reply(word == "" and journal.text(had) or journal.page(had, word))
+	local text = word == "" and journal.text(had, milestones:text(account))
+		or word:lower() == "milestones" and milestones:page(account) or journal.page(had, word)
+	for line in text:gmatch("[^\n]+") do emf.reply(line) end  -- one reply holds 1023 bytes: a full journal is longer
 end)
 
 emf.command("species", "<animation graph guid> <faction number> [scale]: which beast a creature is (for modders)",
@@ -1541,7 +1555,7 @@ local function care_command(word, help, key_of)
 		emf.reply(stable_do.care(world, player, account, b, key) or "You look in your bag.")
 	end)
 end
-care_command("treat", "<name or number>: give your beast a treat (its kind's bait): it heals and is happy for 30 min",
+care_command("treat", "<name or number>: give your beast a treat (its kind's bait): it heals and is happy for 30 min or more",
 	function() return "treat", 1 end)
 care_command("repair", "<name or number>: repair your beast's armour", function() return "repair", 1 end)
 care_command("armour", "<hide|bone|metal> <name or number>: armour for your beast, for materials from your bag", function(args)
@@ -2021,6 +2035,7 @@ emf.on_tick(function(world)
 	run("finds", finds.step, finds, world, now(world))
 	run("tips", tips.step, tips, world, now(world))
 	run("welcome", welcome.step, welcome, world, now(world))
+	run("milestones", milestones.step, milestones, world, now(world))
 	run("trainees", trainees.step, trainees, world)
 	run("training", training.step, training, world)
 	run("breeding", breeding.step, breeding, world)
@@ -2225,7 +2240,7 @@ local function give_command(world, args)
 	local b, why = beasts:add(account, s.id, s.name,
 		collection_cap(world, nil, account, false) + (s.carrier and 1 or 0))
 	if not b then
-		emf.reply(beasts:stabled() and string.format("your stable is full (%d beasts)", setting("collection_max")) or why)
+		emf.reply(beasts:stabled() and string.format("your stable is full (%d beasts)", milestones:places(account)) or why)
 		return
 	end
 	if nature.on then nature.roll(b) end

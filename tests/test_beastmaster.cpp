@@ -2010,6 +2010,140 @@ TEST_CASE("journal: a beast of a new kind says so when it is tamed or given; a s
     CHECK(second.find("journal") == std::string::npos);
 }
 
+// ---- milestones (milestones.lua) ----
+namespace {
+const std::string kMine = "0x00000000000000aa";
+// A rig with `text` as its world's data, loaded.
+struct GoalRig : BeastRig {
+    explicit GoalRig(const std::string& text, const std::map<std::string, std::string>& settings = {}) : BeastRig(settings) {
+        write(data, text);
+        r.fake.session = 2;
+        fire_load(1);
+        seconds(1);
+    }
+    int notes_with(const std::string& part) {
+        int n = 0;
+        for (const auto& t : r.fake.notes) n += t.find(part) != std::string::npos;
+        return n;
+    }
+    std::string page() { return reply("beastmaster.journal milestones"); }
+};
+std::string kinds_line(const std::string& kinds) { return "u " + kMine + " " + kinds + "\n"; }
+const std::string kFive = "boar,hound,rat,sabretooth,wolf";
+}  // namespace
+
+TEST_CASE("milestones: a save of an older version gets what it proves in one message, some seconds after its player came") {
+    GoalRig b("b " + kMine + " wolf 0 0 Fang\nl " + kMine + " Fang\ny " + kMine + " 450 Fang\nb " + kMine + " wolf 0 0 Pip\nf " +
+              kMine + " wolf:A,wolf:B Pip\n" + kinds_line(kFive + ",stormcrest") + "s 1\n");
+    b.seconds(8);
+    CHECK(b.notes_with("ilestone") == 0);  // the screen may still be loading
+    b.seconds(12);
+    CHECK(b.notes_with("ilestone") == 1);
+    CHECK(b.noted("What you have done so far reached 5 milestones: Beast Friend, Alpha Tamer, Breeder and 2 more. Your rewards: "
+                  "1 more place in your stable; parents rest 12 game hours less from pairing."));  // happiness is off here
+    CHECK(says(b.saved(), "ms " + kMine + " alpha,bond,breeder,friend,legend"));
+    b.seconds(30);
+    CHECK(b.notes_with("ilestone") == 1);
+    const std::string saved = b.saved();
+    GoalRig c(saved);
+    c.seconds(30);
+    CHECK(c.notes_with("ilestone") == 0);  // kept: not told again
+    CHECK(c.page().find("Milestones: 5 of 9, your title: Legend Seeker. Yours so far: ") == 0);
+}
+
+TEST_CASE("milestones: they stay when the beast is gone, a gift proves none, and one a newer version knows is kept") {
+    GoalRig b("b " + kMine + " wolf 0 0 Fang\nl " + kMine + " Fang\np " + kMine + " t 0x00000000000000bb Fang\ny " + kMine +
+              " 450 Fang\nms " + kMine + " breeder,moonwalker\n");
+    b.seconds(20);
+    CHECK(b.notes_with("ilestone") == 0);
+    CHECK(says(b.saved(), "ms " + kMine + " breeder,moonwalker"));
+    const std::string page = b.page();
+    CAPTURE(page);
+    CHECK(says(page, "Milestones: 1 of 9, your title: Breeder"));
+    CHECK(says(page, "\n[x] Breeder: Breed a young one. Reward: parents rest 12 game hours less from pairing."));
+    CHECK(says(page, "\n[ ] Beast Friend 1/5: Have had 5 kinds of beast."));
+    CHECK(says(page, "\n[ ] Alpha Tamer 0/1: "));
+    CHECK(says(page, "\n[ ] Sworn Friend 0/10: "));
+    CHECK(says(page, "\n[ ] Bloodline 1/6: Have had every coat of one family (nearest: Wolf)."));
+    CHECK(std::count(page.begin(), page.end(), '\n') == 9);  // the chat shows ten lines
+    CHECK(says(b.reply("beastmaster.journal"), "\nMilestones: 1 of 9, your title: Breeder. "));
+    CHECK(says(b.reply("beastmaster.journal"), "\nTo reach: Beast Friend 1/5, Alpha Tamer 0/1, Collector 1/15, "));
+    CHECK(says(b.reply("beastmaster.journal milestones", 2, 0xBB), "Milestones: 0 of 9\n"));  // each player their own
+}
+
+TEST_CASE("milestones: one reached in play is told by itself with its reward; the player who joined gets theirs too") {
+    GoalRig b(kinds_line("boar,hound,rat,wolf") + "u 0x00000000000000bb " + kFive + "\n", {{"happiness", "1"}});
+    b.seconds(20);
+    CHECK(b.notes_with("ilestone") == 0);
+    bool told = false;
+    for (const auto& [player, text] : b.r.fake.tells) {
+        if (!says(text, "ilestone")) continue;
+        CHECK(player == 2u);
+        told = says(text, "Milestone reached: Beast Friend.");
+    }
+    CHECK(told);
+    b.reply("beastmaster.give sabretooth");
+    b.seconds(3);
+    CHECK(b.noted("Milestone reached: Beast Friend. Your reward: a treat's happy time is 10 min longer. (/beastmaster journal milestones)"));
+    CHECK(says(b.saved(), "ms " + kMine + " friend\nms 0x00000000000000bb friend"));
+}
+
+TEST_CASE("milestones: places in the stable: more beasts fit, on every screen; off or at 0 none do, and no beast is lost") {
+    std::string text = "ms " + kMine + " collector,legend\ns 1\n";
+    for (int i = 0; i < 9; ++i) text += "b " + kMine + " wolf 0 0 W" + std::string(1, static_cast<char>('A' + i)) + "\n";
+    {
+        GoalRig b(text);
+        CHECK(says(b.reply("beastmaster.list"), "9/10 in the stable"));
+        CHECK(says(b.reply("beastmaster.give wolf"), "added"));
+        CHECK(says(b.reply("beastmaster.give wolf"), "your stable is full (10 beasts)"));
+        at_stable(b);
+        press(b, kE);
+        CHECK(shows(shown(b), "Stable 10/10"));
+    }
+    GoalRig off(text, {{"milestone_rewards", "0"}});
+    CHECK(says(off.reply("beastmaster.list"), "9/8 in the stable"));
+    CHECK(says(off.reply("beastmaster.give wolf"), "your stable is full (8 beasts)"));
+    CHECK_FALSE(says(off.page(), "eward"));
+    CHECK(says(off.page(), "[x] Collector: Have had 15 kinds of beast.\n"));
+    GoalRig none(text, {{"milestone_places", "0"}});
+    CHECK(says(none.reply("beastmaster.give wolf"), "your stable is full (8 beasts)"));
+}
+
+TEST_CASE("milestones: with the rewards off they are still reached and told, without a reward") {
+    GoalRig b(kinds_line(kFive), {{"happiness", "1"}, {"milestone_rewards", "0"}});
+    b.seconds(20);
+    CHECK(b.noted("Milestone reached: Beast Friend. (/beastmaster journal milestones)"));
+}
+
+TEST_CASE("milestones: every coat of a family, and every kind") {
+    GoalRig b(kinds_line("crimson_snake,golden_snake,snake"));
+    b.seconds(20);
+    CHECK(b.notes_with("ilestone") == 0);
+    CHECK(says(b.page(), "Bloodline 3/4: Have had every coat of one family (nearest: Snake)"));
+    b.reply("beastmaster.give albino_snake");
+    b.seconds(3);
+    CHECK(b.noted("Milestone reached: Bloodline. Your reward: parents rest 12 game hours less from pairing."));
+    const std::string mod = slurp(std::filesystem::path(EMF_SOURCE_DIR) / "mods/beastmaster/mod.json");  // a portrait of every kind
+    const std::regex key("\"beastmaster\\.(\\w+)\"");
+    std::string kinds;
+    for (std::sregex_iterator it(mod.begin(), mod.end(), key), end; it != end; ++it) kinds += (kinds.empty() ? "" : ",") + (*it)[1].str();
+    GoalRig c(kinds_line(kinds));
+    c.seconds(20);
+    CHECK(says(c.saved(), "ms " + kMine + " bloodline,collector,friend,keeper,legend,master"));
+    CHECK(says(c.page(), "your title: Beastmaster. Yours so far: 4 more places in your stable; "));
+}
+
+TEST_CASE("milestones: the Beasts window's Journal shows how far each one is") {
+    BeastRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    click(b, "tab.journal");
+    CHECK(shows(shown(b), "Milestones: 0 of 9"));
+    CHECK(shows(shown(b), "Beast Friend 3/5"));
+    CHECK(shows(shown(b), "Beastmaster 3/"));
+}
+
 TEST_CASE("call all: as many beasts as there are free slots come at once; the resting and the pack beast stay home") {
     BeastRig b;  // level 10: two slots
     write(b.data, "b 0x00000000000000aa packllama 0 0 Lily\nb 0x00000000000000aa wolf 40 0 Fang\n"
@@ -10423,7 +10557,8 @@ TEST_CASE("game look: the journal is a row of the list; its page has a line for 
     std::string s = b.look();
     CAPTURE(s);
     CHECK(kiln_has(s, "tab.journal=Journal*|"));
-    CHECK(kiln_has(s, "|detail H=Journal,-=Wolf,-=Boar,"));
+    CHECK(kiln_has(s, "|detail H=Journal,S=Milestones,-=Beast Friend,-=Alpha Tamer,"));
+    CHECK(kiln_has(s, "-=Beastmaster,S=Kinds,-=Wolf,-=Boar,"));
     CHECK(!kiln_has(s, "Talents"));
     CHECK(kiln_has(s, "actions make_active=Make active~,"));
     b.look("ev click beast.Tusk");
@@ -10830,6 +10965,26 @@ TEST_CASE("care: a treat costs its bait, heals 25 %, gives 5 % for 30 minutes; a
     b.paid(kLeanMeat, 1);
     CHECK(says(b.saved(), "h 0x00000000000000aa 1800 0 0.0000 Wolf"));
     CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(plain * 1.05));  // not twice
+}
+
+TEST_CASE("care: with milestones a treat's happy time is longer, also over a save") {
+    CareRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Wolf\nms 0x00000000000000aa alpha,bond,friend\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    b.reply("beastmaster.treat Wolf");
+    b.paid(kLeanMeat, 1);
+    CHECK(b.noted("Wolf liked that: happy for 60 min."));
+    CHECK(says(b.saved(), "h 0x00000000000000aa 3600 0 0.0000 Wolf"));
+    CHECK(says(b.reply("beastmaster.treat Wolf"), "Wolf just had a treat."));
+    const std::string saved = b.saved();
+    CareRig c;
+    write(c.data, saved);
+    c.r.fake.session = 2;
+    fire_load(1);
+    c.seconds(1);
+    CHECK(says(c.reply("beastmaster.talents Wolf"), "Happy, 60 min: +5 % damage and health"));  // no stronger, only longer
 }
 
 TEST_CASE("care: happiness runs out by itself, and a beast is then as strong as before; with no bait in the bag nothing happens") {
@@ -11363,6 +11518,16 @@ TEST_CASE("breeding: six treats, 24 game hours, then a young one that grows for 
     CHECK(says(b.saved(), std::string("f ") + kAcc));  // who its parents were stays
     b.hours(24);
     CHECK_FALSE(says(b.saved(), std::string("j ") + kAcc));
+}
+
+TEST_CASE("breeding: with milestones the parents rest shorter") {
+    BreedRig b(std::string("ms ") + kAcc + " bloodline,breeder\n");
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    b.hours(24);
+    CHECK(b.noted("Rex and Luna the Grey have a young one: Wolf"));
+    CHECK(says(b.saved(), std::string("j ") + kAcc + " 48.00 Rex"));
 }
 
 TEST_CASE("welcome: the news name a pair with its hours, or that its young one waits for a place") {

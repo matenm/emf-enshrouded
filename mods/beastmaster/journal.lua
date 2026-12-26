@@ -41,15 +41,17 @@ local function count(had)
 	return n, total
 end
 
+M.families, M.count = all, count  -- for the milestones (milestones.lua)
+
 -- `text`, and when `new`: " New in your journal: 7 of 50 kinds (/beastmaster journal).", as a sentence of its own.
 function M.news(text, had, new)
 	if not new then return text end
 	return text .. (text:find("%.$") and "" or ".") .. string.format(" New in your journal: %d of %d kinds (/beastmaster journal).", count(had))
 end
 
--- The whole journal of a player who has had `had` (kind -> true).
-function M.text(had)
-	local lines = { string.format("Your journal: %d of %d kinds. /beastmaster journal <kind> shows its coats.", count(had)) }
+-- The whole journal of a player who has had `had` (kind -> true); `more`: lines under its first (the chat shows ten).
+function M.text(had, more)
+	local lines = { string.format("Your journal: %d of %d kinds. /beastmaster journal <kind> shows its coats.", count(had)), more }
 	local missing = {}
 	for _, f in ipairs((all())) do
 		local names = had_of(f, had)
