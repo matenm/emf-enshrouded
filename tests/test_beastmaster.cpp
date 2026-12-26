@@ -5,6 +5,8 @@
 #include "lua_step_count.h"
 
 #include <regex>
+#include <set>
+#include <sstream>
 
 #include "loader/portraits_plan.h"
 
@@ -14464,4 +14466,295 @@ TEST_CASE("tactics: every line on the card holds at most 40 letters, with the lo
         ++n;
     }
     CHECK(n == 2);
+}
+
+// ---- the Orders page (orders.lua): the wheel's entries as a list, for a controller ----
+namespace {
+// The key of the row that shows `text` (its start) in the page as last drawn.
+std::string key_of(const Fake::Win& w, const std::string& text) {
+    for (size_t i = 0; i < w.texts.size(); ++i)
+        if (!w.keys[i].empty() && w.texts[i].rfind(text, 0) == 0) return w.keys[i];
+    return "<none>";
+}
+void choose(BeastRig& b, const std::string& text) {
+    const std::string key = key_of(shown(b), text);
+    REQUIRE_MESSAGE(key != "<none>", text);
+    click(b, key);
+}
+// The first row that can be chosen: where the focus starts.
+std::string first_choice(const Fake::Win& w) {
+    for (size_t i = 0; i < w.keys.size(); ++i)
+        if (!w.keys[i].empty()) return w.texts[i];
+    return "";
+}
+void open_page(BeastRig& b) {
+    b.r.fake.window_updates.clear();
+    press(b, VK_NEXT);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    REQUIRE(!b.r.fake.windows.empty());
+}
+}  // namespace
+
+TEST_CASE("orders page: its key opens a window with every entry of the ring wheel, none more") {
+    BeastRig b;
+    ring_wheel(b);
+    for (const char* s : {"wolf", "boar", "hound"}) b.reply(std::string("beastmaster.give ") + s);
+    next_beast(b, 1234);
+    REQUIRE(says(b.reply("beastmaster.call Wolf"), "comes"));
+    b.seconds(1);
+    press(b, VK_F3);
+    std::set<std::string> wheel, page;
+    std::istringstream tree(b.reply("beastmaster.tree"));
+    for (std::string l; std::getline(tree, l, '|');) wheel.insert(l);
+    open_page(b);
+    const Fake::Win w = b.r.fake.windows.back();
+    CHECK(w.id == "beastmaster.orders");
+    CHECK(w.close_key == VK_NEXT);
+    CHECK(w.kind == EMF_WORLD_SERVER);
+    std::vector<std::string> folded;
+    for (size_t i = 0; i < w.keys.size(); ++i) {
+        const std::string& t = w.texts[i];
+        if (w.keys[i].empty()) {
+            if (wheel.count(t)) page.insert(t);  // a ring's name
+        } else if (t.size() > 3 && t.substr(t.size() - 3) == "...") {
+            page.insert(t.substr(0, t.size() - 3));
+            folded.push_back(t);
+        } else {
+            page.insert(t);
+        }
+    }
+    CHECK(folded.size() == 2u);  // Mode and Call
+    for (const std::string& f : folded) {
+        choose(b, f);
+        const Fake::Win g = shown(b);
+        for (size_t i = 0; i < g.keys.size(); ++i)
+            if (!g.keys[i].empty() && g.texts[i] != "Back") page.insert(g.texts[i]);
+        choose(b, "Back");
+    }
+    CHECK(page == wheel);
+}
+
+TEST_CASE("orders page: a choice closes it and is for the creature looked at when it opened, wherever that and the camera went") {
+    BeastRig b;
+    wolf_out(b);
+    armed(b, 1234);
+    place(b.r.fake, 1234, -2, 10, 0);
+    b.look(1, 0, 10.5, 0, 0);
+    creature(b, 70, 0, 10, kWildBeast);
+    creature(b, 71, 10, 0, kWildBeast);
+    b.seconds(1);
+    open_page(b);
+    CHECK(first_choice(shown(b)) == "Attack");
+    CHECK(shows(shown(b), "You look at a creature"));
+    place(b.r.fake, 70, -9, 10, 9);
+    b.look(1, 0, 10.5, 0, 90);  // now 71 is under the crosshair
+    choose(b, "Attack");
+    CHECK(b.r.fake.windows_closed == std::vector<std::string>{"beastmaster.orders"});
+    b.seconds(1);
+    CHECK(b.noted("Your beasts attack (1)."));
+    CHECK(ordered(b, 1234) == 70u);
+    const size_t n = b.r.fake.windows.size();
+    open_page(b);  // and it opens again
+    CHECK(b.r.fake.windows.size() == n + 1);
+}
+
+TEST_CASE("orders page: Go there sends them to the ground looked at when it opened") {
+    BeastRig b;
+    wolf_out(b);
+    look_down(b, 5.71);  // the ground 20 m ahead
+    open_page(b);
+    look_down(b, -10);  // the sky
+    choose(b, "Go there");
+    REQUIRE(b.r.fake.ground_asks.size() == 1u);
+    CHECK(b.r.fake.ground_asks[0].z == doctest::Approx(20).epsilon(0.01));
+    ground(b, 11);
+    REQUIRE(b.r.fake.ground_asks.size() == 2u);
+    CHECK(b.r.fake.ground_asks[1].z == doctest::Approx(10).epsilon(0.01));
+    ground(b, 11);
+    CHECK(b.noted("Wolf goes there and guards the spot."));
+}
+
+TEST_CASE("orders page: the most useful entry comes first") {
+    BeastRig b;
+    b.look(1, 0, 10.5, 0, 0);
+    open_page(b);
+    CHECK(first_choice(shown(b)) == "Tame (weakened)");  // no beast, nothing in sight
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 90, 100);
+    b.seconds(1);
+    open_page(b);
+    CHECK(first_choice(shown(b)) == "Feed (bait)");
+    CHECK(shows(shown(b), "You look at a wolf (90 % health)."));
+    b.r.fake.attrs[{50, EMF_ATTR_HEALTH}] = 20;
+    open_page(b);
+    CHECK(first_choice(shown(b)) == "Tame (weakened)");
+    place(b.r.fake, 50, 0, 10, 6);
+    choose(b, "Tame");
+    b.seconds(5);
+    CHECK(b.noted("You tamed a wolf"));
+    BeastRig c;
+    c.reply("beastmaster.give wolf");
+    c.look(1, 0, 10.5, 0, 0);
+    open_page(c);
+    CHECK(first_choice(shown(c)) == "Call Wolf");
+    wolf_out(c);
+    place(c.r.fake, 1234, 0, 10, 5);
+    open_page(c);
+    CHECK(first_choice(shown(c)) == "Stay");  // looking at it
+    CHECK(shows(shown(c), "You look at Wolf"));
+}
+
+TEST_CASE("orders page: Inspect and the modes answer in it and leave it open; a row from before does nothing") {
+    BeastRig b;
+    wolf_out(b);
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 90, 100);
+    b.seconds(1);
+    open_page(b);
+    choose(b, "Inspect");
+    CHECK(b.r.fake.windows_closed.empty());
+    CHECK(shows(shown(b), "Wolf: can be tamed."));
+    choose(b, "Mode (defending)");
+    const std::string passive = key_of(shown(b), "Passive");
+    choose(b, "Passive");
+    CHECK(b.r.fake.windows_closed.empty());
+    CHECK(shows(shown(b), "Your beasts are passive"));
+    CHECK(key_of(shown(b), "Mode (passive)") != "<none>");
+    choose(b, "Mode (passive)");
+    choose(b, "Assist");
+    click(b, passive);  // drawn before the page changed
+    click(b, "o.99.9,9");
+    click(b, "tab.stable");
+    CHECK(says(b.reply("beastmaster.mode"), "assist"));
+    click(b, "", EMF_UI_CLOSED);
+    click(b, key_of(shown(b), "Attack"));  // closed: nothing
+    b.seconds(1);
+    CHECK_FALSE(b.noted("Your beasts attack"));
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("orders page: in the game's look it is the list, with what is looked at beside it and the focus on the first") {
+    LookRig b;
+    b.reply("beastmaster.give wolf");
+    b.BeastRig::look(1, 0, 10.5, 0, 0);
+    press(b, VK_NEXT);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    CHECK(b.r.fake.windows.empty());
+    std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "n 1|orders|game|server|nil|rows o.1."));
+    CHECK(kiln_has(s, "=Call Wolf*,o.1."));
+    CHECK(kiln_has(s, "|detail H=Orders,-=You look at no creature.|actions "));
+    b.look("hide");
+    press(b, VK_NEXT);
+    REQUIRE(b.r.fake.windows.size() == 1u);  // the drawing is off: the plain window
+    CHECK(b.r.fake.windows.back().id == "beastmaster.orders");
+}
+
+TEST_CASE("orders page net: a joined player's key opens it on their game for what they look at; a choice acts on the server and closes it") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    b.spawnable(1);
+    press_client(b, VK_NEXT);
+    press_client(b, VK_NEXT);  // the answer is on its way: asked once
+    REQUIRE(sent_up(b).size() == 1u);
+    CHECK(says(sent_up(b)[0], "\"t\":\"orders\""));
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    const Fake::Win w = b.r.fake.windows.back();
+    CHECK(w.kind == EMF_WORLD_CLIENT);
+    CHECK(w.close_key == VK_NEXT);
+    CHECK(first_choice(w) == "Call Grey (wolf)");
+    CHECK(key_of(w, "Call Fang") == "<none>");  // the host's
+    const std::string grey = key_of(w, "Call Grey");
+    // another player, another page, not a key of it: nothing
+    from_player(b, 1, 0xAA, "{\"t\":\"click\",\"n\":1,\"key\":\"" + grey + "\"}");
+    from_player(b, 2, 0xBB, "{\"t\":\"click\",\"n\":7,\"key\":\"" + grey + "\"}");
+    for (const char* key : {"o.1.9,9", "o.1.", "o.1.,", "g.1.99", "g.1.1", "g..", "back.7", "o.1.1", "active.1"})
+        from_player(b, 2, 0xBB, std::string("{\"t\":\"click\",\"n\":1,\"key\":\"") + key + "\"}");
+    CHECK(b.r.fake.spawns.empty());
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    take_sent(b, 2);
+    client_click(b, grey);
+    relay_up(b, 2, 0xBB);
+    CHECK(b.r.fake.spawns.size() == 1u);
+    CHECK(has_part(sent_to(b, 2), "\"t\":\"close\"", "\"n\":1"));
+    CHECK(has_part(sent_to(b, 2), "\"t\":\"note\"", "Grey the wolf comes"));
+    relay_down(b, 2);
+    CHECK(b.r.fake.windows_closed == std::vector<std::string>{"beastmaster.stable"});
+    from_player(b, 2, 0xBB, "{\"t\":\"click\",\"n\":1,\"key\":\"" + grey + "\"}");  // used up
+    CHECK(b.r.fake.spawns.size() == 1u);
+}
+
+TEST_CASE("orders page net: a joined player whose game draws the game's look gets the list") {
+    LookRig b(true);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    press_client(b, VK_NEXT);
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    CHECK(b.r.fake.windows.empty());
+    const std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "|game|client|nil|rows o.1."));
+    CHECK(kiln_has(s, "=Call Grey (wolf)*,"));
+}
+
+TEST_CASE("orders page net: a server that does not know it, or without Beastmaster, is told to the player") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    press_client(b, VK_NEXT);
+    client_steps(b, 4 * 60);
+    CHECK(b.noted("has no Orders page"));
+    CHECK(sent_up(b).size() >= 1u);
+    BeastRig c({}, true);
+    c.r.fake.net_peer_version = 0;
+    press_client(c, VK_NEXT);
+    CHECK(c.noted("type /beastmaster in the chat"));
+    CHECK(sent_up(c).empty());
+}
+
+TEST_CASE("orders page net: /beastmaster orders opens it too; a game that does not know the page is told; no server can open it on and on") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    CHECK(says(b.reply("beastmaster.orders", 2, 0xBB), "needs Beastmaster 1.35"));
+    CHECK(sent_to(b, 2).empty());
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"orders":true})");
+    for (int i = 1; i <= 3; ++i) {
+        b.reply("beastmaster.orders", 2, 0xBB);
+        relay_down(b, 2);
+        REQUIRE(b.r.fake.windows.size() == static_cast<size_t>(i));
+        client_click(b, "", EMF_UI_CLOSED);
+        relay_up(b, 2, 0xBB);
+        b.r.fake.tick += 4 * 60;
+    }
+    b.reply("beastmaster.orders", 2, 0xBB);  // three closed without a choice
+    relay_down(b, 2);
+    CHECK(b.r.fake.windows.size() == 3u);
+    CHECK(has_part(sent_up(b), "\"t\":\"closed\""));
+    relay_up(b, 2, 0xBB);
+    b.r.fake.tick += 60 * 60;
+    b.reply("beastmaster.orders", 2, 0xBB);
+    relay_down(b, 2);
+    CHECK(b.r.fake.windows.size() == 4u);
+    client_click(b, key_of(b.r.fake.windows.back(), "Attack"));  // a choice
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    b.reply("beastmaster.orders", 2, 0xBB);  // at once after a close: no
+    relay_down(b, 2);
+    CHECK(b.r.fake.windows.size() == 4u);
+    press_client(b, VK_NEXT);  // the key always
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    CHECK(b.r.fake.windows.size() == 5u);
+}
+
+TEST_CASE("orders page: the host's chat word opens it on their own game") {
+    BeastRig b;
+    b.reply("beastmaster.orders");
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    CHECK(b.r.fake.windows.back().id == "beastmaster.orders");
 }

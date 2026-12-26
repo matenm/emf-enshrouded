@@ -40,6 +40,7 @@ local riding_mod = require("riding")
 local sharing_mod = require("sharing")
 local perf = require("perf")
 local census_mod = require("census")
+local orders_mod = require("orders")
 
 emf.emits({ "StartGuardingEvent" })
 
@@ -1219,14 +1220,15 @@ function actions.go(world, player, account, name)
 	for _, b in ipairs(beasts:list(account)) do out = out or b.out end
 	if not out then return "No beast of yours is out." end
 	local _, py = world:position(player)
-	local x, z = aim.level(world, player, py or 0, GO_RANGE_M)
+	local ray = aim.ray(world, player)
+	local x, z = aim.level(world, player, py or 0, GO_RANGE_M, ray)
 	if not x then return "Look at the ground where they should go (within " .. GO_RANGE_M .. " m)." end
 	local function ask(w, ax, az, last)
 		return emf.ground_at(w, ax, az, function(w2, ok, gx, gy, gz)
 			if not loaded or w2:account(player) ~= account then return end  -- they left meanwhile
 			local text
 			if ok and not last then
-				local nx, nz = aim.level(w2, player, gy, GO_RANGE_M)
+				local nx, nz = aim.level(w2, player, gy, GO_RANGE_M, ray)
 				if nx and ask(w2, nx, nz, true) then return end
 			end
 			if ok then text = actions.order(w2, player, account, "guard " .. (name or ""), { x = gx, y = gy, z = gz }) end
@@ -2160,6 +2162,36 @@ remote = remote_mod.new({
 		end
 	end,
 })
+do  -- ---- the Orders page (orders.lua): the wheel's entries as a list, for a controller too ----
+	local page_env = {
+		tree = wheel_tree,
+		run = remote.env.run,
+		tell = tell,
+		ready = function() return loaded end,
+		setting = setting,
+		creatures = creatures.at,
+		own = function(id) return pack.ids[id] end,
+		riding = function(player) return riding:of(player) ~= nil end,
+	}
+	remote.env.make_orders = function(screen) return orders_mod.new(page_env, screen) end
+	local page = orders_mod.new(page_env)
+	command("orders", ": the beast wheel's choices as a list, for a controller, the arrow keys or the mouse", function(world)
+		local player = who(world)
+		if player and player ~= 0 and player == emf.local_player() then
+			page:show(world, player)
+		elseif not (player and remote:is_remote(world, player) and remote:open_orders(world, player)) then
+			emf.reply("Your own game needs Beastmaster 1.35 or newer for the Orders page (just joined: try again in half a " ..
+				"minute). Every order works in the chat too: /beastmaster shows them.")
+		end
+	end)
+	emf.on_key("orders_key", function(world)
+		if world:is_server() then
+			page:show(world, emf.local_player())
+		else
+			client:on_orders_key(world)
+		end
+	end)
+end
 client = client_mod.new({ now = now, log = emf.log, note = function(text) notes:add(text) end })
 if emf.net and emf.net.channel then
 	emf.net.channel(wire.CHANNEL, {

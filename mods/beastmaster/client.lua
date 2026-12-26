@@ -20,6 +20,12 @@ local REOPEN_S = 3           -- s: ... but not this soon after a window closed h
 local NOT_SHOWN = "The server's Beasts window was not shown here: open it at a stable (E, or your stable key)."
 local JUMP_M = 100      -- m: moved this far between two searches (fast travel): the world streams in again, wait again
 local NO_SERVER_WHEEL = "The server's Beastmaster does not answer (it needs 1.15 or newer): type /beastmaster in the chat."
+local ORDERS_WAIT_S = 3     -- s: the server's answer to the Orders key takes at most this long
+local ORDERS_UNASKED = 3    -- this many Orders pages the server opened with no key press here (the chat command, a controller's
+                            -- button) can be closed without a choice in a row; then none for ORDERS_REST_S
+local ORDERS_REST_S = 60
+local NO_ORDERS = "The server's Beastmaster has no Orders page (it needs 1.35 or newer)."
+local ORDERS_NOT_SHOWN = "The Orders page was not shown: press its key, or try again in a minute."
 local LINE_STATES = { out = true, aside = true, rest = true }
 
 
@@ -51,6 +57,8 @@ function C:reset()
 	self.line = nil        -- the server's beast line: {head, parts, at (this game's time when it came)}
 	self.drawn = nil       -- the line's text on screen now
 	self.pressed_at = nil  -- this game's time of the last press of E or the stable key (one window per press)
+	self.orders_at = nil   -- this game's time when the Orders key asked the server for the page
+	self.unasked = 0       -- the Orders pages opened with no key press here since the last press or choice
 	self.closed_at = nil   -- this game's time when a window closed here last
 	self.win_def = nil     -- the open window as it came, when it has countdowns (counted down here)
 	self.win_at = nil      -- this game's time when it came
@@ -89,6 +97,31 @@ function C:may_open(world)
 		return true
 	end
 	return false
+end
+
+-- The same for an Orders page: the chat command and a controller's button ask for it too, and only the server sees them.
+function C:may_open_orders(world)
+	local t = self.env.now(world)
+	local at = self.pressed_at
+	if at and t - at >= 0 and t - at <= OPEN_WAIT_S then return true end
+	local since = self.closed_at and t - self.closed_at
+	if since and since >= 0 and since < (self.unasked >= ORDERS_UNASKED and ORDERS_REST_S or REOPEN_S) then return false end
+	if self.unasked >= ORDERS_UNASKED then self.unasked = 0 end
+	self.unasked = self.unasked + 1
+	return true
+end
+
+-- The Orders key (on the client world): the server is asked for the page.
+function C:on_orders_key(world)
+	if not wire.server_peer() then
+		self.env.note(NO_SERVER_WHEEL)
+		return
+	end
+	if self.orders_at then return end  -- its answer is on the way
+	if wire.send({ t = "orders", look = self.game and true or nil }) then
+		self:on_open_key(world)
+		self.orders_at, self.unasked = self.env.now(world), 0
+	end
 end
 
 -- The window open here goes (closed, or it could not be drawn again): closed on screen, the server hears it.
@@ -187,6 +220,11 @@ function C:step(world)
 		self.drawn = text
 	end
 	self:count_window(world, t)
+	local asked = self.orders_at
+	if asked and (t < asked or t - asked > ORDERS_WAIT_S) then
+		self.orders_at = nil
+		if up and t > asked then self.env.note(NO_ORDERS) end
+	end
 	local me = emf.local_player()
 	local list = up and self.reporter:step(world, t, me) or nil  -- no search while the server's Beastmaster is silent
 	if list and up then  -- a jump (fast travel): the stables there may still be streaming in
@@ -197,7 +235,7 @@ function C:step(world)
 		self.searched_at = x and { x = x, y = y, z = z } or nil
 	end
 	if list and up and t - self.since >= stable_mod.SETTLE_S and not (self.sent and stable_mod.same_list(list, self.sent)) then
-		if wire.send({ t = "stables", list = list, look = self.game and true or nil }) then
+		if wire.send({ t = "stables", list = list, look = self.game and true or nil, orders = true }) then
 			self.sent = list
 			self.env.log(string.format("stables reported to the server: %d", #list))
 		end
@@ -247,6 +285,7 @@ end
 -- The window's events (on the client world): a click and a close go to the server.
 function C:on_window(world, ev)
 	if ev.kind == "click" then
+		self.unasked = 0
 		if self.win_open then wire.send({ t = "click", n = self.win_n, key = ev.key }) end
 	elseif ev.kind == "input" then  -- the name box of the game's look
 		if self.win_open and ev.key == "name" then wire.send({ t = "rename", n = self.win_n, text = ev.text }) end
@@ -269,11 +308,13 @@ end
 -- wheel is open) or was not asked for is reported closed.
 function on.win(self, world, msg)
 	if type(msg.n) ~= "number" or type(msg.rows) ~= "table" then return "bad" end
+	local page = msg.page == "orders"
+	if page then self.orders_at = nil end
 	local def = {
 		title = type(msg.title) == "string" and msg.title or "Beasts",
 		width = type(msg.width) == "number" and msg.width or nil,
 		place = type(msg.place) == "string" and msg.place or nil,
-		close_key = emf.setting("stable_key") or "",
+		close_key = emf.setting(page and "orders_key" or "stable_key") or "",
 		world = "client",
 		rows = self:rows(msg.rows),
 		model = self.game and type(msg.model) == "table" and msg.model or nil,
@@ -288,7 +329,12 @@ function on.win(self, world, msg)
 		self:drop_window(world)
 	end
 	if msg.open ~= true then return end
-	if not self:may_open(world) then
+	if page and not self:may_open_orders(world) then
+		self.env.note(ORDERS_NOT_SHOWN)
+		wire.send({ t = "closed", n = msg.n })
+		return
+	end
+	if not page and not self:may_open(world) then
 		wire.log_once("unasked window", "a window the server opened without a key press here was not shown")
 		if not self.told_not_shown then
 			self.told_not_shown = true

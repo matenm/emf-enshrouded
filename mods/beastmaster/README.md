@@ -45,6 +45,8 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
   they start no fight.
 - **[Whistle](MANUAL.md#following-you)** (NumpadMultiply, or on the wheel): your beasts stop fighting and come to your side.
 - **[Pack tactics](MANUAL.md#pack-tactics):** two wolves, two cats or a boar with a wolf do more together than alone.
+- **[With a controller](MANUAL.md#playing-with-a-controller):** the Orders page (Page Down, or LB + Back with the extra mod) has
+  all of the wheel's choices as a list.
 - **[Monsters](MANUAL.md#monsters-and-your-beasts)** split between you and your beasts. Boars, aurochs and bears draw the most.
 
 **A beast of your own**

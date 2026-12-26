@@ -84,6 +84,16 @@ def test_every_setting_has_one_row_with_its_default_and_range():
             assert cells[2] == f"{s['min']} to {s['max']}", key
 
 
+def test_the_controller_mod_runs_words_that_exist():
+    pack = MOD.parents[1] / "kiln" / "beastmaster-controller"
+    keys = json.loads((pack / "blocks" / "keys.json").read_text(encoding="utf-8"))["keyBindings"]
+    assert keys["orders"]["additionalKeys"]["controller"] == "Pad:LB+Back"  # as the manual says
+    for key in keys.values():
+        word = key["does"]["command"].split()
+        assert word[0] == "beastmaster" and word[1] in commands()
+        assert key["does"]["commandTarget"] == "server"
+
+
 def test_the_readme_stays_short_and_names_the_keys():
     readme = text("README.md")
     assert len(readme.split()) <= README_WORDS

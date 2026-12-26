@@ -27,6 +27,10 @@ function M.def(m, image)
 		def.rows[#def.rows + 1] = { row = "tab.journal", text = "Journal", subtitle = m.journal.sub, selected = m.journal.sel }
 	end
 	if m.guide then def.rows[#def.rows + 1] = { row = "tab.guide", text = "Guide", subtitle = "How it works", selected = m.guide.sel } end
+	if m.page == "orders" then  -- the Orders page (orders.lua): its list, and what was looked at or answered beside it
+		def.detail = { { heading = "Orders" }, { text = m.note } }
+		return def
+	end
 	local d = def.detail
 	local c = m.card
 	-- The answer to the last click stands right under the heading: the card scrolls, and at its end nobody would see it.
@@ -86,7 +90,7 @@ function M.new(side)
 	local id
 	function s.full(model)
 		local d = M.def(model, image)
-		d.close_key = emf.setting("stable_key") or ""
+		d.close_key = emf.setting(model.page == "orders" and "orders_key" or "stable_key") or ""
 		d.world = side or "server"
 		return d
 	end
