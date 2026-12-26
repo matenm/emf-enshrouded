@@ -55,7 +55,8 @@ end
 
 -- Leaves the forecasts (forecast.lua) out of the partners' tooltips in window message `msg`, one after another until it
 -- fits: the rows' first (with a model they are only for a game whose drawing is off), then the card's, each from the
--- last partner on. The partners' own line stays.
+-- last partner on. The partners' own line stays. With a model still too long, the rows' other tooltips go: only a game
+-- whose drawing is off would show them.
 local function shorten(msg)
 	local card = msg.model and msg.model.card
 	for _, l in ipairs({ { msg.rows, "button", "tooltip" }, { card and card.care or {}, "key", "tip" } }) do
@@ -64,6 +65,14 @@ local function shorten(msg)
 			if tostring(list[i][key]):find("^pair%.with%.") then
 				list[i][tip] = list[i][tip]:match("^[^\n]*")
 				if wire.fits(msg) then return end
+			end
+		end
+		if card and list == msg.rows then
+			for i = #list, 1, -1 do
+				if list[i].tooltip then
+					list[i].tooltip = nil
+					if wire.fits(msg) then return end
+				end
 			end
 		end
 	end
@@ -202,6 +211,13 @@ end
 function on.ride(self, world, player, account, msg)
 	if not self.env.loaded() then return end
 	local text = self.env.run(world, player, account, { action = "ride" })
+	if text then self.env.tell(world, player, text) end
+end
+
+-- The whistle key on the player's game: their beasts come (at most one whistle every 2 s counts: whistle.lua).
+function on.whistle(self, world, player, account, msg)
+	if not self.env.loaded() then return end
+	local text = self.env.run(world, player, account, { action = "whistle" })
 	if text then self.env.tell(world, player, text) end
 end
 

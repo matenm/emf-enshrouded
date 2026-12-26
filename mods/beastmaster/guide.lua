@@ -28,7 +28,7 @@ function M.topics(setting, host)
 			or "A beast that falls is never lost.",
 	})
 	topic("fight", "Fight", {
-		"They guard you by themselves. Attack sends them at what you look at.",
+		"They guard you by themselves. Attack sends them at what you look at, Whistle calls them back.",
 		"Mode: Defending, Passive, Assist (they wait for your first hit), Aggressive.",
 		"Look at one of your beasts: Stay, Guard here and Follow are its own.",
 		"Mode on its card gives one beast a mode of its own.",
