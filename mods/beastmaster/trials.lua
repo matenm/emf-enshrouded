@@ -250,7 +250,7 @@ local function spots_known(self, world, t, now)
 	table.sort(t.spots, function(a, b) return a.altar > b.altar end)
 	for i = #t.spots, math.max(LEAST_SPOTS, math.ceil(#t.spots / 2)) + 1, -1 do t.spots[i] = nil end
 	t.wave_at = now + FIRST_S
-	self.env.tell(world, t.player, string.format("%s trial: %d waves in %s. The first comes in %d s.", t.level.name, #t.level.waves,
+	self.env.tell(world, t.player, string.format("%s trial: %d waves in %s. The first comes in %d s. You may help your beasts.", t.level.name, #t.level.waves,
 		minutes(t.level.limit_s), FIRST_S))
 end
 

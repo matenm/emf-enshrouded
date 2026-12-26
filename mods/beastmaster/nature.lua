@@ -29,7 +29,7 @@ M.QUIRKS = {
 	{ id = "night_eyed", name = "Night-eyed", about = "night", night = 0.10, text = "+10 % damage at night" },
 	{ id = "quick_learner", name = "Quick learner", about = "learn", learn = true, text = "loyalty grows 15 % faster" },
 	{ id = "hardy", name = "Hardy", about = "rest", rest = 0.75, text = "rests 25 % shorter after a fall" },
-	{ id = "hunter", name = "Hunter", about = "animal", animal = 0.10, text = "+10 % damage to wild animals" },
+	{ id = "hunter", name = "Hunter", about = "animal", animal = 0.10, text = "+10 % damage to wild animals that can be tamed" },
 	{ id = "lazy", name = "Lazy", about = "learn", bad = true, training = 0.85, text = "trains 15 % slower" },
 	{ id = "timid", name = "Timid", about = "share", bad = true, share = -0.10, text = "draws 10 % fewer of the monsters" },
 	{ id = "glutton", name = "Glutton", about = "rest", bad = true, rest = 1.25, text = "rests 25 % longer after a fall" },

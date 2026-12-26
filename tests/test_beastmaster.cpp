@@ -2237,7 +2237,7 @@ TEST_CASE("stable: a beast tamed with no free slot leaves: home before a stable,
     home.spawnable(1);
     REQUIRE(home.reply("beastmaster.call Boar").find("comes") != std::string::npos);
     tame_wolf(home);
-    CHECK(noted(home, "You tamed a wolf: Wolf. It goes home (no free active slot)."));
+    CHECK(noted(home, "You tamed a wolf: Wolf. It goes home: you can have 1 beast out, 2 from level 10."));
     CHECK(contains(home.r.fake.destroyed, 50));
     CHECK(home.reply("beastmaster.list").find("2. Wolf - wolf, loyalty 1, at home") != std::string::npos);
 
@@ -2248,7 +2248,7 @@ TEST_CASE("stable: a beast tamed with no free slot leaves: home before a stable,
     fire_load(1);
     full.seconds(1);
     tame_wolf(full);
-    CHECK(noted(full, "You tamed a wolf: Wolf. It goes to your stable (no free active slot)."));
+    CHECK(noted(full, "You tamed a wolf: Wolf. It goes to your stable: you can have 1 active beast, 2 from level 10."));
     CHECK(contains(full.r.fake.destroyed, 50));
     CHECK(full.saved().find("a 0x00000000000000aa Wolf") == std::string::npos);
 
@@ -14378,7 +14378,8 @@ TEST_CASE("care: the bag without a treat leaves the rest as it is") {
 
 // ---- a new player's first hour (1.34) ----
 namespace {
-constexpr const char* kNewStable = "Your world has a stable now: only active beasts can be called, as many as you have slots.";
+constexpr const char* kNewStable = "Your world has a stable now: only active beasts can be called, as many as you have slots. "
+                                   "Press E at the stable to choose them.";
 // Player 1's Fang, Tusk and Rex (two active slots), before the world's first stable; a base at (0, 0).
 void before_a_stable(BeastRig& b) {
     write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa boar 0 0 Tusk\n"
@@ -14392,6 +14393,38 @@ bool ruled(BeastRig& b) {
     return b.saved().find("s 1") != std::string::npos;
 }
 }  // namespace
+
+TEST_CASE("first hour: loyalty 2 tells how to get a stable while the world has none, and no longer once it has one") {
+    for (const bool stable : {false, true}) {
+        CAPTURE(stable);
+        BeastRig b;
+        write(b.data, std::string("b 0x00000000000000aa wolf 0 0 Fang\ny 0x00000000000000aa 9 Fang\n") + (stable ? "a 0x00000000000000aa Fang\ns 1\n" : ""));
+        b.r.fake.session = 2;
+        fire_load(1);
+        b.seconds(1);
+        next_beast(b, 1234);
+        REQUIRE(has(b.reply("beastmaster.call Fang"), "comes"));
+        creature(b, 100, 0, 10, kSkeletonFoe);
+        deliver(b.r.fake, "HitEvent", hit_event(1234, 100));
+        deliver(b.r.fake, "EntityDiedEvent", died_event(100));
+        b.seconds(1);
+        CHECK(noted(b, "Fang reached loyalty 2: a talent point to spend at a stable."));
+        CHECK(noted(b, "at a stable. Build an animal bed (the straw bed for farm animals) in your base for one.") == !stable);
+    }
+}
+
+TEST_CASE("first hour: the first kind in the journal says where the journal is, the next one does not") {
+    BeastRig b;
+    tame_wolf(b);
+    CHECK(noted(b, "New in your journal: 1 of "));
+    CHECK(noted(b, " kinds (/beastmaster journal)."));
+    b.r.fake.notes.clear();
+    b.beast(51, kBoarGraph, 0, 5, kWildBeast, 20, 100);
+    b.reply("beastmaster.tame");
+    b.seconds(4);
+    CHECK(noted(b, "New in your journal: 2 of "));
+    CHECK_FALSE(noted(b, "/beastmaster journal"));
+}
 
 TEST_CASE("first hour: an animal bed in the base changes nothing until its E prompt is opened; then the players present hear once what changed") {
     BeastRig b;
@@ -15652,12 +15685,23 @@ struct TrialRig : BeastRig {
 };
 }  // namespace
 
+TEST_CASE("trial: a wave of wolves is told as wolves") {
+    TrialRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n", "require(\"trials\").KINDS = {}\nlocal wild_mod = require(\"wild\")\n");
+    b.play(33);
+    b.spawnable(1);
+    CHECK(says(b.reply("beastmaster.call Tusk"), "comes"));  // the reload left it at home
+    b.play(5);
+    b.begin();
+    CHECK(b.noted("Wave 1 of 2: 2 wolves. 3:00 left."));
+}
+
 TEST_CASE("trial: two waves of wild animals at the player's level come from open ground; beaten, they are gone and the beasts that bit earn points") {
     TrialRig b;
     CHECK(says(b.reply("beastmaster.trial"), "1. Novice: 2 waves, 3 min. Open.\n2. Veteran: 3 waves, 4 min. Win Novice first."));
     CHECK(b.reply("beastmaster.trial 2") == "Win the Novice trial first.");
     b.begin("nov");
-    CHECK(b.noted("Novice trial: 2 waves in 3 min. The first comes in 5 s."));
+    CHECK(b.noted("Novice trial: 2 waves in 3 min. The first comes in 5 s. You may help your beasts."));
     REQUIRE(b.foes().size() == 2);
     for (uint32_t id : b.foes()) {
         const auto& s = b.r.fake.spawns[id - 1234];
@@ -16831,6 +16875,47 @@ TEST_CASE("orders page: Live here is a list of its own, after the beasts to call
     choose(b, "Fang lives here");
     b.seconds(8);  // the game says whether the way there is narrow
     CHECK(b.noted("Fang lives here now."));
+}
+
+TEST_CASE("orders page: Live here is in it also when the ring has no room for it") {
+    TrialRig b;
+    ring_wheel(b);
+    // before the first stable the ring has an entry that says how to make one: seven stand before Live here
+    write(b.data, "b " + kMine + " wolf 0 1 Fang\nb " + kMine + " wolf 0 0 Pip\na " + kMine + " Fang\n");
+    b.r.fake.session = 3;
+    fire_load(1);
+    b.play(33);
+    b.spawnable(20);
+    const std::string called = b.reply("beastmaster.call Fang");
+    CAPTURE(called);
+    b.play(8);
+    press(b, VK_F3);
+    const std::string ring = b.reply("beastmaster.tree");
+    CAPTURE(ring);
+    CHECK(says(ring, "Trial"));
+    CHECK_FALSE(says(ring, "Live here"));
+    open_page(b);
+    CHECK(shows(shown(b), "Live here..."));
+}
+
+TEST_CASE("finds: the rare snakes hunt, as the snake does") {
+    BeastRig b;
+    int n = 0;
+    for (const char* s : {"snake", "crimson_snake", "golden_snake", "albino_snake"}) {
+        CHECK(says(b.reply(std::string("beastmaster.give ") + s), "added"));
+        const std::string said = b.reply("beastmaster.job " + std::to_string(++n) + " hunt");
+        CHECK_MESSAGE(says(said, "what it is best at."), said);
+    }
+}
+
+TEST_CASE("nature: Hunter's card says which animals it is for") {
+    BeastRig b(kNatures);
+    three_beasts(b);
+    at_stable(b);
+    b.reply("beastmaster.nature Fang calm hunter");
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(shows(shown(b), "Hunter: +10 % damage to wild animals that can be tamed"));
 }
 
 TEST_CASE("orders page: without a beast that fights it has no Attack, Mode, Trial or Live here, in a base at a Training Grounds too") {
