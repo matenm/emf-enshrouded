@@ -360,7 +360,7 @@ itself:
 | Sabretooths, panthers, lynxes, lions | Pounce | a foe that goes for another of your beasts takes 15 % more from a cat, for 6 seconds from the cat's first bite; again after 10 seconds without a bite |
 | Bears | Shared rage | when one is hit, the others deal 10 % more for 5 seconds |
 | Snakes, rats | Slow poison | their poison (Venom or Poison Breath) lasts 2 seconds longer |
-| A boar, aurochs or bear with any other fighter | Hold and bite | a foe that the boar, aurochs or bear bites takes 5 % more from your other beasts for 5 seconds |
+| A boar, aurochs or bear with any other fighter | Hold and bite | a foe that the boar, aurochs or bear bites takes 5 % more from your beasts that are none of these for 5 seconds |
 
 - **No piling up:** a third beast of a group does not raise the numbers, and all tactics together add at most 15 % to a bite.
   Rare and bred coats and legends count as their animal does. Without company a beast is as strong as ever.

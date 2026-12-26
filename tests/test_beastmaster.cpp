@@ -14874,3 +14874,50 @@ TEST_CASE("orders page: after an answer in it the list keeps its order") {
     for (size_t i = 1; i < after.size(); ++i) CHECK(after[i] == before[i]);
 }
 
+TEST_CASE("tactics: the guide says who gets Hold and bite and the most they add") {
+    TeamRig b({"boar", "aurochs"});
+    b.bite(1234);
+    CHECK(b.bite(1235) == 0);  // another tank gets nothing from it
+    const std::string s = b.reply("beastmaster.guide teams");
+    CHECK(says(s, "takes 5 % more from your beasts that are none of these for 5 s"));
+    CHECK(says(s, "Together they add at most 15 % to a bite."));
+}
+
+TEST_CASE("tactics: a player and another player's beast are no foes, and Ambush's blow sets off one extra hit, no chain") {
+    TeamRig b({"wolf", "wolf"}, "0", "1", 100, "", "0");
+    b.r.fake.damages.clear();
+    for (uint32_t to : {1u, 2u, 1235u}) deliver(b.r.fake, "HitEvent", hit(1234, to, -100));
+    creature(b, 71, 0, 5, 11);  // on the players' side, as another player's beast
+    for (uint32_t from : {1234u, 1235u, 1234u}) deliver(b.r.fake, "HitEvent", hit(from, 71, -100));
+    CHECK(b.r.fake.damages.empty());
+    size_t seen = 0;
+    for (uint32_t from : {1234u, 1235u, 1234u, 1235u}) deliver(b.r.fake, "HitEvent", hit(from, 70, -100));
+    for (int round = 0; round < 20 && seen < b.r.fake.damages.size(); ++round) {  // each blow dealt comes back as a hit
+        const auto dealt = b.r.fake.damages;
+        for (; seen < dealt.size(); ++seen) {
+            const auto& [from, to, amount] = dealt[seen];
+            deliver(b.r.fake, "HitEvent", hit(from, to, -amount));
+        }
+    }
+    CHECK(seen == b.r.fake.damages.size());
+    CHECK(seen <= 8u);
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("speed: what a bite costs with four players and sixteen beasts out") {
+    BusyWorld b(3500, 30, 10);
+    b.play(1200);
+    const uint32_t beast = b.fighter(0);
+    REQUIRE(beast != 0);
+    StepCount count(*b.host, b.id);
+    for (int i = 0; i < 50; ++i) {
+        count.skip();
+        deliver(b.r.fake, "HitEvent", hit_event(beast, BusyWorld::kHitters));
+        deliver(b.r.fake, "HitEvent", hit_event(BusyWorld::kHitters, beast));
+        count.end_step();
+    }
+    INFO(count.text("a bite and a hit back"));
+    if (std::getenv("BM_STEP_COST")) std::printf("%s", count.text("a bite and a hit back").c_str());
+    CHECK(count.worst.calls < 150);
+    CHECK(count.worst.lua < 8000);
+}

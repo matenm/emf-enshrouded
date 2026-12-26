@@ -30,7 +30,7 @@ M.LIST = {
 	{ id = "snake", name = "Slow poison", who = "snakes and rats", longer = 2, text = "their poison lasts %d s longer" },
 }
 M.HOLD = { id = "hold", name = "Hold and bite", who = "a boar, aurochs or bear, and any other fighter", up = 0.05, secs = 5,
-	text = "a foe your boar, aurochs or bear bites takes %d %% more from your other beasts for %d s" }
+	text = "a foe your boar, aurochs or bear bites takes %d %% more from your beasts that are none of these for %d s" }
 local AGAIN_S = 10  -- s: a cat that did not bite the foe this long pounces on it anew
 local LINE = 40     -- letters: a line of the card holds about this many
 
@@ -327,6 +327,7 @@ function M.guide()
 		if shown(t) then lines[#lines + 1] = string.format("%s (two %s): %s.", t.name, t.who:gsub(" and ", " or "), M.effect(t)) end
 	end
 	lines[#lines + 1] = string.format("%s: %s.", M.HOLD.name, M.effect(M.HOLD))
+	lines[#lines + 1] = string.format("Together they add at most %d %% to a bite.", math.floor(M.MOST * 100 + 0.5))
 	return lines
 end
 
