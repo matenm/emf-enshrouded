@@ -486,7 +486,10 @@ function P:dress(world, owner, account, b, now)
 	self.sidestep:stop(id)
 	self.ids[id] = nil
 	self.idle:forget(id)
-	emf.destroy(world, id)
+	for _, by in pairs(self.hits) do  -- a foe it bit counts for it all the same
+		by[b.entity], by[id] = by[id], nil
+	end
+	health_mod.destroy(world, id)
 end
 
 -- What is kept by the entity of a beast out goes with it, however it went (once a second).
@@ -1085,11 +1088,11 @@ function P:on_hit(world, source, target, change)
 	local f = self.ids[source] and world:get("Faction", target)
 	local apart = self.env.apart ~= nil and self.env.apart(target)  -- a trial's foe: no kill to anyone's name (trials.lua)
 	if f and HOSTILE[f.faction] and not apart and not world:get("PlayerState", target) then
-		if not self.hits[target] then
-			self.hits[target] = {}
-			self.bosses[target] = M.boss(world, target) or nil  -- asked while it is there
-		end
-		self.hits[target][source] = now
+		local by = self.hits[target] or {}
+		self.hits[target] = by
+		-- a boss: asked while it is there, once a second at most (one may get its bar in the fight)
+		if not self.bosses[target] and now - (by[source] or -math.huge) >= 1 then self.bosses[target] = M.boss(world, target) or nil end
+		by[source] = now
 	end
 	if not apart then self:credit(world, source, target) end
 	self.fight:on_hit(world, source, target, change or 0, self.ids[source], self.ids[target], self:was_credited(world, target))
@@ -1118,7 +1121,8 @@ function P:spared(world, id, now)
 	return M.critter(world, id)
 end
 
--- `e`'s beast helped to beat a foe (`boss`: a boss or a mini-boss): for its deeds (deeds.lua). `owner`: their entity, or nil.
+-- `e`'s beast helped to beat a foe (`boss`: a boss or a mini-boss): for its deeds (deeds.lua). `owner`: their entity as of the
+-- last check, or nil.
 function P:beat(world, entity, e, owner, boss)
 	local low = false
 	local cur, max = nil, nil
@@ -1164,7 +1168,7 @@ function P:on_died(id, world)
 		for entity, at in pairs(hitters) do
 			local e = self.ids[entity]
 			if e and now - at <= KILL_HIT_S then
-				self:beat(world, entity, e, self:owner(world, e.account), boss)
+				self:beat(world, entity, e, (self.present or {})[e.account], boss)
 				self:gain(world, e)  -- saves
 			end
 		end
@@ -1543,8 +1547,8 @@ function P:step(world)
 	-- them), beasts on assist nothing was hit for (one bitten defends itself) and beasts coming back from a chase fight
 	-- nothing; the others nothing the game keeps pacified, but for the creature an order sent them at
 	local spared = function(e) return self:spared(world, e, now) end
-	local look = now >= self.next_look or self.next_look - now > pace_mod.EVERY_S
-	if look then
+	local turn = now >= self.next_look or self.next_look - now > pace_mod.EVERY_S
+	if turn then
 		self.next_look = now + pace_mod.EVERY_S
 		perf.run("pack: quiet", self.quiet.step, self.quiet, world, self.present or {})
 	end
@@ -1578,7 +1582,7 @@ function P:step(world)
 	perf.run("pack: tactics", self.tactics.step, self.tactics, world)
 	perf.run("pack: threat", self.threat.step, self.threat, world)
 	perf.run("pack: idle", self.idle.step, self.idle, world, self.present or {})
-	if look then
+	if turn then
 		if perf.run("pack: aside watch", self.aside.watch, self.aside, world, now) then self.next_check = now end  -- someone started building: step aside now
 		for _, pl in ipairs(self.aside:present()) do  -- the ground they walk over: where their beasts come to them
 			local x, y, z = world:position(pl)

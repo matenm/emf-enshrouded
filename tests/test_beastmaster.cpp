@@ -17822,3 +17822,63 @@ TEST_CASE("deeds: sixty beasts with a long story keep the save small, and a join
     CHECK(bytes > 100u * static_cast<size_t>(beasts));
     CHECK(bytes < 180u * static_cast<size_t>(beasts));
 }
+
+TEST_CASE("deeds: a foe that gets its boss bar only in the fight is a boss all the same") {
+    DeedRig b;
+    creature(b, 70, 0, 10, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 70));
+    b.seconds(2);
+    component<ecs::BossHealthBar>(b.r.fake, 70);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 70));
+    b.r.fake.components.erase({ecs::BossHealthBar::kHash, 70});
+    deliver(b.r.fake, "EntityDiedEvent", died_event(70));
+    b.seconds(1);
+    CHECK(says(b.saved(), "foes:1,boss:1,run:1,best:1 Fang"));
+}
+
+TEST_CASE("armour look: a foe the beast bit before it changed its look counts for its loyalty and its deeds") {
+    ArmourLook b;
+    b.out("");
+    b.seconds(6);
+    creature(b, 900, 0, 8, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 900));
+    b.reply("beastmaster.armour hide Fang");
+    b.paid(kFur, 10);
+    b.well(1234);
+    b.seconds(8);
+    REQUIRE(b.spawns() == 2u);
+    REQUIRE(destroyed(b, 1234));
+    deliver(b.r.fake, "EntityDiedEvent", died_event(900));  // it bled, or its owner beat it
+    b.seconds(1);
+    CHECK(says(b.saved(), "y " + kMine + " 1 Fang"));
+    CHECK(says(b.saved(), "foes:1,run:1,best:1 Fang"));
+}
+
+TEST_CASE("armour look: the health of the body a beast had is not kept up on the creature that gets its id") {
+    for (const bool home : {false, true}) {
+        CAPTURE(home);
+        ArmourLook b;
+        if (home) {
+            home_save(b, "b 0x00000000000000aa white_wolf 0 0 Fang\ny 0x00000000000000aa 450 Fang\n");
+            large_stable(b, 950, 10, 0);
+            homes_ready(b, 2);
+            b.seconds(32);
+        } else {
+            b.out("");
+            b.seconds(6);
+        }
+        REQUIRE(b.spawns() == 1u);
+        component<ecs::Health>(b.r.fake, 1234).dataStorage[2] = 100;
+        b.seconds(1);
+        REQUIRE(now_of<ecs::Health>(b, 1234).dataStorage[3] != 0);
+        b.reply("beastmaster.armour hide Fang");
+        const EmfItemsRequest t = b.r.fake.takes.back();
+        t.cb(kServer, t.entity, t.item, t.count, t.count, t.user);
+        for (int i = 0; i < 180 && !destroyed(b, 1234); ++i) one_step(b);
+        REQUIRE(destroyed(b, 1234));
+        creature(b, 1234, 60, 60, kWildBeast);  // the game gives the id out again
+        component<ecs::Health>(b.r.fake, 1234).dataStorage[2] = 85;
+        b.seconds(3);
+        CHECK(now_of<ecs::Health>(b, 1234).dataStorage[3] == 0);
+    }
+}
