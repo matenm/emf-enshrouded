@@ -14835,3 +14835,26 @@ TEST_CASE("orders page net: after a choice a controller's button opens the next 
     CHECK(button() == 7u);
 }
 
+TEST_CASE("orders page net: a server whose world still loads says so, not that it is too old") {
+    BeastRig b({}, true, false);
+    b.r.fake.net_peer_version = 1;
+    press_client(b, VK_NEXT);
+    relay_up(b, 2, 0xBB);  // no world data yet
+    relay_down(b, 2);
+    client_steps(b, 4 * 60);
+    CHECK(b.noted("The Orders page did not open: try again in a moment."));
+    CHECK_FALSE(b.noted("has no Orders page"));
+    from_server(b, R"({"t":"orders"})");  // not asked for: no note
+    client_steps(b, 60);
+    CHECK(b.r.fake.windows.empty());
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("orders page: the chat word says so when it cannot open") {
+    BeastRig b;
+    b.r.fake.window_open_ok = false;  // another window is open
+    CHECK(says(b.reply("beastmaster.orders"), "did not open"));
+    b.r.fake.window_open_ok = true;
+    CHECK_FALSE(says(b.reply("beastmaster.orders"), "did not open"));
+}
+

@@ -120,6 +120,12 @@ function R:open_window(world, player, name)
 	return self:open_with(world, player, self.env.make_window, name)
 end
 
+-- Whether `player`'s game knows the Orders page.
+function R:has_orders(world, player)
+	local account = world:account(player)
+	return account ~= nil and self.pages[account] == true and self:is_remote(world, player)
+end
+
 -- The Orders page on `player`'s game, as the Beasts window above; false too when that game does not know the page.
 function R:open_orders(world, player)
 	local account = world:account(player)
@@ -231,7 +237,7 @@ end
 function on.orders(self, world, player, account, msg)
 	self.pages[account] = true
 	self.looks[account] = msg.look == true or nil
-	self:open_orders(world, player)
+	if not self:open_orders(world, player) then wire.send_to(world, player, { t = "orders" }) end  -- not now
 end
 
 -- The ride key on the player's game: they climb on the beast beside them, or get off.

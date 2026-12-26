@@ -250,6 +250,7 @@ struct Fake {
     bool offer_active = true;     // v26 offer_active's answer
     uint32_t next_offer_spawn = 9000;
     std::vector<std::string> windows_closed;
+    bool window_open_ok = true;    // what window_open answers (false: another window is open)
     bool window_update_ok = true;  // what window_update answers (false: the window is not open there)
     // v26 pictures: the paths image_load got, its answers
     std::vector<std::string> images_loaded;
@@ -659,8 +660,8 @@ Fake::Win copy_window(const EmfWindowDef* d) {
     return w;
 }
 bool f_window_open(const EmfWindowDef* d) {
-    g->windows.push_back(copy_window(d));
-    return true;
+    if (g->window_open_ok) g->windows.push_back(copy_window(d));
+    return g->window_open_ok;
 }
 bool f_window_update(const EmfWindowDef* d) {
     g->window_updates.push_back(copy_window(d));

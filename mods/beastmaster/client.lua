@@ -25,6 +25,7 @@ local ORDERS_UNASKED = 3    -- this many Orders pages the server opened with no 
                             -- button) can be closed without a choice in a row; then none for ORDERS_REST_S
 local ORDERS_REST_S = 60
 local NO_ORDERS = "The server's Beastmaster has no Orders page (it needs 1.35 or newer)."
+local ORDERS_FAILED = "The Orders page did not open: try again in a moment."
 local ORDERS_NOT_SHOWN = "The Orders page was not shown: press its key, or try again in a minute."
 local LINE_STATES = { out = true, aside = true, rest = true }
 
@@ -415,6 +416,13 @@ function on.line(self, world, msg)
 			coming = p.state == "out" and p.coming == true or nil, happy = p.state == "out" and p.happy == true or nil, mode = p.state == "out" and modes.IS[p.mode] and p.mode or nil }
 	end
 	self.line = { head = msg.head, parts = parts, at = self.env.now(world) }
+end
+
+-- The server could not open the Orders page this game asked for (its world is still loading).
+function on.orders(self, world, msg)
+	if not self.orders_at then return end
+	self.orders_at = nil
+	self.env.note(ORDERS_FAILED)
 end
 
 -- The server closes window n (its update did not go there).

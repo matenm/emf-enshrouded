@@ -2178,12 +2178,15 @@ do  -- ---- the Orders page (orders.lua): the wheel's entries as a list, for a c
 	}
 	remote.env.make_orders = function(screen) return orders_mod.new(page_env, screen) end
 	local page = orders_mod.new(page_env)
+	local NOT_NOW = "The Orders page did not open: close the other window, or try again in a moment."
 	remote.env.orders_page = page
 	command("orders", ": the beast wheel's choices as a list, for a controller, the arrow keys or the mouse", function(world)
 		local player = who(world)
 		if player and player ~= 0 and player == emf.local_player() then
-			page:show(world, player)
-		elseif not (player and remote:is_remote(world, player) and remote:open_orders(world, player)) then
+			if not page:show(world, player) then emf.reply(NOT_NOW) end
+		elseif player and remote:has_orders(world, player) then
+			if not remote:open_orders(world, player) then emf.reply(NOT_NOW) end
+		else
 			emf.reply("Your own game needs Beastmaster 1.35 or newer for the Orders page (just joined: try again in half a " ..
 				"minute). Every order works in the chat too: /beastmaster shows them.")
 		end
