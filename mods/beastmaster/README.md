@@ -1,20 +1,37 @@
-# Beastmaster (`beastmaster`, a Lua mod)
+# Beastmaster
 
-A Beastmaster class for Enshrouded. Tame wild wolves, boars, sabretooths, hounds, rats, bears, aurochs and snakes, keep up to 8 in
-your collection, and call as many to fight beside you as you have active slots (1 at the start, up to 4 as your character
-levels up). Build a stable to choose which beasts are active. They follow you, come back when they stray, step aside
-while you glide, rest after they fall and then come back by themselves, and are kept with the world. Their kills are yours: XP and loot. Loyal beasts earn talent points: make each
-one your own (stronger, tougher, faster, a second wind, an ambush, a guard, a menace, a taunt). Monsters split between
-you and your beasts: a tank beast draws half of them.
+Tame the wild animals of Enshrouded and take them with you. They fight beside you, learn talents, carry you and your
+things, live in a stable you build, and have young ones. Everything is kept with your world.
 
-Beastmaster runs on **Kiln** (1.0 or newer), which has the Lua host it needs built in: you do not need EMF. Its download
-comes with three creature packs (the **bear pack**, the **beasts pack** and the **wilds pack**, below). Install it with
-Kiln: **Install with Kiln** on its kiln.nexus page, or in the Kiln Launcher **Add mods** on the Play page with the zip
-(or drop the zip on the launcher window). Beastmaster and each pack are an entry of their own: leave them switched on
-and press Play. Kiln applies the packs when the game starts. Without them everything else works and the bear, the
-aurochs, the snakes and the wilds pack's animals are simply not there. Its settings are in Kiln's menu in the game
-(Settings, Beastmaster) and in the launcher. Coming from EMF: your beasts and stables are in the world save and stay,
-and Kiln takes Beastmaster's settings from EMF's at its first start.
+**Your first beast, in five minutes**
+
+1. Find a wolf, a boar or another beast on its own, and beat it below a quarter of its health.
+2. Hold **F3** (the beast wheel) and choose **Tame**. Stay within 8 m for 3 seconds. Or feed it instead: **Feed**, three
+   times, with its bait in your bag (raw lean meat for a wolf or a boar).
+3. It is yours. Hold **F3** again and choose **Call Wolf**; next time too, wherever you are.
+4. It guards you by itself. **Attack** on the wheel sends it at what you look at; **Mode** changes how it fights.
+5. Fight together and its loyalty grows: at loyalty 2 it earns its first talent point, at 3 you can ride the big ones.
+
+If it falls it rests for a minute and comes back. You cannot lose it.
+
+**Then, when you like**
+
+| Build (at the Workbench) | What it gives |
+|---|---|
+| **Stable** | choose which beasts are active, and spend their talent points (press E at it) |
+| **Large Stable** | the same, and the beasts you left at home live there: they stroll, sleep and can be petted |
+| **Training Grounds** | a beast at home learns while you are away |
+| **Breeding Den** | two beasts of one family have a young one, with their nature and sometimes a coat of its own |
+
+**What you need:** Kiln 1.0 or newer. Add the zip in the Kiln Launcher (**Add mods**), leave Beastmaster and its three
+packs switched on, and press Play. Without the packs the mod works, but the buildings, the bear, the aurochs, the snakes
+and most rare animals are not there. On a server, Beastmaster has to be on the server; players who have it too get the
+wheel and the window, the others use chat commands.
+
+**Coming from EMF?** Your beasts and stables are in the world save and stay. Kiln takes over Beastmaster's settings at its
+first start.
+
+Every number below can be changed in Kiln's settings (Settings, Beastmaster).
 
 ## How it goes
 
@@ -591,6 +608,7 @@ it (group Milestones). With fewer places than beasts nothing is lost: the stable
 
 | Command | What |
 |---|---|
+| `/beastmaster guide [topic]` | how it all works, in short: the topics, or one of them (`guide tame`) (1.34.0) |
 | `/beastmaster list` | your beasts and their loyalty: "1. Wolf - wolf, loyalty 3, out, active", "2. Bear - bear, loyalty 1, rests 0:40" (", active" once your world has a stable) |
 | `/beastmaster journal [kind or milestones]` | (1.32.0) the kinds of beast you have had, by family, and how far your milestones are; with a kind (`journal wolf`) all its coats, and which are only born; `journal milestones`: every goal and its reward (1.34.0) |
 | `/beastmaster slots` | your active slots and the level that opens the next one |
