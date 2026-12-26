@@ -10,13 +10,13 @@ M.IS = {}
 for _, m in ipairs(M.LIST) do M.IS[m] = true end
 
 M.ALL = {
-	passive = "Your beasts are passive: they ignore fights and follow you (Attack still sends them).",
+	passive = "Your beasts are passive: they ignore fights, take half the damage and follow you (Attack still sends them).",
 	assist = "Your beasts are on assist: they hold back until you hit something, then all go for it.",
 	defending = "Your beasts are defending: they fight what attacks you or them.",
 	aggressive = "Your beasts are aggressive: they also go after hostile creatures near you.",
 }
 local ONE = {
-	passive = "%s is passive: it ignores fights and follows you (Attack still sends it).",
+	passive = "%s is passive: it ignores fights, takes half the damage and follows you (Attack still sends it).",
 	assist = "%s is on assist: it holds back until you hit something, then goes for it.",
 	defending = "%s is defending: it fights what attacks you or your beasts.",
 	aggressive = "%s is aggressive: it also goes after hostile creatures near you.",

@@ -7234,6 +7234,23 @@ TEST_CASE("finds: at a dawn the beasts at home find something; one pet hands ove
     CHECK(b.r.fake.puts.size() == puts);  // once
 }
 
+TEST_CASE("finds: a clock set back a few hours by day is no new dawn; a sleep from the late afternoon into the morning is") {
+    BeastRig b;
+    with_offers(b.r.api);
+    find_items(b);
+    set_daytime(b.r.fake, 12.0);
+    home_three(b);
+    b.seconds(2);
+    set_daytime(b.r.fake, 9.0);
+    b.seconds(2);
+    CHECK_FALSE(noted(b, "found something"));
+    set_daytime(b.r.fake, 17.0);
+    b.seconds(2);
+    set_daytime(b.r.fake, 7.0);
+    b.seconds(2);
+    CHECK(noted(b, "3 of your beasts at home found something"));
+}
+
 TEST_CASE("finds: a beast keeps three finds at most, over a reload too; the setting off, nobody finds or hands over") {
     BeastRig b;
     with_offers(b.r.api);
@@ -7450,8 +7467,8 @@ TEST_CASE("own mode: a beast fights its own way whatever the others' mode, until
     fire_load(1);
     b.seconds(1);
     CHECK(b.reply("beastmaster.mode Fang") == "Fang fights as the others (defending). Its own mode: passive, assist, defending or aggressive.");
-    CHECK(b.reply("beastmaster.mode Fang Passive") == "Fang is passive: it ignores fights and follows you (Attack still sends it).");
-    CHECK(b.reply("beastmaster.mode Fang") == "Fang is passive: it ignores fights and follows you (Attack still sends it).");
+    CHECK(b.reply("beastmaster.mode Fang Passive") == "Fang is passive: it ignores fights, takes half the damage and follows you (Attack still sends it).");
+    CHECK(b.reply("beastmaster.mode Fang") == "Fang is passive: it ignores fights, takes half the damage and follows you (Attack still sends it).");
     CHECK(says(b.reply("beastmaster.mode Old Passive"), "Old Passive fights as the others"));  // no order in its name
     CHECK(says(b.reply("beastmaster.mode Fang sleepy"), "passive, assist, defending or aggressive"));
     CHECK(says(b.reply("beastmaster.mode Nobody passive"), "passive, assist, defending or aggressive"));
@@ -9189,6 +9206,26 @@ TEST_CASE("training: a Training Grounds a player near it no longer sees for 30 s
     CHECK(heard);
 }
 
+TEST_CASE("training: a friend who fast travels to a Training Grounds does not end it before their game has told of it") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\ng 0x00000000000000aa 0.5000 300.0,10.0,0.0 Fang\n"
+                  "q 300.0 10.0 0.0 -\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    flame_altar(b, 900, 290, 0);
+    b.seconds(60);
+    place(b.r.fake, 2, 305, 10, 0);
+    b.seconds(38);  // their game tells what it shows 30 s after a fast travel, at its next search (every 5 s)
+    CHECK(says(b.reply("beastmaster.train"), "Fang trains at the Training Grounds at 300, 10, 0"));
+    from_player(b, 2, 0xBB, report_of(kTrainingModel, 300, 10, 0));
+    b.seconds(120);
+    CHECK(says(b.reply("beastmaster.train"), "Fang trains at the Training Grounds at 300, 10, 0"));
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[]})");  // taken down: it ends still
+    b.seconds(65);
+    CHECK(says(b.reply("beastmaster.train"), "None of your beasts is training"));
+}
+
 TEST_CASE("home: a beast in training does not show up in the Large Stable; it shows up at its Training Grounds") {
     BeastRig b;
     three_beasts(b);
@@ -10130,6 +10167,34 @@ TEST_CASE("census: in a big world taming finds a beast once a pass saw it, also 
     const std::string tame = b.reply("beastmaster.tame");
     INFO(tame);
     CHECK(tame.find("Taming") != std::string::npos);
+}
+
+TEST_CASE("census: a creature at a gallop is found near a player also when a pass over the world takes long") {
+    for (int phase = 0; phase < 7; ++phase) {  // a pass is 7 steps here, a second each
+        CAPTURE(phase);
+        BeastRig b;
+        b.look(1, 0, 10.5, 0, 0);
+        b.beast(50, kWolfGraph, 0, 133, kWildBeast, 20, 100);
+        crowd(b, 10000);
+        b.seconds(20 + phase);
+        for (double z = 117; z >= 5; z -= 16) {
+            place(b.r.fake, 50, 0, 10, z);
+            b.seconds(1);
+        }
+        CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    }
+}
+
+TEST_CASE("census: a clock that jumps far ahead does not make a search near a player go over the whole map") {
+    BeastRig b;
+    crowd(b, 10000);
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+    b.seconds(20);
+    b.r.fake.tick += 60u * 60000000u;  // nearly two years
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(250));  // longer: the Lua host pauses the mod
 }
 
 TEST_CASE("census: in a small world a creature counts at once, as before") {
@@ -11306,6 +11371,23 @@ TEST_CASE("care: armour takes hits until it is worn through, a repair costs by t
     b.reply("beastmaster.repair Wolf");  // a fifth worn: 2 of 6
     b.paid(kBones, 2);
     CHECK(b.hit(75) == 0);  // no health left: armour gives nothing back
+}
+
+TEST_CASE("care: a passive beast ducks away: it takes half of each hit, its armour the rest; in the other modes and from a killing blow, no help") {
+    CareRig b;
+    b.wolf();
+    CHECK(b.hit(20) == 80);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    CHECK(says(b.reply("beastmaster.mode Wolf passive"), "takes half the damage"));
+    CHECK(b.hit(20) == 90);
+    CHECK(b.hit(90) == 0);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    b.reply("beastmaster.armour bone Wolf");
+    b.paid(kBones, 20);
+    CHECK(b.hit(20) == 100);  // 10 of its armour's 25
+    CHECK(b.hit(40) == 95);   // half, then the last 15
+    b.reply("beastmaster.mode Wolf defending");
+    CHECK(b.hit(20) == 75);
 }
 
 TEST_CASE("care: armour rests while Guard holds a beast's health, and Second Wind's last health point is not armour's") {
@@ -14920,4 +15002,21 @@ TEST_CASE("speed: what a bite costs with four players and sixteen beasts out") {
     if (std::getenv("BM_STEP_COST")) std::printf("%s", count.text("a bite and a hit back").c_str());
     CHECK(count.worst.calls < 150);
     CHECK(count.worst.lua < 8000);
+}
+
+TEST_CASE("tactics: a passive boar beside another boar has both helps, and never more health back than the hit took") {
+    TeamRig b({"boar", "boar"});
+    CHECK(b.back(1234, 50) == 5);
+    b.reply("beastmaster.mode passive");
+    CHECK(b.back(1234, 50) == 27);  // 5 of 50, then half of the 45 left
+    for (int hit : {1, 2, 5, 9, 50, 99}) CHECK(b.back(1234, hit) < hit);
+    TeamRig a({"boar", "boar"}, "0", "1", 0, "h 0x00000000000000aa 0 3 1.0000 B1\n", "1");  // the first in its armour
+    a.reply("beastmaster.mode passive");
+    CHECK(a.back(1235, 50) == 27);
+    for (int hit : {1, 2, 5, 9, 50, 99}) CHECK(a.back(1234, hit) <= hit);
+    a.r.fake.attr_adds.clear();
+    a.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;  // a killing blow
+    deliver(a.r.fake, "HitEvent", hit(70, 1234, -50));
+    CHECK_FALSE(a.added(1234, EMF_ATTR_HEALTH, 5));
+    CHECK_FALSE(a.added(1234, EMF_ATTR_HEALTH, 25));
 }

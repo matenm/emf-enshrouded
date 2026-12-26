@@ -51,7 +51,7 @@ function New-Folder([string]$tag) {
     return $f
 }
 function Start-Fake([string]$folder, [string[]]$extra = @()) {
-    $p = Start-Process -FilePath $fake -ArgumentList (@("`"$folder`"", "120") + $extra) -PassThru -WindowStyle Hidden
+    $p = Start-Process -FilePath $fake -ArgumentList (@("`"$folder`"", "900") + $extra) -PassThru -WindowStyle Hidden
     for ($i = 0; $i -lt 50 -and -not (Test-Path (Join-Path $folder "emf\bridge.txt")); $i++) { Start-Sleep -Milliseconds 100 }
     return $p
 }

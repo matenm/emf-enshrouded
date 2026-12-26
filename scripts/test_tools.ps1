@@ -65,7 +65,7 @@ if (-not $pyOk) {
         $folder = New-TestFolder "fake"
         New-Item -ItemType Directory -Force (Join-Path $folder "emf\mods\demo") | Out-Null
         [IO.File]::WriteAllText((Join-Path $folder "emf\mods\demo\main.lua"), "emf.log(`"hello`")`n")
-        $proc = Start-Process -FilePath $fake -ArgumentList @("`"$folder`"", "120") -PassThru -WindowStyle Hidden
+        $proc = Start-Process -FilePath $fake -ArgumentList @("`"$folder`"", "900") -PassThru -WindowStyle Hidden
         try {
             for ($i = 0; $i -lt 50 -and -not (Test-Path (Join-Path $folder "emf\bridge.txt")); $i++) { Start-Sleep -Milliseconds 100 }
             $env:EMF_BRIDGE_TEST_PROCESS = "emf_bridge_fake"
