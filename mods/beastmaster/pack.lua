@@ -137,7 +137,7 @@ function M.new(env)
 			return p:ridden(id) or now < (p.sent[id] or 0) or now < (p.recall[id] or 0)
 		end,
 		held = function(account) return p.threat:holds(account) end,
-		entities = env.census and function(world, since) return env.census:ids(world, since) end or nil,
+		entities = env.census and function(...) return env.census:search(...) end or nil,
 		building = function(world, account, owner) return aside_mod.building(world, owner) or p.aside:is_aside(account) end,
 		called_at = function(id) return p.called[id] end,
 		kept = function(id)  -- held asleep by another part: a beast at home, or one told to Stay

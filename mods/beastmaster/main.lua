@@ -103,7 +103,7 @@ local stables = stable_mod.new({ now = now, log = emf.log, on_found = function(w
 	ruled = function() return beasts:stabled() end,
 	on_open = function(world, player, entity) at_stable_open(world, player, entity) end,
 	on_change = function(world) on_stables_changed(world) end,
-	entities = function(world, since) return census:ids(world, since) end })
+	entities = function(...) return census:search(...) end })
 
 -- The level of a player's character.
 local function level_of(world, player)
