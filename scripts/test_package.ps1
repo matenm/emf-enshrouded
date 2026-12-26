@@ -948,7 +948,7 @@ try {
         # -Kiln: a DLL that names a folder under C:\Users (its build's .pdb path) would tell every player a user name
         $km = Join-Path $xc "kiln mod"
         Write-File (Join-Path $km "kiln.mod.json") '{"id":"fake-rides","name":"Fake Rides","version":"0.1.0"}'
-        Write-File (Join-Path $km "FakeRides.dll") "MZ C:\Users\someone\obj\FakeRides.pdb"
+        Write-File (Join-Path $km "FakeRides.dll") ("MZ C:\" + "Users\" + "someone\obj\FakeRides.pdb")  # in pieces: the public export refuses such a path
         $msg = ""
         try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod necromancer -Kiln $km -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         Check (($msg -match "FakeRides\.dll") -and ($msg -match "user") -and ($msg -notmatch "someone")) "package_mod.ps1 refuses a DLL with a user's folder in it and names the DLL, not the user ($msg)"
