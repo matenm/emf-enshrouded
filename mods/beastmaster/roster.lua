@@ -32,7 +32,7 @@ M.MODES = { "passive", "assist", "defending", "aggressive" }
 local MODE = { passive = true, assist = true, defending = true, aggressive = true }
 
 function M.new()
-	return setmetatable({ by = {}, modes = {}, tips = {}, had = {}, has_stable = false }, R)
+	return setmetatable({ by = {}, modes = {}, tips = {}, missed = {}, had = {}, has_stable = false }, R)
 end
 
 -- Whether the world has had a stable (it stays so).
@@ -208,6 +208,12 @@ function R:serialize()
 	for account in pairs(self.tips) do tipped[#tipped + 1] = account end
 	table.sort(tipped)
 	for _, account in ipairs(tipped) do lines[#lines + 1] = string.format("i %s %s", account, self.tips[account]) end
+	local away = {}
+	for account in pairs(self.missed) do away[#away + 1] = account end
+	table.sort(away)
+	for _, account in ipairs(away) do
+		for _, text in ipairs(self.missed[account]) do lines[#lines + 1] = string.format("x %s %s", account, text) end
+	end
 	local met = {}
 	for account in pairs(self.had) do met[#met + 1] = account end
 	table.sort(met)
@@ -277,6 +283,11 @@ function M.parse(text)
 		if line == "s 1" then r.has_stable = true end
 		local i_account, i_told = line:match("^i (%S+) (%l+)$")
 		if i_account then r.tips[i_account] = i_told end  -- the tips told (tips.lua)
+		local x_account, x_text = line:match("^x (%S+) (.+)$")
+		if x_account then  -- what they missed while away (welcome.lua)
+			r.missed[x_account] = r.missed[x_account] or {}
+			table.insert(r.missed[x_account], x_text)
+		end
 		local u_account, u_kinds = line:match("^u (%S+) (%S+)$")
 		for kind in (u_kinds or ""):gmatch("[%w_%-]+") do r:met(u_account, kind) end
 		local m_account, mode = line:match("^m (%S+) (%S+)$")

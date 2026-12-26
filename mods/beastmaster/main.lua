@@ -15,6 +15,7 @@ local stable_mod = require("stable")
 local home_mod = require("home")
 local finds_mod = require("finds")
 local tips_mod = require("tips")
+local welcome_mod = require("welcome")
 local notes_mod = require("notes")
 local effects_mod = require("effects")
 local training_mod = require("training")
@@ -221,6 +222,16 @@ local tips = tips_mod.new({ setting = setting, tell = tell, save = function() sa
 	host = function(player) return player == emf.local_player() end,
 })
 
+-- what a player hears when they come: what they missed, and how things stand at home
+local welcome = welcome_mod.new({ setting = setting, tell = tell, save = function() save() end,
+	beasts = function() return beasts end,
+	present = function() return pack.present end,
+	ready = function(world, player) return level_of(world, player) > 0 end,
+	pairs = function() return breeding.pairs end,
+	finds = function(account, all) return finds:count(account, all) end,
+})
+local function missed(account, text) welcome:missed(account, text) end
+
 home = home_mod.new({
 	show = show,
 	dawn = function() finds:dawn() end,
@@ -250,6 +261,7 @@ training = training_mod.new({
 	present = function() return pack.present end,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	tell = tell,
+	missed = missed,
 	save = save,
 	log = emf.log,
 })
@@ -286,6 +298,7 @@ breeding = breeding_mod.new({
 	end,
 	refund = function(world, player, b, count) pcall(emf.give, world, player, stable_do.treat_food(b), count) end,
 	tell = tell,
+	missed = missed,
 	save = function() save() end,
 	log = emf.log,
 	changed = function(world, b)
@@ -394,6 +407,7 @@ emf.on_world_data(function(world, text)
 	home:reset()
 	finds:reset()
 	tips:reset()
+	welcome:reset()
 	notes:clear()
 	effects:reset()
 	trainees:reset()
@@ -1476,6 +1490,11 @@ command("finds", ": take what your beasts at home found (at a Large Stable)", fu
 	emf.reply(account and finds:ask(world, player, account) or "Your account is not known yet.")
 end)
 
+command("news", ": how things stand at home: finds, young ones, training", function(world, args)
+	local _, account = who(world)
+	emf.reply(account and welcome:news(account) or "Your account is not known yet.")
+end)
+
 command("accept", ": take the beast a player beside you offers", function(world, args)
 	local player, account = who(world)
 	emf.reply(actions.accept(world, player, account))
@@ -1973,6 +1992,7 @@ emf.on_tick(function(world)
 	run("home", home.step, home, world)
 	run("finds", finds.step, finds, world, now(world))
 	run("tips", tips.step, tips, world, now(world))
+	run("welcome", welcome.step, welcome, world, now(world))
 	run("trainees", trainees.step, trainees, world)
 	run("training", training.step, training, world)
 	run("breeding", breeding.step, breeding, world)

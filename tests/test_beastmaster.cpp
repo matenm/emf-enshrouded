@@ -26,6 +26,7 @@ std::map<std::string, std::string> no_natures(std::map<std::string, std::string>
     settings.emplace("natures", "false");
     settings.emplace("effects", "false");
     settings.emplace("tips", "false");
+    settings.emplace("welcome", "false");
     settings.emplace("notes_at", "top");  // the messages where `noted` reads them
     settings.emplace("happiness", "false");  // treats and armour the same
     settings.emplace("armour", "false");
@@ -7270,6 +7271,66 @@ TEST_CASE("finds: a mushroom is found as Brown Mushrooms, not the game's Mushroo
     CHECK(b.reply("beastmaster.finds").find("Brown Mushrooms") != std::string::npos);
 }
 
+TEST_CASE("welcome: some seconds after a player came they hear how things stand at home, once; with nothing to say, nothing") {
+    BeastRig b({{"welcome", "1"}});
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa boar 0 0 Tusk\n"
+                  "b 0x00000000000000aa wolf 0 0 Pip\nw 0x00000000000000aa 30.00 300.0,10.0,0.0 Pip\n"
+                  "g 0x00000000000000aa 0.5000 300.0,10.0,0.0 Fang\nq 300.0 10.0 0.0 -\nd 300.0 10.0 0.0 -\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(5);
+    CHECK_FALSE(noted(b, "At home:"));  // the screen may still be loading
+    b.seconds(12);
+    CHECK(noted(b, "Welcome back. At home: Pip is grown in 30 game hours; Fang is training."));
+    b.r.fake.notes.clear();
+    b.seconds(90);
+    CHECK_FALSE(noted(b, "At home:"));  // once
+    for (const auto& [player, text] : b.r.fake.tells) CHECK(text.find("Welcome back") == std::string::npos);  // player 2 has none
+    CHECK(b.reply("beastmaster.news") == "At home: Pip is grown in 30 game hours; Fang is training.");
+    CHECK(b.reply("beastmaster.news", 2, 0xBB) == "All is quiet at home.");
+}
+
+TEST_CASE("welcome: what happened to a player's beasts while they were away is kept with the world and told when they come") {
+    BeastRig b;  // the setting is off: news of this kind still comes
+    write(b.data, "b 0x00000000000000cc wolf 0 0 Lone\ng 0x00000000000000cc 0.5000 10.0,10.0,0.0 Lone\nq 10.0 10.0 0.0 -\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(85);  // player 1, 10 m from it, sees no Training Grounds there: 45 s to load, 30 s unseen
+    CHECK(b.saved().find("x 0x00000000000000cc Lone's Training Grounds is gone: it went back to the stable.") != std::string::npos);
+    CHECK_FALSE(noted(b, "Lone"));
+    add_player(b.r.fake, 3, 0xCC, 5, 10, 0);
+    component<ecs::Level>(b.r.fake, 3).dataStorage[0] = 10;
+    add_entity(b.r.fake, 3);
+    b.seconds(40);
+    int heard = 0;
+    for (const auto& [player, text] : b.r.fake.tells)
+        heard += player == 3 && text == "While you were away: Lone's Training Grounds is gone: it went back to the stable.";
+    CHECK(heard == 1);
+    CHECK(b.saved().find("\nx ") == std::string::npos);
+}
+
+TEST_CASE("welcome: the last three things missed are kept; a save with them loads and saves the same") {
+    BeastRig b;
+    std::string text = "s 1\nq 10.0 10.0 0.0 -\n";
+    for (const char* n : {"Ada", "Bo", "Cy", "Dee"})
+        text += std::string("b 0x00000000000000cc wolf 0 0 ") + n + "\ng 0x00000000000000cc 0.5000 10.0,10.0,0.0 " + n + "\n";
+    write(b.data, text);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(85);
+    for (int again = 0; again < 2; ++again) {
+        const std::string s = b.saved();
+        CAPTURE(s);
+        CHECK(s.find("x 0x00000000000000cc Ada's") == std::string::npos);
+        CHECK(s.find("x 0x00000000000000cc Bo's") != std::string::npos);
+        CHECK(s.find("x 0x00000000000000cc Dee's") != std::string::npos);
+        b.r.fake.session = 3 + again;
+        fire_load(1);
+        b.reply("beastmaster.give wolf");  // saves
+        b.seconds(2);
+    }
+}
+
 TEST_CASE("finds: only beasts whose owner is in the world find something; a name like \"2 Socks\" makes no Training Grounds") {
     BeastRig b;
     write(b.data, "b 0x00000000000000aa wolf 0 0 1 2 3 4\nb 0x00000000000000cc wolf 0 0 Lone\n");
@@ -11100,6 +11161,32 @@ TEST_CASE("breeding: six treats, 24 game hours, then a young one that grows for 
     CHECK(says(b.saved(), std::string("f ") + kAcc));  // who its parents were stays
     b.hours(24);
     CHECK_FALSE(says(b.saved(), std::string("j ") + kAcc));
+}
+
+TEST_CASE("welcome: the news name a pair with its hours, or that its young one waits for a place") {
+    BreedRig b;
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    CHECK(b.reply("beastmaster.news") == "At home: Rex and Luna the Grey have a young one in 24 game hours.");
+}
+
+TEST_CASE("welcome: finds are in the news; of many young ones and beasts in training three are named, the soonest first") {
+    BeastRig b({{"welcome", "1"}});
+    std::string text = "s 1\nq 300.0 10.0 0.0 -\nb 0x00000000000000aa wolf 0 0 Finn\no 0x00000000000000aa 2 Finn\n";
+    const char* young[] = {"A", "B", "C", "D", "E"};
+    for (int i = 0; i < 5; ++i)
+        text += std::string("b 0x00000000000000aa wolf 0 0 ") + young[i] + "\nw 0x00000000000000aa " +
+                std::to_string(50 - 10 * i) + ".00 - " + young[i] + "\n";
+    for (const char* n : {"T1", "T2", "T3", "T4"})
+        text += std::string("b 0x00000000000000aa wolf 0 0 ") + n + "\ng 0x00000000000000aa 0.1000 300.0,10.0,0.0 " + n + "\n";
+    write(b.data, text);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(17);
+    CHECK(noted(b, "Welcome back. At home: one of your beasts has finds for you at the Large Stable; E is grown in 10 game hours; "
+                   "D is grown in 20 game hours; C is grown in 30 game hours; 2 more at the Breeding Den; "
+                   "T1, T2, T3 and 1 more are training."));
 }
 
 TEST_CASE("breeding: nothing passes while the owner is away, and a clock set far ahead counts nothing") {

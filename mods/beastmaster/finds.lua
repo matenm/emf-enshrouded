@@ -92,6 +92,12 @@ local function waiting(self, account)
 	return n
 end
 
+-- How many of `account`'s beasts have finds for it; without `all`, 0 when it was told so since dawn.
+function F:count(account, all)
+	if not self.env.setting("home_finds") or (self.told[account] and not all) then return 0 end
+	return waiting(self, account)
+end
+
 -- Hands `player` what `account`'s beasts at home found: "4 Lean Meat and 2 Bones", or nil when nothing waits.
 function F:collect(world, player, account)
 	if not self.env.setting("home_finds") then return nil end

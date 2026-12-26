@@ -13,7 +13,8 @@
 -- the known Training Grounds' q lines.
 -- M.new(env) where env has: now(world), setting(key), beasts() (the roster), grounds() (stable.lua S:grounds(): the
 -- Training Grounds found now, {x, y, z, q}), present() (account -> player entity, nil before the first check),
--- gain(world, account, beast) (a loyalty point), tell(world, player, text), save(), log(text).
+-- gain(world, account, beast) (a loyalty point), tell(world, player, text), missed(account, text) (for an owner who is
+-- not in the world), save(), log(text).
 local loyalty = require("loyalty")
 local nature = require("nature")
 local known_mod = require("known")
@@ -104,9 +105,11 @@ function T:gone(world, key, present)
 			if b.training == key then
 				b.training, b.trained = nil, nil
 				local owner = present[account]
+				local text = string.format("%s's Training Grounds is gone: it went back to the stable.", b.name)
 				if owner and self.env.tell then
-					self.env.tell(world, owner, string.format("%s's Training Grounds is gone: it went back to the stable.",
-						b.name))
+					self.env.tell(world, owner, text)
+				elseif not owner and self.env.missed then
+					self.env.missed(account, text)
 				end
 			end
 		end

@@ -18,7 +18,7 @@
 -- M.new(env) where env has: now(world), setting(key), beasts() (the roster), dens() (the Dens found now), present()
 -- (account -> player entity), place_free(world, account, player) (room for one more beast), pay(world, player, account,
 -- beast, count, done, refused) (treats for a beast; nil, or why not), refund(world, player, beast, count),
--- tell(world, player, text), save(), log(text), changed(world, beast) (it moved or grew: shown again), random (optional).
+-- tell(world, player, text), missed(account, text) (for an owner who is not in the world), save(), log(text), changed(world, beast) (it moved or grew: shown again), random (optional).
 local species = require("species")
 local nature = require("nature")
 local loyalty = require("loyalty")
@@ -494,10 +494,8 @@ function B:gone(world, key)
 		if p.key == key then
 			table.remove(self.pairs, i)
 			local player = present[p.account]
-			if player then
-				self.env.tell(world, player, string.format("The Breeding Den is gone: %s and %s went back to the stable.",
-					p.a.name, p.b.name))
-			end
+			local text = string.format("The Breeding Den is gone: %s and %s went back to the stable.", p.a.name, p.b.name)
+			if player then self.env.tell(world, player, text) else self.env.missed(p.account, text) end
 		end
 	end
 	self.env.log("breeding: the Breeding Den at " .. key .. " is gone")

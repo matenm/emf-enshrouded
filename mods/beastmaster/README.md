@@ -537,6 +537,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
 | `/beastmaster finds` | near a Large Stable: take what your beasts at home found (1.31.0) |
+| `/beastmaster news` | how things stand at home (1.33.0): finds that wait, young ones and pairs with their hours, who is training |
 | `/beastmaster gift <name or number>`, `/beastmaster accept` | offer a beast to the player beside you (within 8 m); it is theirs, with its loyalty, talents and quirks, when they type `/beastmaster accept` within a minute and have room. Not a pack beast, nor one that rests, trains or is at a Breeding Den (1.31.0) |
 | `/beastmaster release <name or number>` | within 10 m of a stable: let a beast go for good (the same command again within 10 s) |
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |
@@ -610,6 +611,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Beast damage (`beast_damage`) | 125 % | the same for the damage they deal (1.20.0; before: 100 %) |
 | Beasts have a nature and quirks (`natures`) | on | off: they change nothing and are not shown; what a beast has is kept (1.27.0) |
 | Messages (`notes_at`) | box | where Beastmaster's messages show: `box`, over the beasts' line at the bottom left, wrapped and there for 5 to 14 s by their length; or `top`, one line at the top of the screen for a few seconds |
+| How things stand at home, when you come into the world (`welcome`) | on | one message about 10 s after you came: finds that wait, young ones and pairs with their hours, who is training; none when there is nothing to say (1.33.0). What happened to your beasts on a server while you were away (somebody took their Training Grounds or Breeding Den down) is told either way |
 | Tips for new players (`tips`) | on | three short notes, each told once to a player in a world: how to tame, when they have no beast and one is within 25 m; what to do with it, when their first was out 30 s; and that a beast lets them ride it, the first time one does |
 | Show effects for bleeding, poison and a beast's joy (`effects`) | on | the game's own effects: blood and poison at each hit of a wound, a glow on a beast you tame, treat, or pet for its point, and at a new loyalty (1.31.0) |
 | Beasts use their kind's ability (`abilities`) | on | off: none of it, and it is not shown (1.29.0) |

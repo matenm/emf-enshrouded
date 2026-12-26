@@ -118,6 +118,7 @@
     {"key": "notes_at", "type": "select", "default": "box", "label": "Messages", "live": true, "group": "Behaviour",
      "options": [{"value": "box", "label": "In the box at the bottom left"}, {"value": "top", "label": "One line at the top of the screen"}], "help": "Where Beastmaster's messages show. In the box they stay as long as it takes to read them."},
     {"key": "tips", "type": "bool", "default": true, "label": "Tips for new players", "live": true, "group": "Behaviour", "help": "How to tame, what to do with your first beast and when you can ride it: each is told once in a world."},
+    {"key": "welcome", "type": "bool", "default": true, "label": "How things stand at home, when you come into the world", "live": true, "group": "Behaviour", "help": "One message: finds that wait, young ones and pairs with their hours, who is training. Nothing to say: no message."},
     {"key": "effects", "type": "bool", "default": true, "label": "Show effects for bleeding, poison and a beast's joy", "live": true, "group": "Behaviour"},
     {"key": "abilities", "type": "bool", "default": true, "label": "Beasts use their kind's ability", "live": true, "group": "Behaviour", "help": "From loyalty 2: a wolf slows, a sabretooth makes bleed, a boar pins, a bear weakens, a snake poisons what it bites. Off: none of it, and it is not shown."},
     {"key": "natures", "type": "bool", "default": true, "label": "Beasts have a nature and quirks", "live": true, "group": "Behaviour", "help": "Off: they change nothing and are not shown. What a beast has is kept."},
