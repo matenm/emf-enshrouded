@@ -532,7 +532,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Command | What |
 |---|---|
 | `/beastmaster list` | your beasts and their loyalty: "1. Wolf - wolf, loyalty 3, out, active", "2. Bear - bear, loyalty 1, rests 0:40" (", active" once your world has a stable) |
-| `/beastmaster journal [kind]` | the kinds of beast you have had, by family; with a kind (`journal wolf`) all its coats, and which are only born |
+| `/beastmaster journal [kind]` | (1.32.0) the kinds of beast you have had, by family; with a kind (`journal wolf`) all its coats, and which are only born |
 | `/beastmaster slots` | your active slots and the level that opens the next one |
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
@@ -637,7 +637,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Rare wild bears, aurochs and snakes (`wild_bears`), About every (`wild_bear_minutes`) | on, 30 min | needs their pack |
 | Our animals in place of the game's wild creatures (`wild_replace_pct`), Rare colour versions of them (`wild_coat_pct`), Rare colours are stronger (`wild_coat_strength`) | 15 %, 4 %, 125 % | needs the wilds pack; 0-50 %, 0-20 %, 100-200 % health and damage (1.21.0) |
 | Alphas among our wild animals (`wild_alpha_pct`) | 10 % | needs the wilds pack; of the animals and colour versions above (1.31.0) |
-| Legends among our wild animals (`wild_legend_pct`) | 3 % | needs the wilds pack; 0: none |
+| Legends among our wild animals (`wild_legend_pct`) | 3 % | needs the wilds pack 1.4.0; 0: none (1.32.0) |
 | Markers over your beasts (`beast_markers`) | off | each player can choose: `/beastmaster markers on\|off` |
 | Stables on the map (`stable_markers`) | off | each player can choose: `/beastmaster stable_markers on\|off` |
 
@@ -718,7 +718,7 @@ Mule Harness to the Workbench. With it installed:
 - **Alphas** (1.31.0): one in ten of the beasts among them (`wild_alpha_pct`) is an alpha: a fifth bigger, with half
   as much health and damage again. You are told when one is within 60 m, and Inspect names it. Tamed, it stays that
   much bigger and has one good quirk for sure; in health and damage it is then like others of its kind.
-- **Legends:** about one in thirty of our animals is one of four with a name and a look of its own: **Stormcrest**, a wolf with
+- **Legends** (1.32.0, wilds pack 1.4.0): about one in thirty of our animals is one of four with a name and a look of its own: **Stormcrest**, a wolf with
   ice crystals on its neck; **Mossback**, a bear with moss and mushrooms on its back; **Sunmane**, a lion with ram's horns;
   **Thornveil**, a black panther with red thorns. You are told when one is within 60 m, and there is never a second one
   of it in the wild. It cannot be beaten into friendship: only food wins it over, twice as much as for others. Each has a
