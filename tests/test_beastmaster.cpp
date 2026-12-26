@@ -16628,6 +16628,47 @@ TEST_CASE("orders page: Live here is a list of its own, after the beasts to call
     CHECK(b.noted("Fang lives here now."));
 }
 
+TEST_CASE("orders page: Live here is in it also when the ring has no room for it") {
+    TrialRig b;
+    ring_wheel(b);
+    // before the first stable the ring has an entry that says how to make one: seven stand before Live here
+    write(b.data, "b " + kMine + " wolf 0 1 Fang\nb " + kMine + " wolf 0 0 Pip\na " + kMine + " Fang\n");
+    b.r.fake.session = 3;
+    fire_load(1);
+    b.play(33);
+    b.spawnable(20);
+    const std::string called = b.reply("beastmaster.call Fang");
+    CAPTURE(called);
+    b.play(8);
+    press(b, VK_F3);
+    const std::string ring = b.reply("beastmaster.tree");
+    CAPTURE(ring);
+    CHECK(says(ring, "Trial"));
+    CHECK_FALSE(says(ring, "Live here"));
+    open_page(b);
+    CHECK(shows(shown(b), "Live here..."));
+}
+
+TEST_CASE("finds: the rare snakes hunt, as the snake does") {
+    BeastRig b;
+    int n = 0;
+    for (const char* s : {"snake", "crimson_snake", "golden_snake", "albino_snake"}) {
+        CHECK(says(b.reply(std::string("beastmaster.give ") + s), "added"));
+        const std::string said = b.reply("beastmaster.job " + std::to_string(++n) + " hunt");
+        CHECK_MESSAGE(says(said, "what it is best at."), said);
+    }
+}
+
+TEST_CASE("nature: Hunter's card says which animals it is for") {
+    BeastRig b(kNatures);
+    three_beasts(b);
+    at_stable(b);
+    b.reply("beastmaster.nature Fang calm hunter");
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(shows(shown(b), "Hunter: +10 % damage to wild animals that can be tamed"));
+}
+
 TEST_CASE("orders page: without a beast that fights it has no Attack, Mode, Trial or Live here, in a base at a Training Grounds too") {
     for (const char* save : {"s 1\n", "b 0x00000000000000aa packllama 0 0 Dolly\ns 1\n"}) {
         CAPTURE(save);

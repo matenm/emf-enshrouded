@@ -317,7 +317,7 @@ About four in ten also have a **quirk**, a few of them two:
 |---|---|
 | Brave / Timid | draws 10 % more / fewer of the monsters in a fight |
 | Night-eyed | +10 % damage at night (18:00 to 06:00 by the game's clock) |
-| Hunter | +10 % damage while it goes for a wild animal of a kind that can be tamed |
+| Hunter | +10 % damage to wild animals that can be tamed |
 | Quick learner / Lazy | loyalty grows about 15 % faster / it trains 15 % slower at a Training Grounds |
 | Hardy / Glutton | rests 25 % shorter / longer after it falls |
 
@@ -415,7 +415,7 @@ while your world uses no stable, what to build.
 | **Orders** | Stay, Guard here (not for a pack beast alone), Go there, Follow, Whistle |
 | **Trial** or **End the trial** | at a Training Grounds with your beasts out: the [trials](#trials) open to you; while one runs, its end |
 | **Call** | every beast you can call, and All |
-| **Live here** | in your base: up to 12 beasts at home; the one you pick lives where you stand. Not there when seven entries stand before it: type `/beastmaster live <beast>` |
+| **Live here** | in your base: up to 12 beasts at home; the one you pick lives where you stand. Not there when seven entries stand before it: the Orders page (`/beastmaster orders`) has it then |
 | **Dismiss** | every beast that is out, and All |
 
 With one beast to call or to dismiss there is no ring, only "Call Wolf". A beast that rests shows its time left.
