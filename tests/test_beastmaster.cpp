@@ -14873,6 +14873,44 @@ TEST_CASE("live here: the ring has room for those without a place when twelve ot
     CHECK(says(tree, "W13x lives here"));
 }
 
+TEST_CASE("live here: a place stays through a name, a call and a fall; one released leaves nothing") {
+    BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});
+    in_base(b);
+    b.r.fake.path_ok = false;
+    live_at(b, 5, 5, "Fang");
+    homes_ready(b, 20);
+    b.seconds(2);
+    b.reply("beastmaster.rename Fang Old Fang");
+    CHECK(says(b.saved(), "90,0.00,0.00 Old Fang"));
+    CHECK(b.r.fake.destroyed.empty());
+    REQUIRE(says(b.reply("beastmaster.call Old Fang"), "comes"));
+    CHECK(destroyed(b, 1234));  // never two of it
+    b.seconds(2);
+    CHECK(destroyed(b, 1235));  // its mark
+    b.reply("beastmaster.dismiss Old Fang");
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.home"), "Old Fang: at its own place"));
+    const uint32_t shown = b.r.fake.next_spawn_id - 2;
+    b.r.fake.attrs[{shown, EMF_ATTR_HEALTH}] = 0;
+    deliver(b.r.fake, "EntityDiedEvent", died_event(shown));
+    b.seconds(3);
+    CHECK(destroyed(b, shown));
+    CHECK(destroyed(b, shown + 1));
+    b.seconds(62);
+    CHECK(says(b.reply("beastmaster.home"), "Old Fang: at its own place"));
+    CHECK(says(b.saved(), "lh "));
+    at_stable(b);
+    b.seconds(1);
+    const size_t spawned = b.r.fake.spawns.size();
+    b.reply("beastmaster.release Old Fang");
+    b.reply("beastmaster.release Old Fang");
+    b.seconds(3);
+    CHECK_FALSE(says(b.saved(), "Old Fang"));
+    CHECK(b.r.fake.spawns.size() == spawned);
+    CHECK(destroyed(b, 1234 + static_cast<uint32_t>(spawned) - 1));
+    CHECK(destroyed(b, 1234 + static_cast<uint32_t>(spawned) - 2));
+}
+
 // Four players in one base, 32 beasts at home: 20 at places of their own, 12 in three Large Stables.
 TEST_CASE("speed: a base with four players and 32 beasts at home, 20 of them at places of their own") {
     BusyWorld b(21000, 2200, 800);
@@ -14918,4 +14956,73 @@ TEST_CASE("speed: a base with four players and 32 beasts at home, 20 of them at 
     CHECK(count.worst.calls < 6500);
     CHECK(count.parts["home"].worst.calls < 1500);
     CHECK(count.worst.lua < 270000);
+}
+
+TEST_CASE("live here: one in training, of an unknown kind or whose pack is missing keeps its place and leaves no mark there") {
+    BeastRig b;
+    b.r.fake.missing_templates.insert(guid_bytes(kHomeAurochs));
+    const std::string at = ",90,0.00,0.00 ";
+    std::string save = "b 0x00000000000000aa wolf 0 0 Fang\ng 0x00000000000000aa 0.5000 40.0,10.0,0.0 Fang\n"
+                       "b 0x00000000000000aa no_such_kind 0 0 Odd\nb 0x00000000000000aa aurochs 0 0 Bull\n";
+    const char* names[] = {"Fang", "Odd", "Bull"};
+    for (int i = 0; i < 3; ++i) save += "lh 0x00000000000000aa " + std::to_string(5 + 4 * i) + ".00,10.00,5.00" + at + names[i] + "\n";
+    home_save(b, save);
+    flame_altar(b, 900, 0, 0);
+    homes_ready(b, 8);
+    b.seconds(60);
+    CHECK(b.r.fake.spawns.empty());
+    CHECK(says(b.reply("beastmaster.live"), "Odd has its place at 9, 10, 5"));
+    CHECK(says(b.saved(), "5.00,10.00,5.00" + at + "Fang"));
+    CHECK(says(b.saved(), "9.00,10.00,5.00" + at + "Odd"));
+    CHECK(says(b.saved(), "13.00,10.00,5.00" + at + "Bull"));
+    press(b, VK_F3);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+}
+
+TEST_CASE("live here: two bases side by side, a neighbour's too: one altar gone moves nobody, and who leaves takes their beasts along") {
+    BeastRig b;
+    home_save(b, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000bb wolf 0 0 Grey\n");
+    flame_altar(b, 900, 0, 0);
+    flame_altar(b, 901, 60, 0);
+    homes_ready(b, 12);
+    b.seconds(32);
+    b.r.fake.path_ok = false;
+    CHECK(live_at(b, 25, 5, "Fang") == "Fang lives here now.");
+    place(b.r.fake, 2, 25.5, 10, 5);
+    CHECK(says(b.reply("beastmaster.live Grey", 2, 0xBB), "Fang lives here: go a step aside."));
+    place(b.r.fake, 2, 29, 10, 5);
+    CHECK(b.reply("beastmaster.live Grey", 2, 0xBB) == "Grey lives here now.");
+    b.seconds(3);
+    REQUIRE(beasts_shown(b).size() == 2);
+    place(b.r.fake, 1, 10, 10, 0);
+    remove_entity(b.r.fake, 900);
+    b.seconds(200);
+    CHECK(says(b.saved(), "lh 0x00000000000000aa 25.00,10.00,5.00,90,60.00,0.00 Fang"));
+    CHECK(beasts_shown(b).size() == 2);
+    place(b.r.fake, 2, 900, 10, 0);
+    b.seconds(3);
+    int gone = 0;
+    for (uint32_t id = 1234; id < 1238; ++id) gone += destroyed(b, id);
+    CHECK(gone == 2);  // Grey and its mark
+    CHECK_FALSE(destroyed(b, 1234));
+}
+
+TEST_CASE("live here: said twice, and a second place at once: one beast, one mark") {
+    BeastRig b;
+    in_base(b);
+    b.r.fake.path_ok = false;
+    live_at(b, 5, 5, "Fang");
+    live_at(b, 5, 5, "Fang");
+    b.seconds(2);
+    live_at(b, 15, 5, "Fang");
+    live_at(b, 25, 5, "Fang");
+    live_at(b, 25, 5, "Fang");
+    b.seconds(1);
+    walked(b, 1234, 25, 5);
+    b.seconds(20);
+    CHECK(beasts_shown(b).size() == 1);
+    int marks = 0;
+    for (size_t i = 0; i < b.r.fake.spawns.size(); ++i)
+        marks += spawned_as(b.r.fake.spawns[i], kPostMarkGuid.c_str()) && !destroyed(b, 1234 + static_cast<uint32_t>(i));
+    CHECK(marks == 1);
 }

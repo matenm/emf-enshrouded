@@ -261,7 +261,10 @@ function L:step(world, now)
 			local p = b.place
 			local a = p and self:altar(p.x, p.z)
 			if a then
-				if a.x ~= p.ax or a.z ~= p.az then p.ax, p.az = a.x, a.z end  -- saved with the next save
+				if math.abs(a.x - p.ax) > 0.01 or math.abs(a.z - p.az) > 0.01 then  -- (kept in centimetres)
+					p.ax, p.az = a.x, a.z
+					self.env.save()
+				end
 			elseif p and seen(world, present, p.ax, p.az) then
 				missing[p] = self.missing[p] or now
 				if now - missing[p] >= M.GONE_S then gone[#gone + 1] = b end
