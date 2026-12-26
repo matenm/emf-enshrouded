@@ -163,7 +163,9 @@ function B:step(world)
 						emf.put(world, id, st.item, st.count, function(w, added)
 							if self.live[id] ~= l then return end  -- it left meanwhile: all of it is still kept
 							added = added or 0
-							if added < st.count and l.owner then
+							if added < st.count and l.owner and st.level == 0 then
+								emf.give(w, l.owner, st.item, st.count - added)
+							elseif added < st.count and l.owner then
 								self:hand(w, l.account, l.owner, { item = st.item, count = st.count - added, level = st.level, rarity = st.rarity })
 							end
 							l.waiting = l.waiting - 1

@@ -9,7 +9,8 @@
 -- actions, each returning what it did: make_active(world, account, player, beast), store(world, account, beast),
 -- release(world, account, beast), spend(world, account, beast, talent), reset_talents(world, account, beast), and
 -- optionally (1.21) can_train() (a Training Grounds is known: Train and Back show),
--- train(world, account, player, beast) and untrain(world, account, beast).
+-- train(world, account, player, beast) and untrain(world, account, beast), and milestones (milestones.lua's: the
+-- Journal tab shows them, and they add places to the stable).
 -- M.new(env, screen): where the window is drawn (nil: M.host_screen(), EMF's overlay in this game); a screen has
 -- open(world, def, on_event) -> bool, update(world, def) -> bool (false: it is closed) and picture(sp) -> the fields a
 -- picture row of kind `sp` gets, or nil (none). def = {title, width, place, rows}. A screen with counts_down = true
@@ -201,6 +202,17 @@ function W:selection()
 	return self.selected and self.env.beasts():find(self.account, self.selected) or nil
 end
 
+-- How many beasts the stable holds.
+function W:places()
+	return self.env.milestones and self.env.milestones:places(self.account) or self.env.setting("collection_max")
+end
+
+function W:journal_lines(had)
+	local lines = self.env.milestones and self.env.milestones:lines(self.account) or {}
+	for _, l in ipairs(journal.lines(had)) do lines[#lines + 1] = l end
+	return lines
+end
+
 function W:open_slots(world)
 	return slots.unlocked(self.env.level(world, self.player), self.env.setting)
 end
@@ -322,7 +334,7 @@ function W:facts(world, b)
 	end
 	out.ability = abilities.text(b, lvl)
 	out.mood, out.armour = care.mood_text(b), care.armour_text(b)
-	out.care = env.care and care.buttons(b, env.treat_food(b)) or {}
+	out.care = env.care and care.buttons(b, env.treat_food(b), env.milestones and env.milestones:sum(self.account, "treats") * 60) or {}
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	out.care[#out.care + 1] = env.job_button and env.job_button(b)
 	out.care[#out.care + 1] = env.mode_button and env.mode_button(self.account, b)
@@ -397,6 +409,7 @@ function W:rows(world)
 	local tab = self.tab == "beast" and not sel and "stable" or self.tab
 	tabs(rows, sel, tab)
 	if tab == "journal" then
+		for _, row in ipairs(env.milestones and env.milestones:rows(self.account) or {}) do rows[#rows + 1] = row end
 		for _, row in ipairs(journal.rows(env.beasts():kinds(self.account))) do rows[#rows + 1] = row end
 		return rows
 	end
@@ -440,12 +453,12 @@ function W:rows(world)
 		end
 	end
 	rows[#rows + 1] = { separator = true }
-	-- the stable: the beasts not in a slot (it holds collection_max of them besides the active ones)
+	-- the stable: the beasts not in a slot (it holds W:places() of them besides the active ones)
 	local stored = {}
 	for _, b in ipairs(list) do
 		if not b.active and not species.is_carrier(b.species) then stored[#stored + 1] = b end
 	end
-	rows[#rows + 1] = { heading = string.format("Stable %d/%d", #stored, env.setting("collection_max")) }
+	rows[#rows + 1] = { heading = string.format("Stable %d/%d", #stored, self:places()) }
 	if #list == 0 then
 		rows[#rows + 1] = { text = "No beasts yet: tame one (beat it down, or feed it its bait).", dim = true }
 	end
@@ -508,10 +521,10 @@ function W:model(world)
 	for _, b in ipairs(list) do
 		if not b.active and not species.is_carrier(b.species) then stored[#stored + 1] = b end
 	end
-	m.counter = string.format("Active %d/%d, stable %d/%d", #active, open, #stored, env.setting("collection_max"))
+	m.counter = string.format("Active %d/%d, stable %d/%d", #active, open, #stored, self:places())
 	for _, b in ipairs(stored) do rows[#rows + 1] = beast_row("beast." .. b.name, b) end
 	local had = env.beasts():kinds(self.account)
-	m.journal = { sub = journal.short(had), sel = paged or nil, lines = paged and journal.lines(had) or nil }
+	m.journal = { sub = journal.short(had), sel = paged or nil, lines = paged and self:journal_lines(had) or nil }
 	if #list == 0 then m.empty = "No beasts yet: tame one (beat it down, or feed it its bait)." end
 	if sel then
 		local f = self:facts(world, sel)

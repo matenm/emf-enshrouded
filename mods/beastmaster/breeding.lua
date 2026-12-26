@@ -18,7 +18,8 @@
 -- M.new(env) where env has: now(world), setting(key), beasts() (the roster), dens() (the Dens found now), present()
 -- (account -> player entity), place_free(world, account, player) (room for one more beast), pay(world, player, account,
 -- beast, count, done, refused) (treats for a beast; nil, or why not), refund(world, player, beast, count),
--- tell(world, player, text), missed(account, text) (for an owner who is not in the world), save(), log(text), changed(world, beast) (it moved or grew: shown again), random (optional).
+-- tell(world, player, text), missed(account, text) (for an owner who is not in the world), save(), log(text), changed(world, beast) (it moved or grew: shown again), random (optional),
+-- rest_less(account) (optional: game hours their parents rest less).
 local species = require("species")
 local nature = require("nature")
 local loyalty = require("loyalty")
@@ -433,7 +434,8 @@ function B:birth(world, player, p, i)
 	young.young, young.den = clamp_hours(env.setting("growing_hours"), 48), p.key
 	young.family_tree = M.tree_of(p.a, p.b)
 	young.origin = { how = "b", by = p.account }
-	p.a.tired, p.b.tired = M.REST_H, M.REST_H
+	local rest = math.max(1, M.REST_H - (env.rest_less and env.rest_less(p.account) or 0))
+	p.a.tired, p.b.tired = rest, rest
 	table.remove(self.pairs, i)
 	env.save()
 	env.changed(world, p.a)

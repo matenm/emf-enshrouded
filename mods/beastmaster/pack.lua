@@ -1390,7 +1390,7 @@ function P:step(world)
 			local f = cur and cur <= 0 and self.ids[b.entity] and world:get("Faction", b.entity)
 			if cur and cur > 0 and self.ids[b.entity] then self.ids[b.entity].alive = true end
 			-- a creature just spawned has no health for a moment: it did not fall
-			local fresh = cur and cur <= 0 and self.ids[b.entity] and not self.ids[b.entity].alive
+			local fresh = f and f.faction == PLAYER_ALLY and not self.ids[b.entity].alive
 				and now - (self.called[b.entity] or -math.huge) < FRESH_S
 			local fell = not fresh and f and f.faction == PLAYER_ALLY
 			if fell then

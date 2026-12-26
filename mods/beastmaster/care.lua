@@ -9,7 +9,7 @@
 -- Kept with the world in the roster's h lines (roster.lua): "<happy s> <tier> <share of the armour left>".
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), owner(world, account), accounts(),
 -- list(account), has(account, beast), save(), changed(world, beast) (its strength follows), bait(species),
--- and optionally show(world, what, id) (effects.lua's).
+-- and optionally show(world, what, id) (effects.lua's) and happy_more(account) (s: a treat of theirs lasts longer).
 local species = require("species")
 
 local M = {}
@@ -17,6 +17,7 @@ local C = {}
 C.__index = C
 
 M.HAPPY_S = 30 * 60
+M.HAPPY_MOST_S = 2 * 60 * 60  -- with every milestone (milestones.lua) at its longest: more in a save is cut to this
 M.HAPPY_UP = 0.05
 M.TREAT_HEAL = 0.25
 M.TREAT = "Food_T1_raw_bad_meat_LeanMeat"
@@ -71,12 +72,12 @@ function M.repair_price(b)
 	return math.ceil(t.repair * (1 - (b.plate or 0)) - 1e-6)
 end
 
--- The card's buttons: {key, text, off, tip}, in two lines (`line`).
-function M.buttons(b, food)
+-- The card's buttons: {key, text, off, tip}, in two lines (`line`); `more`: happy_more's seconds.
+function M.buttons(b, food, more)
 	local out = {}
 	if M.happiness and cares(b) then
 		out[#out + 1] = { key = "treat", text = "Treat", line = 1, tip = string.format("Costs 1 %s: heals it %d %% and makes it happy for %d min",
-			M.food_word(food), pct(M.TREAT_HEAL), M.HAPPY_S / 60) }
+			M.food_word(food), pct(M.TREAT_HEAL), (M.HAPPY_S + (more or 0)) // 60) }
 	end
 	if M.armour and cares(b) then
 		local has, price = M.tier(b), M.repair_price(b)
@@ -102,7 +103,7 @@ function M.parse(happy, tier, plate)
 	happy, tier, plate = tonumber(happy), tonumber(tier), tonumber(plate)
 	if not (happy and tier and plate) then return nil end
 	local out = {}
-	if happy > 0 then out.happy = math.min(happy, M.HAPPY_S) end
+	if happy > 0 then out.happy = math.min(happy, M.HAPPY_MOST_S) end
 	if M.TIERS[tier] then out.armour, out.plate = tier, math.max(0, math.min(plate, 1)) end
 	return out
 end
@@ -151,11 +152,12 @@ function C:treat(world, player, account, b)
 	local cur, max
 	if b.entity then cur, max = emf.health(world, b.entity) end
 	local hurt = cur and max and cur > 0 and cur < max
-	if not hurt and (b.happy or 0) > M.HAPPY_S - 60 then return b.name .. " just had a treat." end
+	local whole = M.HAPPY_S + (self.env.happy_more and self.env.happy_more(account) or 0)
+	if not hurt and (b.happy or 0) > whole - 60 then return b.name .. " just had a treat." end
 	local food = self.env.bait(species.by_id(b.species)) or M.TREAT
 	return self:pay(world, player, account, b, food, M.food_word(food), 1, function(w)
 		local was = M.is_happy(b)
-		b.happy = M.HAPPY_S
+		b.happy = whole
 		if not was then self.env.changed(w, b) end
 		if b.entity and self.env.show then self.env.show(w, "joy", b.entity) end
 		if b.entity then
@@ -164,7 +166,7 @@ function C:treat(world, player, account, b)
 				emf.attribute_add(w, b.entity, "health", math.min(m - c, math.floor(m * M.TREAT_HEAL + 0.5)))
 			end
 		end
-		self.env.tell(w, player, string.format("%s liked that: happy for %d min.", b.name, M.HAPPY_S / 60))
+		self.env.tell(w, player, string.format("%s liked that: happy for %d min.", b.name, whole // 60))
 	end)
 end
 
