@@ -22,8 +22,10 @@
 --   The animals it put into the world are listed (by id, while they exist at their template's size): taming asks
 --   R:species_of first, since the server cannot tell a fox from a wolf by anything else.
 -- M.new(env) where env has: setting(key), now(world), altars() (the flame altars' places, {x, z} each, from the
--- stables' search of the world), and optionally on_spawn(world, id, species, health multiplier) and
--- alpha_near(world, player, species, x, z) (a player is near an alpha or a legend for the first time).
+-- stables' search of the world), and optionally on_spawn(world, id, species, health multiplier),
+-- alpha_near(world, player, species, x, z) (a player is near an alpha or a legend for the first time), and
+-- creatures_since(world, since) with players(world) (census.lua's: the creatures as a pass begun since then saw them, nil
+-- while there is none; without them a walk copies every entity of the world).
 local species = require("species")
 local wilds = require("species_wilds")
 
@@ -32,7 +34,7 @@ local R = {}
 R.__index = R
 
 M.WALK_S = 10        -- s between the starts of two walks of the server world
-M.SLICE = 500        -- entities looked at per server step during a walk
+M.SLICE = 250        -- creatures looked at per server step during a walk
 M.NEAR_M = 25        -- m: a creature this close to a player stays the game's
 M.BASE_M = 40        -- m around a flame altar (horizontally) where nothing is swapped
 M.ASK_S = 1          -- s the host's client world has to name a creature's model
@@ -325,6 +327,15 @@ end
 -- A slice of the walk: new creatures of a kind become candidates (or, on the first walk, stay the game's).
 local function walk_slice(self, world, now)
 	local w = self.walk
+	if not w.ids then
+		if self.env.creatures_since then  -- the census's, once it has a pass begun since
+			w.ids = self.env.creatures_since(world, w.at)
+			for _, p in pairs(w.ids and self.env.players(world) or {}) do w.players[#w.players + 1] = p end
+		else
+			w.ids = world:entities()
+		end
+		if not w.ids then return end
+	end
 	local last = math.min(#w.ids, w.i + M.SLICE - 1)
 	for k = w.i, last do
 		local id = w.ids[k]
@@ -350,8 +361,8 @@ local function walk_slice(self, world, now)
 	for id in pairs(self.seen) do
 		if not w.present[id] then self.seen[id] = nil end
 	end
-	for id in pairs(self.ours) do
-		if not w.present[id] then self.ours[id] = nil end
+	for id, e in pairs(self.ours) do
+		if not w.present[id] and not (e.fresh and world:position(id)) then self.ours[id] = nil end  -- (just placed: no Faction yet)
 	end
 	self.players = w.players
 	tell_alphas(self, world)
@@ -368,7 +379,7 @@ function R:step(world)
 	end
 	if not self.walk and (not self.next_walk or now >= self.next_walk) then
 		self.next_walk = now + M.WALK_S
-		self.walk = { ids = world:entities(), i = 1, present = {}, players = {}, first = self.first }
+		self.walk = { at = now, i = 1, present = {}, players = {}, first = self.first }
 		self.first = false
 	end
 	if self.walk then walk_slice(self, world, now) end

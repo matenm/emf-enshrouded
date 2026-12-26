@@ -84,12 +84,20 @@ end
 -- the players and creatures of the server world, found a slice of entities per step (census.lua)
 local census = census_mod.new({ now = now })
 local function players_now(world) return census:players(world) end
-local function creatures_now(world) return census:creatures(world) end
+local creatures = {  -- the creatures near a place, near some places, near `player` (all of them while their place is not known)
+	near = function(world, x, z, range) return census:creatures(world, x, z, range) end,
+	by = function(world, points, range) return census:creatures_by(world, points, range) end,
+	at = function(world, player, range)
+		local x, _, z = world:position(player or 0)
+		return census:creatures(world, x, z, x and range)
+	end,
+}
 
 -- the stables in the world (built ones and the host's marks; the marks are kept with the world)
 local stables = stable_mod.new({ now = now, log = emf.log, on_found = function(world) on_first_stable(world) end,
 	on_open = function(world, player, entity) at_stable_open(world, player, entity) end,
-	on_change = function(world) on_stables_changed(world) end })
+	on_change = function(world) on_stables_changed(world) end,
+	entities = function(world, since) return census:ids(world, since) end })
 
 -- The level of a player's character.
 local function level_of(world, player)
@@ -108,8 +116,13 @@ end
 local training  -- the beasts in training at a Training Grounds (made below; save() writes its lines)
 local breeding  -- the pairs and the young ones at a Breeding Den (made below; save() writes its lines)
 local bag  -- the pack llama's bag (bag.lua, made below)
+local saving = {}  -- step: a world step is under way; due: something in it is to be saved (a save writes a file: once a step)
 local function save()
 	if not loaded then return end
+	if saving.step then
+		saving.due = true
+		return
+	end
 	local text = beasts:serialize()
 	for _, more in ipairs({ stables:serialize(), training and training:serialize() or "", breeding and breeding:serialize() or "",
 		bag and bag:serialize() or "" }) do
@@ -207,7 +220,7 @@ local tips = tips_mod.new({ setting = setting, tell = tell, save = function() sa
 	near = function(world, player)
 		local x, y, z = world:position(player)
 		if not x then return nil end
-		for _, id in ipairs(creatures_now(world)) do
+		for _, id in ipairs(creatures.near(world, x, z, tips_mod.NEAR_M)) do
 			local ex, ey, ez = world:position(id)
 			if ex and (ex - x) ^ 2 + (ey - y) ^ 2 + (ez - z) ^ 2 <= tips_mod.NEAR_M ^ 2 then
 				local sp = tame_mod.species_of(world, id)
@@ -249,7 +262,8 @@ home = home_mod.new({
 	others = function(id) return pack.ids[id] ~= nil or trainees:has(id) or denned:has(id) end,
 	elsewhere = function(b) return breeding:den_of(b) ~= nil end,
 	grown = function(b) return breeding_mod.size(b, setting("growing_hours")) end,
-	creatures = creatures_now,
+	creatures = creatures.near,
+	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
 })
 
@@ -279,7 +293,8 @@ trainees = home_mod.new({
 	tell = tell,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	others = function(id) return pack.ids[id] ~= nil or home:has(id) or denned:has(id) end,
-	creatures = creatures_now,
+	creatures = creatures.near,
+	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
 }, grounds_mod.place(function() return stables:grounds() end, function() return training:room() end,
 	function(h) return training:key_of(h) end))
@@ -319,7 +334,8 @@ denned = home_mod.new({
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	others = function(id) return pack.ids[id] ~= nil or home:has(id) or trainees:has(id) end,
 	grown = function(b) return breeding_mod.size(b, setting("growing_hours")) end,
-	creatures = creatures_now,
+	creatures = creatures.near,
+	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
 }, breeding:place())
 
@@ -329,7 +345,8 @@ local wild = wild_mod.new({ setting = setting, now = now, on_spawn = spawned, pl
 
 -- our animals now and then in place of the game's wolves, sabretooths and goats (the wilds pack); taming asks it first
 -- (the server cannot tell its fox from a wolf by anything else)
-local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawned,
+local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawned, players = players_now,
+	creatures_since = function(world, since) return census:creatures_since(world, since) end,
 	altars = function() return stables.altars end,
 	alpha_near = function(world, player, sp, x, z)
 		local px, _, pz = world:position(player)
@@ -351,7 +368,7 @@ local tracking = track_mod.new({ setting = setting, now = now, tell = tell,
 	level = function(b) return loyalty.level(b.points or 0, setting("loyalty_pace")) end,
 	species_of = function(world, id) return tame_mod.species_of(world, id) end,
 	ridden = function(id) return riding:has(id) end,
-	creatures = function(world) return census:creatures(world) end })
+	creatures = creatures.near })
 
 -- the slayer's bonus for a wild rare snake
 local rare = rare_mod.new({ players = players_now })
@@ -387,6 +404,7 @@ end
 
 emf.on_world_data(function(world, text)
 	natured, natured_new = {}, false
+	saving.step, saving.due = false, false
 	beasts = roster.parse(text)
 	stables:load(text)
 	training:load(text)
@@ -763,7 +781,7 @@ emf.command("species", "<animation graph guid> <faction number> [scale]: which b
 taming = tame_mod.new({
 	setting = setting,
 	calm = pack_mod.calm,
-	creatures = creatures_now,
+	creatures = creatures.near,
 	now = now,
 	tell = tell,
 	on_tamed = function(world, player, id, sp)
@@ -824,7 +842,8 @@ function actions.feed(world, player)
 	-- your own beast under the crosshair gets a treat
 	local account = world:account(player)
 	local own = account and care.happiness and not taming.channels[player] and aim.pick(world, player, setting("tame_range_m"),
-		function(id) return pack.ids[id] ~= nil and pack.ids[id].account == account end, nil, creatures_now(world))
+		function(id) return pack.ids[id] ~= nil and pack.ids[id].account == account end, nil,
+		creatures.at(world, player, setting("tame_range_m")))
 	if own then return looks_after:treat(world, player, account, pack.ids[own].beast) or "You look for a treat." end
 	local full = collection_full(world, player)
 	if full then return full end
@@ -983,7 +1002,7 @@ function actions.attack(world, player, account)
 	if not account then return "Your account is not known yet." end
 	local function foe(id) return pack_mod.fightable(world, id) end
 	-- the creature under the crosshair (an animal too); else the nearest monster where you look; else what hit you
-	local ids = census:creatures(world)
+	local ids = creatures.at(world, player, ATTACK_RANGE_M)
 	local target = aim.pick(world, player, ATTACK_RANGE_M, foe, nil, ids)
 	if not target then
 		target = aim.cone(world, player, ATTACK_RANGE_M, ATTACK_CONE_DEG, function(id) return pack_mod.hostile(world, id) end,
@@ -1014,7 +1033,7 @@ local function own_beast_aimed(world, player, account)
 	local id = aim.pick(world, player, ORDER_RANGE_M, function(e)
 		local own = pack.ids[e]
 		return own ~= nil and own.account == account
-	end, nil, census:creatures(world))
+	end, nil, creatures.at(world, player, ORDER_RANGE_M))
 	return id and pack.ids[id].beast or nil
 end
 
@@ -1187,7 +1206,7 @@ function actions.inspect(world, player, account)
 		if e == player or world:get("PlayerState", e) then return false end
 		local cur = emf.health(world, e)
 		return cur ~= nil and cur > 0
-	end, nil, census:creatures(world))
+	end, nil, creatures.at(world, player, INSPECT_RANGE_M))
 	if not id then return "Look at a creature (within 40 m) to inspect it." end
 	local cur, max = emf.health(world, id)
 	local health = (cur and max and max > 0) and string.format(" Health %d %%.", math.max(1, math.floor(cur * 100 / max + 0.5))) or ""
@@ -2050,6 +2069,7 @@ emf.on_tick(function(world)
 		return
 	end
 	client_steps = 0
+	saving.step = true
 	local t0 = perf.on and os.clock()
 	local run = perf.run
 	run("census", census.step, census, world)
@@ -2081,6 +2101,11 @@ emf.on_tick(function(world)
 	end
 	run("hud", update_hud, world)
 	run("notes", notes.step, notes, now(world))
+	saving.step = false
+	if saving.due then
+		saving.due = false
+		run("save", save)
+	end
 	if t0 then perf.add("whole step", (os.clock() - t0) * 1000) end
 end)
 

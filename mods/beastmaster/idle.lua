@@ -42,7 +42,8 @@
 -- busy(world, id) (an Attack order on the beast, or it comes back from a chase), held(account) (the threat share holds
 -- a monster in that player's fight), building(world, account, owner) (the player builds, or their beasts are aside),
 -- called_at(id) (env.now when Beastmaster spawned that beast, or nil), kept(id) (optional: a creature another part of
--- the mod holds asleep, a beast at home: the search leaves it as it is).
+-- the mod holds asleep, a beast at home: the search leaves it as it is), entities(world, since) (optional: the world's
+-- entities as copied since then, nil while there is no such copy: census.lua's).
 local species = require("species")
 
 local M = {}
@@ -246,8 +247,12 @@ end
 -- One step of the search for fires and villagers (and creatures left asleep); its finds replace the old ones when it
 -- ends.
 function I:walk_step(world)
-	if not self.walk then self.walk = { ids = world:entities(), i = 1, fires = {}, villagers = {}, woke = 0 } end
+	if not self.walk then self.walk = { at = self.env.now(world), i = 1, fires = {}, villagers = {}, woke = 0 } end
 	local w = self.walk
+	if not w.ids then  -- the census's list, once it has one made since
+		if self.env.entities then w.ids = self.env.entities(world, w.at) else w.ids = world:entities() end
+		if not w.ids then return end
+	end
 	local last = math.min(#w.ids, w.i + SCAN_PER_STEP - 1)
 	for k = w.i, last do
 		local id = w.ids[k]

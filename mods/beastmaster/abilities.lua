@@ -12,7 +12,7 @@
 -- A.new(env) where env has: now(world), level(beast) (its loyalty), boss(world, id), strike(world, e, id, target, amount)
 -- (a hit from beast entity `id` of entry `e`, as fight.lua's), and for the breaths hostile(world, id) and optionally
 -- show(world, what, id) (effects.lua's: each hit of a wound is seen, its `tick`) and
--- creatures(world) (census.lua's; without it a breath reaches the bitten foe only).
+-- creatures(world, x, z, range) (census.lua's; without it a breath reaches the bitten foe only).
 local species = require("species")
 
 local M = {}
@@ -135,14 +135,14 @@ function A:reached(world, target)
 	local ids, near = { target }, {}
 	local x, y, z = world:position(target)
 	if not x or not self.env.creatures then return ids end
-	for _, id in ipairs(self.env.creatures(world)) do
+	for _, id in ipairs(self.env.creatures(world, x, z, M.NEAR_M)) do
 		local ox, oy, oz = world:position(id)
 		if ox and id ~= target then
 			local d = math.sqrt((ox - x) ^ 2 + (oy - y) ^ 2 + (oz - z) ^ 2)
 			if d <= M.NEAR_M and self.env.hostile(world, id) and foe(world, id) and not self.env.spared(world, id) then near[#near + 1] = { id = id, d = d } end
 		end
 	end
-	table.sort(near, function(a, b) return a.d < b.d end)
+	table.sort(near, function(a, b) return a.d < b.d or a.d == b.d and a.id < b.id end)
 	for i = 1, math.min(#near, M.NEAR_MAX) do ids[#ids + 1] = near[i].id end
 	return ids
 end
