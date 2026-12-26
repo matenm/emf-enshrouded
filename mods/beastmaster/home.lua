@@ -21,7 +21,8 @@
 --   or on a player within BUILD_M of the stable, sends them at it (EMF's enemy orders, sent again every ORDER_EVERY_S),
 --   then at the nearest one within GUARD_M of the stable, until there is none or for ALARM_S without a hit. They are not
 --   healed or put back meanwhile. A boss's hit, a player's, or an EMF without enemy orders: they go inside, see below.
---   Otherwise it never fights (its aggro and chosen targets are cleared every step). A hit on one of them, or a creature's hit on
+--   Otherwise it never fights (its aggro and chosen targets are cleared ten times a second, and every step for a while
+--   after there were any: pace.lua). A hit on one of them, or a creature's hit on
 --   a player within BUILD_M of their stable, sends that stable's beasts inside (out of the world) until SHELTER_S after
 --   the last such hit. It has the health it has when called (its role, loyalty and talents: env.on_spawn) and is healed
 --   to full every second; one that dies anyway is removed and shows up again after RESPAWN_S. Its owner loses nothing:
@@ -59,7 +60,9 @@
 -- env.apart(id) (optional): a trial's foe, which they fight only when it hits one of them.
 -- env.creatures_by(world, points, range) and env.creatures_ready() (optional,
 -- census.lua's): the creatures its guards and its sweep look at, the sweep once a
--- pass over the world is done (without them every entity of the world, at once). The place has: name, log, room(env),
+-- pass over the world is done (without them every entity of the world, at once). The place has: name, log,
+-- room(env), phase (optional: s from its first check to its second: the once-a-second checks of the mod's
+-- parts do not all fall on one step),
 -- spots (frame metres {x, z}), floor(lx, lz), spawn_y, roam_m, places(env)
 -- (the places now), on(env) (shown at all), belongs(b) (a beast that may be shown at such a place), fits(b, key) (at
 -- that place), key(h), scene(home, world, e, h, now, x, z) (optional: the place's own scenes instead of the stroll and
@@ -70,6 +73,7 @@ local idle_mod = require("idle")
 local aside_mod = require("aside")
 local pack_mod = require("pack")
 local breeding = require("breeding")
+local pace_mod = require("pace")
 
 local M = {}
 local H = {}
@@ -121,6 +125,7 @@ function H:reset()
 	self.at = {}         -- beast (its roster entry) -> {id, beast, account, key, spot, scene, until_s, sc, faced,
 	                     -- spawned, far, moved}
 	self.ids = {}        -- entity id -> the same entry
+	self.pace = pace_mod.new()  -- when each is calmed
 	self.bodies = {}     -- a home beast's body -> when it is removed
 	self.back_at = {}    -- beast -> when it may show again (it died)
 	self.refused = {}    -- kind id -> until when it is not tried (the game refused its spawn)
@@ -128,6 +133,7 @@ function H:reset()
 	self.busy = {}       -- stable key -> until when building there keeps it empty
 	self.clock = nil     -- the game's time (ns) minus env.now (s) x 10^9, once known
 	self.next_check = 0
+	self.began = false   -- the first check was made
 	self.alarm = {}      -- a guarded place's key -> {foe, until_s}
 	self.fight_told = {} -- account -> when they last heard that their beasts at home fight
 	self.homes, self.by_key = {}, {}  -- the homes as of the last check, and by their keys
@@ -148,6 +154,7 @@ M.LARGE_STABLE = {
 	name = "Large Stable",
 	log = "home",
 	room = function() return ROOM end,
+	phase = 0.7,
 	spots = SPOTS,
 	floor = function(lx, lz) return lx >= FLOOR.x0 and lx <= FLOOR.x1 and lz >= FLOOR.z0 and lz <= FLOOR.z1 end,
 	spawn_y = SPAWN_Y,
@@ -349,7 +356,10 @@ function H:on_hit(world, source, target)
 		self.next_check = 0
 	end
 	local e = self.ids[target]
-	if e then return attacked(e.key) end
+	if e then
+		self.pace:busy(target, now)
+		return attacked(e.key)
+	end
 	if self.env.apart and self.env.apart(source) then return end  -- a trial is the fight of the beasts that are out
 	if not get(world, "PlayerState", target) or get(world, "PlayerState", source) then return end
 	local px, py, pz = world:position(target)
@@ -369,9 +379,11 @@ function H:foes(world, by_key)
 		if h then at[#at + 1] = { h.x, h.z } end
 	end
 	for _, id in ipairs(self.env.creatures_by and self.env.creatures_by(world, at, GUARD_M) or world:entities()) do
-		if pack_mod.hostile(world, id) and not pack_mod.boss(world, id) and not (self.env.apart and self.env.apart(id)) then
-			local x, y, z = world:position(id)
-			if x then out[#out + 1] = { id = id, x = x, y = y, z = z } end
+		local x, y, z = world:position(id)
+		local near = false
+		for _, p in ipairs(x and at or {}) do near = near or (p[1] - x) ^ 2 + (p[2] - z) ^ 2 <= GUARD_M * GUARD_M end
+		if near and pack_mod.hostile(world, id) and not pack_mod.boss(world, id) and not (self.env.apart and self.env.apart(id)) then
+			out[#out + 1] = { id = id, x = x, y = y, z = z }
 		end
 	end
 	return out
@@ -846,7 +858,8 @@ function H:check(world, now)
 	if self.p.after_check then self.p.after_check(self, world, now) end
 end
 
--- Every step of the server world: the beasts at home are calmed and their leases renewed; once a second, the check.
+-- Every step of the server world: the beasts at home whose turn it is are calmed, the leases renewed; once a second, the
+-- check.
 function H:step(world)
 	local now = self.env.now(world)
 	if self.restrength then
@@ -856,7 +869,8 @@ function H:step(world)
 		end
 	end
 	for id, e in pairs(self.ids) do
-		if not e.ordered then pack_mod.calm(world, id) end  -- one on its scene's enemy order (the dummy) is left alone
+		-- (one on its scene's enemy order, the dummy, is left alone)
+		if not e.ordered and self.pace:due(id, now) and pack_mod.calm(world, id) then self.pace:busy(id, now) end
 		if e.sc.held and (now < e.sc.leased or now - e.sc.leased >= RENEW_S) then
 			local ai = get(world, "DynamicEnemy01BehaviorState", id)
 			local lease = self:game_now(world, LEASE_S * NS)
@@ -867,7 +881,9 @@ function H:step(world)
 		end
 	end
 	if now < self.next_check then return end
-	self.next_check = now + 1
+	self.next_check = now + (self.began and 1 or self.p.phase or 1)  -- off the beat of the checks that began with it
+	self.began = true
+	self.pace:keep(self.ids)
 	self:check(world, now)
 end
 

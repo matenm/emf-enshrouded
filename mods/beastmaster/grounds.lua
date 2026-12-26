@@ -198,6 +198,7 @@ function M.place(grounds, room, key)
 		name = "Training Grounds",
 		log = "training",
 		room = function() return room() end,
+		phase = 0.8,
 		spots = SPOTS,
 		floor = function(lx, lz) return lx * lx + lz * lz <= FLOOR_R * FLOOR_R end,
 		spawn_y = TOP + 0.2,

@@ -1035,7 +1035,7 @@ bool still_fighting(BeastRig& b, uint32_t id) {
 }
 }  // namespace
 
-TEST_CASE("beastmaster: passive beasts' aggro and chosen targets are cleared every step; defending ones are left to fight") {
+TEST_CASE("beastmaster: passive beasts' aggro and chosen targets are cleared, within a tenth of a second; defending ones are left to fight") {
     BeastRig b;
     wolf_out(b);
     creature(b, 70, 0, 10, kSkeletonFoe);
@@ -1079,7 +1079,7 @@ TEST_CASE("beastmaster (1.20): aggressive beasts and Attack's cone leave a creat
     CHECK(ordered(b, 1234) == 71u);
 }
 
-TEST_CASE("beastmaster (1.20): a beast's own fight against a pacified creature is cleared every step; Attack on it is the player's call") {
+TEST_CASE("beastmaster (1.20): a beast's own fight against a pacified creature is cleared; Attack on it is the player's call") {
     BeastRig b;
     wolf_out(b);
     creature(b, 71, 0, 3, kVukahFoe);
@@ -1118,8 +1118,7 @@ TEST_CASE("beastmaster (1.20): a hunting beast's own fight against a pacified cr
     a.targets[1].state = ecs::AggroTargetState::Alarmed;  // its senses also took the pacified Vukah
     a.targets[1].aggro = 80.0f;
     a.targets[1].entityId.id = 71;
-    b.r.fake.tick += 1;
-    b.host->tick(kServer);
+    b.steps(6);  // a tenth of a second (pace.lua)
     const auto& now = now_of<ecs::DynamicAggro>(b, 1234);
     CHECK(now.targets[1].aggro == 0.0f);  // cleared
     CHECK(now.targets[1].state == ecs::AggroTargetState::Unknown);
@@ -1586,6 +1585,44 @@ TEST_CASE("stable: a built prop with the stable's model in a base is a stable; a
     stable_prop(b, 953, -6, 10, 0, kLargeStableModel);
     b.seconds(32);
     CHECK(b.reply("beastmaster.stable list").find("2. Large animal bed at -6, 10, 0") != std::string::npos);
+}
+
+TEST_CASE("stable: in a big world every search finds the old stables, the new ones and which are gone") {
+    BeastRig b;
+    with_offers(b.r.api);
+    for (uint32_t i = 0; i < 9000; ++i) b.r.fake.entities.push_back(100000 + i);
+    flame_altar(b, 900, 0, 0);
+    stable_prop(b, 950, 5, 10, 0);
+    stable_prop(b, 951, 0, 10, 2, nullptr);
+    CHECK(b.reply("beastmaster.stable mark").rfind("Marked", 0) == 0);  // 951: known by its place alone
+    auto list = [&] { return b.reply("beastmaster.stable list"); };
+    auto prompted = [&](uint32_t id) {
+        return std::any_of(b.r.fake.offers.begin(), b.r.fake.offers.end(), [&](const auto& o) { return o.entity == id; });
+    };
+    b.steps(35 * 60);
+    CHECK(says(list(), "Animal bed at 5, 10, 0"));
+    for (int round = 0; round < 5; ++round) {
+        CAPTURE(round);
+        b.r.fake.offers.clear();
+        b.steps(34 * 60);
+        CHECK(says(list(), "Animal bed at 5, 10, 0"));
+        CHECK(says(list(), "marked prop at 0, 10, 2"));
+        CHECK(prompted(950));
+        CHECK(prompted(951));
+    }
+    stable_prop(b, 953, -6, 10, 0, kLargeStableModel);
+    flame_altar(b, 901, 300, 0);
+    stable_prop(b, 954, 305, 10, 0);
+    remove_entity(b.r.fake, 950);
+    b.steps(34 * 60);
+    CHECK(says(list(), "Large animal bed at -6, 10, 0"));
+    CHECK(says(list(), "Animal bed at 305, 10, 0"));
+    CHECK_FALSE(says(list(), "at 5, 10, 0"));
+    b.steps(34 * 60);
+    CHECK(says(list(), "Animal bed at 305, 10, 0"));
+    remove_entity(b.r.fake, 901);  // its base is gone
+    b.steps(34 * 60);
+    CHECK_FALSE(says(list(), "at 305, 10, 0"));
 }
 
 TEST_CASE("stable: on the host, a stable whose model only the client world has is found") {
@@ -3959,20 +3996,16 @@ TEST_CASE("beastmaster: beasts also step aside while another player builds withi
     CHECK(b.r.fake.spawns.size() == 2);  // the wolf is back
 }
 
-TEST_CASE("beastmaster: building is noticed in the step it has lasted 1 s, not at the next check; aside off while still building says when they come") {
+TEST_CASE("beastmaster: building is noticed soon after it has lasted 1 s, not at the next check; aside off while still building says when they come") {
     BeastRig b;
     b.reply("beastmaster.give wolf");
     b.spawnable(3);
     CHECK(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
     b.seconds(2);
     building(b.r.fake, 1, true);
-    for (int add : {1, 59}) {  // the next game step (1/60 s later), then the next second's check: held less than 1 s
-        b.r.fake.tick += add;
-        b.host->tick(kServer);
-    }
+    b.steps(59);  // held less than 1 s, the next second's check over
     CHECK(!contains(b.r.fake.destroyed, 1234));
-    b.r.fake.tick += 2;  // held just over 1 s, between two checks
-    b.host->tick(kServer);
+    b.steps(13);  // seen and looked at ten times a second: held just over 1 s, between two checks
     CHECK(std::find(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), 1234u) != b.r.fake.destroyed.end());
     CHECK(b.reply("beastmaster.aside").find("step aside") != std::string::npos);
     const std::string off = b.reply("beastmaster.aside");
@@ -4350,6 +4383,7 @@ namespace {
 // Movement's storage [1] (C index): its multiplier, which Swiftness multiplies (mods/beastmaster/talents.lua
 // SPEED_ENTRIES).
 float speed_of(BeastRig& b, uint32_t id) { return now_of<ecs::Movement>(b, id).dataStorage[1]; }
+void a_tenth(BeastRig& b) { b.steps(6); }  // every beast and monster had a turn (pace.lua)
 void one_step(BeastRig& b) {
     b.r.fake.tick += 1;
     b.host->tick(kServer);
@@ -4400,7 +4434,7 @@ TEST_CASE("talent: Swiftness multiplies the Movement multiplier, kept when the g
     for (int i = 0; i < 3; ++i) b.reply("beastmaster.talent Wolf swiftness");
     CHECK(speed_of(b, 1234) == doctest::Approx(1.12));  // at once
     live_of<ecs::Movement>(b, 1234).dataStorage[1] = 0.5f;  // the game writes it anew
-    one_step(b);
+    a_tenth(b);
     CHECK(speed_of(b, 1234) == doctest::Approx(0.56));
     b.seconds(2);
     CHECK(speed_of(b, 1234) == doctest::Approx(0.56));  // not again on top of itself
@@ -4803,7 +4837,7 @@ TEST_CASE("talent: an id that stops being our beast (its faction changes) keeps 
     REQUIRE(floor_of(b, 1234) == 1);
     REQUIRE(speed_of(b, 1234) == doctest::Approx(1.04));
     component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
-    one_step(b);  // never written on a creature that is not the players' ally, and given back at once
+    a_tenth(b);  // never written on a creature that is not the players' ally, and given back at once
     CHECK(floor_of(b, 1234) == 0);
     CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
     b.seconds(2);  // the check that drops it
@@ -5061,7 +5095,7 @@ TEST_CASE("threat: at least 1 in 4 monsters of a fight stays on you, rounded up 
     CHECK(on(b, {70, 71, 72, 73, 74, 75, 76, 77, 80}, 1) == 3u);  // 9: 3 on you
 }
 
-TEST_CASE("threat: a monster picks again at once when its beast is sent home, falls or is out of its reach; with no beast left it gets its own pick back") {
+TEST_CASE("threat: a monster picks again at once when its beast is sent home or falls, and when it is out of its reach; with no beast left it gets its own pick back") {
     RollRig b({{"call_cooldown_s", "0"}});
     b.reply("beastmaster.give boar");
     b.reply("beastmaster.give wolf");
@@ -5075,7 +5109,7 @@ TEST_CASE("threat: a monster picks again at once when its beast is sent home, fa
     one_step(b);
     CHECK(pick_of(b, 70) == 1234);
     place(b.r.fake, 1234, 0, 10, 40);  // the boar 40 m from the monster: out of its reach
-    one_step(b);
+    a_tenth(b);
     CHECK(switches(b, 70));  // no beast in reach: the game's own pick
     game_picks(b, 70, 1);
     b.seconds(2);
@@ -5335,7 +5369,7 @@ TEST_CASE("threat: a monster with no hit to or from your side for twice the hold
     }
     b.seconds(1);   // 16 s
     CHECK_FALSE(switches(b, 70));
-    one_step(b);    // over 16 s without a hit
+    a_tenth(b);    // over 16 s without a hit
     CHECK(switches(b, 70));
     CHECK_FALSE(has(b.reply("beastmaster.threat"), "70 on"));
     CHECK(has(b.reply("beastmaster.threat"), "71 on"));
@@ -5998,7 +6032,7 @@ TEST_CASE("idle: building or the idle setting off end it; a beast not guarding i
     b.seconds(1);
     REQUIRE(asleep(b, 1234));
     building(b.r.fake, 1, true);  // the owner holds something to build (make_room off: the beasts stay)
-    one_step(b);
+    a_tenth(b);
     CHECK(awake(b, 1234));
     b.seconds(15);
     CHECK(awake(b, 1234));
@@ -6010,7 +6044,7 @@ TEST_CASE("idle: building or the idle setting off end it; a beast not guarding i
     b.seconds(1);
     REQUIRE(asleep(b, 1234));
     b.r.fake.settings["beastmaster.idle"] = "false";
-    one_step(b);
+    a_tenth(b);
     CHECK(awake(b, 1234));
     b.r.fake.settings["beastmaster.idle"] = "1";
     roaming(b, "Wolf 2", 1235, 0, -16);  // 16 m from the owner
@@ -6019,14 +6053,14 @@ TEST_CASE("idle: building or the idle setting off end it; a beast not guarding i
     CHECK(awake(b, 1235));
     CHECK(ai_now(b, 1235).state == AiState::Roaming);
     place(b.r.fake, 1235, 0, 10, -4);  // it comes within 15 m
-    one_step(b);
+    a_tenth(b);
     REQUIRE(asleep(b, 1235));
     place(b.r.fake, 1234, 0, 10, 16);  // the first wolf is 16 m away now: it alone gets up
-    one_step(b);
+    a_tenth(b);
     CHECK(awake(b, 1234));
     CHECK(asleep(b, 1235));
     place(b.r.fake, 1234, 0, 10, 5);  // back within 15 m: it takes part again
-    one_step(b);
+    a_tenth(b);
     CHECK(asleep(b, 1234));
 }
 
@@ -6094,6 +6128,25 @@ TEST_CASE("idle: watching: a beast turns to a villager within 15 m and stays put
     REQUIRE(wolf.size() == 1u);
     CHECK(wolf[0].yaw_deg == doctest::Approx(std::atan2(-3.0, 8.0) * 180.0 / 3.14159265358979));
     CHECK(asleep(b, 1235));
+}
+
+TEST_CASE("idle: in a big world the fires of earlier searches are still known, and a new one is found") {
+    RollRig b({{"call_cooldown_s", "0"}});
+    for (uint32_t i = 0; i < 9000; ++i) b.r.fake.entities.push_back(100000 + i);
+    b.roll(0.6);  // by the fire
+    b.reply("beastmaster.give boar");
+    fire_at(b, 900, 4, 4);
+    roaming(b, "Boar", 1234, 0, 4);
+    b.steps(200 * 60);  // six searches
+    CHECK(says(b.reply("beastmaster.idle"), "Boar sits by the fire"));
+    remove_entity(b.r.fake, 900);
+    fire_at(b, 901, 0, 8);
+    b.r.fake.teleports.clear();
+    b.steps(100 * 60);
+    CHECK(says(b.reply("beastmaster.idle"), "Boar sits by the fire"));
+    const auto turns = turns_of(b, 1234);
+    REQUIRE_FALSE(turns.empty());
+    CHECK(std::abs(turns.back().yaw_deg) < 1);  // +z: the new one
 }
 
 TEST_CASE("idle: a fire or a villager farther than 15 m from the beast is not looked at") {
@@ -6182,7 +6235,7 @@ TEST_CASE("idle: a beast that comes within 15 m of its owner while they idle get
     REQUIRE(asleep(b, 1234));
     REQUIRE(awake(b, 1235));
     place(b.r.fake, 1235, 0, 10, -5);  // it comes back to its owner
-    one_step(b);
+    a_tenth(b);
     CHECK(asleep(b, 1235));
     CHECK(asleep(b, 1234));
 }
@@ -6314,7 +6367,7 @@ TEST_CASE("idle: without a call's spawn time the game's time is taken from the A
     b.seconds(12);
     CHECK(awake(b, 50));  // idling, but the game's time is not known yet
     live_of<ecs::DynamicEnemy01BehaviorState>(b, 50).stateChangeTime.value = 3000000000000LL;  // its state changes now
-    one_step(b);
+    a_tenth(b);
     CHECK(asleep(b, 50));
     CHECK(ai_now(b, 50).sleepEndTime.value == 3000000000000LL + 120000000000LL);
 }
@@ -6344,14 +6397,14 @@ TEST_CASE("idle: a beast takes part only while its AI idles, roams or guards; on
     CHECK(awake(b, 1234));
     CHECK(ai_now(b, 1234).state == AiState::AvoidWater);  // nothing written
     live_of<ecs::DynamicEnemy01BehaviorState>(b, 1234).state = AiState::Roaming;
-    one_step(b);
+    a_tenth(b);
     REQUIRE(asleep(b, 1234));
     live_of<ecs::DynamicEnemy01BehaviorState>(b, 1234).state = AiState::Falling;  // the game moves it on
-    one_step(b);
+    a_tenth(b);
     CHECK(awake(b, 1234));
     CHECK(ai_now(b, 1234).state == AiState::Falling);
     live_of<ecs::DynamicEnemy01BehaviorState>(b, 1234).state = AiState::Guard;
-    one_step(b);
+    a_tenth(b);
     CHECK(asleep(b, 1234));
 }
 
@@ -6361,9 +6414,9 @@ TEST_CASE("idle: an error drops the search under way; the next waits 30 s") {
     b.roll(0.0);  // settle; the next pick 30 s later
     b.reply("beastmaster.give wolf");
     fire_at(b, 900, 4, 4);
-    for (uint32_t id = 5000; id < 6000; ++id) add_entity(b.r.fake, id);  // a search takes 5 steps
+    for (uint32_t id = 5000; id < 6000; ++id) add_entity(b.r.fake, id);  // a search takes 9 steps
     roaming(b, "Wolf", 1234, 0, 4);
-    b.seconds(10);  // searched from 3 s of stillness on (5 steps); idling from 5 s
+    b.seconds(10);  // searched from 3 s of stillness on; idling from 5 s
     REQUIRE(asleep(b, 1234));
     creature(b, 6100, 30, 30, kPlayerAlly);  // a player-side creature left asleep, the last entity
     auto& stray = component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 6100);
@@ -6378,7 +6431,7 @@ TEST_CASE("idle: an error drops the search under way; the next waits 30 s") {
     b.roll(0.0);
     b.seconds(5);
     CHECK(asleep(b, 6100));  // the search under way was dropped
-    b.seconds(30);
+    b.seconds(35);
     CHECK(awake(b, 6100));  // the next one, 30 s after the error
 }
 
@@ -6596,17 +6649,45 @@ TEST_CASE("home: a beast at home on another mod's move order is left alone (not 
     CHECK(moves_to(b, 1234, spot.x, spot.z) >= 1);
 }
 
-TEST_CASE("home: a beast at home never fights (its aggro and chosen targets are cleared every step) and is healed to "
+TEST_CASE("home: a beast at home never fights (its aggro and chosen targets are cleared within a tenth of a second) and is healed to "
           "full every second") {
     BeastRig b;
     home_three(b);
     creature(b, 70, 20, 10, kSkeletonFoe);
     fighting(b, 1234, 70);
-    one_step(b);
+    a_tenth(b);
     CHECK_FALSE(still_fighting(b, 1234));
     b.r.fake.attrs[{1235, EMF_ATTR_HEALTH}] = 40;
     b.seconds(1);
     CHECK(b.added(1235, EMF_ATTR_HEALTH, 60));
+}
+
+// pace.lua: what is done ten times a second is done at every step while there is something to do.
+TEST_CASE("pace: a passive beast and one at home lose a fight within a tenth of a second, and after that at the next step for a while") {
+    for (const bool at_home : {false, true}) {
+        CAPTURE(at_home);
+        BeastRig b;
+        if (at_home) {
+            home_three(b);
+        } else {
+            wolf_out(b);
+            b.reply("beastmaster.mode passive");
+        }
+        creature(b, 70, 0, 12, kSkeletonFoe);
+        b.seconds(2);
+        for (int phase = 0; phase < 7; ++phase) {
+            CAPTURE(phase);
+            b.steps(180 + phase);  // nothing to do for a while
+            fighting(b, 1234, 70);
+            b.steps(6);
+            CHECK_FALSE(still_fighting(b, 1234));
+            for (int i = 0; i < 20; ++i) {  // the game picks again and again
+                fighting(b, 1234, 70);
+                b.steps(1);
+                CHECK_FALSE(still_fighting(b, 1234));
+            }
+        }
+    }
 }
 
 TEST_CASE("home: a beast called leaves the stable at once and comes beside its owner; sent home, it shows up in the "
@@ -7653,7 +7734,7 @@ TEST_CASE("own mode: a passive beast draws no monster, the others still do; a fi
     b.seconds(2);
     CHECK(pick_of(b, 70) == 1234);
     b.reply("beastmaster.mode Boar passive");  // held on it: the game's pick is back
-    one_step(b);
+    a_tenth(b);
     CHECK(switches(b, 70));
 }
 
@@ -10424,6 +10505,19 @@ TEST_CASE("census: a clock that jumps far ahead does not make a search near a pl
     CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(250));  // longer: the Lua host pauses the mod
 }
 
+TEST_CASE("census: in a big world an id the game gives out again is soon known for what it is now") {
+    for (uint32_t id = 100005; id < 100009; ++id) {  // each of the four parts a pass asks anew about
+        CAPTURE(id);
+        BeastRig b;
+        crowd(b, 4000);
+        b.look(1, 0, 10.5, 0, 0);
+        b.seconds(30);
+        b.beast(id, kWolfGraph, 0, 5, kWildBeast, 20, 100);  // a prop's id until now, and never out of the list
+        b.steps(6 * 60);
+        CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    }
+}
+
 TEST_CASE("census: in a small world a creature counts at once, as before") {
     BeastRig b;
     b.look(1, 0, 10.5, 0, 0);
@@ -10622,15 +10716,15 @@ TEST_CASE("speed: a step in a busy world stays small, and in a huge one no slowe
         if (show) std::printf("%s", server.c_str());
         INFO(server);
         const size_t all = b.r.fake.entities.size();
-        CHECK(count.worst.calls < 8000);
-        CHECK(count.worst.fields < 6000);
-        CHECK(count.worst.lua < 270000);
+        CHECK(count.worst.calls < 3500);
+        CHECK(count.worst.fields < 3000);
+        CHECK(count.worst.lua < 230000);
         CHECK(count.worst.ids < all + 50);  // the world's ids copied once in a step at most
-        CHECK(count.average(&StepCost::calls) < (props < 30000 ? 1200 : 2300));
-        CHECK(count.average(&StepCost::fields) < 2200);
-        CHECK(count.average(&StepCost::lua) < (props < 30000 ? 36000 : 65000));
+        CHECK(count.average(&StepCost::calls) < (props < 30000 ? 550 : 1100));
+        CHECK(count.average(&StepCost::fields) < 450);
+        CHECK(count.average(&StepCost::lua) < (props < 30000 ? 33000 : 60000));
         for (const auto& [name, p] : count.parts)
-            if (name != "census") CHECK_MESSAGE(p.worst.calls < 2200, name, ": ", p.worst.calls, " calls in one step");
+            if (name != "census") CHECK_MESSAGE(p.worst.calls < 1700, name, ": ", p.worst.calls, " calls in one step");
 
         count.clear();
         b.play(1200, &count, true);
@@ -15383,8 +15477,8 @@ TEST_CASE("speed: what a bite costs with four players and sixteen beasts out") {
     }
     INFO(count.text("a bite and a hit back"));
     if (std::getenv("BM_STEP_COST")) std::printf("%s", count.text("a bite and a hit back").c_str());
-    CHECK(count.worst.calls < 150);
-    CHECK(count.worst.lua < 8000);
+    CHECK(count.worst.calls < 75);
+    CHECK(count.worst.lua < 2500);
 }
 
 TEST_CASE("tactics: a passive boar beside another boar has both helps, and never more health back than the hit took") {
@@ -16785,14 +16879,16 @@ TEST_CASE("speed: a base with four players and 32 beasts at home, 20 of them at 
     b.ready(400);
     const bool show = std::getenv("BM_STEP_COST") != nullptr;
     StepCount count(*b.host, b.id);
+    count.watch = show;
     b.play(2400, &count);
     std::string text = b.reply("beastmaster.home") + "\n" + b.reply("beastmaster.home", 4, 0xDD) + count.text("the base at rest");
     if (show) std::printf("%s", text.c_str());
     INFO(text);
-    CHECK(count.worst.calls < 6500);
-    CHECK(count.parts["home"].worst.calls < 1500);
-    CHECK(count.worst.lua < 270000);
-    CHECK(count.average(&StepCost::calls) < 1700);
+    CHECK(count.worst.calls < 2700);
+    CHECK(count.parts["home"].worst.calls < 1400);
+    CHECK(count.worst.lua < 180000);
+    CHECK(count.average(&StepCost::calls) < 430);
+    CHECK(count.average(&StepCost::fields) < 130);
     count.clear();
     place(b.r.fake, BusyWorld::kHitters, 12, 10, -12);  // two monsters come into the base
     place(b.r.fake, BusyWorld::kHitters + 1, 14, 10, -12);
@@ -16800,9 +16896,52 @@ TEST_CASE("speed: a base with four players and 32 beasts at home, 20 of them at 
     text = count.text("monsters in the base");
     if (show) std::printf("%s", text.c_str());
     INFO(text);
-    CHECK(count.worst.calls < 6500);
-    CHECK(count.parts["home"].worst.calls < 1500);
-    CHECK(count.worst.lua < 270000);
+    CHECK(count.worst.calls < 1500);
+    CHECK(count.worst.lua < 110000);
+    CHECK(count.average(&StepCost::calls) < 270);
+    CHECK(count.average(&StepCost::fields) < 100);
+}
+
+// The same world with four players and one player's beasts only: none out or at home, then four out that fight two monsters.
+TEST_CASE("speed: a world where nothing goes on, and one with four beasts out in a fight") {
+    BusyWorld b(21000, 2200, 800);
+    const bool show = std::getenv("BM_STEP_COST") != nullptr;
+    auto begin = [&](const std::string& save, uint64_t session) {
+        write(b.data, save + "s 1\n");
+        b.r.fake.session = session;
+        fire_load(1);
+        b.play(2);
+        b.ready(400);
+    };
+    begin("b 0x00000000000000dd wolf 0 0 Far\n", 3);
+    StepCount count(*b.host, b.id);
+    count.watch = show;
+    b.play(600);  // the first searches of the world are over
+    count.clear();
+    b.play(2400, &count);
+    std::string text = count.text("nothing goes on");
+    if (show) std::printf("%s", text.c_str());
+    INFO(text);
+    CHECK(count.worst.calls < 1300);
+    CHECK(count.average(&StepCost::calls) < 250);
+    CHECK(count.average(&StepCost::fields) < 15);
+
+    std::string save = "m 0x00000000000000dd aggressive\n";
+    const char* kinds[] = {"wolf", "boar", "hound", "sabretooth"};
+    for (const char* kind : kinds)
+        save += std::string("b 0x00000000000000dd ") + kind + " 0 1 F" + kind + "\na 0x00000000000000dd F" + kind +
+                "\nh 0x00000000000000dd 1700 1 50 F" + kind + "\n";
+    begin(save, 4);
+    b.play(600);
+    REQUIRE(b.fighter(3) != 0);
+    count.clear();
+    b.play(2400, &count);
+    text = count.text("four beasts out in a fight");
+    if (show) std::printf("%s", text.c_str());
+    INFO(text);
+    CHECK(count.worst.calls < 1800);
+    CHECK(count.average(&StepCost::calls) < 300);
+    CHECK(count.average(&StepCost::fields) < 100);
 }
 
 TEST_CASE("live here: one in training, of an unknown kind or whose pack is missing keeps its place and leaves no mark there") {
