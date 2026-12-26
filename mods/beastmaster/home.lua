@@ -60,7 +60,9 @@
 -- env.apart(id) (optional): a trial's foe, which they fight only when it hits one of them.
 -- env.creatures_by(world, points, range) and env.creatures_ready() (optional,
 -- census.lua's): the creatures its guards and its sweep look at, the sweep once a
--- pass over the world is done (without them every entity of the world, at once). The place has: name, log, room(env),
+-- pass over the world is done (without them every entity of the world, at once). The place has: name, log,
+-- room(env), phase (optional: s from its first check to its second: the once-a-second checks of the mod's
+-- parts do not all fall on one step),
 -- spots (frame metres {x, z}), floor(lx, lz), spawn_y, roam_m, places(env)
 -- (the places now), on(env) (shown at all), belongs(b) (a beast that may be shown at such a place), fits(b, key) (at
 -- that place), key(h), scene(home, world, e, h, now, x, z) (optional: the place's own scenes instead of the stroll and
@@ -131,6 +133,7 @@ function H:reset()
 	self.busy = {}       -- stable key -> until when building there keeps it empty
 	self.clock = nil     -- the game's time (ns) minus env.now (s) x 10^9, once known
 	self.next_check = 0
+	self.began = false   -- the first check was made
 	self.alarm = {}      -- a guarded place's key -> {foe, until_s}
 	self.fight_told = {} -- account -> when they last heard that their beasts at home fight
 	self.homes, self.by_key = {}, {}  -- the homes as of the last check, and by their keys
@@ -151,6 +154,7 @@ M.LARGE_STABLE = {
 	name = "Large Stable",
 	log = "home",
 	room = function() return ROOM end,
+	phase = 0.7,
 	spots = SPOTS,
 	floor = function(lx, lz) return lx >= FLOOR.x0 and lx <= FLOOR.x1 and lz >= FLOOR.z0 and lz <= FLOOR.z1 end,
 	spawn_y = SPAWN_Y,
@@ -375,9 +379,11 @@ function H:foes(world, by_key)
 		if h then at[#at + 1] = { h.x, h.z } end
 	end
 	for _, id in ipairs(self.env.creatures_by and self.env.creatures_by(world, at, GUARD_M) or world:entities()) do
-		if pack_mod.hostile(world, id) and not pack_mod.boss(world, id) and not (self.env.apart and self.env.apart(id)) then
-			local x, y, z = world:position(id)
-			if x then out[#out + 1] = { id = id, x = x, y = y, z = z } end
+		local x, y, z = world:position(id)
+		local near = false
+		for _, p in ipairs(x and at or {}) do near = near or (p[1] - x) ^ 2 + (p[2] - z) ^ 2 <= GUARD_M * GUARD_M end
+		if near and pack_mod.hostile(world, id) and not pack_mod.boss(world, id) and not (self.env.apart and self.env.apart(id)) then
+			out[#out + 1] = { id = id, x = x, y = y, z = z }
 		end
 	end
 	return out
@@ -875,7 +881,9 @@ function H:step(world)
 		end
 	end
 	if now < self.next_check then return end
-	self.next_check = now + 1
+	self.next_check = now + (self.began and 1 or self.p.phase or 1)  -- off the beat of the checks that began with it
+	self.began = true
+	self.pace:keep(self.ids)
 	self:check(world, now)
 end
 

@@ -179,6 +179,7 @@ local pack = pack_mod.new({
 	bag = bag,
 	animal = function(world, id) return tame_mod.species_of(world, id) ~= nil end,  -- a wild animal (Hunter)
 	census = census,
+	searching = function() return stables.walk ~= nil end,
 	setting = setting,
 	now = now,
 	tell = tell,

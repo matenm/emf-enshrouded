@@ -48,7 +48,8 @@
 -- that beast is in a narrow place its owner came through; nil: not known yet, asked again at the next step).
 -- entities(world, since, last, turn) (optional: the
 -- world's entities as copied since then, nil while there is no such copy, when that was, and which of them the search
--- over the copy made at `last` looked at: census.lua's search).
+-- over the copy made at `last` looked at: census.lua's search). waits() (optional): another search of the world is on, this
+-- one goes on after it.
 local species = require("species")
 local pace = require("pace")
 
@@ -73,7 +74,7 @@ local QUIET_S = 10 -- no hit to or from the player or one of their beasts for th
 local SCENE_MIN_S, SCENE_MAX_S = 30, 60  -- a scene lasts this long, then the beast picks again
 local NIGHT_FROM, NIGHT_TO = 18, 6  -- the game's night: its clock's night start and day start (hours)
 local NARROW_S = 10  -- a beast in a narrow place looks for another scene this soon
-local SCAN_PER_STEP = 250  -- entities looked at per step while the world is searched
+local SCAN_PER_STEP = 125  -- entities looked at per step while the world is searched
 local AGAIN_PER_STEP = 100 -- the same in a search that leaves out what the last one looked at
 local OVER_PER_STEP = 1000 -- ids such a search goes over per step at most
 local FIND_EVERY_S = 30    -- s between two searches for fires and villagers while players stand still
@@ -544,7 +545,7 @@ end
 function I:run_step(world, owners)
 	local now = self.env.now(world)
 	if self.walk then
-		self:walk_step(world)
+		if not (self.env.waits and self.env.waits()) then self:walk_step(world) end
 	elseif self.first or self:search_due(now) then
 		if not self.first then self.found_at = now end
 		self.first = false

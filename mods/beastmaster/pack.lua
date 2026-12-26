@@ -138,7 +138,11 @@ function M.new(env)
 			return p:ridden(id) or now < (p.sent[id] or 0) or now < (p.recall[id] or 0)
 		end,
 		held = function(account) return p.threat:holds(account) end,
-		entities = env.census and function(...) return env.census:search(...) end or nil,
+		entities = env.census and function(...)  -- one search of the world at a time
+			if env.searching and env.searching() then return nil end
+			return env.census:search(...)
+		end or nil,
+		waits = env.searching,
 		building = function(world, account, owner) return aside_mod.building(world, owner) or p.aside:is_aside(account) end,
 		called_at = function(id) return p.called[id] end,
 		kept = function(id)  -- held asleep by another part: a beast at home, or one told to Stay
@@ -937,12 +941,13 @@ local function nearest_foe(world, ox, oy, oz, range, skip, ids)
 	if not ox then return nil end
 	local best, best_d
 	for _, id in ipairs(ids or world:entities()) do
-		local f = world:get("Faction", id)
-		if f and HOSTILE[f.faction] and not world:get("PlayerState", id) and not M.pacified(world, id) then
-			local x, y, z = world:position(id)
-			local d = x and math.sqrt((x - ox) ^ 2 + (y - oy) ^ 2 + (z - oz) ^ 2)
-			if d and d <= range and (not best_d or d < best_d) and not world:get("Boss", id)
-				and not world:get("BossHealthBar", id) and not (skip and skip(id)) then
+		-- (where it is comes first: most are too far)
+		local x, y, z = world:position(id)
+		local d = x and math.sqrt((x - ox) ^ 2 + (y - oy) ^ 2 + (z - oz) ^ 2)
+		if d and d <= range and (not best_d or d < best_d) then
+			local f = world:get("Faction", id)
+			if f and HOSTILE[f.faction] and not world:get("PlayerState", id) and not M.pacified(world, id)
+				and not world:get("Boss", id) and not world:get("BossHealthBar", id) and not (skip and skip(id)) then
 				local cur = emf.health(world, id)
 				if cur and cur > 0 then best, best_d = id, d end
 			end

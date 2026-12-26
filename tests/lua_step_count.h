@@ -92,7 +92,7 @@ public:
         lines_.clear(), calls_.clear();
     }
     void clear() {
-        parts.clear(), by_call.clear(), calls_.clear(), worst_calls.clear();
+        parts.clear(), by_call.clear(), calls_.clear(), worst_calls.clear(), worst_lines.clear();
         total = worst = {};
         steps = worst_at = 0;
     }

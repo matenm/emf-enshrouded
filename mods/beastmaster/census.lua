@@ -33,6 +33,7 @@ C.__index = C
 M.SMALL = 3000  -- a world of at most this many entities is looked at whole
 M.SLICE = 1500  -- ids gone over per step in a bigger one at most, and calls into the game for them
 M.SPREAD_S = 0.5  -- seconds a pass is spread over (the first one goes as fast as SLICE allows)
+M.CALLS = 600   -- calls into the game per step (1/60 s; more when the steps are slower) at most in a later pass
 M.GROUPS = 4    -- a pass asks anew about one id in so many (a power of two)
 M.ARRIVED_S = 120  -- seconds an arrival is remembered (search)
 M.ARRIVED_MAX = 20000  -- and so many at most
@@ -184,6 +185,7 @@ function C:step(world)
 	local ids, i, last = w.ids, w.i, #w.ids
 	if last > M.SMALL then
 		local slice = self.size and math.min(M.SLICE, math.ceil(last * dt / M.SPREAD_S)) or M.SLICE
+		local most = self.size and math.min(M.SLICE, math.max(M.CALLS, M.CALLS * dt * 60)) or M.SLICE
 		last, w.calls = math.min(last, i + slice - 1), 0
 		local kinds, group, mask, was, is = self.kinds, w.group, M.GROUPS - 1, w.n - 1 << 2 | PROP, w.n << 2 | PROP
 		for k = i, last do
@@ -199,7 +201,7 @@ function C:step(world)
 			else
 				w.anew[id], w.calls = is, w.calls + 1
 			end
-			if w.calls >= M.SLICE then last = k break end
+			if w.calls >= most then last = k break end
 		end
 		i = last + 1
 	else

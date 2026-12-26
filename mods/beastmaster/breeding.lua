@@ -578,6 +578,7 @@ function B:place()
 		name = "Breeding Den",
 		log = "breeding",
 		room = function() return #SPOTS end,
+		phase = 0.9,
 		spots = SPOTS,
 		floor = function(lx, lz) return math.abs(lx) <= FLOOR_X and math.abs(lz) <= FLOOR_Z end,
 		spawn_y = 0.5,

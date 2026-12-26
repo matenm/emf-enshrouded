@@ -6414,9 +6414,9 @@ TEST_CASE("idle: an error drops the search under way; the next waits 30 s") {
     b.roll(0.0);  // settle; the next pick 30 s later
     b.reply("beastmaster.give wolf");
     fire_at(b, 900, 4, 4);
-    for (uint32_t id = 5000; id < 6000; ++id) add_entity(b.r.fake, id);  // a search takes 5 steps
+    for (uint32_t id = 5000; id < 6000; ++id) add_entity(b.r.fake, id);  // a search takes 9 steps
     roaming(b, "Wolf", 1234, 0, 4);
-    b.seconds(10);  // searched from 3 s of stillness on (5 steps); idling from 5 s
+    b.seconds(10);  // searched from 3 s of stillness on; idling from 5 s
     REQUIRE(asleep(b, 1234));
     creature(b, 6100, 30, 30, kPlayerAlly);  // a player-side creature left asleep, the last entity
     auto& stray = component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 6100);
@@ -6431,7 +6431,7 @@ TEST_CASE("idle: an error drops the search under way; the next waits 30 s") {
     b.roll(0.0);
     b.seconds(5);
     CHECK(asleep(b, 6100));  // the search under way was dropped
-    b.seconds(30);
+    b.seconds(35);
     CHECK(awake(b, 6100));  // the next one, 30 s after the error
 }
 
@@ -10716,15 +10716,15 @@ TEST_CASE("speed: a step in a busy world stays small, and in a huge one no slowe
         if (show) std::printf("%s", server.c_str());
         INFO(server);
         const size_t all = b.r.fake.entities.size();
-        CHECK(count.worst.calls < 8000);
-        CHECK(count.worst.fields < 6000);
-        CHECK(count.worst.lua < 270000);
+        CHECK(count.worst.calls < 3500);
+        CHECK(count.worst.fields < 3000);
+        CHECK(count.worst.lua < 230000);
         CHECK(count.worst.ids < all + 50);  // the world's ids copied once in a step at most
-        CHECK(count.average(&StepCost::calls) < (props < 30000 ? 1200 : 2300));
-        CHECK(count.average(&StepCost::fields) < 2200);
-        CHECK(count.average(&StepCost::lua) < (props < 30000 ? 36000 : 65000));
+        CHECK(count.average(&StepCost::calls) < (props < 30000 ? 550 : 1100));
+        CHECK(count.average(&StepCost::fields) < 450);
+        CHECK(count.average(&StepCost::lua) < (props < 30000 ? 33000 : 60000));
         for (const auto& [name, p] : count.parts)
-            if (name != "census") CHECK_MESSAGE(p.worst.calls < 2200, name, ": ", p.worst.calls, " calls in one step");
+            if (name != "census") CHECK_MESSAGE(p.worst.calls < 1700, name, ": ", p.worst.calls, " calls in one step");
 
         count.clear();
         b.play(1200, &count, true);
@@ -15444,8 +15444,8 @@ TEST_CASE("speed: what a bite costs with four players and sixteen beasts out") {
     }
     INFO(count.text("a bite and a hit back"));
     if (std::getenv("BM_STEP_COST")) std::printf("%s", count.text("a bite and a hit back").c_str());
-    CHECK(count.worst.calls < 150);
-    CHECK(count.worst.lua < 8000);
+    CHECK(count.worst.calls < 75);
+    CHECK(count.worst.lua < 2500);
 }
 
 TEST_CASE("tactics: a passive boar beside another boar has both helps, and never more health back than the hit took") {
@@ -16594,14 +16594,16 @@ TEST_CASE("speed: a base with four players and 32 beasts at home, 20 of them at 
     b.ready(400);
     const bool show = std::getenv("BM_STEP_COST") != nullptr;
     StepCount count(*b.host, b.id);
+    count.watch = show;
     b.play(2400, &count);
     std::string text = b.reply("beastmaster.home") + "\n" + b.reply("beastmaster.home", 4, 0xDD) + count.text("the base at rest");
     if (show) std::printf("%s", text.c_str());
     INFO(text);
-    CHECK(count.worst.calls < 6500);
-    CHECK(count.parts["home"].worst.calls < 1500);
-    CHECK(count.worst.lua < 270000);
-    CHECK(count.average(&StepCost::calls) < 1700);
+    CHECK(count.worst.calls < 2700);
+    CHECK(count.parts["home"].worst.calls < 1400);
+    CHECK(count.worst.lua < 180000);
+    CHECK(count.average(&StepCost::calls) < 430);
+    CHECK(count.average(&StepCost::fields) < 130);
     count.clear();
     place(b.r.fake, BusyWorld::kHitters, 12, 10, -12);  // two monsters come into the base
     place(b.r.fake, BusyWorld::kHitters + 1, 14, 10, -12);
@@ -16609,9 +16611,10 @@ TEST_CASE("speed: a base with four players and 32 beasts at home, 20 of them at 
     text = count.text("monsters in the base");
     if (show) std::printf("%s", text.c_str());
     INFO(text);
-    CHECK(count.worst.calls < 6500);
-    CHECK(count.parts["home"].worst.calls < 1500);
-    CHECK(count.worst.lua < 270000);
+    CHECK(count.worst.calls < 1500);
+    CHECK(count.worst.lua < 110000);
+    CHECK(count.average(&StepCost::calls) < 270);
+    CHECK(count.average(&StepCost::fields) < 100);
 }
 
 // The same world with four players and one player's beasts only: none out or at home, then four out that fight two monsters.
@@ -16627,13 +16630,16 @@ TEST_CASE("speed: a world where nothing goes on, and one with four beasts out in
     };
     begin("b 0x00000000000000dd wolf 0 0 Far\n", 3);
     StepCount count(*b.host, b.id);
+    count.watch = show;
     b.play(600);  // the first searches of the world are over
     count.clear();
     b.play(2400, &count);
     std::string text = count.text("nothing goes on");
     if (show) std::printf("%s", text.c_str());
     INFO(text);
-    CHECK(count.worst.calls < 6500);
+    CHECK(count.worst.calls < 1300);
+    CHECK(count.average(&StepCost::calls) < 250);
+    CHECK(count.average(&StepCost::fields) < 15);
 
     std::string save = "m 0x00000000000000dd aggressive\n";
     const char* kinds[] = {"wolf", "boar", "hound", "sabretooth"};
@@ -16648,7 +16654,9 @@ TEST_CASE("speed: a world where nothing goes on, and one with four beasts out in
     text = count.text("four beasts out in a fight");
     if (show) std::printf("%s", text.c_str());
     INFO(text);
-    CHECK(count.worst.calls < 6500);
+    CHECK(count.worst.calls < 1800);
+    CHECK(count.average(&StepCost::calls) < 300);
+    CHECK(count.average(&StepCost::fields) < 100);
 }
 
 TEST_CASE("live here: one in training, of an unknown kind or whose pack is missing keeps its place and leaves no mark there") {

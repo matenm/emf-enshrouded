@@ -34,7 +34,7 @@ local R = {}
 R.__index = R
 
 M.WALK_S = 10        -- s between the starts of two walks of the server world
-M.SLICE = 250        -- creatures looked at per server step during a walk
+M.SLICE = 100        -- creatures looked at per server step during a walk
 M.NEAR_M = 25        -- m: a creature this close to a player stays the game's
 M.BASE_M = 40        -- m around a flame altar (horizontally) where nothing is swapped
 M.ASK_S = 1          -- s the host's client world has to name a creature's model

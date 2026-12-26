@@ -339,10 +339,10 @@ function T:scan(world, present)
 		if x then near[#near + 1] = { x, z } end
 	end
 	for _, m in ipairs(self.env.creatures_by and self.env.creatures_by(world, near, REACH_M) or world:entities()) do
-		if not self.held[m] and not side[m] and self.env.hostile(world, m) then
+		if not self.held[m] and not side[m] then
 			local s = world:get("SelectedTargets", m)
 			local account = s and s.targets and side[s.targets[1].targetEntityId]
-			if account then self:join(world, m, account, present[account]) end
+			if account then self:join(world, m, account, present[account]) end  -- (only a hostile one)
 		end
 	end
 end
