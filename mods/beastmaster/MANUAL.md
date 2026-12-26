@@ -705,6 +705,20 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
 - One trial at a time at a Training Grounds. Beasts in training there are inside until it is over. When yours ends while
   another player stands there with beasts out, it is their turn for 30 seconds.
 
+**The trial of the day.** Once you have won Novice there is one more trial, another one each morning and the same for everybody in
+the world: on the wheel it has "(today)" behind its name, or type `/beastmaster trial day`. It is as strong as the highest trial you
+have won and gives a third more points (at least 1). A beast still has one trial's reward in 24 game hours, whichever trial it was,
+and there is no best time. The days go round in this order:
+
+| Today | What is different |
+|---|---|
+| Wolf pack | only wolves come |
+| Giants | half as many animals (at least one), bigger and with x1.4 health |
+| One alone | one beast against one animal a wave, no leader: leave the others at home or on Stay. If another beast of yours bites (not one on Stay), there is no extra |
+| No rest | 2 seconds between two waves, not 10 |
+| Boar herd | only boars come |
+| Hands off | you do not strike: if you hit an animal, there is no extra. Friends may help |
+
 The settings **Trials at a Training Grounds** and **A won trial gives** turn them off and change the reward.
 
 ## The Breeding Den
@@ -973,7 +987,7 @@ means within 10 m of one.
 | `/beastmaster finds` | within 30 m of a Large Stable: take what your beasts at home found |
 | `/beastmaster job <name or number> [hunt, forage or gather]` | what your beast brings when it is at home; without a word, what it brings now |
 | `/beastmaster train [name or number]` | send a beast that is at home to the nearest Training Grounds with room; no name: where your beasts train |
-| `/beastmaster trial [1, 2, 3 or stop]` | begin a [trial](#trials) at the Training Grounds beside you with your beasts out; `stop` ends it; nothing: the trials and your best times |
+| `/beastmaster trial [1, 2, 3, day or stop]` | begin a [trial](#trials) at the Training Grounds beside you with your beasts out; `day`: today's; `stop` ends it; nothing: the trials and your best times |
 | `/beastmaster untrain <name or number>` | bring a beast in training back to the stable |
 | `/beastmaster pair [<name> with <name>] [odds]` | pair two beasts at a Breeding Den within 50 m; `odds`: only tells what their young one can be; no names: your pairs and young ones |
 | `/beastmaster part <name or number>` | end the pair a beast is in (its treats are gone) |
