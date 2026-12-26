@@ -107,6 +107,7 @@ end
 -- What beast `b` brings, and what its kind is best at: two of M.JOBS.
 function F:job(b)
 	local sp = species.by_id(b.species)
+	if sp and sp.rare_of then sp = species.by_id(sp.rare_of) or sp end  -- a rare one has a bait of its own, and hunts as its kind
 	local list, own = sp and M.LISTS[self.env.bait(sp)] or M.OTHERS, nil
 	for _, j in ipairs(M.JOBS) do
 		if j.list == list then own = j end

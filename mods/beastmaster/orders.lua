@@ -7,7 +7,7 @@
 -- the page is open, but the creature may walk on. A choice that acts in the world closes the page first; one that only
 -- tells or changes something (Inspect, the modes) leaves it open with the answer in it.
 --   M.new(env, screen) -> a page (show, on_event, refresh, reset, open: as a Beasts window, so remote.lua can hold either), where
---   env has: tree(world, player) -> entries, what each path does (wheel_tree); run(world, player, account, entry) ->
+--   env has: tree(world, player, whole) -> entries, what each path does (wheel_tree); run(world, player, account, entry) ->
 --   text; tell(world, player, text); ready() (the world's data is here); setting(key); creatures(world, player, range)
 --   -> ids; own(id) -> {account, beast} of a beast that is out, or nil; riding(player) -> bool
 --   screen: open(world, def, on_event) -> bool, update(world, def) -> bool, close(world); wants_model as beasts_window's
@@ -85,7 +85,7 @@ end
 -- The page's list from the wheel's entries: {label, path (what it does), ring (its name)} or {label, folded = {such}},
 -- in the order of SECTIONS.
 function W:read(world)
-	local tree, does = self.env.tree(world, self.player)
+	local tree, does = self.env.tree(world, self.player, true)
 	local list = {}
 	local function add(item, action, at) list[#list + 1] = { item = item, section = SECTION[action] or #SECTIONS, at = at } end
 	for i, e in ipairs(tree) do

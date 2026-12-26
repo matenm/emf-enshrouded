@@ -2109,7 +2109,8 @@ end
 -- ring of its own, so every beast fits (no six-call limit) and the first ring stays short. Returns the entries for
 -- emf.wheel and emf.wheel_section (texts, and tables with a label and sub-entries) and what each pick does by its path.
 local MODES = roster.MODES
-local function wheel_tree(world, player)
+-- `whole`: for a list, which has room for every entry.
+local function wheel_tree(world, player, whole)
 	local account = player and world:account(player)
 	local tree, does = {}, {}
 	local list = account and beasts:list(account) or {}
@@ -2198,7 +2199,7 @@ local function wheel_tree(world, player)
 		for _, b in ipairs(home) do leaf(g, at, named(b), { action = "call", key = b.name }) end
 		if #pack:ready(world, player, account) > 1 then leaf(g, at, "All", { action = "call", key = "all" }) end
 	end
-	local settle = #tree < 7 and stable_do.live:choices(world, player, account) or {}  -- (Dismiss is the eighth)
+	local settle = (whole or #tree < 7) and stable_do.live:choices(world, player, account) or {}  -- (Dismiss is the eighth)
 	if #settle > 0 then
 		local g, at = group("Live here")
 		for _, b in ipairs(settle) do leaf(g, at, b.name .. " lives here", { action = "live", key = b.name }) end

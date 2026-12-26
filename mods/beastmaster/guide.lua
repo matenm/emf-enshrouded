@@ -51,7 +51,7 @@ function M.topics(setting, host)
 	if setting("happiness") or setting("armour") then
 		local lines = {}
 		if setting("happiness") then lines[1] = "A treat heals a beast and makes it happy: it hits a little harder." end
-		if setting("armour") then lines[#lines + 1] = "Armour from hide, bone or metal takes a part of each hit." end
+		if setting("armour") then lines[#lines + 1] = "Armour from hide, bone or metal takes hits for it until it is worn through." end
 		topic("care", "Care", lines)
 	end
 	topic("training", "Training", {
