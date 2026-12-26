@@ -10705,7 +10705,8 @@ TEST_CASE("speed: nothing is kept for creatures, beasts and players that are gon
     rounds(10);
     const auto before = lua_table_sizes(*b.host, b.id);
     rounds(30);
-    const auto after = lua_table_sizes(*b.host, b.id);
+    std::map<std::string, std::string> keys;
+    const auto after = lua_table_sizes(*b.host, b.id, &keys);
     CHECK(after.size() > 100);
     if (std::getenv("BM_STEP_COST"))
         for (const auto& [way, n] : after)
@@ -10713,7 +10714,7 @@ TEST_CASE("speed: nothing is kept for creatures, beasts and players that are gon
     INFO("beasts called ", f.spawns.size());
     for (const auto& [way, n] : after) {
         const auto was = before.find(way);
-        if (was != before.end()) CHECK_MESSAGE(n < was->second + 15, way, ": ", was->second, " entries, then ", n);
+        if (was != before.end()) CHECK_MESSAGE(n < was->second + 15, "the table ", way, " had ", was->second, " entries, then ", n, ": ", keys[way]);
     }
     CHECK(after.size() < before.size() + 15);
 }

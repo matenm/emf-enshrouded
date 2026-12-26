@@ -204,7 +204,9 @@ private:
 
 // How many entries each table of script `id` holds that can be reached from its loaded modules and its registered
 // functions (their upvalues too): "<way there>" -> entries. Weak tables are not looked into.
-std::map<std::string, size_t> lua_table_sizes(emf::lua::Host& host, const std::string& id) {
+// `keys` (optional): "<way there>" -> its keys, as far as 600 characters go.
+std::map<std::string, size_t> lua_table_sizes(emf::lua::Host& host, const std::string& id,
+                                              std::map<std::string, std::string>* keys = nullptr) {
     lua_State* L = impl_of(host).find(id)->L;
     lua_gc(L, LUA_GCCOLLECT, 0);
     std::map<std::string, size_t> out;
@@ -242,16 +244,19 @@ std::map<std::string, size_t> lua_table_sizes(emf::lua::Host& host, const std::s
                 lua_pop(L, 2);
             }
             size_t n = 0;
+            std::string held;
             lua_pushnil(L);
             while (lua_next(L, at)) {
                 ++n;
                 std::string key = "?";
                 if (lua_type(L, -2) == LUA_TSTRING) key = lua_tostring(L, -2);
                 else if (lua_isinteger(L, -2)) key = std::to_string(lua_tointeger(L, -2));
+                if (keys && held.size() < 600) held += key + " ";
                 if (weak) lua_pop(L, 1);
                 else later(way + "." + key);
             }
             out[way] = n;
+            if (keys) (*keys)[way] = held;
         }
         lua_settop(L, at - 1);
     }
