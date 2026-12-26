@@ -931,7 +931,8 @@ game starts: install the packs with EMF.exe, no EML needed). The bear pack
 (`emf_beastmaster_bear`, a new model on the game wolf's skeleton): 1.4x the size, 2.5x the health, 1.5x the damage, a
 little slower. The beasts pack (`emf_beastmaster_beasts`) adds the aurochs (a huge horned bull on the boar's skeleton:
 1.3x, 3x health). Now and then a wild one of the packs' beasts appears 50-70 m from a player. Without the packs (or
-when they were not built) those beasts are refused with a note that says how to install them. Details: `mods/beastmaster/README.md`; the model
+when they were not built) those beasts are refused with a note that says how to install them. Details: `mods/beastmaster/README.md` and,
+in full, `mods/beastmaster/MANUAL.md` (its `MODDING.md` has the packs' technical parts); the model
 tools: `tools/models/`.
 
 ## The necromancer mod (Necromancer)
