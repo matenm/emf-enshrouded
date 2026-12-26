@@ -1070,7 +1070,9 @@ function P:gain(world, e)
 	if after > before then
 		local owner = self:owner(world, e.account)
 		if owner then
-			self.env.tell(world, owner, string.format("%s reached loyalty %d: a talent point to spend at a stable.", b.name, after))
+			-- its first point, in a world that never had a stable: what to build
+			local build = after == 2 and not self.env.stabled() and " Build " .. stable_mod.what_to_build() .. " in your base for one." or ""
+			self.env.tell(world, owner, string.format("%s reached loyalty %d: a talent point to spend at a stable.%s", b.name, after, build))
 		end
 		if b.entity then
 			self:strengthen(world, b.entity, b)
