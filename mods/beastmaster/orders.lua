@@ -170,7 +170,7 @@ function W:show(world, player)
 	self.look = aim.remember(world, player, LOOK_M, self.env.creatures(world, player, LOOK_M))
 	aim.with(self.look, function()
 		local seen = self:seen(world)
-		self.looked = seen.text
+		self.looked, self.saw = seen.text, seen
 		self:read(world)
 		self:best_first(seen)
 	end)
@@ -205,6 +205,7 @@ function W:choose(world, entry)
 		aim.with(self.look, function()
 			self.note = run()
 			self:read(world)  -- the mode in use says so
+			self:best_first(self.saw)  -- in the order it opened with
 		end)
 		self:redraw(world)
 		return

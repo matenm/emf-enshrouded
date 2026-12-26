@@ -14858,3 +14858,19 @@ TEST_CASE("orders page: the chat word says so when it cannot open") {
     CHECK_FALSE(says(b.reply("beastmaster.orders"), "did not open"));
 }
 
+TEST_CASE("orders page: after an answer in it the list keeps its order") {
+    BeastRig b;
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+    b.reply("beastmaster.give wolf");
+    b.seconds(1);
+    open_page(b);
+    const auto before = shown(b).texts;
+    CHECK(first_choice(shown(b)) == "Tame (weakened)");
+    choose(b, "Inspect");
+    const auto after = shown(b).texts;
+    CHECK(first_choice(shown(b)) == "Tame (weakened)");
+    REQUIRE(after.size() == before.size());
+    for (size_t i = 1; i < after.size(); ++i) CHECK(after[i] == before[i]);
+}
+
