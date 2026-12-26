@@ -1166,6 +1166,7 @@ function P:on_died(id, world)
 	if body then self.bodies[id] = true end
 	self.fallen[#self.fallen + 1] = e
 	self.env.save()
+	return e.beast
 end
 
 -- The mark of a post: the entity the beast guards at its spot, spawned when it is not there (the game does not save

@@ -10,7 +10,9 @@
 -- release(world, account, beast), spend(world, account, beast, talent), reset_talents(world, account, beast), and
 -- optionally (1.21) can_train() (a Training Grounds is known: Train and Back show),
 -- train(world, account, player, beast) and untrain(world, account, beast), and milestones (milestones.lua's: the
--- Journal tab shows them, and they add places to the stable).
+-- Journal tab shows them, and they add places to the stable), pack(world, player, account) (calls or dismisses the pack
+-- beast; a second result true: the answer comes later, as a message) and harness(world, player) (the kind of pack beast
+-- whose harness they carry, or nil).
 -- M.new(env, screen): where the window is drawn (nil: M.host_screen(), EMF's overlay in this game); a screen has
 -- open(world, def, on_event) -> bool, update(world, def) -> bool (false: it is closed) and picture(sp) -> the fields a
 -- picture row of kind `sp` gets, or nil (none). def = {title, width, place, rows}. A screen with counts_down = true
@@ -416,6 +418,16 @@ function W:beast_rows(world, rows, b)
 	return rows
 end
 
+-- The account's pack beast (species carrier), which has a slot of its own; with none, the kind that the harness or saddle
+-- its player carries makes, and that in words.
+function W:pack_slot(world)
+	for _, b in ipairs(self.env.beasts():list(self.account)) do
+		if species.is_carrier(b.species) then return b end
+	end
+	local sp = self.env.harness and self.env.harness(world, self.player)
+	if sp then return nil, sp, string.format("Your %s makes a %s.", sp.harness_word, sp.name:lower()) end
+end
+
 -- The window's rows for its account: the open tab.
 function W:rows(world)
 	local env = self.env
@@ -465,14 +477,12 @@ function W:rows(world)
 			rows[#rows + 1] = { text = b.name .. " " .. env.state(b, self.account), dim = true }
 		end
 	end
-	for _, b in ipairs(list) do  -- the pack beast (species carrier): a slot of its own, called or sent home here
-		if species.is_carrier(b.species) then
-			rows[#rows + 1] = { heading = "Pack beast" }
-			rows[#rows + 1] = { text = string.format("%s (%s)", b.name, env.state(b, self.account)) }
-			rows[#rows + 1] = { button = "pack", text = b.out and "Dismiss" or "Call", same_line = true,
-				disabled = env.pack == nil }
-			break
-		end
+	local carrier, first, makes = self:pack_slot(world)
+	if carrier or first then  -- the pack beast is called or sent home here
+		rows[#rows + 1] = { heading = "Pack beast" }
+		rows[#rows + 1] = { text = makes or string.format("%s (%s)", carrier.name, env.state(carrier, self.account)) }
+		rows[#rows + 1] = { button = "pack", text = carrier and carrier.out and "Dismiss" or "Call", same_line = true,
+			disabled = env.pack == nil }
 	end
 	rows[#rows + 1] = { separator = true }
 	-- the stable: the beasts not in a slot (it holds W:places() of them besides the active ones)
@@ -532,13 +542,13 @@ function W:model(world)
 			rows[#rows + 1] = { title = "Locked slot", sub = string.format("Opens at character level %d", unlock), off = true }
 		end
 	end
-	for _, b in ipairs(list) do
-		if species.is_carrier(b.species) then
-			rows[#rows + 1] = { title = b.name, sub = species.word(b.species), badge = "Pack beast", trail = env.state(b, self.account), pic = pic(b), off = true }
-			m.pack = { text = b.out and "Dismiss" or "Call", off = env.pack == nil }
-			break
-		end
+	local b, first, makes = self:pack_slot(world)
+	if b then
+		rows[#rows + 1] = { title = b.name, sub = species.word(b.species), badge = "Pack beast", trail = env.state(b, self.account), pic = pic(b), off = true }
+	elseif first then
+		rows[#rows + 1] = { title = first.name, sub = makes, badge = "Pack beast", pic = "beastmaster." .. first.id, off = true }
 	end
+	if b or first then m.pack = { text = b and b.out and "Dismiss" or "Call", off = env.pack == nil } end
 	local stored = {}
 	for _, b in ipairs(list) do
 		if not b.active and not species.is_carrier(b.species) then stored[#stored + 1] = b end
@@ -777,7 +787,8 @@ function W:on_event(world, ev)
 		if b then self:select(b) end
 	elseif key == "pack" and self.env.pack then
 		self.confirm = nil
-		self.note = self.env.pack(world, self.player, self.account)
+		local text, later = self.env.pack(world, self.player, self.account)
+		self.note = not later and text or nil
 	elseif sel and key == "make_active" then
 		self.confirm = nil
 		self.note = self.env.make_active(world, self.account, self.player, sel)

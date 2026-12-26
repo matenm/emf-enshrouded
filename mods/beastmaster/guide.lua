@@ -70,6 +70,11 @@ function M.topics(setting, host)
 		"Pack beasts carry you at once, and a bag of things.",
 		"Shared on a beast's card: your friends may ride it too.",
 	})
+	topic("pack", "Pack beasts", {
+		"A llama, camel or mule carries a bag of 16 slots. It never fights and takes no active slot.",
+		"Craft a Llama Harness, Camel Saddle or Mule Harness at the Workbench (the wilds pack's).",
+		"With it in your bag choose Call in the Beasts window, or type /beastmaster pack.",
+	})
 	topic("journal", "Journal", { "Every kind you have had, and what you can still find." })
 	return out
 end

@@ -7404,6 +7404,28 @@ TEST_CASE("notes: news waits at the top of the screen too, and a new world forge
     CHECK_FALSE(b.noted("three"));
 }
 
+TEST_CASE("notes: four short news at once are all shown, each for its time, and then the box is empty") {
+    BeastRig b({{"notes_at", "box"}});
+    note_commands(b);
+    const std::vector<std::string> words = {"one", "two", "three", "four"};
+    for (const auto& w : words) b.reply("beastmaster.test_news " + w);
+    std::set<std::string> seen;
+    std::string before;
+    int changes = 0;
+    for (int s = 0; s < 40; ++s) {
+        b.seconds(1);
+        const std::string now = box(b);
+        CHECK(std::count(now.begin(), now.end(), '\n') < 3);
+        for (const auto& w : words)
+            if (says(now, w)) seen.insert(w);
+        changes += now != before;
+        before = now;
+    }
+    CHECK(seen.size() == 4);
+    CHECK(changes <= 6);
+    CHECK(box(b) == "");
+}
+
 TEST_CASE("notes: at the start of a world its news come one after another, how things stand at home first") {
     BeastRig b({{"notes_at", "box"}, {"welcome", "1"}, {"tips", "1"}, {"natures", "1"}});
     write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nl 0x00000000000000aa Fang\nb 0x00000000000000aa boar 0 0 Tusk\n"
@@ -8934,9 +8956,9 @@ TEST_CASE("beastmaster 1.16: beast markers on: the owner gets a marker over each
 namespace {
 const char* const kScent = "beastmaster:scent";
 }
-TEST_CASE("track: with no beast out it says to call one; with none in reach the beast smells nothing; the setting switches it off") {
+TEST_CASE("track: with no beast it says to tame one; with none in reach the beast smells nothing; the setting switches it off") {
     BeastRig b;
-    CHECK(b.reply("beastmaster.track") == "Call a beast first: it does the tracking.");
+    CHECK(b.reply("beastmaster.track") == "Tame a beast first: it does the tracking.");
     wolf_out(b);
     b.beast(50, kWolfGraph, 0, 61, kWildBeast, 100, 100);  // loyalty 1 reaches 60 m
     CHECK(b.reply("beastmaster.track") == "Wolf smells nothing you could tame within 60 m.");
@@ -10233,6 +10255,104 @@ TEST_CASE("pack beast (review): a second press while the harness is taken does n
     CHECK_FALSE(b.noted("You have no pack beast"));
 }
 
+// ---- the first pack beast from the Beasts window (1.35) ----
+namespace {
+constexpr uint32_t kLlamaHarness = 9101, kCamelSaddle = 9102;
+// The game knows the harness and the saddle; player `p` carries one `item` (0: neither).
+void carries(BeastRig& b, uint32_t p, uint32_t item) {
+    b.r.fake.item_names[kLlamaHarness] = "Item_Beastmaster_Llama_Harness";
+    b.r.fake.item_names[kCamelSaddle] = "Item_Beastmaster_Camel_Saddle";
+    bag_of(b, p, 5000 + p);
+    in_bag(b, 5000 + p, 0, 0x111, 7);
+    if (item) in_bag(b, 5000 + p, 3, item, 1);
+}
+void answer_take(BeastRig& b, uint32_t taken) {
+    const EmfItemsRequest t = b.r.fake.takes.back();
+    t.cb(kServer, t.entity, t.item, t.count, taken, t.user);
+}
+}  // namespace
+
+TEST_CASE("first pack beast: with a harness in the bag the Beasts window offers Call; it takes the harness and the beast comes") {
+    BeastRig b;
+    three_beasts(b);
+    carries(b, 1, kLlamaHarness);
+    b.spawnable(1);
+    at_stable(b);
+    press(b, kE);
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    CHECK(shows(shown(b), "Pack beast"));
+    CHECK(shows(shown(b), "Your harness makes a pack llama."));
+    REQUIRE(text_at(shown(b), "pack") == "Call");
+    click(b, "pack");
+    REQUIRE(b.r.fake.takes.size() == 1u);
+    CHECK(b.r.fake.takes[0].item == kLlamaHarness);
+    CHECK(b.r.fake.takes[0].entity == 1u);
+    CHECK_FALSE(shows(shown(b), "You look in your bag"));  // the answer is a message; a line here would stay
+    in_bag(b, 5001, 3, 0, 0);
+    answer_take(b, 1);
+    b.seconds(1);
+    CHECK(b.r.fake.spawns.size() == 1u);
+    CHECK(b.noted("You put the harness on a pack llama. Pack llama the pack llama comes."));
+    CHECK(text_at(shown(b), "pack") == "Dismiss");
+}
+
+TEST_CASE("first pack beast: with nothing for one in the bag, or without the wilds pack, the window has no Pack beast part") {
+    BeastRig b;
+    three_beasts(b);
+    carries(b, 1, 0);
+    at_stable(b);
+    press(b, kE);
+    CHECK_FALSE(shows(shown(b), "Pack beast"));
+    CHECK(row_at(shown(b), "pack") == -1);
+    in_bag(b, 5001, 3, kCamelSaddle, 1);  // one crafted meanwhile: the open window follows
+    b.seconds(2);
+    CHECK(shows(shown(b), "Your saddle makes a pack camel."));
+    CHECK(text_at(shown(b), "pack") == "Call");
+
+    BeastRig c;  // the game knows no such item: not asked for each second
+    three_beasts(c);
+    at_stable(c);
+    press(c, kE);
+    c.seconds(50);
+    CHECK_FALSE(shows(shown(c), "Pack beast"));
+    CHECK(c.r.fake.item_lookups["Item_Beastmaster_Llama_Harness"] <= 2);
+}
+
+TEST_CASE("first pack beast: one that cannot come at once is kept, and the message says how to call it") {
+    BeastRig b;
+    carries(b, 1, kCamelSaddle);
+    b.r.fake.attrs[{1u, EMF_ATTR_MANA}] = 1;
+    b.reply("beastmaster.pack");
+    answer_take(b, 0);  // no harness
+    answer_take(b, 1);  // the saddle
+    b.seconds(1);
+    CHECK(b.r.fake.spawns.empty());
+    CHECK(b.noted("You put the saddle on a pack camel. Not enough mana"));
+    CHECK(b.noted("Call it in the Beasts window or with /beastmaster pack."));
+    CHECK(has(b.reply("beastmaster.list"), "Pack camel"));
+}
+
+TEST_CASE("first pack beast net: a joined player's window offers Call for the harness in their own bag, not the host's") {
+    BeastRig b({}, true);
+    carries(b, 1, kCamelSaddle);
+    joined_at_stable(b);
+    REQUIRE(!sent_to(b, 2).empty());
+    CHECK(sent_to(b, 2).back().find("Pack beast") == std::string::npos);
+    carries(b, 2, kLlamaHarness);
+    b.seconds(2);
+    relay_down(b, 2);
+    REQUIRE(!b.r.fake.window_updates.empty());
+    CHECK(shows(b.r.fake.window_updates.back(), "Your harness makes a pack llama."));
+    client_click(b, "pack");
+    relay_up(b, 2, 0xBB);
+    REQUIRE(b.r.fake.takes.size() == 1u);
+    CHECK(b.r.fake.takes[0].entity == 2u);
+    CHECK(b.r.fake.takes[0].item == kLlamaHarness);
+    answer_take(b, 1);
+    CHECK(has(b.reply("beastmaster.list", 2, 0xBB), "Pack llama"));
+    CHECK_FALSE(has(b.reply("beastmaster.list"), "Pack llama"));
+}
+
 // census.lua: a big world (more entities than its SLICE of 3000 a step) is looked at a slice per step; the rig's
 // seconds() is one step each.
 namespace {
@@ -10995,6 +11115,21 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     s = b.look("end");
     CAPTURE(s);
     CHECK(kiln_has(s, "reset_talents=Reset talents~,S=Name,name=Tusk|actions make_active=Make active,"));
+}
+
+TEST_CASE("first pack beast: the window in the game's look has the row and the button too") {
+    LookRig b;
+    three_beasts(b);
+    carries(b, 1, kLlamaHarness);
+    at_stable(b);
+    press(b, kE);
+    std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "-=Pack llama~!Pack beast,beast.Tusk=Tusk"));
+    CHECK(kiln_has(s, "pack=Pack beast: Call,"));
+    b.look("ev click pack");
+    REQUIRE(b.r.fake.takes.size() == 1u);
+    CHECK(b.r.fake.takes[0].item == kLlamaHarness);
 }
 
 TEST_CASE("game look: the journal is a row of the list; its page has a line for each family") {
@@ -12979,6 +13114,90 @@ TEST_CASE("own mode: looking at a beast of yours, the ring wheel's Mode ring is 
     CHECK(b.noted("Wolf fights as the others (defending)."));
 }
 
+TEST_CASE("first wheel: without a beast the ring wheel has only the Tame ring and the stable hint; with the first one the rest, in the same order") {
+    BeastRig b;
+    ring_wheel(b);
+    b.seconds(1);
+    press(b, VK_F3);
+    CHECK(b.reply("beastmaster.tree") == "Tame|Tame (weakened)|Feed (bait)|Inspect|Track|Stable: animal bed");
+    b.reply("beastmaster.give wolf");
+    press(b, VK_F3);
+    CHECK(b.reply("beastmaster.tree") == "Tame|Tame (weakened)|Feed (bait)|Inspect|Track|Attack|Mode (defending)|Passive|Assist|"
+                                         "Defending (now)|Aggressive|Stable: animal bed|Call Wolf");
+}
+
+TEST_CASE("first wheel: with only a pack beast there is what it can do: Call, then Orders without Guard, and Dismiss") {
+    BeastRig b;
+    ring_wheel(b);
+    b.reply("beastmaster.give packllama");
+    b.spawnable(1);
+    press(b, VK_F3);
+    std::string t = b.reply("beastmaster.tree");
+    CAPTURE(t);
+    CHECK(says(t, "Call Pack llama"));
+    CHECK_FALSE(says(t, "Attack"));
+    CHECK_FALSE(says(t, "Mode"));
+    b.reply("beastmaster.pack");
+    b.seconds(1);
+    press(b, VK_F3);
+    t = b.reply("beastmaster.tree");
+    CHECK(says(t, "Orders|Stay|Go there|Follow|Whistle|Dismiss Pack llama"));
+    CHECK_FALSE(says(t, "Attack"));
+}
+
+TEST_CASE("first wheel: the wheel without rings the same; a pack beast that stays gets Follow") {
+    BeastRig b;
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1u);
+    CHECK(b.r.fake.wheels[0].items ==
+          std::vector<std::string>{"Tame (weakened)", "Feed (bait)", "Inspect", "Track", "Stable: animal bed"});
+    b.reply("beastmaster.give packllama");
+    b.spawnable(1);
+    b.reply("beastmaster.pack");
+    b.seconds(1);
+    b.reply("beastmaster.stay");
+    b.r.fake.wheels.clear();
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1u);
+    const auto items = b.r.fake.wheels[0].items;
+    CHECK(index_of(items, "Attack") < 0);
+    CHECK(index_of(items, "Mode") < 0);
+    CHECK(index_of(items, "Guard here") < 0);  // it never guards
+    CHECK(index_of(items, "Follow") >= 0);
+    CHECK(index_of(items, "Dismiss Pack llama") >= 0);
+}
+
+TEST_CASE("first wheel: Track without a beast that can says to tame one first") {
+    BeastRig b;
+    CHECK(says(b.reply("beastmaster.track"), "Tame a beast first: it does the tracking."));
+    b.reply("beastmaster.give wolf");
+    CHECK(says(b.reply("beastmaster.track"), "Call a beast first: it does the tracking."));
+}
+
+TEST_CASE("first wheel net: a joined player without a beast gets the short wheel, with rings and without, whatever the host has") {
+    for (const bool ringed : {true, false}) {
+        CAPTURE(ringed);
+        BeastRig b({}, true);
+        if (ringed) ring_wheel(b);
+        b.r.fake.net_peer_version = 1;
+        b.reply("beastmaster.give wolf");  // the host's
+        press_client(b, VK_F3, /*keep=*/true);
+        relay_up(b, 2, 0xBB);
+        const auto down = sent_to(b, 2);
+        relay_down(b, 2);
+        g_held[VK_F3] = false;
+        REQUIRE(!down.empty());
+        CHECK(says(down.back(), "\"t\":\"wheel\""));
+        CHECK(says(down.back(), "Track"));
+        CHECK(says(down.back(), "Stable: animal bed"));
+        CHECK_FALSE(says(down.back(), "Attack"));
+        CHECK_FALSE(says(down.back(), "Mode"));
+        if (ringed) CHECK(says(b.reply("beastmaster.tree"), "Tame|Tame (weakened)|"));
+        else CHECK(b.r.fake.wheels.size() == 1u);
+        REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    }
+}
+
 TEST_CASE("beastmaster net: a joined player whose wheel has rings gets the ring wheel; a pick in a ring runs on the server, once") {
     BeastRig b({}, true);
     ring_wheel(b);
@@ -13313,6 +13532,16 @@ TEST_CASE("guide: /beastmaster guide names its topics, and tells one; a joined p
     CHECK(says(t, "Open the beast wheel and choose Tame."));
     CHECK_FALSE(says(t, "F3"));
     CHECK(says(b.reply("beastmaster.guide xyz"), "No such topic."));
+}
+
+TEST_CASE("first pack beast: the guide has a topic for pack beasts: what makes one and where to call it") {
+    BeastRig b;
+    CHECK(says(b.reply("beastmaster.guide"), "pack beasts"));
+    const std::string t = b.reply("beastmaster.guide pack");
+    CHECK(says(t, "Harness"));
+    CHECK(says(t, "at the Workbench"));
+    CHECK(says(t, "Call in the Beasts window"));
+    CHECK(says(t, "/beastmaster pack"));
 }
 
 // ---- a server's limits on beasts out (1.34, limits.lua) ----
@@ -15558,6 +15787,40 @@ TEST_CASE("trial: however it ends, its foes leave the world and nothing is won")
     }
 }
 
+TEST_CASE("trial: a beast that fell is out of it, also when the settings let it come back at once") {
+    TrialRig b;
+    b.r.fake.settings["beastmaster.rest_s"] = "0";
+    b.begin();
+    for (uint32_t id : {1234u, 1235u}) {
+        b.r.fake.attrs[{id, EMF_ATTR_HEALTH}] = 0;
+        deliver(b.r.fake, "EntityDiedEvent", died_event(id));
+    }
+    b.play(3);
+    CHECK(b.noted("Trial lost: none of its beasts is left"));
+    CHECK_FALSE(says(b.saved(), "\ntf "));
+}
+
+TEST_CASE("trial: a beast told to Stay is not in it; with no other it says to tell them to follow") {
+    TrialRig b;
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    CHECK(says(b.reply("beastmaster.trial 1"), "trial for Fang:"));
+    b.reply("beastmaster.trial stop");
+    b.reply("beastmaster.stay Fang");
+    b.play(2);
+    CHECK(b.reply("beastmaster.trial 1") == "Your beasts here are told to stay: tell them to follow you first.");
+}
+
+TEST_CASE("go: a loader that cannot look at the ground says so") {
+    TrialRig b;
+    b.edit_main("local function now(world)\n\treturn world:tick() / 60\nend\n",
+                "emf.command(\"test_old\", \"\", function() rawset(emf, \"ground_at\", nil) end)\n");
+    b.play(10);
+    b.reply("beastmaster.test_old");
+    CHECK(b.reply("beastmaster.go") == "Go there needs a newer mod loader.");
+    CHECK(b.host->status(b.id) == "running");
+}
+
 TEST_CASE("trial: when its Training Grounds is taken down it ends") {
     TrialRig b;
     b.play(20);
@@ -16112,7 +16375,8 @@ TEST_CASE("together: with the setting off nobody greets, comes or lies beside an
 }
 
 TEST_CASE("together: one that came to a player in a narrow way goes home at once") {
-    BeastRig b;
+    RollRig b;
+    b.roll(0.99);  // the longest first stroll: they are up when their owner comes
     home_three(b);
     for (int i = 0; i <= 4; ++i) {
         place(b.r.fake, 1, 10, 10, 10 - i);
@@ -16548,4 +16812,45 @@ TEST_CASE("trial: the beasts at home stay out of it, unless one of its animals b
     b.play(2);
     REQUIRE_FALSE(orders_of(b, rex).empty());
     CHECK(orders_of(b, rex)[0].target == foe);
+}
+
+TEST_CASE("orders page: Live here is a list of its own, after the beasts to call") {
+    BeastRig b;
+    in_base(b);
+    place(b.r.fake, 1, 5, 10, 5);
+    open_page(b);
+    const auto texts = shown(b).texts;
+    auto at = [&](const std::string& t) {
+        for (size_t i = 0; i < texts.size(); ++i)
+            if (texts[i].rfind(t, 0) == 0) return i;
+        return texts.size();
+    };
+    CHECK(at("Live here...") < at("Mode ("));
+    CHECK(at("Live here...") > at("Call"));
+    choose(b, "Live here...");
+    choose(b, "Fang lives here");
+    b.seconds(8);  // the game says whether the way there is narrow
+    CHECK(b.noted("Fang lives here now."));
+}
+
+TEST_CASE("orders page: without a beast that fights it has no Attack, Mode, Trial or Live here, in a base at a Training Grounds too") {
+    for (const char* save : {"s 1\n", "b 0x00000000000000aa packllama 0 0 Dolly\ns 1\n"}) {
+        CAPTURE(save);
+        BeastRig b;
+        b.spawnable(3);
+        write(b.data, save);
+        b.r.fake.session = 2;
+        fire_load(1);
+        flame_altar(b, 900, 0, 0);
+        training_grounds(b, 960, 10, 0);
+        b.seconds(33);
+        const bool llama = std::string(save).size() > 5;
+        if (llama) REQUIRE(says(b.reply("beastmaster.pack"), "comes"));
+        b.seconds(1);
+        open_page(b);
+        for (const char* no : {"Attack", "Mode", "Trial", "Live here", "End the trial"}) CHECK_MESSAGE(key_of(shown(b), no) == "<none>", no);
+        CHECK(first_choice(shown(b)) == "Tame (weakened)");
+        choose(b, "Tame");
+        REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    }
 }

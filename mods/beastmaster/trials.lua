@@ -195,17 +195,18 @@ local function here(self, world, player)
 	return (self.env.grounds():nearest(x, y, z, M.START_M, function() return true end))
 end
 
--- The beasts of `account` out near Training Grounds `g`.
+-- The beasts of `account` out near Training Grounds `g` that can go at the animals, and how many more keep a spot (Stay
+-- or Guard).
 local function fighters(self, world, account, g)
-	local out = {}
+	local out, posted = {}, 0
 	for id, e in pairs(self.env.ids()) do
 		local x, _, z = world:position(id)
 		if e.account == account and e.beast and e.beast.rest == 0 and not species.is_carrier(e.beast.species)
 			and x and dist(x, z, g.x, g.z) <= M.WITH_M then
-			out[#out + 1] = e.beast
+			if self.env.posted(e.beast) then posted = posted + 1 else out[#out + 1] = e.beast end
 		end
 	end
-	return out
+	return out, posted
 end
 
 -- For the wheel at a Training Grounds: "end" in a trial, else the levels {i, name} open to them; nil: nothing to choose.
@@ -213,7 +214,9 @@ function T:choices(world, player, account)
 	if not account or self.env.setting("trials") == false then return nil end
 	if self:of(account) then return "end" end
 	local key = here(self, world, player)
-	if not key or self.running[key] or #fighters(self, world, account, self.env.grounds():at(key)) == 0 then return nil end
+	if not key or self.running[key] then return nil end
+	local list, posted = fighters(self, world, account, self.env.grounds():at(key))
+	if #list + posted == 0 then return nil end
 	local out = {}
 	for i, l in ipairs(M.LEVELS) do
 		if open(self, account, i) then out[#out + 1] = { i = i, name = l.name } end
@@ -263,7 +266,8 @@ function T:start(world, player, account, word)
 	if self.running[key] then return "Another player's trial is under way at this Training Grounds." end
 	if self.env.level(world, player) <= 0 then return "Your level is not known yet: try again in a moment." end
 	local g = self.env.grounds():at(key)
-	local list = fighters(self, world, account, g)
+	local list, posted = fighters(self, world, account, g)
+	if #list == 0 and posted > 0 then return "Your beasts here are told to stay: tell them to follow you first." end
 	if #list == 0 then return "Call your beasts first: a trial is for the ones that are out beside you." end
 	if not emf.ground_at then return "Trials need a newer mod loader." end
 	local t = { key = key, g = { x = g.x, y = g.y, z = g.z }, account = account, player = player, i = i, level = M.LEVELS[i],
@@ -448,8 +452,10 @@ function T:on_hit(world, source, target)
 	f.order = nil
 end
 
-function T:on_died(id)
+-- `fell`: the beast that died, if it was one. It is out of its trial, also when it needs no rest and comes back at once.
+function T:on_died(id, fell)
 	if self.foes[id] then self.foes[id].dead = true end
+	for _, t in pairs(fell and self.running or {}) do t.down[fell] = true end
 end
 
 -- ---- the end ----

@@ -25,7 +25,7 @@ local LOOK_M = 40  -- m: what counts as looked at (as far as Attack and the orde
 
 -- An action's place in the list, and whether its ring is shown in the list itself.
 local SECTIONS = {
-	{ "attack" }, { "come_back" }, { "ride" }, { "order", "go", "whistle", flat = true }, { "trial" }, { "call" }, { "dismiss" },
+	{ "attack" }, { "come_back" }, { "ride" }, { "order", "go", "whistle", flat = true }, { "trial" }, { "call" }, { "dismiss" }, { "live" },
 	{ "tame", "feed", "inspect", "track", flat = true }, { "mode", "beast_mode" }, { "stable_hint" },
 }
 local SECTION, FLAT = {}, {}

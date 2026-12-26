@@ -125,7 +125,8 @@ function N:step(t)
 		n.till = n.till or t + n.lasts  -- its time starts at the first step that shows it
 		if t >= n.till then table.remove(self.list, i) end
 	end
-	if #self.line > 0 and not busy(self) then show(self, table.remove(self.line, 1)) end
+	-- (news that would push out other news stays in the line: the two would take turns for ever)
+	if #self.line > 0 and #self.list < M.MOST and not busy(self) then show(self, table.remove(self.line, 1)) end
 	draw(self)
 end
 

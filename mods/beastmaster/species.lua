@@ -242,4 +242,12 @@ function M.is_carrier(id)
 	return s ~= nil and s.carrier == true
 end
 
+-- Whether one of `list` (a player's beasts) is no pack beast (`out`: of those that are out).
+function M.fighter_in(list, out)
+	for _, b in ipairs(list) do
+		if (b.out or not out) and not M.is_carrier(b.species) then return true end
+	end
+	return false
+end
+
 return M

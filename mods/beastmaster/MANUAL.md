@@ -3,7 +3,7 @@
 Everything Beastmaster does, to look things up in. New here? Read [README.md](README.md) first: it takes five minutes.
 How to add beasts of your own, and what happens inside, is in [MODDING.md](MODDING.md).
 
-The numbers are the defaults of version 1.34.0. Many of them are settings: see [Settings](#settings). "The wheel" is the
+The numbers are the defaults of version 1.35.0. Many of them are settings: see [Settings](#settings). "The wheel" is the
 beast wheel (hold **F3**). A word like `/beastmaster call` is typed in the chat, and works for every player.
 
 ## Contents
@@ -402,17 +402,18 @@ The settings **Beasts can be happy (treats)** and **Beasts can wear armour** tur
 ## The wheel
 
 Hold **F3**. Kiln 1.0 has a wheel with rings: point at an entry to open its ring, then click the choice or let go of F3 on
-it. Tame, Attack and Mode are always there, the others only when they can be used.
+it. Tame is always there, the others only when they can be used: until you have a beast of your own you see just Tame and,
+while your world uses no stable, what to build.
 
 | Entry | What is in it |
 |---|---|
 | **Tame** | Tame, Feed, Inspect, Track |
-| **Attack** | |
-| **Mode** | Passive, Assist, Defending, Aggressive; the one in use says "now" |
+| **Attack** | with a beast of your own that fights (a pack beast does not) |
+| **Mode** | the same; Passive, Assist, Defending, Aggressive; the one in use says "now" |
 | **Stable: Workbench** or **Stable: animal bed** | while your world uses no stable: says what to build, or to press E at the bed you have |
 | **Come back** | while your beasts stepped aside by command |
 | **Ride** or **Get off** | with a beast out that can carry you, or a shared one beside you |
-| **Orders** | Stay, Guard here, Go there, Follow, Whistle |
+| **Orders** | Stay, Guard here (not for a pack beast alone), Go there, Follow, Whistle |
 | **Call** | every beast you can call, and All |
 | **Live here** | in your base: every beast at home; the one you pick lives where you stand |
 | **Dismiss** | every beast that is out, and All |
@@ -460,7 +461,8 @@ within 4 m and press E. E or Esc closes the window. Every player with Beastmaste
 the stable's chat commands instead.
 
 - **Stable:** your active slots (a beast and its loyalty, an empty slot, or the level that opens a locked one), your pack
-  beast, and the beasts in the stable. Click a beast to select it.
+  beast (or, with a harness or saddle in your bag, **Call** for your first one), and the beasts in the stable. Click a beast
+  to select it.
 - **The beast's card:** the beast, slowly turning; its kind, level, loyalty and the kills to the next; what everything
   together makes of its health, damage and speed; what it draws in a fight; where it is; ability,
   [pack tactics](#pack-tactics), nature, quirks, origin, parents, mood and armour; and its talents with a **+** each.
@@ -517,7 +519,7 @@ the command.
 
 ## Track
 
-Choose **Track** on the wheel or type `/beastmaster track [kind]`. The beast nearest you smells out a wild animal you could
+Choose **Track** on the wheel or type `/beastmaster track [kind]`, with a beast of yours out. The beast nearest you smells out a wild animal you could
 tame and turns to it. The animal gets a marker, on the map too, until you are within 10 m of it, or for 3 minutes.
 
 It picks the rarest there: legends first, then a coat or a rare snake, then the packs' animals, then the game's. With a kind
@@ -692,8 +694,8 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
 | 3. Champion | 3 | 2, 2, then 1 and a huge leader; tougher still | 5 min | 9 loyalty points |
 
 - Winning one opens the next. A wave has at most 8 animals, besides the leader. Between two waves your beasts have 10 seconds to heal.
-- Your beasts fight by themselves, whatever their mode; those on Stay or Guard keep their spots. You and your friends may
-  help. Beasts at home stay out of it, unless one of the animals bites them.
+- Your beasts fight by themselves, whatever their mode. Those on Stay or Guard when it begins keep their spots and are not
+  part of it. You and your friends may help. Beasts at home stay out of it, unless one of the animals bites them.
 - **Won:** every wave is beaten. Each beast that began it, bit something and still stands earns its points, once in 24 game
   hours. Your best time is kept: `/beastmaster trial` shows it. Winning all three is a [milestone](#journal-and-milestones).
 - **Lost:** all the beasts that began it have fallen or gone home, you fall, you stay more than 40 m away, or the time is up.
@@ -767,8 +769,10 @@ every player who joins too.
 A llama, a camel or a mule that carries your things. It follows you like your beasts but never fights, and monsters are never
 drawn to it. It has a slot of its own and does not count in your collection or your stable. You can have one.
 
-**Getting one:** craft one of these at the Workbench (with the wilds pack), then type `/beastmaster pack`. It takes the item
-from your bag and gives you the beast. With several it takes the first in this list.
+**Getting one:** craft one of these at the Workbench (with the wilds pack). With it in your bag, the Beasts window shows a
+**Pack beast** part: choose **Call** there, or type `/beastmaster pack`. That takes the item from your bag, and your pack beast
+comes. The call costs mana like any other; when the beast cannot come just then, it is yours and waits at home. With several
+items the first in this list is taken.
 
 | Item | Made from |
 |---|---|
@@ -951,7 +955,7 @@ means within 10 m of one.
 | `/beastmaster follow [name or number]` | it follows you again |
 | `/beastmaster aside` | your beasts leave for now, or come back |
 | `/beastmaster ride [name or number]` | ride a beast that is out, within 6 m; again: get off |
-| `/beastmaster pack` | call your pack beast, or dismiss it; with none, a harness or saddle from your bag makes one |
+| `/beastmaster pack` | call your pack beast, or dismiss it; with none, a harness or saddle from your bag makes one, and it comes |
 | `/beastmaster share <name or number> [on or off]` | other players may ride that beast and tell it to stay or follow; `off`: only you |
 | `/beastmaster gift <name or number>` | offer a beast to the player beside you (within 8 m) |
 | `/beastmaster accept` | take the beast a player beside you offers, within a minute |
