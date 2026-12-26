@@ -1,7 +1,8 @@
 {
  "id": "emf_beastmaster_bear",
  "title": "Beastmaster: the bear",
- "version": "3.0.1",
+ "version": "3.1.0",
+ "binary": true,
  "out": "../../../analysis/models/mods/emf_beastmaster_bear",
  "description": "The bear for the Beastmaster mod: a big brown bear in the game's style, heavy and tough. It stands on the game sabretooth's skeleton and moves with its clips: two swipes and a roar. Wild bears appear now and then when Beastmaster is installed; tame one and call it.",
  "authors": [
@@ -12,12 +13,13 @@
   "The hanging front toes of the sabretooth's rest pose are flattened into a sole under each front paw (what lies under the ground when the animal stands), and the weights between pelvis and chest and between neck and head are smoothed.",
   "Template and model GUIDs are those of packs 1 and 2 (players' tamed bears); the template is a copy of Enemy_Wildbeast_Sabertooth at 1.4 times its size. The same fitted model is the wilds pack's brown bear at 1.0.",
   "Retired with pack 2 (never reuse): skeleton b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f04 and graph b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f05, the WildMesh bear's own skeleton and its copy of the wolf's graph.",
-  "Size: the built mod is about 10 MB of Lua (the model and its 1024 albedo), with no clip data."
+  "Size: the built mod is about 10 MB as Lua text (the model and its 1024 albedo), with no clip data; from 3.1.0 its textures and mesh are binary files.",
+  "3.1.0: the front paws lie flat when it stands (the toes hung through the ground), and a stray claw face under the left one is gone; the same vertices, faces and weights (analysis/models/flat_paws; the earlier model stays in bear3)."
  ],
  "creatures": [
   {
    "name": "beastmaster_bear",
-   "glb": "../../../analysis/models/bear3/bear.glb",
+   "glb": "../../../analysis/models/flat_paws/bear.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",

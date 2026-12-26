@@ -17,6 +17,21 @@ class Textures(unittest.TestCase):
             self.assertTrue(textures, name)
             self.assertEqual([n for n, t in textures.items() if t.get("blocks") is not True], [], name)
 
+    def test_the_beastmaster_packs_are_binary(self):
+        for name in ("beastmaster_armour", "beastmaster_bear", "beastmaster_beasts", "beastmaster_wilds"):
+            pack = json.loads((PACKS / f"{name}.json").read_text(encoding="utf-8"))
+            self.assertIs(pack.get("binary"), True, name)
+
+    def test_the_grown_bears_and_cats_have_the_flat_paws(self):
+        used = []
+        for name in ("beastmaster_bear", "beastmaster_wilds"):
+            for c in json.loads((PACKS / f"{name}.json").read_text(encoding="utf-8"))["creatures"]:
+                body = Path(c["glb"]).name
+                if body in ("bear.glb", "panther.glb", "lynx.glb", "lion.glb", "lioness.glb"):
+                    self.assertEqual(Path(c["glb"]).parent.name, "flat_paws", c["name"])
+                    used.append(c["name"])
+        self.assertEqual(len(used), 25)
+
 
 if __name__ == "__main__":
     unittest.main()

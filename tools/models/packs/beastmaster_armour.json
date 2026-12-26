@@ -4,11 +4,11 @@
  "version": "1.0.0",
  "binary": true,
  "out": "../../../analysis/models/mods/emf_beastmaster_armour",
- "description": "Hide armour you can see on the wolves and bears of the Beastmaster mod's wilds pack. Without this pack the armour works, but it is not shown.",
+ "description": "Hide armour you can see on the wolves and bears of the Beastmaster mod's wilds pack and on the bear of its bear pack. Without this pack the armour works, but it is not shown.",
  "authors": [
   "EMF contributors"
  ],
- "notes": "Each creature is one of the wilds pack's (same name without wilds_ and with _hide) with armour on: the plain body with the armour as a second material (more_textures), on the same skeleton, clips, graph and scale. The coats of a body share its mesh and its armour texture. A pack of its own, so that an armour set is a small download and the wilds pack stays as it is. Template and model GUIDs are fixed: mods/beastmaster/species_wilds.lua names them (armoured).",
+ "notes": "Each creature is one of the wilds pack's (same name without wilds_ and with _hide) with armour on: the plain body with the armour as a second material (more_textures), on the same skeleton, clips, graph and scale. beastmaster_bear_hide is the bear pack's bear (1.4 times the size), in the brown bear's coat. The coats of a body share its mesh and its armour texture. A pack of its own, so that an armour set is a small download and the wilds pack stays as it is. Template and model GUIDs are fixed: mods/beastmaster/species_wilds.lua and species.lua name them (armoured).",
  "creatures": [
   {
    "name": "wolf_white_hide",
@@ -300,6 +300,32 @@
      "type": "ScaleComponent",
      "value": {
       "uniformScale": 1.1
+     }
+    }
+   ]
+  },
+  {
+   "name": "beastmaster_bear_hide",
+   "glb": "../../../analysis/models/armour/bear_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Beastmaster_Bear_Hide",
+   "model_guid": "5a3b522a-1250-5613-8fc6-4e93cb19950b",
+   "template_guid": "8c0222f7-9327-516d-a433-f575ae42164d",
+   "texture_of": "bear_hide",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_hide"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.4
      }
     }
    ]

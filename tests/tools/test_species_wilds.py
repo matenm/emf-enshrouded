@@ -88,23 +88,28 @@ class SpeciesWildsTests(unittest.TestCase):
         for _, sid, creature, tier, template in (line for line in self.lines if line[0] == "armoured"):
             with self.subTest(beast=sid, tier=tier):
                 self.assertNotIn(template, listed)  # each coat has a body of its own
-                listed[template] = f"{creature.removeprefix('wilds_')}_{tiers[int(tier)]}"
+                name = "beastmaster_bear" if sid == "bear" else creature.removeprefix("wilds_")
+                listed[template] = f"{name}_{tiers[int(tier)]}"
         self.assertEqual(listed, {t: name for name, (t, _) in pack_creatures("beastmaster_armour").items()})
 
     def test_an_armoured_body_is_its_plain_creature_with_armour_on(self):
         def read(name):
             path = REPO / "tools" / "models" / "packs" / f"{name}.json"
             return json.loads(path.read_text(encoding="utf-8"))["creatures"]
-        plain = {c["name"]: c for c in read("beastmaster_wilds")}
+        plain = {c["name"]: c for c in read("beastmaster_wilds") + read("beastmaster_bear")}
+        bodies = {c["name"]: c for c in read("beastmaster_armour")}
         guids = [c[k] for c in plain.values() for k in ("template_guid", "model_guid")]
-        for c in read("beastmaster_armour"):
+        for c in bodies.values():
             with self.subTest(name=c["name"]):
-                p = plain["wilds_" + c["name"].rsplit("_", 1)[0]]
+                name = c["name"].rsplit("_", 1)[0]
+                p = plain[name if name == "beastmaster_bear" else "wilds_" + name]
                 for k in ("source_model_guid", "source_model_json", "source_template", "hierarchy", "template_add"):
                     self.assertEqual(c[k], p[k])  # the same skeleton, clips, graph and scale
-                for k in ("albedo_dir", "slot"):
-                    self.assertEqual(c["texture"][k], p["texture"][k])  # the same coat
-                self.assertNotIn(c["texture"]["slot"], [t["slot"] for t in c["more_textures"]])
+                coat = (bodies[c["texture_of"]] if "texture_of" in c else c)["texture"]
+                self.assertEqual(coat["slot"], p["texture"]["slot"])
+                if "texture" in c:
+                    self.assertEqual(coat["albedo_dir"], p["texture"]["albedo_dir"])  # the same coat
+                self.assertNotIn(coat["slot"], [t["slot"] for t in c["more_textures"]])
                 guids += [c["template_guid"], c["model_guid"]]
         self.assertEqual(len(guids), len(set(guids)))
 

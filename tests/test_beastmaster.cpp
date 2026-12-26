@@ -11814,7 +11814,7 @@ TEST_CASE("armour look: a beast in hide armour comes in its armoured body; bare,
     comes_as("0 1 1.0000", kWhiteWolf, off);
 }
 
-TEST_CASE("armour look: every wolf and bear of the wilds pack has a body in hide in its own coat, and is plain without that pack") {
+TEST_CASE("armour look: every coloured wolf and every bear has a body in hide in its own coat, and is plain without that pack") {
     struct Kind {
         const char *id, *plain, *hide;
     };
@@ -11834,7 +11834,9 @@ TEST_CASE("armour look: every wolf and bear of the wilds pack has a body in hide
              {"cinnamon_bear", "ffa09987-f202-43c0-915c-cbcee5fe02c8",
               "80d3caad-6cc0-556d-b6d6-bf03c69f85ef"},
              {"honey_bear", "7773ad89-5e94-4f3e-ad0e-5aa124c91a1a",
-              "addea06b-6401-57b6-ae04-edeb336cce8b"}}) {
+              "addea06b-6401-57b6-ae04-edeb336cce8b"},
+             {"bear", "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02",
+              "8c0222f7-9327-516d-a433-f575ae42164d"}}) {
         CAPTURE(k.id);
         for (const bool pack : {true, false}) {
             ArmourLook b;

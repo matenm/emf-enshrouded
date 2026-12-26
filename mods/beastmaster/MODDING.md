@@ -177,8 +177,8 @@ How its animals come into the world (`replace.lua`, the pools in `species_wilds.
 
 ### The armour pack (`emf_beastmaster_armour`)
 
-Nine creatures: the wilds pack's four coloured wolves and five bears in hide armour, each the same body in the same coat, on
-the same skeleton, graph and scale, with the armour as a second material. `armoured` in `species_wilds.lua` names their
+Ten creatures: the wilds pack's four coloured wolves and five bears, and the bear pack's bear, in hide armour, each the same body in the same coat, on
+the same skeleton, graph and scale, with the armour as a second material. `armoured` in `species_wilds.lua` and `species.lua` names their
 templates. It is a pack of its own so that an armour set is a small download. Beastmaster runs without it: the beast comes in
 its plain body, with one line in the log for each kind. A Beastmaster older than 1.36.0 does not use it.
 
