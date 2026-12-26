@@ -45,7 +45,8 @@ takes one bait from your bag:
 | Golden king snake | turkey bait | the Farmer |
 | Albino snake | yak bait | the Farmer |
 
-A **legend** can only be won over with food, and takes twice as much (see [Beasts in the wild](#beasts-in-the-wild)).
+A **legend** can only be won over with food. It takes twice as much, and you have twice as long (see
+[Beasts in the wild](#beasts-in-the-wild)).
 
 **Your first beast.** Until you have had a beast of your own (a pack beast does not count), the mod helps you:
 
@@ -54,7 +55,8 @@ A **legend** can only be won over with food, and takes twice as much (see [Beast
   fight you. Then it can fall like any other.
 - After that no other beast is held for you for a minute, so you can beat its pack off.
 - You have three times as long to feed a beast (30 seconds).
-- It never helps with a boss, a legend or a rat. Another player's hit on the beast ends the help for that beast.
+- It never keeps a boss, a legend or a rat from falling. A hit on the beast by another creature, or by a player who has had a
+  beast already, ends the help for that beast.
 
 The setting **Help with a player's first beast** turns this off for the world.
 
@@ -166,7 +168,7 @@ the order is for every beast that is out.
   the spot, whatever your mode. It drops one that leads it more than twice that far away.
 - **Go there** (`/beastmaster go`): your beasts walk to the ground you look at, up to 30 m away, and guard that spot. On
   the wheel only when it has rings.
-- **Follow:** it comes along again. Calling or dismissing it ends its order too.
+- **Follow:** it comes along again. Dismissing it or riding it ends its order too.
 
 A beast on Stay or Guard keeps its active slot, and Attack and the aggressive mode leave it on its spot. It goes home by
 itself when you are more than 100 m from the spot. It is back beside you, following, after it fell or after you left the
@@ -266,8 +268,8 @@ so on, 450 in all to loyalty 10. The setting **Loyalty grows** changes the pace.
 - From loyalty 2 it uses its [ability](#abilities), from loyalty 3 the big beasts carry you, from loyalty 5 it can have
   young ones.
 
-A beast also earns loyalty at the [Training Grounds](#the-training-grounds), and once a game day when you pet it at a
-[Large Stable](#the-large-stable).
+A beast also earns loyalty at the [Training Grounds](#the-training-grounds), from a won [trial](#trials), and once a game day
+when you pet it at a [Large Stable](#the-large-stable).
 
 ## Talents
 
@@ -315,7 +317,7 @@ About four in ten also have a **quirk**, a few of them two:
 |---|---|
 | Brave / Timid | draws 10 % more / fewer of the monsters in a fight |
 | Night-eyed | +10 % damage at night (18:00 to 06:00 by the game's clock) |
-| Hunter | +10 % damage while it goes for a wild animal |
+| Hunter | +10 % damage while it goes for a wild animal of a kind that can be tamed |
 | Quick learner / Lazy | loyalty grows about 15 % faster / it trains 15 % slower at a Training Grounds |
 | Hardy / Glutton | rests 25 % shorter / longer after it falls |
 
@@ -411,8 +413,9 @@ while your world uses no stable, what to build.
 | **Come back** | while your beasts stepped aside by command |
 | **Ride** or **Get off** | with a beast out that can carry you, or a shared one beside you |
 | **Orders** | Stay, Guard here (not for a pack beast alone), Go there, Follow, Whistle |
+| **Trial** or **End the trial** | at a Training Grounds with your beasts out: the [trials](#trials) open to you; while one runs, its end |
 | **Call** | every beast you can call, and All |
-| **Live here** | in your base: every beast at home; the one you pick lives where you stand |
+| **Live here** | in your base: up to 12 beasts at home; the one you pick lives where you stand. Not there when seven entries stand before it: type `/beastmaster live <beast>` |
 | **Dismiss** | every beast that is out, and All |
 
 With one beast to call or to dismiss there is no ring, only "Call Wolf". A beast that rests shows its time left.
@@ -556,7 +559,7 @@ a little easier; none makes a beast stronger. The last one you reached in this l
 | Trial Champion | win all three [trials](#trials) | a treat's happy time is 10 min longer |
 | Beastmaster | have had every kind | 1 more place in your stable |
 
-- All ten together: 4 more places, a happy time of 70 minutes, and one game day of rest from pairing in place of three.
+- All ten together: 4 more places, a happy time of 70 minutes, and two game days of rest from pairing in place of three.
 - The goals from 15 kinds on, the alpha and the legend need the wilds pack.
 - A beast another player gave you counts for the kinds, not for Alpha Tamer, Breeder or Sworn Friend.
 - After an update from an older version you get what your save still proves, some seconds after you come into the world. A
@@ -628,7 +631,7 @@ drops at your feet. A note tells you when something waits. A find is two of a th
 |---|---|---|
 | hunt | meat, fur or bones | meat eaters |
 | forage | berries, honey or mushrooms | berry eaters (bears, rats) |
-| gather | twigs, resin or wood | the others |
+| gather | twigs, resin or wood | the others, the rare snakes too |
 
 Choose what a beast brings with the button on its card or `/beastmaster job <beast> hunt`. Away from what its kind is best at
 it brings one less a find. The setting **Beasts at home find things for you** turns finds off.
@@ -648,7 +651,8 @@ they always go inside.
 - It strolls round the place, rests there, can be petted, and defends the base there as in the stable. It keeps its place when
   the world is loaded again.
 - `/beastmaster live <beast> stable`, or **Back to the stable** on its card, ends it. `/beastmaster live` alone lists the places.
-- When the flame altar is taken down and no other is within 80 m, the beast goes back to the stable a minute and a half later.
+- When the flame altar is taken down and no other is within 80 m, the beast goes back to the stable once a player was
+  near for a minute and a half.
 - Finds still wait at a Large Stable. A pack beast cannot have a place, and a beast you give away leaves its place.
 
 **They keep each other company, and you.**
@@ -716,7 +720,8 @@ Or type `/beastmaster pair Rex with Luna` within 50 m of the Den.
 - **When:** the young one is born after a game day (24 game hours) with you in the world, wherever you are. The pair stays
   at the Den until then and cannot be called. **End pair** (click twice) ends it, and the treats are gone.
 - **Room:** a Den holds one pair and two young ones, all players together.
-- **It needs a place** in your stable like any other beast. With none free it waits.
+- **It needs a place** in your stable like any other beast. With none free you cannot pair; if the stable fills up later, the
+  young one waits.
 - **After it** the parents rest from pairing for three game days, less with milestones.
 
 **What a young one gets:**
@@ -1076,7 +1081,7 @@ keys, they are the world's: on a server, the server's.
 | Active slot 4 at level (0: never) (`slot4_level`) | 30 | 0 to 50 |  |
 | Beasts at home live in a Large Stable (the beasts pack's) (`home_beasts`) | on | on, off | off: the Large Stable stays empty, like the Stable |
 | Beasts at home find things for you (`home_finds`) | on | on, off | needs a Large Stable |
-| Beasts at home defend the Large Stable (`home_guards`) | on | on, off | off: they go inside when a monster comes |
+| Beasts at home defend the Large Stable (`home_guards`) | on | on, off | off: they go inside when one of them, or you near it, is hit |
 | Beasts at home greet you and keep each other company (`home_scenes`) | on | on, off | off: they only stroll and rest |
 
 ### Beast care
