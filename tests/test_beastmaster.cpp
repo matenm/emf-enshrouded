@@ -1588,6 +1588,44 @@ TEST_CASE("stable: a built prop with the stable's model in a base is a stable; a
     CHECK(b.reply("beastmaster.stable list").find("2. Large animal bed at -6, 10, 0") != std::string::npos);
 }
 
+TEST_CASE("stable: in a big world every search finds the old stables, the new ones and which are gone") {
+    BeastRig b;
+    with_offers(b.r.api);
+    for (uint32_t i = 0; i < 9000; ++i) b.r.fake.entities.push_back(100000 + i);
+    flame_altar(b, 900, 0, 0);
+    stable_prop(b, 950, 5, 10, 0);
+    stable_prop(b, 951, 0, 10, 2, nullptr);
+    CHECK(b.reply("beastmaster.stable mark").rfind("Marked", 0) == 0);  // 951: known by its place alone
+    auto list = [&] { return b.reply("beastmaster.stable list"); };
+    auto prompted = [&](uint32_t id) {
+        return std::any_of(b.r.fake.offers.begin(), b.r.fake.offers.end(), [&](const auto& o) { return o.entity == id; });
+    };
+    b.steps(35 * 60);
+    CHECK(says(list(), "Animal bed at 5, 10, 0"));
+    for (int round = 0; round < 5; ++round) {
+        CAPTURE(round);
+        b.r.fake.offers.clear();
+        b.steps(34 * 60);
+        CHECK(says(list(), "Animal bed at 5, 10, 0"));
+        CHECK(says(list(), "marked prop at 0, 10, 2"));
+        CHECK(prompted(950));
+        CHECK(prompted(951));
+    }
+    stable_prop(b, 953, -6, 10, 0, kLargeStableModel);
+    flame_altar(b, 901, 300, 0);
+    stable_prop(b, 954, 305, 10, 0);
+    remove_entity(b.r.fake, 950);
+    b.steps(34 * 60);
+    CHECK(says(list(), "Large animal bed at -6, 10, 0"));
+    CHECK(says(list(), "Animal bed at 305, 10, 0"));
+    CHECK_FALSE(says(list(), "at 5, 10, 0"));
+    b.steps(34 * 60);
+    CHECK(says(list(), "Animal bed at 305, 10, 0"));
+    remove_entity(b.r.fake, 901);  // its base is gone
+    b.steps(34 * 60);
+    CHECK_FALSE(says(list(), "at 305, 10, 0"));
+}
+
 TEST_CASE("stable: on the host, a stable whose model only the client world has is found") {
     BeastRig b;
     flame_altar(b, 900, 0, 0);
@@ -6096,6 +6134,25 @@ TEST_CASE("idle: watching: a beast turns to a villager within 15 m and stays put
     CHECK(asleep(b, 1235));
 }
 
+TEST_CASE("idle: in a big world the fires of earlier searches are still known, and a new one is found") {
+    RollRig b({{"call_cooldown_s", "0"}});
+    for (uint32_t i = 0; i < 9000; ++i) b.r.fake.entities.push_back(100000 + i);
+    b.roll(0.6);  // by the fire
+    b.reply("beastmaster.give boar");
+    fire_at(b, 900, 4, 4);
+    roaming(b, "Boar", 1234, 0, 4);
+    b.steps(200 * 60);  // six searches
+    CHECK(says(b.reply("beastmaster.idle"), "Boar sits by the fire"));
+    remove_entity(b.r.fake, 900);
+    fire_at(b, 901, 0, 8);
+    b.r.fake.teleports.clear();
+    b.steps(100 * 60);
+    CHECK(says(b.reply("beastmaster.idle"), "Boar sits by the fire"));
+    const auto turns = turns_of(b, 1234);
+    REQUIRE_FALSE(turns.empty());
+    CHECK(std::abs(turns.back().yaw_deg) < 1);  // +z: the new one
+}
+
 TEST_CASE("idle: a fire or a villager farther than 15 m from the beast is not looked at") {
     RollRig b;
     b.roll(0.0);  // the first scene it can have
@@ -10422,6 +10479,19 @@ TEST_CASE("census: a clock that jumps far ahead does not make a search near a pl
     const auto t0 = std::chrono::steady_clock::now();
     CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
     CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(250));  // longer: the Lua host pauses the mod
+}
+
+TEST_CASE("census: in a big world an id the game gives out again is soon known for what it is now") {
+    for (uint32_t id = 100005; id < 100009; ++id) {  // each of the four parts a pass asks anew about
+        CAPTURE(id);
+        BeastRig b;
+        crowd(b, 4000);
+        b.look(1, 0, 10.5, 0, 0);
+        b.seconds(30);
+        b.beast(id, kWolfGraph, 0, 5, kWildBeast, 20, 100);  // a prop's id until now, and never out of the list
+        b.steps(6 * 60);
+        CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    }
 }
 
 TEST_CASE("census: in a small world a creature counts at once, as before") {
