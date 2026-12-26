@@ -3,9 +3,11 @@
 -- known: one found again within SAME_M of a known one is that one (places come rounded differently from a joined
 -- player's report). One that a player within SEE_M has not seen for GONE_S was taken down; only a player counts whose game tells which
 -- buildings it shows (the host's, or one with Beastmaster), and only after its first SETTLE_S (it still streams in),
--- counted anew when it fast travels.
+-- counted anew when it fast travels. And only
+-- after a look at the whole world that did not find it either (stable.lua: S:sure).
 -- Kept as lines "<letter> <x> <y> <z> <qx> <qy> <qz> <qw>" (or "-" for no turn).
--- M.new(letter, env) where env has: found() (the ones found now, {x, y, z, q}), present() (account -> player entity).
+-- M.new(letter, env) where env has: found() (the ones found now, {x, y, z, q}), present() (account -> player entity),
+-- sure(since) (optional): whether the world was searched for them from end to end since then.
 local wire = require("wire")
 
 local M = {}
@@ -142,7 +144,7 @@ function K:refresh(world, now, gone)
 				self.missing[k] = nil
 			elseif not self.missing[k] then
 				self.missing[k] = now
-			elseif now - self.missing[k] >= GONE_S then
+			elseif now - self.missing[k] >= GONE_S and (not self.env.sure or self.env.sure(self.missing[k])) then
 				self.by_key[k], self.missing[k] = nil, nil
 				gone(k)
 				changed = true

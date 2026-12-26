@@ -227,7 +227,7 @@ M.hours_text = hours_text
 
 function M.new(env)
 	local s = setmetatable({ env = env, clock = clock_mod.new(),
-		known = known_mod.new("d", { found = env.dens, present = env.present }) }, B)
+		known = known_mod.new("d", { found = env.dens, present = env.present, sure = env.sure }) }, B)
 	s:reset()
 	return s
 end

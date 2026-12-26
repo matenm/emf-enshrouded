@@ -234,9 +234,9 @@ struct ModRig {
             host->tick(kServer);
         }
     }
-    void steps(int n) {  // server steps, 60 a second
+    void steps(int n, int ticks = 1) {  // server steps, 60 a second (6 ticks each: a server at 10 steps a second)
         for (int i = 0; i < n; ++i) {
-            r.fake.tick += 1;
+            r.fake.tick += ticks;
             host->tick(kServer);
         }
     }

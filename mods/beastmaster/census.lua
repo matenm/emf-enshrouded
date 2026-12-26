@@ -4,13 +4,16 @@
 -- adds up: the Lua host pauses a mod whose call runs longer than 250 ms (seen in a player's world on Kiln, 1.22). Before
 -- 1.23 Beastmaster looked at every entity of the world for the players once a second and at each hit on a beast, and
 -- for monsters, sleeping beasts and targets in several other places, now and then in the same step.
---   A pass goes over every id once, spread over SPREAD_S (at most SLICE ids and SLICE calls a step), and begins at most
--- once every EVERY_S seconds. A world of at most SMALL entities is looked at whole whenever it is asked (under a
--- millisecond there, and what is new counts at once, as before).
+--   A pass goes over every id once, spread over SPREAD_S (at most SLICE ids and SLICE calls a step of 1/60 s; more in a
+-- slower one), and begins at most once every EVERY_S seconds. A world of at most SMALL entities is looked at whole
+-- whenever it is asked (under a millisecond there, and what is new counts at once, as before).
 --   Since 1.35.0 a pass asks the game only about the ids it does not know: nearly all of a world is props, which never
--- become creatures. What an id was is kept (`kinds`, in GROUPS parts), and holds while every pass finds the id listed;
--- each pass asks anew about one part, so an id the game gave out again between two passes is known for what it is
--- GROUPS passes later at most. An id is a prop once two passes in a row saw it as one.
+-- become creatures. The game lists its entities by their place in its table, so two lists a second apart are the same but
+-- for what came and went: a pass goes along the list of the one before, and an id that stands where it stood then is what
+-- it was (only the ones that are no props are written down: `special`). An id not found there is asked about; when the
+-- order is new altogether that is all of them, as before 1.35.0. Each pass asks anew about one id in GROUPS, so an id the
+-- game gave out again between two passes is known for what it is GROUPS passes later at most. An id is a prop once two
+-- passes in a row saw it as one.
 --   Since 1.34.0 it is the one place that copies the world's list of ids (a copy of 100 000 ids is work by itself), and
 -- a creature is filed under the square of the map it stood on, so that who looks for one near a place reads the few
 -- near it instead of all of them.
@@ -23,21 +26,24 @@
 -- measures); creatures_by(world, points, range): near any of `points` ({x, z} each), each creature once.
 --   ids(world, since) is a list of every entity copied at time `since` or later (a search of its own, a slice a step:
 -- stable.lua, idle.lua), creatures_since(world, since) the creatures of a pass whose copy is that new; nil while there is
--- none yet (a second or two in a big world). search(world, since, last) is ids for a search made again and again: it
--- says too which ids the last one looked at already.
+-- none yet (a second or two in a big world). search(world, since, last, nth, keep) is ids for a search made again and
+-- again, which need not look at everything each time.
 -- M.new(env) where env has now(world) (seconds).
 local M = {}
 local C = {}
 C.__index = C
 
 M.SMALL = 3000  -- a world of at most this many entities is looked at whole
-M.SLICE = 1500  -- ids gone over per step in a bigger one at most, and calls into the game for them
+M.SLICE = 1500  -- ids gone over per step of 1/60 s in a bigger one at most, and calls into the game for them
 M.SPREAD_S = 0.5  -- seconds a pass is spread over (the first one goes as fast as SLICE allows)
-M.CALLS = 600   -- calls into the game per step (1/60 s; more when the steps are slower) at most in a later pass
+M.CALLS = 600   -- calls into the game per step of 1/60 s at most in a later pass
+M.LONGER = 10   -- a slower step has up to so many times as much
 M.GROUPS = 4    -- a pass asks anew about one id in so many (a power of two)
-M.ARRIVED_S = 120  -- seconds an arrival is remembered (search)
+M.NEAR = 32     -- entries of the last list an id is looked for from where the pass stands in it
+M.ARRIVED_S = 300  -- seconds an arrival is remembered (search)
 M.ARRIVED_MAX = 20000  -- and so many at most
 M.LATE_S = 5    -- seconds after its arrival a thing may still get a part of it: a search looks at it once more
+M.WHOLE_EVERY = 2  -- one search in so many looks at the whole world (search)
 M.EVERY_S = 1   -- seconds: a new pass begins at most this often
 M.PLAYER_MAX = 1023  -- players have the lowest entity ids (world:account knows no higher one)
 M.CELL_M = 64   -- metres: the side of a square of the map
@@ -61,10 +67,10 @@ function C:reset()
 	self.nowhere = {}     -- the ones without a position then
 	self.copy = nil       -- the last copy of the world's ids: {ids, at}
 	self.list_at = nil    -- when the copy behind `list` was made
-	self.list_ids = nil   -- and the copy
-	self.walk = nil       -- the pass under way: {ids, at, i, n, calls, players, creatures, cells, nowhere}
-	self.kinds = {}       -- group -> id -> 4 * the last pass that found it listed + PROP, CREATURE or ONCE
-	for g = 0, M.GROUPS - 1 do self.kinds[g] = {} end
+	self.walk = nil       -- the pass under way: {ids, at, i, n, group, j, calls, players, creatures, cells, nowhere, special}
+	self.prev = nil       -- a big world's list as the last pass went over it
+	self.special = {}     -- the ids in it that are no props: id -> CREATURE or ONCE
+	self.other = nil      -- and what one that is not in there was: PROP, after the first pass ONCE
 	self.arrived = {}     -- id -> when the copy was made that had it first
 	self.arrivals = 0
 	self.arrived_from = nil  -- arrivals are known since then
@@ -79,47 +85,48 @@ local function square(v) return math.floor(v / M.CELL_M) end
 -- What an id was: a prop, a creature, or a prop seen once (a low id stays that: it may become a player).
 local PROP, CREATURE, ONCE = 0, 1, 2
 
--- A new pass: the world's ids copied now. In a big world (`w.n`: its number) it goes by what the passes before found.
+-- A new pass: the world's ids copied now. In a big world (`w.n`: its number) it goes by what the pass before found.
 local function begin(self, world)
 	local now = self.env.now(world)
 	self.copy = { ids = world:entities(), at = now }
 	local w = { ids = self.copy.ids, at = now, i = 1, calls = 0, players = {}, creatures = {}, cells = {}, nowhere = {} }
 	if #w.ids > M.SMALL then
 		w.n = self.passes + 1
-		w.anew, w.group = {}, w.n % M.GROUPS
+		w.group, w.special, w.j, w.missed, w.miss_at = w.n % M.GROUPS, {}, 1, 0, 0
 	end
 	return w
 end
 
-local function look(self, world, id, w)
+-- Entity `id`, which was a `was` in the last pass (nil: not in it, or not known).
+local function look(self, world, id, w, was)
 	if id <= M.PLAYER_MAX then
 		w.calls = w.calls + 1
 		if world:get("PlayerState", id) then
 			local account = world:account(id)
 			if account then w.players[account] = id end
+			if w.n then w.special[id] = ONCE end
 			return
 		end
 	end
 	local creature
-	if w.n then
-		local g = id & M.GROUPS - 1
-		local kinds = self.kinds[g]
-		local was = kinds[id]
-		local kind = was and was >> 2 == w.n - 1 and was & 3 or nil  -- nil: the last pass did not find it
-		if g ~= w.group and kind == CREATURE then
-			creature = true
-		else
-			w.calls = w.calls + 1
-			creature = world:get("Faction", id) ~= nil
-			if not kind and self.arrived_from then
-				if not self.arrived[id] then self.arrivals = self.arrivals + 1 end
-				self.arrived[id] = w.at
-			end
-		end
-		local to = g == w.group and w.anew or kinds
-		to[id] = w.n << 2 | (creature and CREATURE or kind and id > M.PLAYER_MAX and PROP or ONCE)
+	if was == CREATURE and id & M.GROUPS - 1 ~= w.group then
+		creature = true
 	else
+		w.calls = w.calls + 1
 		creature = world:get("Faction", id) ~= nil
+	end
+	if w.n and self.prev then
+		if not was then
+			if not self.arrived[id] then self.arrivals = self.arrivals + 1 end
+			self.arrived[id] = w.at
+		end
+		if creature then
+			w.special[id] = CREATURE
+		elseif not was or id <= M.PLAYER_MAX then
+			w.special[id] = ONCE
+		end
+	elseif w.n and creature then
+		w.special[id] = CREATURE
 	end
 	if creature then
 		w.calls = w.calls + 1
@@ -143,13 +150,31 @@ local function look(self, world, id, w)
 	end
 end
 
+-- The place of `id`, the pass's `k`th, in the last pass's list, when it does not stand at `j` there: a few entries went
+-- (it is near), or a long run of them (looked for everywhere, seldom: at the 32nd, 64th, 128th .. miss in a row). Nil: it
+-- is new, or as good as new.
+local function place(prev, w, id, j, k)
+	for n = j + 1, math.min(j + M.NEAR, #prev) do
+		if prev[n] == id then return n end
+	end
+	w.missed = w.miss_at == k - 1 and w.missed + 1 or 1
+	w.miss_at = k
+	if w.missed >= M.NEAR and w.missed & w.missed - 1 == 0 then
+		for n = 1, #prev do
+			if prev[n] == id then return n end
+		end
+	end
+	return nil
+end
+
 local function finish(self, w)
 	self.found, self.list, self.size = w.players, w.creatures, #w.ids
-	self.cells, self.nowhere, self.list_at, self.list_ids = w.cells, w.nowhere, w.at, w.ids
+	self.cells, self.nowhere, self.list_at = w.cells, w.nowhere, w.at
 	self.walk = nil
 	self.passes = self.passes + 1
 	if w.n then
-		self.kinds[w.group] = w.anew
+		self.other = self.prev and PROP or ONCE
+		self.prev, self.special = w.ids, w.special
 		self.arrived_from = self.arrived_from or w.at
 		for id, at in pairs(self.arrived) do
 			if w.at - at > M.ARRIVED_S or at > w.at then self.arrived[id], self.arrivals = nil, self.arrivals - 1 end
@@ -157,6 +182,7 @@ local function finish(self, w)
 		self.arrived_from = math.min(math.max(self.arrived_from, w.at - M.ARRIVED_S), w.at)
 		if self.arrivals > M.ARRIVED_MAX then self.arrived, self.arrivals, self.arrived_from = {}, 0, w.at end
 	else
+		self.prev, self.special = nil, {}
 		self.arrived, self.arrivals, self.arrived_from = {}, 0, nil
 	end
 	for account, id in pairs(self.found) do
@@ -183,33 +209,46 @@ function C:step(world)
 	end
 	local w = self.walk
 	local ids, i, last = w.ids, w.i, #w.ids
-	if last > M.SMALL then
-		local slice = self.size and math.min(M.SLICE, math.ceil(last * dt / M.SPREAD_S)) or M.SLICE
-		local most = self.size and math.min(M.SLICE, math.max(M.CALLS, M.CALLS * dt * 60)) or M.SLICE
+	local prev, slice, most = self.prev, nil, nil
+	if w.n then
+		local longer = math.max(1, math.min(dt * 60, M.LONGER))
+		slice, most = M.SLICE * longer // 1, M.SLICE * longer
+		if prev then slice, most = math.min(slice, math.ceil(last * dt / M.SPREAD_S)), M.CALLS * longer end
 		last, w.calls = math.min(last, i + slice - 1), 0
-		local kinds, group, mask, was, is = self.kinds, w.group, M.GROUPS - 1, w.n - 1 << 2 | PROP, w.n << 2 | PROP
-		for k = i, last do
-			local id = ids[k]
-			local g = id & mask
-			local of = kinds[g]
-			if of[id] ~= was then
-				look(self, world, id, w)
-			elseif g ~= group then  -- a prop as before: nearly every id
-				of[id] = is
-			elseif world:get("Faction", id) then
-				look(self, world, id, w)
-			else
-				w.anew[id], w.calls = is, w.calls + 1
-			end
-			if w.calls >= most then last = k break end
-		end
-		i = last + 1
-	else
-		for k = i, last do look(self, world, ids[k], w) end
-		i = last + 1
 	end
-	w.i = i
-	if w.i > #w.ids then finish(self, w) end
+	if w.n and prev then
+		local j, calls, group, mask, special, other, get = w.j, 0, w.group, M.GROUPS - 1, self.special, self.other, world.get
+		local props = other == PROP
+		for k = i, last do  -- (this loop runs over the whole world once a second: nearly every id takes the first way out)
+			local id = ids[k]
+			local at = prev[j] == id and j or place(prev, w, id, j, k)
+			local was
+			if at then
+				j = at + 1
+				was = special[id]
+				if not was and props then
+					if id & mask ~= group then goto next_id end
+					calls = calls + 1
+					if not get(world, "Faction", id) then
+						if calls + w.calls >= most then last = k break end
+						goto next_id
+					end
+				end
+				was = was or other
+			end
+			look(self, world, id, w, was)
+			if calls + w.calls >= most then last = k break end
+			::next_id::
+		end
+		w.j = j
+	else
+		for k = i, last do
+			look(self, world, ids[k], w)
+			if most and w.calls >= most then last = k break end
+		end
+	end
+	w.i = last + 1
+	if w.i > #ids then finish(self, w) end
 end
 
 -- A small world (or one not passed yet that turns out small) is looked at whole now.
@@ -298,21 +337,27 @@ function C:ids(world, since)
 	return self.copy and self.copy.at >= since and self.copy.ids or nil
 end
 
--- For a search of the world made again and again: ids as C:ids, when they were copied, and `known(id)`: the search
--- before this one, over the ids copied at `last` (nil: there was none), looked at that id already, and it has been in
--- the world ever since. Each search leaves out only three ids in four of those (`turn`, 0 to 3, one more each time):
--- an id given out again between two passes is looked at in the end too. Without `known` all are to be looked at.
-function C:search(world, since, last, turn)
+-- For a search of the world made again and again: the ids to look at, when the list they are from was copied, and true
+-- when they are only what the last search found (`keep`: a list of ids) and what came into the world since that search,
+-- whose list was copied at `last`; it was the `nth` since one of the whole world (nil: there was none). Else all are to
+-- be looked at: at the first search, when it is too long ago, and one time in WHOLE_EVERY (an id given out again between
+-- two passes never left the list: nothing says that it is another thing now). A search that does not find again all that
+-- was in `keep` asks for the whole world too (last nil). Nil while there is no list copied at `since` or later.
+function C:search(world, since, last, nth, keep)
 	if self.size and self.size <= M.SMALL then return world:entities(), self.env.now(world) end
-	if not (last and self.arrived_from and last >= self.arrived_from) then
+	if not (last and self.arrived_from and last >= self.arrived_from) or nth + 1 >= M.WHOLE_EVERY then
 		local ids = self:ids(world, since)
 		return ids, ids and self.copy.at
 	end
-	if not (self.list_at and self.list_at >= since and self.list_ids) then return nil end
-	local arrived, before = self.arrived, last - M.LATE_S
-	return self.list_ids, self.list_at, function(id)
-		return id & M.GROUPS - 1 ~= turn and (arrived[id] or before) <= before
+	if not (self.list_at and self.list_at >= since) then return nil end
+	local had, came = {}, {}
+	local ids = table.move(keep, 1, #keep, 1, {})
+	for _, id in ipairs(keep) do had[id] = true end
+	for id, at in pairs(self.arrived) do
+		if at > last - M.LATE_S and not had[id] then came[#came + 1] = id end
 	end
+	table.sort(came)
+	return table.move(came, 1, #came, #ids + 1, ids), self.list_at, true
 end
 
 -- The creatures of a pass whose copy of the ids was made at `since` or later; nil while there is none.

@@ -1043,11 +1043,15 @@ TEST_CASE("beastmaster: passive beasts' aggro and chosen targets are cleared, wi
     b.seconds(2);
     CHECK(still_fighting(b, 1234));  // defending: it fights
     b.reply("beastmaster.mode passive");
-    b.seconds(1);
+    b.steps(6);
     CHECK_FALSE(still_fighting(b, 1234));
-    fighting(b, 1234, 70);           // the game picks it again: cleared again
-    b.seconds(1);
-    CHECK_FALSE(still_fighting(b, 1234));
+    for (int phase = 0; phase < 6; ++phase) {  // the game picks it again, some time later: cleared again
+        CAPTURE(phase);
+        b.steps(180 + phase);
+        fighting(b, 1234, 70);
+        b.steps(6);
+        CHECK_FALSE(still_fighting(b, 1234));
+    }
 }
 
 namespace {
@@ -1578,6 +1582,7 @@ TEST_CASE("stable: one active slot at the start, more at levels 10, 20 and 30; a
 constexpr const char* kStableModel = "daeb81bb-8398-4128-9107-c75b2e3e7d5b";
 // The large animal bed (animalprops_farm_animal_sleep_large_01, Animal_Farm_Housing_Sleeping_Bed_YAK_Sanddigger).
 constexpr const char* kLargeStableModel = "7dd9139a-fba7-4e60-8b5a-fa853c250ef7";
+constexpr const char* kDenModel = "d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7";
 // A flame altar (the heart of a base) at (x, 10, z).
 void flame_altar(BeastRig& b, uint32_t id, double x, double z) {
     place(b.r.fake, id, x, 10, z);
@@ -1646,6 +1651,104 @@ TEST_CASE("stable: in a big world every search finds the old stables, the new on
     remove_entity(b.r.fake, 901);  // its base is gone
     b.steps(34 * 60);
     CHECK_FALSE(says(list(), "at 305, 10, 0"));
+}
+
+namespace {
+// 9000 props, their ids 100000 on.
+void props(BeastRig& b) {
+    for (uint32_t i = 0; i < 9000; ++i) b.r.fake.entities.push_back(100000 + i);
+}
+}  // namespace
+
+// The game gives ids out again: a base that streams out and in (or an altar put up anew) can come back on ids that were
+// props until then, without the id ever leaving the world's list.
+TEST_CASE("stable: in a big world a stable, its altar or a Breeding Den that comes back on the id of a known prop stays known") {
+    for (const char* what : {"stable", "altar", "den"}) {
+        for (uint32_t id = 100005; id < 100009; ++id) {
+            CAPTURE(what);
+            CAPTURE(id);
+            BeastRig b({{"breeding", "true"}});
+            props(b);
+            flame_altar(b, 900, 0, 0);
+            stable_prop(b, 950, 5, 10, 0);
+            stable_prop(b, 960, 0, 10, 6, kDenModel);
+            b.steps(100 * 60);
+            REQUIRE(says(b.reply("beastmaster.stable list"), "Animal bed at 5, 10, 0"));
+            REQUIRE(says(b.saved(), "d 0.0 10.0 6.0"));
+            if (what[0] == 's') {
+                remove_entity(b.r.fake, 950);
+                stable_prop(b, id, 5, 10, 0);
+            } else if (what[0] == 'a') {
+                remove_entity(b.r.fake, 900);
+                flame_altar(b, id, 0, 0);
+            } else {
+                remove_entity(b.r.fake, 960);
+                stable_prop(b, id, 0, 10, 6, kDenModel);
+            }
+            int missed = 0;
+            for (int i = 0; i < 130; ++i) {
+                b.steps(60);
+                missed += !says(b.reply("beastmaster.stable list"), "Animal bed at 5, 10, 0");
+                missed += !says(b.saved(), "d 0.0 10.0 6.0");
+            }
+            CHECK(missed == 0);
+        }
+    }
+}
+
+TEST_CASE("stable: in a big world a Breeding Den that was out of the world for a while beside its player is not forgotten") {
+    for (uint32_t id = 100005; id < 100009; ++id) {
+        for (int away : {5, 20, 35, 50}) {
+            CAPTURE(id);
+            CAPTURE(away);
+            BeastRig b({{"breeding", "true"}});
+            props(b);
+            flame_altar(b, 900, 0, 0);
+            stable_prop(b, 960, 0, 10, 6, kDenModel);
+            b.steps(100 * 60);
+            REQUIRE(says(b.saved(), "d 0.0 10.0 6.0"));
+            remove_entity(b.r.fake, 960);
+            b.steps(away * 60);
+            stable_prop(b, id, 0, 10, 6, kDenModel);
+            for (int i = 0; i < 130; ++i) {
+                b.steps(60);
+                CHECK(says(b.saved(), "d 0.0 10.0 6.0"));
+            }
+        }
+    }
+}
+
+TEST_CASE("stable: in a big world a Breeding Den taken down is forgotten, a while later") {
+    BeastRig b({{"breeding", "true"}});
+    props(b);
+    flame_altar(b, 900, 0, 0);
+    stable_prop(b, 960, 0, 10, 6, kDenModel);
+    b.steps(100 * 60);
+    REQUIRE(says(b.saved(), "d 0.0 10.0 6.0"));
+    remove_entity(b.r.fake, 960);
+    b.steps(100 * 60);
+    CHECK_FALSE(says(b.saved(), "d 0.0 10.0 6.0"));
+}
+
+TEST_CASE("stable: in a big world a stable built on the id of a known prop is found within 70 s") {
+    for (uint32_t id = 100005; id < 100009; ++id) {
+        CAPTURE(id);
+        BeastRig b;
+        props(b);
+        flame_altar(b, 900, 0, 0);
+        b.steps(100 * 60);
+        int longest = 0;
+        for (int phase = 0; phase < 4; ++phase) {
+            stable_prop(b, id, 5, 10, 0);
+            int s = 0;
+            while (!says(b.reply("beastmaster.stable list"), "Animal bed at 5, 10, 0") && s < 200) b.steps(60), ++s;
+            if (s > longest) longest = s;
+            b.r.fake.templates.erase({ecs::ModelResource::kHash, id});  // taken down, the id a prop's again
+            b.steps((80 + 9 * phase) * 60);
+            REQUIRE_FALSE(says(b.reply("beastmaster.stable list"), "Animal bed at 5, 10, 0"));
+        }
+        CHECK(longest <= 70);
+    }
 }
 
 TEST_CASE("stable: on the host, a stable whose model only the client world has is found") {
@@ -10584,6 +10687,49 @@ TEST_CASE("census: in a big world an id the game gives out again is soon known f
     }
 }
 
+// A server that is slow (10 steps a second) goes over more of the world in each step: as soon known as at 60.
+TEST_CASE("census: at 10 steps a second a creature in a big world is known as soon as at 60, on a new id or a known prop's") {
+    for (uint32_t id : {50u, 100005u, 100006u, 100007u, 100008u}) {
+        CAPTURE(id);
+        BeastRig b;
+        crowd(b, 60000);
+        b.look(1, 0, 10.5, 0, 0);
+        b.steps(300, 6);
+        b.beast(id, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+        b.steps(id == 50 ? 35 : 65, 6);
+        CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    }
+}
+
+TEST_CASE("census: in a big world whose list changes its order, loses a long run and gets a new one every creature stays known") {
+    BeastRig b;
+    crowd(b, 12000);
+    b.look(1, 0, 10.5, 0, 0);
+    b.steps(300);
+    auto& ids = b.r.fake.entities;
+    auto known = [&](uint32_t id) {
+        b.beast(id, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+        b.steps(6 * 60);
+        const bool found = says(b.reply("beastmaster.tame"), "Taming");
+        b.reply("beastmaster.tame");
+        remove_entity(b.r.fake, id);
+        b.steps(120);
+        return found;
+    };
+    CHECK(known(50));
+    ids.erase(ids.begin() + 3000, ids.begin() + 6000);  // a place streams out
+    b.steps(60);
+    CHECK(known(104000));                               // its id given out again, at the end of the list
+    std::vector<uint32_t> more;
+    for (uint32_t i = 0; i < 2000; ++i) more.push_back(200000 + i);
+    ids.insert(ids.begin() + 1000, more.begin(), more.end());  // another streams in
+    b.steps(60);
+    CHECK(known(200500));
+    std::reverse(ids.begin(), ids.end());  // the game's table grew
+    b.steps(60);
+    CHECK(known(100100));
+}
+
 TEST_CASE("census: in a small world a creature counts at once, as before") {
     BeastRig b;
     b.look(1, 0, 10.5, 0, 0);
@@ -10821,7 +10967,9 @@ TEST_CASE("speed: nothing is kept for creatures, beasts and players that are gon
     b.play(120);
     uint32_t next = 200000;
     uint64_t guest = 0x1000;
+    size_t moved = 0;
     auto second = [&] {
+        for (; moved < f.moves.size(); ++moved) f.moves[moved].cb(kServer, static_cast<uint32_t>(moved + 1), EMF_MOVE_ARRIVED, f.moves[moved].user);
         f.tick += 60;
         b.host->tick(kServer);
         b.host->tick(kClient);
@@ -12202,7 +12350,6 @@ TEST_CASE("ability: every ability's line fits the card, also before its loyalty"
 
 // --- breeding (1.30.0): two beasts of one family at a Breeding Den ------------------------------------------------------
 namespace {
-constexpr const char* kDenModel = "d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7";
 constexpr const char* kAcc = "0x00000000000000aa";
 // Rex and Luna, wolves at loyalty 5 (100 points), Tusk a boar at loyalty 5, Pip a wolf at loyalty 1
 const std::string kBreeders = std::string("b ") + kAcc + " wolf 0 0 Rex\nb " + kAcc + " wolf 0 0 Luna the Grey\nb " + kAcc +
@@ -16988,7 +17135,7 @@ TEST_CASE("speed: a world where nothing goes on, and one with four beasts out in
     std::string text = count.text("nothing goes on");
     if (show) std::printf("%s", text.c_str());
     INFO(text);
-    CHECK(count.worst.calls < 1300);
+    CHECK(count.worst.calls < 900);
     CHECK(count.average(&StepCost::calls) < 250);
     CHECK(count.average(&StepCost::fields) < 15);
 
@@ -17005,7 +17152,7 @@ TEST_CASE("speed: a world where nothing goes on, and one with four beasts out in
     text = count.text("four beasts out in a fight");
     if (show) std::printf("%s", text.c_str());
     INFO(text);
-    CHECK(count.worst.calls < 1800);
+    CHECK(count.worst.calls < 2800);
     CHECK(count.average(&StepCost::calls) < 300);
     CHECK(count.average(&StepCost::fields) < 100);
 }

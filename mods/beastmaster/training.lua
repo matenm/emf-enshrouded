@@ -30,7 +30,7 @@ M.key = known_mod.key
 
 function M.new(env)
 	local t = setmetatable({ env = env, clock = clock_mod.new(),
-		known = known_mod.new("q", { found = env.grounds, present = env.present }) }, T)
+		known = known_mod.new("q", { found = env.grounds, present = env.present, sure = env.sure }) }, T)
 	t:reset()
 	return t
 end
