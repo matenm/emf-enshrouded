@@ -690,7 +690,7 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
 
 - Winning one opens the next. A wave has at most 8 animals, besides the leader. Between two waves your beasts have 10 seconds to heal.
 - Your beasts fight by themselves, whatever their mode; those on Stay or Guard keep their spots. You and your friends may
-  help.
+  help. Beasts at home stay out of it, unless one of the animals bites them.
 - **Won:** every wave is beaten. Each beast that began it, bit something and still stands earns its points, once in 24 game
   hours. Your best time is kept: `/beastmaster trial` shows it. Winning all three is a [milestone](#journal-and-milestones).
 - **Lost:** all the beasts that began it have fallen or gone home, you fall, you stay more than 40 m away, or the time is up.

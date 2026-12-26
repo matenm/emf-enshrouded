@@ -56,6 +56,7 @@
 -- env.live (optional, live.lua's): the places of their own. env.narrow(world, id, player) (optional; nil: asked again).
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
 -- Training Grounds). env.others(id) (optional): an entity another place module shows (its sweep leaves it alone).
+-- env.apart(id) (optional): a trial's foe, which they fight only when it hits one of them.
 -- env.creatures_by(world, points, range) and env.creatures_ready() (optional,
 -- census.lua's): the creatures its guards and its sweep look at, the sweep once a
 -- pass over the world is done (without them every entity of the world, at once). The place has: name, log, room(env),
@@ -349,6 +350,7 @@ function H:on_hit(world, source, target)
 	end
 	local e = self.ids[target]
 	if e then return attacked(e.key) end
+	if self.env.apart and self.env.apart(source) then return end  -- a trial is the fight of the beasts that are out
 	if not get(world, "PlayerState", target) or get(world, "PlayerState", source) then return end
 	local px, py, pz = world:position(target)
 	if not px then return end
@@ -367,7 +369,7 @@ function H:foes(world, by_key)
 		if h then at[#at + 1] = { h.x, h.z } end
 	end
 	for _, id in ipairs(self.env.creatures_by and self.env.creatures_by(world, at, GUARD_M) or world:entities()) do
-		if pack_mod.hostile(world, id) and not pack_mod.boss(world, id) then
+		if pack_mod.hostile(world, id) and not pack_mod.boss(world, id) and not (self.env.apart and self.env.apart(id)) then
 			local x, y, z = world:position(id)
 			if x then out[#out + 1] = { id = id, x = x, y = y, z = z } end
 		end

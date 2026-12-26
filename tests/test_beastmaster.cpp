@@ -16324,3 +16324,23 @@ TEST_CASE("live here: said twice, and a second place at once: one beast, one mar
         marks += spawned_as(b.r.fake.spawns[i], kPostMarkGuid.c_str()) && !destroyed(b, 1234 + static_cast<uint32_t>(i));
     CHECK(marks == 1);
 }
+
+TEST_CASE("trial: the beasts at home stay out of it, unless one of its animals bites them") {
+    TrialRig b("b " + kMine + " wolf 0 0 Rex\nlh " + kMine + " 5.00,10.00,5.00,90,0.00,0.00 Rex\n");
+    uint32_t rex = 0;
+    for (size_t i = 0; i < b.r.fake.spawns.size(); ++i) {
+        const auto& s = b.r.fake.spawns[i];
+        if (!spawned_as(s, kPostMarkGuid.c_str()) && s.x == doctest::Approx(5) && s.z == doctest::Approx(5)) rex = 1234 + static_cast<uint32_t>(i);
+    }
+    REQUIRE(rex != 0);
+    const uint32_t foe = b.r.fake.next_spawn_id;
+    b.begin();
+    deliver(b.r.fake, "HitEvent", hit(foe, 1, -5));
+    b.play(2);
+    CHECK(orders_of(b, rex).empty());
+    CHECK_FALSE(b.noted("Your beasts at home defend"));
+    deliver(b.r.fake, "HitEvent", hit(foe, rex, -5));
+    b.play(2);
+    REQUIRE_FALSE(orders_of(b, rex).empty());
+    CHECK(orders_of(b, rex)[0].target == foe);
+}

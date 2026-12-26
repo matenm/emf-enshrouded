@@ -307,6 +307,7 @@ home = home_mod.new({
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	others = function(id) return pack.ids[id] ~= nil or trainees:has(id) or denned:has(id) end,
 	elsewhere = function(b) return breeding:den_of(b) ~= nil end,
+	apart = function(id) return training.trials:has(id) end,
 	grown = function(b) return breeding_mod.size(b, setting("growing_hours")) end,
 	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
@@ -412,6 +413,7 @@ denned = home_mod.new({
 	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
 	kept = function() save() end,
+	apart = function(id) return training.trials:has(id) end,
 }, breeding:place())
 
 -- what a reload of this script would leave in the world
