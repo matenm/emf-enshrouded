@@ -29,6 +29,7 @@ local abilities = require("abilities")
 local tactics_mod = require("tactics")
 local threat_mod = require("threat")
 local idle_mod = require("idle")
+local pace_mod = require("pace")
 local sidestep_mod = require("sidestep")
 local quiet_mod = require("quiet")
 local whistle = require("whistle")
@@ -192,6 +193,8 @@ function P:reset()
 	self.last = nil
 	self.cleared = false
 	self.next_check = 0
+	self.pace = pace_mod.new()  -- when each beast out is looked at between the checks
+	self.next_look = 0   -- and the players
 	self.next_save = 0
 	self.far = {}        -- entity id -> when it was first seen beyond leash_m
 	self.moved = {}      -- entity id -> when it was last teleported back
@@ -294,12 +297,13 @@ function M.boss(world, id)
 end
 
 -- Clears what a beast's AI fights (every aggro target and every chosen target), so it turns from a fight: the game
--- picks targets again from what it senses and what hits it, so a passive beast is cleared every step.
+-- picks targets again from what it senses and what hits it, so a passive beast is cleared again and again (P:step).
 -- `only` true: only its fights against the player side (players and their allies), as for a beast just tamed (it may
 -- still fight a monster that bites it: seen, a wild wolf killed a tamed one kept from fighting back).
 -- `only` "pacified": only its fights against creatures the game keeps pacified (its own senses pick them: the game
 -- leaves a pacified creature's foes alone only from the pacified side) and those `also(e)` says (critters it spares),
 -- never `spare` (the creature an order sent it at).
+-- True when there was a fight to clear.
 local function calm(world, id, only, spare, also)
 	local function clears(e)
 		if not only then return true end
@@ -336,11 +340,15 @@ local function calm(world, id, only, spare, also)
 	end
 	-- a beast left in the game's Combat state with nothing to fight stands there (seen: a tamed wolf stood 15 m from
 	-- its owner); from Idle the game has it guard its owner again (seen: it came at once). The pacified clearing, which
-	-- runs every step, does this only when it took something away.
-	if only == "pacified" and not cleared then return end
+	-- runs again and again, does this only when it took something away.
+	if only == "pacified" and not cleared then return false end
 	local ai = world:get("DynamicEnemy01BehaviorState", id)
 	local fights = st and st[1] and st[1].targetEntityId ~= 0
-	if ai and ai.state == AI_COMBAT and not fights then ai.state = AI_IDLE end
+	if ai and ai.state == AI_COMBAT and not fights then
+		ai.state = AI_IDLE
+		return true
+	end
+	return cleared
 end
 
 M.calm = calm
@@ -471,9 +479,9 @@ function P:give_back_speed(world, id)
 end
 
 -- A beast out at its Swiftness: the Movement entries talents.SPEED_ENTRIES at the game's values times its speed. The
--- game's values are kept from the first write and taken again when the game writes them anew (kept up every step); a
--- beast without Swiftness is left as the game made it (after a reset, from the step its game values are back). Only on
--- the players' ally: an id that is not (no beast of ours now) gets the game's speeds back.
+-- game's values are kept from the first write and taken again when the game writes them anew (looked at ten times a
+-- second); a beast without Swiftness is left as the game made it (after a reset, from the step its game values are
+-- back). Only on the players' ally: an id that is not (no beast of ours now) gets the game's speeds back.
 function P:set_speed(world, id, beast)
 	local factor = talents.speed(beast) * nature.speed(beast)
 	local kept = self.speeds[id]
@@ -1459,13 +1467,19 @@ function P:step(world)
 			if world:position(id) and (not cur or cur <= 0) then emf.destroy(world, id) end
 		end
 	end
-	-- every step: passive beasts (unless Attack sent them), beasts on assist nothing was hit for (one bitten defends itself) and beasts coming back from a chase fight nothing; the others
-	-- nothing the game keeps pacified, but for the creature an order sent them at
+	-- ten times a second each, every step while there is something to clear (pace.lua): passive beasts (unless Attack sent
+	-- them), beasts on assist nothing was hit for (one bitten defends itself) and beasts coming back from a chase fight
+	-- nothing; the others nothing the game keeps pacified, but for the creature an order sent them at
 	local spared = function(e) return self:spared(world, e, now) end
-	perf.run("pack: quiet", self.quiet.step, self.quiet, world, self.present or {})
+	local look = now >= self.next_look or self.next_look - now > pace_mod.EVERY_S
+	if look then
+		self.next_look = now + pace_mod.EVERY_S
+		perf.run("pack: quiet", self.quiet.step, self.quiet, world, self.present or {})
+	end
 	local falls_hurt = self.env.setting("fall_damage") == true
 	for id, e in pairs(self.ids) do
 		if not falls_hurt then soften_fall(world, id) end
+		if not self.pace:due(id, now) then goto next_beast end
 		local post = e.beast ~= nil and self.posts[e.beast] or nil
 		-- one on Guard fights whatever its owner's mode; one told to Stay only what hit it lately
 		local mode = self.env.mode and self.env.mode(e.account, e.beast)
@@ -1476,11 +1490,12 @@ function P:step(world)
 		local stays = post ~= nil and post.kind == "stay" and now - (self.hurt[id] or -math.huge) > HURT_S
 		local carrier = e.beast ~= nil and species.is_carrier(e.beast.species)  -- a pack beast never fights: always calm
 		if passive or stays or carrier or self:ridden(id) or now < (self.recall[id] or 0) then
-			calm(world, id)
-		else
-			calm(world, id, "pacified", self.orders[id], spared)
+			if calm(world, id) then self.pace:busy(id, now) end
+		elseif calm(world, id, "pacified", self.orders[id], spared) then
+			self.pace:busy(id, now)
 		end
 		if self.speeds[id] then self:set_speed(world, id, e.beast) end
+		::next_beast::
 	end
 	-- ids that left (sent home, fallen, aside, not ours): the game's speeds and minimum health back
 	for id in pairs(self.speeds) do
@@ -1491,13 +1506,15 @@ function P:step(world)
 	perf.run("pack: tactics", self.tactics.step, self.tactics, world)
 	perf.run("pack: threat", self.threat.step, self.threat, world)
 	perf.run("pack: idle", self.idle.step, self.idle, world, self.present or {})
-	if perf.run("pack: aside watch", self.aside.watch, self.aside, world, now) then self.next_check = now end  -- someone started building: step aside now
-	for _, pl in ipairs(self.aside:present()) do  -- the ground they walk over: where their beasts come to them
-		local x, y, z = world:position(pl)
-		local _, off = self.aside:movement(pl)
-		self.beside:note(pl, x, y, z, not off)
+	if look then
+		if perf.run("pack: aside watch", self.aside.watch, self.aside, world, now) then self.next_check = now end  -- someone started building: step aside now
+		for _, pl in ipairs(self.aside:present()) do  -- the ground they walk over: where their beasts come to them
+			local x, y, z = world:position(pl)
+			local _, off = self.aside:movement(pl)
+			self.beside:note(pl, x, y, z, not off)
+		end
+		perf.run("pack: out of the way", self.sidestep.step, self.sidestep, world, self.present or {}, self.ids)
 	end
-	perf.run("pack: out of the way", self.sidestep.step, self.sidestep, world, self.present or {}, self.ids)
 	if now < self.next_check then return end
 	self.next_check = now + 1
 	-- hits on foes that did not die within KILL_HIT_S count for nothing any more
@@ -1511,6 +1528,7 @@ function P:step(world)
 		if now >= until_s then self.provoked[id] = nil end
 	end
 	self:tidy(now)
+	self.pace:keep(self.ids)
 	local present = perf.run("pack: players", players, world, self.env.census)
 	self.present = present
 	perf.run("pack: threat scan", self.threat.scan, self.threat, world, present)

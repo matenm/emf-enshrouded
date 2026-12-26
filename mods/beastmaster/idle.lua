@@ -50,6 +50,7 @@
 -- world's entities as copied since then, nil while there is no such copy, when that was, and which of them the search
 -- over the copy made at `last` looked at: census.lua's search).
 local species = require("species")
+local pace = require("pace")
 
 local M = {}
 local I = {}
@@ -103,6 +104,7 @@ function I:reset()
 	self.first = true    -- the first step after the reset searches the world
 	self.clock = nil     -- the game's time (ns) minus env.now (s) x 10^9, once known
 	self.timed = {}      -- beast entity id -> true: its SpawnTime gave the clock
+	self.next_look = 0   -- when the players and their beasts are looked at next
 	self.changes = {}    -- beast entity id -> its AI's stateChangeTime as last seen
 end
 
@@ -537,7 +539,8 @@ function I:step_player(world, account, owner, list, now)
 	end
 end
 
--- Every server step: `owners` (account -> player entity) the players in the world as of the last look.
+-- Every server step: `owners` (account -> player entity) the players in the world as of the last look. The players and
+-- their beasts are looked at ten times a second (pace.lua); one who walks on is seen at every step.
 function I:run_step(world, owners)
 	local now = self.env.now(world)
 	if self.walk then
@@ -547,6 +550,15 @@ function I:run_step(world, owners)
 		self.first = false
 		self:walk_step(world)
 	end
+	if now < self.next_look and self.next_look - now <= pace.EVERY_S then
+		for account, p in pairs(self.players) do  -- one who walks on: their beasts get up at once
+			local x, y, z
+			if p.idle and p.owner then x, y, z = world:position(p.owner) end
+			if x and dist(x, y, z, p.sx, p.sy, p.sz) >= WAKE_M then self:stop(world, account) end
+		end
+		return
+	end
+	self.next_look = now + pace.EVERY_S
 	local ids = self.env.ids()
 	for id in pairs(self.scenes) do
 		if not ids[id] then self.scenes[id] = nil end  -- sent home, fallen, aside or not ours: the id may name another now

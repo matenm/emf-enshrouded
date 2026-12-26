@@ -21,7 +21,8 @@
 --   or on a player within BUILD_M of the stable, sends them at it (EMF's enemy orders, sent again every ORDER_EVERY_S),
 --   then at the nearest one within GUARD_M of the stable, until there is none or for ALARM_S without a hit. They are not
 --   healed or put back meanwhile. A boss's hit, a player's, or an EMF without enemy orders: they go inside, see below.
---   Otherwise it never fights (its aggro and chosen targets are cleared every step). A hit on one of them, or a creature's hit on
+--   Otherwise it never fights (its aggro and chosen targets are cleared ten times a second, and every step for a while
+--   after there were any: pace.lua). A hit on one of them, or a creature's hit on
 --   a player within BUILD_M of their stable, sends that stable's beasts inside (out of the world) until SHELTER_S after
 --   the last such hit. It has the health it has when called (its role, loyalty and talents: env.on_spawn) and is healed
 --   to full every second; one that dies anyway is removed and shows up again after RESPAWN_S. Its owner loses nothing:
@@ -70,6 +71,7 @@ local idle_mod = require("idle")
 local aside_mod = require("aside")
 local pack_mod = require("pack")
 local breeding = require("breeding")
+local pace_mod = require("pace")
 
 local M = {}
 local H = {}
@@ -121,6 +123,7 @@ function H:reset()
 	self.at = {}         -- beast (its roster entry) -> {id, beast, account, key, spot, scene, until_s, sc, faced,
 	                     -- spawned, far, moved}
 	self.ids = {}        -- entity id -> the same entry
+	self.pace = pace_mod.new()  -- when each is calmed
 	self.bodies = {}     -- a home beast's body -> when it is removed
 	self.back_at = {}    -- beast -> when it may show again (it died)
 	self.refused = {}    -- kind id -> until when it is not tried (the game refused its spawn)
@@ -349,7 +352,10 @@ function H:on_hit(world, source, target)
 		self.next_check = 0
 	end
 	local e = self.ids[target]
-	if e then return attacked(e.key) end
+	if e then
+		self.pace:busy(target, now)
+		return attacked(e.key)
+	end
 	if self.env.apart and self.env.apart(source) then return end  -- a trial is the fight of the beasts that are out
 	if not get(world, "PlayerState", target) or get(world, "PlayerState", source) then return end
 	local px, py, pz = world:position(target)
@@ -846,7 +852,8 @@ function H:check(world, now)
 	if self.p.after_check then self.p.after_check(self, world, now) end
 end
 
--- Every step of the server world: the beasts at home are calmed and their leases renewed; once a second, the check.
+-- Every step of the server world: the beasts at home whose turn it is are calmed, the leases renewed; once a second, the
+-- check.
 function H:step(world)
 	local now = self.env.now(world)
 	if self.restrength then
@@ -856,7 +863,8 @@ function H:step(world)
 		end
 	end
 	for id, e in pairs(self.ids) do
-		if not e.ordered then pack_mod.calm(world, id) end  -- one on its scene's enemy order (the dummy) is left alone
+		-- (one on its scene's enemy order, the dummy, is left alone)
+		if not e.ordered and self.pace:due(id, now) and pack_mod.calm(world, id) then self.pace:busy(id, now) end
 		if e.sc.held and (now < e.sc.leased or now - e.sc.leased >= RENEW_S) then
 			local ai = get(world, "DynamicEnemy01BehaviorState", id)
 			local lease = self:game_now(world, LEASE_S * NS)

@@ -44,7 +44,7 @@ function A:reset()
 	self.manual = {}   -- account -> true: stepped aside by the command
 	self.seen = {}     -- player entity -> when it was last seen building
 	self.held = {}     -- player entity -> since when its building cursor holds an item
-	self.players = {}  -- the player entities present at the last check (their cursors are read every step)
+	self.players = {}  -- the player entities present at the last check (their cursors are read ten times a second)
 	self.away = {}     -- account -> why its summons are aside ("build", "near", "air", "command"), as of the last check
 	self.near = {}     -- account -> {player, metres}: who builds near, for "near"
 	self.told = {}     -- "account why" -> true: told once

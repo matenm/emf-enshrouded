@@ -1035,7 +1035,7 @@ bool still_fighting(BeastRig& b, uint32_t id) {
 }
 }  // namespace
 
-TEST_CASE("beastmaster: passive beasts' aggro and chosen targets are cleared every step; defending ones are left to fight") {
+TEST_CASE("beastmaster: passive beasts' aggro and chosen targets are cleared, within a tenth of a second; defending ones are left to fight") {
     BeastRig b;
     wolf_out(b);
     creature(b, 70, 0, 10, kSkeletonFoe);
@@ -1079,7 +1079,7 @@ TEST_CASE("beastmaster (1.20): aggressive beasts and Attack's cone leave a creat
     CHECK(ordered(b, 1234) == 71u);
 }
 
-TEST_CASE("beastmaster (1.20): a beast's own fight against a pacified creature is cleared every step; Attack on it is the player's call") {
+TEST_CASE("beastmaster (1.20): a beast's own fight against a pacified creature is cleared; Attack on it is the player's call") {
     BeastRig b;
     wolf_out(b);
     creature(b, 71, 0, 3, kVukahFoe);
@@ -1118,8 +1118,7 @@ TEST_CASE("beastmaster (1.20): a hunting beast's own fight against a pacified cr
     a.targets[1].state = ecs::AggroTargetState::Alarmed;  // its senses also took the pacified Vukah
     a.targets[1].aggro = 80.0f;
     a.targets[1].entityId.id = 71;
-    b.r.fake.tick += 1;
-    b.host->tick(kServer);
+    b.steps(6);  // a tenth of a second (pace.lua)
     const auto& now = now_of<ecs::DynamicAggro>(b, 1234);
     CHECK(now.targets[1].aggro == 0.0f);  // cleared
     CHECK(now.targets[1].state == ecs::AggroTargetState::Unknown);
@@ -3997,20 +3996,16 @@ TEST_CASE("beastmaster: beasts also step aside while another player builds withi
     CHECK(b.r.fake.spawns.size() == 2);  // the wolf is back
 }
 
-TEST_CASE("beastmaster: building is noticed in the step it has lasted 1 s, not at the next check; aside off while still building says when they come") {
+TEST_CASE("beastmaster: building is noticed soon after it has lasted 1 s, not at the next check; aside off while still building says when they come") {
     BeastRig b;
     b.reply("beastmaster.give wolf");
     b.spawnable(3);
     CHECK(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
     b.seconds(2);
     building(b.r.fake, 1, true);
-    for (int add : {1, 59}) {  // the next game step (1/60 s later), then the next second's check: held less than 1 s
-        b.r.fake.tick += add;
-        b.host->tick(kServer);
-    }
+    b.steps(59);  // held less than 1 s, the next second's check over
     CHECK(!contains(b.r.fake.destroyed, 1234));
-    b.r.fake.tick += 2;  // held just over 1 s, between two checks
-    b.host->tick(kServer);
+    b.steps(13);  // seen and looked at ten times a second: held just over 1 s, between two checks
     CHECK(std::find(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), 1234u) != b.r.fake.destroyed.end());
     CHECK(b.reply("beastmaster.aside").find("step aside") != std::string::npos);
     const std::string off = b.reply("beastmaster.aside");
@@ -4388,6 +4383,7 @@ namespace {
 // Movement's storage [1] (C index): its multiplier, which Swiftness multiplies (mods/beastmaster/talents.lua
 // SPEED_ENTRIES).
 float speed_of(BeastRig& b, uint32_t id) { return now_of<ecs::Movement>(b, id).dataStorage[1]; }
+void a_tenth(BeastRig& b) { b.steps(6); }  // every beast and monster had a turn (pace.lua)
 void one_step(BeastRig& b) {
     b.r.fake.tick += 1;
     b.host->tick(kServer);
@@ -4438,7 +4434,7 @@ TEST_CASE("talent: Swiftness multiplies the Movement multiplier, kept when the g
     for (int i = 0; i < 3; ++i) b.reply("beastmaster.talent Wolf swiftness");
     CHECK(speed_of(b, 1234) == doctest::Approx(1.12));  // at once
     live_of<ecs::Movement>(b, 1234).dataStorage[1] = 0.5f;  // the game writes it anew
-    one_step(b);
+    a_tenth(b);
     CHECK(speed_of(b, 1234) == doctest::Approx(0.56));
     b.seconds(2);
     CHECK(speed_of(b, 1234) == doctest::Approx(0.56));  // not again on top of itself
@@ -4841,7 +4837,7 @@ TEST_CASE("talent: an id that stops being our beast (its faction changes) keeps 
     REQUIRE(floor_of(b, 1234) == 1);
     REQUIRE(speed_of(b, 1234) == doctest::Approx(1.04));
     component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
-    one_step(b);  // never written on a creature that is not the players' ally, and given back at once
+    a_tenth(b);  // never written on a creature that is not the players' ally, and given back at once
     CHECK(floor_of(b, 1234) == 0);
     CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
     b.seconds(2);  // the check that drops it
@@ -5099,7 +5095,7 @@ TEST_CASE("threat: at least 1 in 4 monsters of a fight stays on you, rounded up 
     CHECK(on(b, {70, 71, 72, 73, 74, 75, 76, 77, 80}, 1) == 3u);  // 9: 3 on you
 }
 
-TEST_CASE("threat: a monster picks again at once when its beast is sent home, falls or is out of its reach; with no beast left it gets its own pick back") {
+TEST_CASE("threat: a monster picks again at once when its beast is sent home or falls, and when it is out of its reach; with no beast left it gets its own pick back") {
     RollRig b({{"call_cooldown_s", "0"}});
     b.reply("beastmaster.give boar");
     b.reply("beastmaster.give wolf");
@@ -5113,7 +5109,7 @@ TEST_CASE("threat: a monster picks again at once when its beast is sent home, fa
     one_step(b);
     CHECK(pick_of(b, 70) == 1234);
     place(b.r.fake, 1234, 0, 10, 40);  // the boar 40 m from the monster: out of its reach
-    one_step(b);
+    a_tenth(b);
     CHECK(switches(b, 70));  // no beast in reach: the game's own pick
     game_picks(b, 70, 1);
     b.seconds(2);
@@ -5373,7 +5369,7 @@ TEST_CASE("threat: a monster with no hit to or from your side for twice the hold
     }
     b.seconds(1);   // 16 s
     CHECK_FALSE(switches(b, 70));
-    one_step(b);    // over 16 s without a hit
+    a_tenth(b);    // over 16 s without a hit
     CHECK(switches(b, 70));
     CHECK_FALSE(has(b.reply("beastmaster.threat"), "70 on"));
     CHECK(has(b.reply("beastmaster.threat"), "71 on"));
@@ -6036,7 +6032,7 @@ TEST_CASE("idle: building or the idle setting off end it; a beast not guarding i
     b.seconds(1);
     REQUIRE(asleep(b, 1234));
     building(b.r.fake, 1, true);  // the owner holds something to build (make_room off: the beasts stay)
-    one_step(b);
+    a_tenth(b);
     CHECK(awake(b, 1234));
     b.seconds(15);
     CHECK(awake(b, 1234));
@@ -6048,7 +6044,7 @@ TEST_CASE("idle: building or the idle setting off end it; a beast not guarding i
     b.seconds(1);
     REQUIRE(asleep(b, 1234));
     b.r.fake.settings["beastmaster.idle"] = "false";
-    one_step(b);
+    a_tenth(b);
     CHECK(awake(b, 1234));
     b.r.fake.settings["beastmaster.idle"] = "1";
     roaming(b, "Wolf 2", 1235, 0, -16);  // 16 m from the owner
@@ -6057,14 +6053,14 @@ TEST_CASE("idle: building or the idle setting off end it; a beast not guarding i
     CHECK(awake(b, 1235));
     CHECK(ai_now(b, 1235).state == AiState::Roaming);
     place(b.r.fake, 1235, 0, 10, -4);  // it comes within 15 m
-    one_step(b);
+    a_tenth(b);
     REQUIRE(asleep(b, 1235));
     place(b.r.fake, 1234, 0, 10, 16);  // the first wolf is 16 m away now: it alone gets up
-    one_step(b);
+    a_tenth(b);
     CHECK(awake(b, 1234));
     CHECK(asleep(b, 1235));
     place(b.r.fake, 1234, 0, 10, 5);  // back within 15 m: it takes part again
-    one_step(b);
+    a_tenth(b);
     CHECK(asleep(b, 1234));
 }
 
@@ -6239,7 +6235,7 @@ TEST_CASE("idle: a beast that comes within 15 m of its owner while they idle get
     REQUIRE(asleep(b, 1234));
     REQUIRE(awake(b, 1235));
     place(b.r.fake, 1235, 0, 10, -5);  // it comes back to its owner
-    one_step(b);
+    a_tenth(b);
     CHECK(asleep(b, 1235));
     CHECK(asleep(b, 1234));
 }
@@ -6371,7 +6367,7 @@ TEST_CASE("idle: without a call's spawn time the game's time is taken from the A
     b.seconds(12);
     CHECK(awake(b, 50));  // idling, but the game's time is not known yet
     live_of<ecs::DynamicEnemy01BehaviorState>(b, 50).stateChangeTime.value = 3000000000000LL;  // its state changes now
-    one_step(b);
+    a_tenth(b);
     CHECK(asleep(b, 50));
     CHECK(ai_now(b, 50).sleepEndTime.value == 3000000000000LL + 120000000000LL);
 }
@@ -6401,14 +6397,14 @@ TEST_CASE("idle: a beast takes part only while its AI idles, roams or guards; on
     CHECK(awake(b, 1234));
     CHECK(ai_now(b, 1234).state == AiState::AvoidWater);  // nothing written
     live_of<ecs::DynamicEnemy01BehaviorState>(b, 1234).state = AiState::Roaming;
-    one_step(b);
+    a_tenth(b);
     REQUIRE(asleep(b, 1234));
     live_of<ecs::DynamicEnemy01BehaviorState>(b, 1234).state = AiState::Falling;  // the game moves it on
-    one_step(b);
+    a_tenth(b);
     CHECK(awake(b, 1234));
     CHECK(ai_now(b, 1234).state == AiState::Falling);
     live_of<ecs::DynamicEnemy01BehaviorState>(b, 1234).state = AiState::Guard;
-    one_step(b);
+    a_tenth(b);
     CHECK(asleep(b, 1234));
 }
 
@@ -6653,17 +6649,45 @@ TEST_CASE("home: a beast at home on another mod's move order is left alone (not 
     CHECK(moves_to(b, 1234, spot.x, spot.z) >= 1);
 }
 
-TEST_CASE("home: a beast at home never fights (its aggro and chosen targets are cleared every step) and is healed to "
+TEST_CASE("home: a beast at home never fights (its aggro and chosen targets are cleared within a tenth of a second) and is healed to "
           "full every second") {
     BeastRig b;
     home_three(b);
     creature(b, 70, 20, 10, kSkeletonFoe);
     fighting(b, 1234, 70);
-    one_step(b);
+    a_tenth(b);
     CHECK_FALSE(still_fighting(b, 1234));
     b.r.fake.attrs[{1235, EMF_ATTR_HEALTH}] = 40;
     b.seconds(1);
     CHECK(b.added(1235, EMF_ATTR_HEALTH, 60));
+}
+
+// pace.lua: what is done ten times a second is done at every step while there is something to do.
+TEST_CASE("pace: a passive beast and one at home lose a fight within a tenth of a second, and after that at the next step for a while") {
+    for (const bool at_home : {false, true}) {
+        CAPTURE(at_home);
+        BeastRig b;
+        if (at_home) {
+            home_three(b);
+        } else {
+            wolf_out(b);
+            b.reply("beastmaster.mode passive");
+        }
+        creature(b, 70, 0, 12, kSkeletonFoe);
+        b.seconds(2);
+        for (int phase = 0; phase < 7; ++phase) {
+            CAPTURE(phase);
+            b.steps(180 + phase);  // nothing to do for a while
+            fighting(b, 1234, 70);
+            b.steps(6);
+            CHECK_FALSE(still_fighting(b, 1234));
+            for (int i = 0; i < 20; ++i) {  // the game picks again and again
+                fighting(b, 1234, 70);
+                b.steps(1);
+                CHECK_FALSE(still_fighting(b, 1234));
+            }
+        }
+    }
 }
 
 TEST_CASE("home: a beast called leaves the stable at once and comes beside its owner; sent home, it shows up in the "
@@ -7710,7 +7734,7 @@ TEST_CASE("own mode: a passive beast draws no monster, the others still do; a fi
     b.seconds(2);
     CHECK(pick_of(b, 70) == 1234);
     b.reply("beastmaster.mode Boar passive");  // held on it: the game's pick is back
-    one_step(b);
+    a_tenth(b);
     CHECK(switches(b, 70));
 }
 
