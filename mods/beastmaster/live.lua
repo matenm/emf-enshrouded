@@ -27,6 +27,7 @@ M.SEE_M = 30
 M.GONE_S = 90
 local ASK_S = 5   -- s: no answer about a narrow way by then: it is none
 local ON_WHEEL = 12
+local NAMED = 4  -- beasts named in the message about a base that is gone
 
 function M.new(env)
 	local l = setmetatable({ env = env }, L)
@@ -220,10 +221,18 @@ local function seen(world, present, x, z)
 	return false
 end
 
--- Place `p` of `account`'s beast `b` is let go: nothing of the base is there any more.
-function L:let_go(world, account, b, present)
-	b.place = nil
-	local text = "The base " .. b.name .. " lived in is gone: it lives in the stable again."
+-- The places of `account`'s beasts `list` are let go: nothing of the base is there any more.
+function L:let_go(world, account, list, present)
+	local names = {}
+	for i, b in ipairs(list) do
+		self:forget(b)
+		b.place = nil
+		if i <= NAMED then names[i] = b.name end
+	end
+	if #list > NAMED then names[#names + 1] = #list - NAMED .. " more" end
+	local last = table.remove(names)
+	local text = "The base " .. (#names > 0 and table.concat(names, ", ") .. " and " or "") .. last .. " lived in is gone: "
+		.. (#list == 1 and "it lives" or "they live") .. " in the stable again."
 	if present[account] then self.env.tell(world, present[account], text) else self.env.missed(account, text) end
 	self.env.save()
 end
@@ -239,6 +248,7 @@ function L:step(world, now)
 	self.next_t = now + 1
 	local present, roster, missing = self.env.present() or {}, self.env.beasts(), {}
 	for _, account in ipairs(roster:accounts()) do
+		local gone = {}
 		for _, b in ipairs(roster:list(account)) do
 			local p = b.place
 			local a = p and self:altar(p.x, p.z)
@@ -246,9 +256,10 @@ function L:step(world, now)
 				if a.x ~= p.ax or a.z ~= p.az then p.ax, p.az = a.x, a.z end  -- saved with the next save
 			elseif p and seen(world, present, p.ax, p.az) then
 				missing[p] = self.missing[p] or now
-				if now - missing[p] >= M.GONE_S then self:let_go(world, account, b, present) end
+				if now - missing[p] >= M.GONE_S then gone[#gone + 1] = b end
 			end
 		end
+		if #gone > 0 then self:let_go(world, account, gone, present) end
 	end
 	self.missing = missing
 end

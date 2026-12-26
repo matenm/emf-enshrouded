@@ -14799,3 +14799,19 @@ TEST_CASE("live here: while the game looks whether there is room, a beast given 
         CHECK_FALSE(b.noted("Fang lives here now."));
     }
 }
+
+TEST_CASE("live here: the beasts of a base that is gone are named in one message") {
+    BeastRig b;
+    in_base(b);
+    b.r.fake.path_ok = false;
+    live_at(b, 5, 5, "Fang");
+    live_at(b, 9, 5, "Tusk");
+    live_at(b, 13, 5, "Rex");
+    b.seconds(2);
+    remove_entity(b.r.fake, 900);
+    b.seconds(130);
+    CHECK_FALSE(says(b.saved(), "lh "));
+    CHECK(b.noted("The base Fang, Tusk and Rex lived in is gone: they live in the stable again."));
+    CHECK_FALSE(b.noted("The base Tusk"));
+    CHECK_FALSE(b.noted("The base Fang lived"));
+}
