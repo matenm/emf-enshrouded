@@ -9186,6 +9186,26 @@ TEST_CASE("training: a Training Grounds a player near it no longer sees for 30 s
     CHECK(heard);
 }
 
+TEST_CASE("training: a friend who fast travels to a Training Grounds does not end it before their game has told of it") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\ng 0x00000000000000aa 0.5000 300.0,10.0,0.0 Fang\n"
+                  "q 300.0 10.0 0.0 -\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    flame_altar(b, 900, 290, 0);
+    b.seconds(60);
+    place(b.r.fake, 2, 305, 10, 0);
+    b.seconds(38);  // their game tells what it shows 30 s after a fast travel, at its next search (every 5 s)
+    CHECK(says(b.reply("beastmaster.train"), "Fang trains at the Training Grounds at 300, 10, 0"));
+    from_player(b, 2, 0xBB, report_of(kTrainingModel, 300, 10, 0));
+    b.seconds(120);
+    CHECK(says(b.reply("beastmaster.train"), "Fang trains at the Training Grounds at 300, 10, 0"));
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[]})");  // taken down: it ends still
+    b.seconds(65);
+    CHECK(says(b.reply("beastmaster.train"), "None of your beasts is training"));
+}
+
 TEST_CASE("home: a beast in training does not show up in the Large Stable; it shows up at its Training Grounds") {
     BeastRig b;
     three_beasts(b);
