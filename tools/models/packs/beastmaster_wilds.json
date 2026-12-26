@@ -1,7 +1,7 @@
 {
  "id": "emf_beastmaster_wilds",
  "title": "Beastmaster: wilds",
- "version": "1.4.0",
+ "version": "1.4.1",
  "out": "../../../analysis/models/mods/emf_beastmaster_wilds",
  "description": "Wild animals for the Beastmaster mod, made in the game's style: fox, wolf, bear, panther, lynx, goat, ram, deer, elk, wild ox, lion, lioness, hyena, jackal, ibex, bison, musk ox, antelope, mule, monitor lizard, a pack llama, a pack camel and a pack mule, most in several coats. Every animal stands on a game animal's skeleton and moves with that animal's own clips.",
  "authors": [
