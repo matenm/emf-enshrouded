@@ -2,6 +2,8 @@
 -- of a second, less than anybody notices. Each entity has a turn of its own, so the work of many does not fall on one step.
 -- One that was busy (P:busy) has a turn at every step for BUSY_S.
 -- With slow steps (longer than EVERY_S) everything has its turn at every step.
+-- M.slice(n, before, now, most): of a work that takes `n` things in a step of 1/60 s, how many in this one, `now` - `before`
+-- seconds long: more in a slower one, at most `most` times as many.
 local M = {}
 local P = {}
 P.__index = P
@@ -12,6 +14,10 @@ local TURNS = 6
 
 function M.new()
 	return setmetatable({ at = {}, hot = {} }, P)
+end
+
+function M.slice(n, before, now, most)
+	return math.floor(n * math.max(1, math.min((now - before) * 60, most)))
 end
 
 -- Whether `id` (a whole number) has its turn at `now`; the first time at once.

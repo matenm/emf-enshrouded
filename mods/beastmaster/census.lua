@@ -40,6 +40,7 @@ M.CALLS = 600   -- calls into the game per step of 1/60 s at most in a later pas
 M.LONGER = 10   -- a slower step has up to so many times as much
 M.GROUPS = 4    -- a pass asks anew about one id in so many (a power of two)
 M.NEAR = 32     -- entries of the last list an id is looked for from where the pass stands in it
+M.LOOKUPS = 8   -- times a pass looks for one in the whole list at most
 M.ARRIVED_S = 300  -- seconds an arrival is remembered (search)
 M.ARRIVED_MAX = 20000  -- and so many at most
 M.LATE_S = 5    -- seconds after its arrival a thing may still get a part of it: a search looks at it once more
@@ -92,7 +93,7 @@ local function begin(self, world)
 	local w = { ids = self.copy.ids, at = now, i = 1, calls = 0, players = {}, creatures = {}, cells = {}, nowhere = {} }
 	if #w.ids > M.SMALL then
 		w.n = self.passes + 1
-		w.group, w.special, w.j, w.missed, w.miss_at = w.n % M.GROUPS, {}, 1, 0, 0
+		w.group, w.special, w.j, w.missed, w.miss_at, w.lookups = w.n % M.GROUPS, {}, 1, 0, 0, 0
 	end
 	return w
 end
@@ -151,15 +152,16 @@ local function look(self, world, id, w, was)
 end
 
 -- The place of `id`, the pass's `k`th, in the last pass's list, when it does not stand at `j` there: a few entries went
--- (it is near), or a long run of them (looked for everywhere, seldom: at the 32nd, 64th, 128th .. miss in a row). Nil: it
--- is new, or as good as new.
+-- (it is near), or a long run of them (looked for everywhere, seldom: at the 32nd, 64th, 128th .. miss in a row, and
+-- LOOKUPS times in a pass at most: a list all in pieces is asked about instead). Nil: it is new, or as good as new.
 local function place(prev, w, id, j, k)
 	for n = j + 1, math.min(j + M.NEAR, #prev) do
 		if prev[n] == id then return n end
 	end
 	w.missed = w.miss_at == k - 1 and w.missed + 1 or 1
 	w.miss_at = k
-	if w.missed >= M.NEAR and w.missed & w.missed - 1 == 0 then
+	if w.missed >= M.NEAR and w.missed & w.missed - 1 == 0 and w.lookups < M.LOOKUPS then
+		w.lookups = w.lookups + 1
 		for n = 1, #prev do
 			if prev[n] == id then return n end
 		end
@@ -212,7 +214,7 @@ function C:step(world)
 	local prev, slice, most = self.prev, nil, nil
 	if w.n then
 		local longer = math.max(1, math.min(dt * 60, M.LONGER))
-		slice, most = M.SLICE * longer // 1, M.SLICE * longer
+		slice, most = math.floor(M.SLICE * longer), M.SLICE * longer  -- (a whole number: a loop over fractions is slower)
 		if prev then slice, most = math.min(slice, math.ceil(last * dt / M.SPREAD_S)), M.CALLS * longer end
 		last, w.calls = math.min(last, i + slice - 1), 0
 	end

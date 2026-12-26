@@ -90,12 +90,20 @@ function K:key_of(g)
 end
 
 -- The key of the nearest within `within` metres of (x, y, z) that `free(key)` takes, or nil; and of the nearest of them
--- free or not (nil when none is that near).
+-- free or not (nil when none is that near). One that is missing (a player beside it does not see it) counts only when
+-- there is no other that near.
 function K:nearest(x, y, z, within, free)
 	local best, best_d, any, any_d
+	local near, there = {}, false  -- key -> its distance squared; whether one of them is not missing
 	for k, g in pairs(self.by_key) do
 		local d = (g.x - x) ^ 2 + (g.y - y) ^ 2 + (g.z - z) ^ 2
 		if d <= within * within then
+			near[k] = d
+			there = there or not self.missing[k]
+		end
+	end
+	for k, d in pairs(near) do
+		if not (there and self.missing[k]) then
 			if not any_d or d < any_d then any, any_d = k, d end
 			if (not best_d or d < best_d) and free(k) then best, best_d = k, d end
 		end

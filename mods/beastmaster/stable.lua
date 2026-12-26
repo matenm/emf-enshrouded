@@ -22,6 +22,7 @@
 -- place gets one (the game gives an id out again when its entity streams out). The prompts are offered again after
 -- every search (the game drops one when its entity streams out) and taken off a stable that stops counting.
 local aim = require("aim")
+local pace = require("pace")
 
 local M = {}
 
@@ -76,6 +77,7 @@ function M.what_it_is()
 end
 
 local SCAN_PER_STEP = 250  -- entities looked at per step while a world is searched
+local SCAN_LONGER = 4      -- the server world's search takes up to so many times as many in a slower step (pace.lua)
 local RESCAN_S = 30        -- s between two searches of the server world (flame altars)
 local CLIENT_RESCAN_S = 5  -- s between two searches of the host's client world (the beds' render models)
 local BASE_M = 80          -- m: a built stable is within this of a flame altar (horizontally)
@@ -241,6 +243,7 @@ function S:reset()
 	                         -- model, q}
 	self.found = {}          -- the built stables (in a base): {id, x, y, z, name, model, q (its turn), entity}
 	self.t = 0               -- the server world's last time
+	self.scan = SCAN_PER_STEP  -- entities a search of it looks at in this step
 	self.stables = {}
 	self.client_server = {}  -- a client world bed's id -> the server world's entity at its place (for its prompt)
 	self.offered = {}        -- server entity -> true: a stable's prompt the game took
@@ -471,7 +474,7 @@ function S:walk_step(world)
 		if not w.was[id] then w.keep[#w.keep + 1] = id end
 		w.was[id] = string.format("%s%s %.0f %.0f %.0f;", w.was[id] or "", what, x or 0, y or 0, z or 0)
 	end
-	local last = math.min(#w.ids, w.i + SCAN_PER_STEP - 1)
+	local last = math.min(#w.ids, w.i + self.scan - 1)
 	for k = w.i, last do
 		id = w.ids[k]
 		if next(w.beds) or #self.marks > 0 or #self.reported > 0 then
@@ -691,7 +694,9 @@ end
 
 -- Every step of the server world.
 function S:step(world)
-	self.t = self.env.now(world)
+	local now = self.env.now(world)
+	self.scan = pace.slice(SCAN_PER_STEP, self.t, now, SCAN_LONGER)
+	self.t = now
 	self.client_steps = 0
 	local v = self.host_view
 	if v then  -- the host's own game is one that sees the reported stables near it

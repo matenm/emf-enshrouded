@@ -75,6 +75,7 @@ local SCENE_MIN_S, SCENE_MAX_S = 30, 60  -- a scene lasts this long, then the be
 local NIGHT_FROM, NIGHT_TO = 18, 6  -- the game's night: its clock's night start and day start (hours)
 local NARROW_S = 10  -- a beast in a narrow place looks for another scene this soon
 local SCAN_PER_STEP = 250  -- entities looked at per step while the world is searched
+local SCAN_LONGER = 4      -- up to so many times as many in a slower step (pace.lua)
 local FIND_EVERY_S = 30    -- s between two searches for fires and villagers while players stand still
 local PLAYER_ALLY = 11
 -- ComfortProvider categories that are fires: Hearth (campfires, fireplaces) and Flame
@@ -103,6 +104,8 @@ function I:reset()
 	self.first = true    -- the first step after the reset searches the world
 	self.clock = nil     -- the game's time (ns) minus env.now (s) x 10^9, once known
 	self.timed = {}      -- beast entity id -> true: its SpawnTime gave the clock
+	self.stepped = 0     -- when the last step was
+	self.scan = SCAN_PER_STEP  -- entities a search looks at in this step
 	self.next_look = 0   -- when the players and their beasts are looked at next
 	self.changes = {}    -- beast entity id -> its AI's stateChangeTime as last seen
 end
@@ -269,7 +272,7 @@ function I:walk_step(world)
 		end
 		if not w.ids then return end
 	end
-	local last = math.min(#w.ids, w.i + SCAN_PER_STEP - 1)
+	local last = math.min(#w.ids, w.i + self.scan - 1)
 	for k = w.i, last do
 		local id = w.ids[k]
 		local sc = self.scenes[id]
@@ -547,6 +550,7 @@ end
 -- their beasts are looked at ten times a second (pace.lua); one who walks on is seen at every step.
 function I:run_step(world, owners)
 	local now = self.env.now(world)
+	self.scan, self.stepped = pace.slice(SCAN_PER_STEP, self.stepped, now, SCAN_LONGER), now
 	if self.walk then
 		if not (self.env.waits and self.env.waits()) then self:walk_step(world) end
 	elseif self.first or self:search_due(now) then
