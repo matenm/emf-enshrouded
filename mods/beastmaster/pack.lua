@@ -34,6 +34,7 @@ local quiet_mod = require("quiet")
 local whistle = require("whistle")
 local stable_mod = require("stable")
 local perf = require("perf")
+local deeds = require("deeds")
 local limits_mod = require("limits")
 
 local M = {}
@@ -210,6 +211,7 @@ function P:reset()
 	self.recall = {}     -- entity id -> until when a beast that dropped a chase fights nothing
 	self.base = {}       -- entity id -> {damage, wrote}: its template's damage multiplier, and the one written
 	self.fought = {}     -- entity id -> when it last hit or was hit (it heals HEAL_AFTER_S after that)
+	self.bosses = {}     -- those of `hits` that are bosses or mini-bosses
 	self.hits = {}       -- hostile creature id -> {beast entity id -> when it hit it} (loyalty for the kill)
 	self.provoked = {}   -- critter id -> until when it is fair game (it bit a player or a beast)
 	self.speeds = {}     -- entity id -> {base, wrote} by Movement entry: the game's values and Swiftness's (talents.lua)
@@ -1028,7 +1030,10 @@ function P:on_hit(world, source, target, change)
 	local f = self.ids[source] and world:get("Faction", target)
 	local apart = self.env.apart ~= nil and self.env.apart(target)  -- a trial's foe: no kill to anyone's name (trials.lua)
 	if f and HOSTILE[f.faction] and not apart and not world:get("PlayerState", target) then
-		self.hits[target] = self.hits[target] or {}
+		if not self.hits[target] then
+			self.hits[target] = {}
+			self.bosses[target] = M.boss(world, target) or nil  -- asked while it is there
+		end
 		self.hits[target][source] = now
 	end
 	if not apart then self:credit(world, source, target) end
@@ -1058,6 +1063,19 @@ function P:spared(world, id, now)
 	return M.critter(world, id)
 end
 
+-- `e`'s beast helped to beat a foe (`boss`: a boss or a mini-boss): for its deeds (deeds.lua). `owner`: their entity, or nil.
+function P:beat(world, entity, e, owner, boss)
+	local low = false
+	local cur, max = nil, nil
+	if owner then cur, max = emf.health(world, owner) end
+	if cur and max and cur > 0 and cur < max * deeds.LOW then
+		local x, y, z = world:position(owner)
+		local bx, by, bz = world:position(entity)
+		low = x ~= nil and bx ~= nil and (x - bx) ^ 2 + (y - by) ^ 2 + (z - bz) ^ 2 <= deeds.NEAR_M ^ 2
+	end
+	self.env.deed(world, e.account, e.beast, { foes = 1, boss = boss and 1 or nil, saved = low and 1 or nil })
+end
+
 -- A loyalty point for the beast of entity `e`: a new loyalty is told to its owner and makes it stronger at once.
 function P:gain(world, e)
 	local b = e.beast
@@ -1072,7 +1090,8 @@ function P:gain(world, e)
 		if owner then
 			-- its first point, in a world that never had a stable: what to build
 			local build = after == 2 and not self.env.stabled() and " Build " .. stable_mod.what_to_build() .. " in your base for one." or ""
-			self.env.tell(world, owner, string.format("%s reached loyalty %d: a talent point to spend at a stable.%s", b.name, after, build))
+			local highest = after == loyalty.MAX and " That is the highest. Its card shows the titles it can earn." or ""
+			self.env.tell(world, owner, string.format("%s reached loyalty %d: a talent point to spend at a stable.%s%s", b.name, after, build, highest))
 		end
 		if b.entity then
 			self:strengthen(world, b.entity, b)
@@ -1082,14 +1101,17 @@ function P:gain(world, e)
 end
 
 function P:on_died(id, world)
-	local hitters = self.hits[id]
-	self.hits[id] = nil
+	local hitters, boss = self.hits[id], self.bosses[id]
+	self.hits[id], self.bosses[id] = nil, nil
 	self.provoked[id] = nil  -- the game gives the id out again: a new creature on it has bitten nobody
 	if hitters and world then
 		local now = self.env.now(world)
 		for entity, at in pairs(hitters) do
 			local e = self.ids[entity]
-			if e and now - at <= KILL_HIT_S then self:gain(world, e) end
+			if e and now - at <= KILL_HIT_S then
+				self:beat(world, entity, e, self:owner(world, e.account), boss)
+				self:gain(world, e)  -- saves
+			end
 		end
 	end
 	self.credited[id] = nil
@@ -1126,6 +1148,7 @@ function P:on_died(id, world)
 	self.back[e.beast] = e.beast.out or nil
 	if body then self.bodies[id] = true end
 	self.fallen[#self.fallen + 1] = e
+	self.env.deed(world, e.account, e.beast, { falls = 1 })
 	self.env.save()
 	return e.beast
 end
@@ -1507,7 +1530,7 @@ function P:step(world)
 		for entity, at in pairs(hitters) do
 			if now - at > KILL_HIT_S then hitters[entity] = nil end
 		end
-		if next(hitters) == nil then self.hits[target] = nil end
+		if next(hitters) == nil then self.hits[target], self.bosses[target] = nil, nil end
 	end
 	for id, until_s in pairs(self.provoked) do
 		if now >= until_s then self.provoked[id] = nil end

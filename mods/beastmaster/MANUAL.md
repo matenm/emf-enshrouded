@@ -11,7 +11,7 @@ beast wheel (hold **F3**). A word like `/beastmaster call` is typed in the chat,
 - **Your beasts:** [Taming](#taming) - [Calling and sending home](#calling-and-sending-home) -
   [Following you](#following-you) - [Orders](#orders) - [Modes](#modes) - [Monsters and your beasts](#monsters-and-your-beasts)
 - **Growing stronger:** [Strength and healing](#strength-and-healing) - [Loyalty](#loyalty) - [Talents](#talents) -
-  [Nature and quirks](#nature-and-quirks) - [Abilities](#abilities) -
+  [Deeds and titles](#deeds-and-titles) - [Nature and quirks](#nature-and-quirks) - [Abilities](#abilities) -
   [Pack tactics](#pack-tactics) - [Treats and armour](#treats-and-armour)
 - **What you see:** [The wheel](#the-wheel) - [Playing with a controller](#playing-with-a-controller) -
   [The Beasts window](#the-beasts-window) - [Messages and the beast line](#messages-and-the-beast-line) -
@@ -296,6 +296,32 @@ Beasts window, or with `/beastmaster talent <name or number> <talent>` within 10
 - A beast with more points spent than its loyalty gives keeps them ("2 too many: reset to choose again"). It can spend no
   new point until a reset.
 - A rename keeps the talents, a release forgets them.
+
+## Deeds and titles
+
+At loyalty 10 a beast is as strong as it gets. Its story goes on: **Deeds** on its card says what it did beside you, and
+deeds earn it titles, at any loyalty. A title makes it no stronger. It stands behind its name: **Fang the Guardian**.
+
+| Title | How a beast earns it |
+|---|---|
+| the Champion | it wins the Champion [trial](#trials) and still stands at the end |
+| the Elder | it has 3 [young ones](#the-breeding-den) |
+| the Slayer | it helps to beat 5 bosses or mini-bosses |
+| the Guardian | it beats 10 foes within 30 m of you while you are under a quarter of your health |
+| the Unfallen | it helps to beat 100 foes without a fall |
+| the Mighty | it helps to beat 500 foes |
+| the Renowned | it earns 4 of the other titles |
+
+- The first title is worn at once. After that you choose: the **Title** button on its card goes round the ones it earned, and
+  none. In the chat: `/beastmaster title Fang` shows its deeds and what is still open, `/beastmaster title Fang guardian`
+  chooses.
+- You see the title on its card, in `/beastmaster list` and on its [marker](#markers). Others read it when they inspect it.
+- A foe counts as it does for loyalty: the beast hit it, and it dies within 30 seconds. Wildlife and the animals of a trial
+  do not count. A fall in a trial is a fall.
+- Once earned, a title stays, also after a fall. A beast you give away keeps its deeds and its titles.
+- Its card also says how many game days you are together. For a beast you had before 1.36.0 it says "at least", and its other
+  deeds start at 0 then: older saves did not write them down.
+- Pack beasts have none: they never fight.
 
 ## Nature and quirks
 
@@ -984,6 +1010,7 @@ means within 10 m of one.
 | `/beastmaster release <name or number>` | at a stable: let a beast go for good (type it again within 10 seconds) |
 | `/beastmaster talents <name or number> [reset]` | a beast's talents and points, nature, quirks, mood, armour and pack tactics; `reset`, at a stable: every point back, free |
 | `/beastmaster talent <name or number> <talent>` | at a stable: spend a point on strength, toughness, swiftness, second wind, ambush, guard, menace or taunt |
+| `/beastmaster title <name or number> [title or none]` | what that beast did, the titles it earned and what the others need; with a title, it wears that one |
 | `/beastmaster retrain <name or number>` | at a stable, typed twice: another nature for one loyalty, once in 24 hours |
 | `/beastmaster treat <name or number>` | a treat from your bag: it heals and is happy for 30 minutes; after a fall it halves the rest that is left |
 | `/beastmaster armour <hide, bone or metal> <name or number>` | armour for materials from your bag |

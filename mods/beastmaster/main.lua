@@ -178,8 +178,19 @@ local riding = nil  -- the beasts being ridden (made below)
 local effects = effects_mod.new({ setting = setting, log = function(text) emf.log(text) end })
 local function show(world, what, id) effects:show(world, what, id) end
 
+stable_do.deeds = require("deeds")
+function stable_do.day() return training.trials.day.day end
+-- `b` of `account` did `what` (deeds.lua); its owner hears of a title. The caller saves.
+function stable_do.deed(world, account, b, what)
+	local said = stable_do.deeds.news(b, stable_do.deeds.add(b, what))
+	local owner = said and players_now(world)[account]
+	if owner then newcomer.tell(world, owner, said) end
+	if said and b.entity then show(world, "joy", b.entity) end
+end
+
 local pack = pack_mod.new({
 	show = show,
+	deed = stable_do.deed,
 	ridden = function(id) return riding:has(id) end,
 	riding = function(player) return riding:of(player) ~= nil end,
 	absorb = function(world, id, e, change) looks_after:absorb(world, id, e, change) end,
@@ -380,6 +391,7 @@ training.trials = require("trials").new({
 		if now(world) >= (pack.heel[account] or 0) then pack:attack(world, account, target, "trial") end
 	end,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
+	deed = stable_do.deed,
 	spawned = function(world, id, mul) spawned(world, id, nil, mul) end,
 	show = show,
 })
@@ -396,6 +408,11 @@ breeding = breeding_mod.new({
 	pay = function(world, player, account, b, count, done, failed)
 		local food = stable_do.treat_food(b)
 		return looks_after:pay(world, player, account, b, food, care.food_word(food), count, done, failed)
+	end,
+	born = function(world, account, a, b, young)
+		stable_do.deeds.came(young, stable_do.day())
+		stable_do.deed(world, account, a, { young = 1 })
+		stable_do.deed(world, account, b, { young = 1 })
 	end,
 	rest_less = function(account) return milestones:sum(account, "rest") end,
 	refund = function(world, player, b, count) pcall(emf.give, world, player, stable_do.treat_food(b), count) end,
@@ -514,6 +531,7 @@ emf.on_world_data(function(world, text)
 	stables:load(text)
 	training:load(text)
 	training.trials:load(text)
+	stable_do.deeds.follow(beasts, stable_do.day())
 	saving.left:load(text)
 	breeding:load(text)
 	bag:load(text)
@@ -787,6 +805,12 @@ local window_env = {
 	care = function(world, account, player, b, key) return stable_do.care(world, player, account, b, key) end,
 	treat_food = function(b) return stable_do.treat_food(b) end,
 	job_button = function(b) return finds:button(b) end,
+	day = stable_do.day,
+	title = function(b)
+		local said = stable_do.deeds.step(b)
+		save()
+		return said
+	end,
 	next_job = function(b) return finds:send(b) end,
 	mode_button = function(account, b) return modes.button(b, beasts:mode(account)) end,
 	next_mode = function(world, account, b) return actions.own_mode(world, account, b, modes.next(b.mode)) end,
@@ -893,7 +917,7 @@ command("list", ": your beasts", function(world, args)
 	local aside = pack:is_aside(account)
 	for i, b in ipairs(list) do
 		local off = pack:off_post(world, b)  -- on Stay or Guard: how far from its spot it is now
-		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, b.name, b.species, loyalty_of(b),
+		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, stable_do.deeds.name(b), b.species, loyalty_of(b),
 			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
 			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or "") .. (b.shared and ", shared" or ""))
 	end
@@ -944,6 +968,7 @@ taming = tame_mod.new({
 		end
 		b.alpha = alpha or nil
 		b.origin = { how = "t", by = account }
+		stable_do.deeds.came(b, stable_do.day())
 		local character = nature.on and nature.roll(b) and nature.words(b)
 		pack:adopt(account, b, id, world)
 		show(world, "joy", id)
@@ -1470,11 +1495,13 @@ function actions.inspect(world, player, account)
 		if own.account ~= account then
 			local may = b.shared and " It is shared: you may " .. (riding_mod.saddle(b.species) and not b.young and "ride it and " or "")
 				.. "tell it to stay." or ""
-			return string.format("Another player's %s.%s%s", species.word(b.species), may, health)
+			local title = stable_do.deeds.title(b)
+			return string.format("%s %s.%s%s", title and stable_do.deeds.name(b) .. ": another player's" or "Another player's",
+				species.word(b.species), may, health)
 		end
 		local post = pack:posted(b)
 		local does = post == "stay" and "stays here" or post == "guard" and "guards this spot" or "follows you"
-		return string.format("%s: your %s, loyalty %d, %s.%s", b.name, species.word(b.species), loyalty_of(b), does, health)
+		return string.format("%s: your %s, loyalty %d, %s.%s", stable_do.deeds.name(b), species.word(b.species), loyalty_of(b), does, health)
 	end
 	local f = world:get("Faction", id)
 	if f and f.faction == 11 then return "A tamed creature (not one of Beastmaster's beasts out)." .. health end
@@ -1819,6 +1846,7 @@ function actions.accept(world, player, account)
 	if b.out then pack:dismiss(world, o.from, b) end
 	home:leave(world, b)
 	beasts:hand_over(o.from, account, b)
+	stable_do.deeds.came(b, stable_do.day())
 	save()
 	tell(world, o.giver, was .. " has a new owner: they accepted.")
 	return news(string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it"), account, b)
@@ -1838,6 +1866,25 @@ command("live", "[name or number] [stable]: that beast has its home where you st
 	local player, account = who(world)
 	emf.reply(actions.live(world, player, account, table.concat(args, " ")) or "You look whether there is room.")
 end)
+
+command("title", "<name or number> [title or none]: what that beast did, and the titles it earned and can earn; with a title it wears it",
+	function(world, args)
+		local _, account = who(world)
+		local b, title = account and beasts:find(account, table.concat(args, " ")), nil
+		for i = #args - 1, 1, -1 do
+			if b or not account then break end
+			title = stable_do.deeds.find(table.concat(args, " ", i + 1))
+			b = title and beasts:find(account, table.concat(args, " ", 1, i))
+		end
+		if not b then
+			emf.reply(account and "Say which beast (/beastmaster list shows yours), and a title it earned if you like." or "Your account is not known yet.")
+		elseif title then
+			emf.reply(stable_do.deeds.wear(b, title))
+			save()
+		else
+			reply_text(stable_do.deeds.name(b) .. "\n" .. table.concat(stable_do.deeds.lines(b, stable_do.day()), "\n"))
+		end
+	end)
 
 command("finds", ": take what your beasts at home found (at a Large Stable)", function(world, args)
 	local player, account = who(world)

@@ -465,6 +465,7 @@ function B:birth(world, player, p, i)
 	local rest = math.max(1, M.REST_H - (env.rest_less and env.rest_less(p.account) or 0))
 	p.a.tired, p.b.tired = rest, rest
 	table.remove(self.pairs, i)
+	if env.born then env.born(world, p.account, p.a, p.b, young) end
 	env.save()
 	env.changed(world, p.a)
 	env.changed(world, p.b)

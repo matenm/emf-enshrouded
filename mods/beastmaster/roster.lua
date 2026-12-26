@@ -21,6 +21,7 @@
 --   sh <account> <name>                   (its owner lets other players ride it: sharing.lua)
 --   lh <account> <x,y,z,yaw,x,z> <name>    (its own place in the base, which way it faces, the flame altar: live.lua)
 --   rt <account> <treats> <name>           (the treats it had since it fell, while it rests: care.lua)
+--   dd <account> <day|-> <title|-> <what:number,...|-> <name>  (what it did, and its title: deeds.lua)
 --   u <account> <kind,...>                (the kinds of beast they have had: journal.lua)
 -- account is world:account's text ("0x" + 16 hex digits); the name is last and may hold spaces. A player without an m
 -- line is defending.
@@ -29,6 +30,7 @@ local talents = require("talents")
 local nature = require("nature")
 local care = require("care")
 local breeding = require("breeding")
+local deeds = require("deeds")
 local cut = require("text").cut
 
 local M = {}
@@ -207,6 +209,8 @@ function R:serialize()
 				lines[#lines + 1] = string.format("f %s %s %s", account, breeding.format_tree(b.family_tree), b.name)
 			end
 			if b.mode then lines[#lines + 1] = string.format("fm %s %s %s", account, b.mode, b.name) end
+			local did = deeds.format(b)
+			if did then lines[#lines + 1] = string.format("dd %s %s %s", account, did, b.name) end
 			if b.shared then lines[#lines + 1] = string.format("sh %s %s", account, b.name) end
 			local at = b.place
 			if at then
@@ -269,7 +273,7 @@ function M.parse(text)
 	local trains = {}  -- g lines, the same
 	local natures = {}  -- n lines, the same
 	local cared = {}    -- h lines, the same
-	local bred = {}     -- w, j, f, p, z, fm, sh and lh lines, the same: {account, name, field = value}
+	local bred = {}     -- w, j, f, p, z, fm, sh, lh and dd lines, the same: {account, name, field = value}
 	for line in (text or ""):gmatch("[^\r\n]+") do
 		local y_account, points, y_name = line:match("^y (%S+) (%d+) (.+)$")
 		if y_account then loyal[#loyal + 1] = { y_account, tonumber(points), y_name } end
@@ -318,6 +322,8 @@ function M.parse(text)
 		if place then bred[#bred + 1] = { h_account, h_name, place = place } end
 		local r_account, e_treats, r_name = line:match("^rt (%S+) (%d) (.+)$")
 		if r_account then bred[#bred + 1] = { r_account, r_name, eased = tonumber(e_treats) } end
+		local d_account, d_day, d_title, d_counts, d_name = line:match("^dd (%S+) (%S+) (%S+) (%S+) (.+)$")
+		if d_account then bred[#bred + 1] = { d_account, d_name, deeds = deeds.parse(d_day, d_title, d_counts) } end
 		if line == "s 1" then r.has_stable = true end
 		local i_account, i_told = line:match("^i (%S+) (%l+)$")
 		if i_account then r.tips[i_account] = i_told end  -- the tips told (tips.lua)
@@ -382,7 +388,7 @@ function M.parse(text)
 	for _, x in ipairs(bred) do
 		for _, b in ipairs(r.by[x[1]] or {}) do
 			if b.name == x[2] then
-				for _, field in ipairs({ "young", "den", "tired", "family_tree", "origin", "job", "mode", "shared", "eased", "place" }) do b[field] = x[field] or b[field] end
+				for _, field in ipairs({ "young", "den", "tired", "family_tree", "origin", "job", "mode", "shared", "eased", "place", "deeds" }) do b[field] = x[field] or b[field] end
 			end
 		end
 	end

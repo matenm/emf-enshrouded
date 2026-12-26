@@ -11109,7 +11109,7 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     CAPTURE(s);
     CHECK(kiln_has(s, "n 2|"));
     CHECK(kiln_has(s, "beast.Tusk=Tusk*"));
-    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,own_mode=Mode: as the others (defending),job=Brings meat and hides>,share=Shared: no,S=Talents,"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Deeds,own_mode=Mode: as the others (defending),job=Brings meat and hides>,share=Shared: no,S=Talents,"));
     CHECK(kiln_has(s, "S=Talents,-=Strength 0/5,talent.strength=+~>,-=Toughness 0/5,"));
     s = b.look("end");
     CAPTURE(s);
@@ -11479,7 +11479,7 @@ TEST_CASE("nature: the window in the game's look has the nature, the quirks and 
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     const std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,own_mode=Mode: as the others (defending),job=Brings meat and hides>,share=Shared: no,retrain=Retrain~,S=Talents,"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,-=Deeds,own_mode=Mode: as the others (defending),job=Brings meat and hides>,share=Shared: no,retrain=Retrain~,S=Talents,"));
 }
 
 // ---- treats, happiness and armour (care.lua) ----
@@ -16974,4 +16974,233 @@ TEST_CASE("orders page: without a beast that fights it has no Attack, Mode, Tria
         choose(b, "Tame");
         REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     }
+}
+
+// ---- deeds and titles (deeds.lua): what a beast did, and "Fang the Guardian" ----
+namespace {
+// Fang the wolf (1234) out beside player 1, with the line `dd` (its fields between the account and the name) in the save.
+struct DeedRig : BeastRig {
+    int session = 1;
+    explicit DeedRig(const std::string& dd = "", std::map<std::string, std::string> settings = {}, const std::string& more = "")
+        : BeastRig(std::move(settings)) {
+        write(data, "b " + kMine + " wolf 0 0 Fang\na " + kMine + " Fang\ns 1\ntd 12\n" + more +
+                        (dd.empty() ? "" : "dd " + kMine + " " + dd + " Fang\n"));
+        r.fake.session = 2;
+        fire_load(1);
+        seconds(1);
+        next_beast(*this, 1234);
+        REQUIRE(says(reply("beastmaster.call Fang"), "comes"));
+        health(100);
+        seconds(1);
+    }
+    void health(float n) {  // the owner's, of 100
+        r.fake.attrs[{1, EMF_ATTR_HEALTH}] = n;
+        r.fake.attrs[{1, EMF_ATTR_MAX_HEALTH}] = 100;
+    }
+    void beats(uint32_t foe, bool boss = false) {
+        creature(*this, foe, 0, 10, kSkeletonFoe);
+        if (boss) component<ecs::Boss>(r.fake, foe);
+        deliver(r.fake, "HitEvent", hit_event(1234, foe));
+        r.fake.components.erase({ecs::Boss::kHash, foe});  // gone with its death
+        deliver(r.fake, "EntityDiedEvent", died_event(foe));
+        seconds(1);
+    }
+};
+}  // namespace
+
+TEST_CASE("deeds: foes, bosses, foes beaten beside an owner who is nearly down, and falls are counted and saved") {
+    DeedRig b;
+    b.beats(70);
+    CHECK(says(b.saved(), "\ndd " + kMine + " 12+ - foes:1,run:1,best:1 Fang"));
+    b.beats(71, true);
+    b.health(24);
+    b.beats(72);
+    b.health(25);  // a quarter: not nearly down
+    b.beats(73);
+    CHECK(says(b.saved(), "foes:4,boss:1,saved:1,run:4,best:4 Fang"));
+    deliver(b.r.fake, "EntityDiedEvent", died_event(1234));
+    b.seconds(1);
+    CHECK(says(b.saved(), "foes:4,boss:1,saved:1,falls:1,best:4 Fang"));
+    const std::string said = b.reply("beastmaster.title Fang");
+    CAPTURE(said);
+    CHECK(says(said, "Together for at least 0 days"));
+    CHECK(says(said, "Beaten: 4 foes, 1 boss"));
+    CHECK(says(said, "Falls: 1 (0 foes since the last)"));
+    CHECK(says(said, "[ ] the Slayer: help to beat 5 bosses (1/5)"));
+}
+
+TEST_CASE("deeds: with its owner far away and nearly down, a foe is not one beaten beside them") {
+    DeedRig b;
+    b.health(10);
+    creature(b, 70, 0, 10, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 70));
+    place(b.r.fake, 1, 0, 10, 45);
+    deliver(b.r.fake, "EntityDiedEvent", died_event(70));
+    b.seconds(1);
+    CHECK(says(b.saved(), " - foes:1,run:1,best:1 Fang"));
+}
+
+TEST_CASE("deeds: the first title is told and worn at once, over the beast and in the list; the next one is chosen") {
+    DeedRig b("3 - foes:200,boss:4,run:98,best:98", {{"beast_markers", "1"}});
+    CHECK(b.reply("beastmaster.title Fang the slayer") == "Fang is not the Slayer yet: help to beat 5 bosses (4/5).");
+    b.beats(70, true);
+    b.seconds(10);
+    CHECK(b.noted("Fang earned a title: the Slayer. It is Fang the Slayer now."));
+    CHECK(says(b.saved(), "dd " + kMine + " 3 slayer foes:201,boss:5,run:99,best:99 Fang"));
+    CHECK(says(b.reply("beastmaster.list"), "1. Fang the Slayer - wolf, loyalty"));
+    const auto* m = sent_to(b.r.fake, 1, "beastmaster:beast.1234");
+    REQUIRE(m != nullptr);
+    CHECK(m->text == "Fang the Slayer");
+    b.beats(71);
+    b.seconds(10);
+    CHECK(b.noted("Fang earned a title: the Unfallen. Choose it on its card."));
+    CHECK(says(b.reply("beastmaster.list"), "Fang the Slayer"));
+    CHECK(b.reply("beastmaster.title Fang unfallen") == "It is Fang the Unfallen now.");
+    deliver(b.r.fake, "EntityDiedEvent", died_event(1234));  // a fall takes no title away
+    b.seconds(1);
+    CHECK(says(b.reply("beastmaster.list"), "Fang the Unfallen"));
+    CHECK(says(b.reply("beastmaster.title Fang"), "Together for 9 days"));
+    CHECK(b.reply("beastmaster.title Fang none") == "Fang goes without a title.");
+    CHECK(says(b.reply("beastmaster.list"), "1. Fang - wolf"));
+    CHECK(says(b.reply("beastmaster.title Nobody slayer"), "Say which beast"));
+    CHECK(says(b.reply("beastmaster.title"), "Say which beast"));
+}
+
+TEST_CASE("deeds: a title chosen away stays away over a save, also when another is earned") {
+    DeedRig b("3 none foes:499,boss:5");
+    b.beats(70);
+    CHECK(says(b.saved(), "3 none foes:500,boss:5"));
+    CHECK(says(b.reply("beastmaster.list"), "1. Fang - wolf"));
+}
+
+TEST_CASE("deeds: with four titles it is the Renowned too; the card shows all and its button goes round them") {
+    BeastRig b;
+    write(b.data, "b " + kMine + " wolf 0 0 Fang\nb " + kMine + " packllama 0 0 Llama\ns 1\ntd 40\ndd " + kMine +
+                      " 10 mighty foes:1214,boss:12,saved:3,falls:9,best:140,trials:8,champion:1 Fang\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    at_stable(b);
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(shows(shown(b), "the Mighty - "));
+    CHECK(shows(shown(b), "Deeds: 1214 foes, 12 bosses, 9 falls"));
+    CHECK(shows(shown(b), "Title: the Mighty"));
+    bool told = false;
+    for (const auto& t : shown(b).tips)
+        told = told || (says(t, "Together for 30 days\n") && says(t, "\n[x] the Renowned") && says(t, "(3/10)") &&
+                        says(t, "Trials won: 8, young ones: 0\n"));
+    CHECK(told);
+    for (const char* next : {"the Renowned", "none", "the Champion", "the Slayer", "the Unfallen", "the Mighty"}) {
+        click(b, "title");
+        CHECK_MESSAGE(shows(shown(b), std::string("Title: ") + next), next);
+    }
+    click(b, "beast.Llama");
+    CHECK_FALSE(shows(shown(b), "Deeds: "));
+    CHECK_FALSE(shows(shown(b), "Title: "));
+}
+
+TEST_CASE("deeds: a line that is damaged or from a newer version harms nothing") {
+    for (const char* line : {"x y z", "-1 slayer boss:99999999999999999999", "5 lord foes:3,medals:4", "+ - foes:-5", "99 - -"}) {
+        CAPTURE(line);
+        DeedRig b(line);
+        b.beats(70);
+        CHECK(says(b.reply("beastmaster.title Fang"), "Beaten: "));
+        CHECK(says(b.saved(), "\ndd " + kMine));
+    }
+}
+
+TEST_CASE("deeds: a trial counts for the beasts that bit and still stand; the Champion trial gives its title") {
+    TrialRig b("tr " + kMine + " 60 70 -\n");
+    b.begin("champion");
+    b.win();
+    b.play(10);
+    CHECK(says(b.saved(), " champion trials:1,champion:1 Fang"));
+    CHECK_FALSE(says(b.saved(), "trials:1 Tusk"));  // it bit nothing
+    CHECK(says(b.reply("beastmaster.list"), "Fang the Champion - wolf"));
+    b.play(30);
+    b.begin("1");
+    b.win();
+    CHECK(says(b.saved(), " champion trials:2,champion:1 Fang"));
+}
+
+TEST_CASE("deeds: a young one counts for both parents; three make an Elder; it knows its own first day") {
+    BreedRig b("td 7\ndd " + kMine + " 2 - young:2 Rex\n");
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    b.hours(24);
+    b.seconds(10);
+    const std::string s = b.saved();
+    CAPTURE(s);
+    CHECK(says(s, " 2 elder young:3 Rex"));
+    CHECK(says(s, " - young:1 Luna the Grey"));
+    CHECK(says(b.reply("beastmaster.title Wolf"), "Together for "));
+    CHECK_FALSE(says(b.reply("beastmaster.title Wolf"), "at least"));
+    CHECK(b.reply("beastmaster.title Luna the Grey the Elder") == "Luna the Grey is not the Elder yet: have 3 young ones (1/3).");
+}
+
+TEST_CASE("deeds: a beast given away keeps what it did and its title; its days with its new owner begin") {
+    DeedRig b("3 guardian foes:40,saved:10,run:40,best:40");
+    place(b.r.fake, 2, 3, 10, 0);
+    b.look(2, 3, 10.5, 0, 0);
+    b.reply("beastmaster.gift Fang");
+    REQUIRE(says(b.reply("beastmaster.accept", 2, 0xBB), "is yours now"));
+    b.seconds(1);
+    CHECK(says(b.saved(), "dd 0x00000000000000bb 12 guardian foes:40,saved:10,run:40,best:40 Fang"));
+}
+
+TEST_CASE("deeds: another player who inspects a beast with a title reads its name") {
+    DeedRig b("3 guardian saved:10");
+    creature(b, 1234, 0, 4, 11);
+    b.look(2, 0, 10.5, 0, 0);
+    CHECK(says(b.reply("beastmaster.inspect", 2, 0xBB), "Fang the Guardian: another player's wolf."));
+}
+
+TEST_CASE("deeds: loyalty 10 says what is left to do") {
+    DeedRig b("", {}, "y " + kMine + " 449 Fang\n");
+    b.beats(70);
+    CHECK(b.noted("Fang reached loyalty 10: a talent point to spend at a stable. That is the highest. Its card shows the titles it can earn."));
+}
+
+TEST_CASE("deeds: sixty beasts with a long story keep the save small, and a joined player's window still fits its message") {
+    int beasts = 0;
+    SUBCASE("sixty (more than a stable holds)") { beasts = 60; }
+    SUBCASE("as many as the settings allow") { beasts = 29; }
+    LookRig b(true, {{"natures", "1"}, {"happiness", "1"}, {"armour", "1"}, {"collection_max", "16"}});
+    b.r.fake.net_peer_version = 1;
+    with_offers(b.r.api);
+    std::string data;
+    const std::string bb = " 0x00000000000000bb ";
+    for (int i = 0; i < beasts; ++i) {
+        const std::string name = "Bartholomew-the-" + std::to_string(1000 + i);
+        data += "b" + bb + "stormcrest 0 0 " + name + "\ny" + bb + "450 " + name + "\ndd" + bb +
+                "1000+ renowned foes:12345,boss:123,saved:123,falls:123,run:1234,best:1234,trials:123,champion:12,young:12 " + name + "\n";
+    }
+    write(b.data, data + "s 1\ntd 2000\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    at_stable(b);
+    b.seconds(2);
+    Fake::Off o = *last_offer(b, 960);
+    o.cb(kServer, 2, 960, o.user);
+    relay_down(b, 2);
+    b.look("ev click beast.Bartholomew-the-1000");
+    relay_up(b, 2, 0xBB);
+    const auto sent = wins(sent_to(b, 2));
+    if (beasts < 60) {
+        REQUIRE_FALSE(sent.empty());
+        CHECK(sent.back().size() <= 16384u);
+        CHECK(kiln_has(sent.back(), "the Renowned - "));
+        CHECK(kiln_has(sent.back(), "\"model\":"));
+    }
+    b.reply("beastmaster.title Bartholomew-the-1000 none", 2, 0xBB);  // saves
+    b.seconds(1);
+    size_t bytes = 0;
+    std::istringstream lines(b.saved());
+    for (std::string l; std::getline(lines, l);) bytes += l.rfind("dd ", 0) == 0 ? l.size() + 1 : 0;
+    CHECK(bytes > 100u * static_cast<size_t>(beasts));
+    CHECK(bytes < 180u * static_cast<size_t>(beasts));
 }

@@ -24,7 +24,7 @@
 -- present() (account -> player entity), grounds() (training.lua's known.lua), posted(beast) (its post: {kind = "stay" or
 -- "guard"}, or nil), ids() (the beasts out: entity id -> {account, beast}), send(world, account, target) (their beasts without
 -- an order go for it), gain(world, account, beast) (a loyalty point), level(world, player), altars() ({x, z} each),
--- spawned(world, id, health multiplier), show(world, what, id) (effects.lua's: a beaten foe goes with one).
+-- deed(world, account, beast, what) (deeds.lua's), spawned(world, id, health multiplier), show(world, what, id) (effects.lua's: a beaten foe goes with one).
 local species = require("species")
 local loyalty = require("loyalty")
 local clock_mod = require("game_clock")
@@ -548,6 +548,15 @@ local function reward(self, world, t)
 	end
 end
 
+-- A won trial for what its beasts did (deeds.lua): each that bit and still stands.
+local function deed(self, world, t)
+	for _, b in ipairs(t.list) do
+		if t.hit[b] and not t.down[b] then
+			self.env.deed(world, t.account, b, { trials = 1, champion = t.level.leader and not t.rule and 1 or nil })
+		end
+	end
+end
+
 -- Trial `t` is over: its foes leave the world. `text` (optional): what its player hears when it was not won.
 function T:finish(world, t, won, text)
 	local now = self.env.now(world)
@@ -556,6 +565,7 @@ function T:finish(world, t, won, text)
 	for id, f in pairs(self.foes) do
 		if f.trial == t then remove(self, world, id, f, now) end
 	end
+	if won then deed(self, world, t) end
 	self.env.save()
 	local player = (self.env.present() or {})[t.account]
 	if not won then

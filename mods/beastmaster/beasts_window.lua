@@ -7,7 +7,8 @@
 -- ("out", "at home", "rests 1:20"), mode(account, beast) (how it fights), wind_left(world, beast) (seconds before Second
 -- Wind works again), and the stable's
 -- actions, each returning what it did: make_active(world, account, player, beast), store(world, account, beast),
--- release(world, account, beast), spend(world, account, beast, talent), reset_talents(world, account, beast), and
+-- release(world, account, beast), spend(world, account, beast, talent), reset_talents(world, account, beast),
+-- title(beast) (its next title: deeds.lua; day(): the world's day), and
 -- optionally (1.21) can_train() (a Training Grounds is known: Train and Back show),
 -- train(world, account, player, beast) and untrain(world, account, beast), and milestones (milestones.lua's: the
 -- Journal tab shows them, and they add places to the stable), pack(world, player, account) (calls or dismisses the pack
@@ -32,6 +33,7 @@ local cut = require("text").cut
 local abilities = require("abilities")
 local slots = require("slots")
 local talents = require("talents")
+local deeds = require("deeds")
 local threat = require("threat")
 local pack_mod = require("pack")
 local kiln_screen = require("kiln_screen")
@@ -310,6 +312,11 @@ function W:facts(world, b)
 	local level = env.level(world, self.player)
 	local kind = sp and (sp.legend and species.word(sp):gsub("^%l", string.upper) or sp.name) or tostring(b.species)
 	out.kind = level > 0 and string.format("%s, level %d", kind, level) or kind
+	local title = deeds.title(b)
+	if title then out.kind = title.name .. " - " .. out.kind end
+	out.deeds = deeds.short(b)
+	-- not beside the partners' forecasts: a joined player's window has to fit one message
+	out.deeds_tip = self.pairing ~= b.name and env.day and table.concat(deeds.lines(b, env.day()), "\n") or nil
 	if lvl >= loyalty.MAX then
 		out.loyalty = string.format("Loyalty %d (the highest)", lvl)
 	else
@@ -355,6 +362,7 @@ function W:facts(world, b)
 	out.care[#out.care + 1] = env.job_button and env.job_button(b)
 	out.care[#out.care + 1] = env.share_button and env.share_button(b)
 	out.care[#out.care + 1] = env.live_button and env.live_button(b)
+	out.care[#out.care + 1] = deeds.button(b)
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line ~= 1 and x or nil end  -- new armour
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
@@ -398,6 +406,7 @@ function W:beast_rows(world, rows, b)
 	end
 	for _, q in ipairs(f.quirks) do rows[#rows + 1] = { text = q, tooltip = "A quirk" } end
 	if f.origin then rows[#rows + 1] = { text = "Origin: " .. f.origin } end
+	if f.deeds then rows[#rows + 1] = { text = "Deeds: " .. f.deeds, tooltip = f.deeds_tip } end
 	if f.parents then rows[#rows + 1] = { text = "Parents: " .. f.parents, tooltip = f.tree } end
 	if f.mood then rows[#rows + 1] = { text = f.mood, tooltip = "Its mood" } end
 	if f.armour then rows[#rows + 1] = { text = "Armour: " .. f.armour } end
@@ -576,6 +585,7 @@ function W:model(world)
 		if f.nature then card.lines[#card.lines + 1] = { k = "Nature", v = f.nature } end
 		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = "Quirk", v = q } end
 		if f.origin then card.lines[#card.lines + 1] = { k = "Origin", v = f.origin } end
+		if f.deeds then card.lines[#card.lines + 1] = { k = "Deeds", v = f.deeds, tip = f.deeds_tip } end
 		if f.parents then card.lines[#card.lines + 1] = { k = "Parents", v = f.parents, tip = f.tree } end
 		if f.mood then card.lines[#card.lines + 1] = { k = "Mood", v = f.mood } end
 		if f.armour then card.lines[#card.lines + 1] = { k = "Armour", v = f.armour } end
@@ -808,6 +818,9 @@ function W:on_event(world, ev)
 	elseif sel and key == "own_mode" and self.env.next_mode then
 		self.confirm = nil
 		self.note = self.env.next_mode(world, self.account, sel)
+	elseif sel and key == "title" and self.env.title then
+		self.confirm = nil
+		self.note = self.env.title(sel)
 	elseif sel and key == "share" and self.env.share then
 		self.confirm = nil
 		self.note = self.env.share(world, self.account, sel, not sel.shared)

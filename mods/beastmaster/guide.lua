@@ -41,6 +41,7 @@ function M.topics(setting, host)
 	topic("loyalty", "Loyalty", {
 		"It grows with every enemy a beast helps to beat.",
 		"Each new level gives a talent point: spend it on the beast's card.",
+		"What it does beside you earns it titles: point at Deeds on its card.",
 	})
 	topic("stable", "Stable", {
 		"Press E at a Stable for the Beasts window: choose who is active.",
