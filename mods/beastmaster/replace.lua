@@ -39,6 +39,7 @@ M.ASK_S = 1          -- s the host's client world has to name a creature's model
 M.ALPHA_STRENGTH = 1.5
 M.ALPHA_NEAR_M = 60
 local SIZE_EPS = 0.005
+local FRESH_STEPS = 60   -- server steps the game has to place an animal it was asked for
 
 local GRAPHS = {}  -- graph -> true for the kinds' graphs
 for _, k in ipairs(wilds.kinds) do GRAPHS[k.graph] = true end
@@ -129,9 +130,10 @@ local tell_alphas
 
 -- Whether the creature on `id` is still the animal `e` put there (the game gives ids out again).
 local function still_ours(world, id, e)
-	if not world:position(id) then return false end
 	local sc = get(world, "ScaleComponent", id)
-	return sc ~= nil and math.abs(sc.uniformScale - e.entry.scale * (e.alpha and species.ALPHA or 1)) < SIZE_EPS
+	if not sc or not world:position(id) then return e.fresh ~= nil end  -- the game has not placed it yet, or it is gone
+	e.fresh = nil
+	return math.abs(sc.uniformScale - e.entry.scale * (e.alpha and species.ALPHA or 1)) < SIZE_EPS
 end
 
 -- The beast species a creature it put into the world is (species.lua's entry), false for one of its animals that is
@@ -152,10 +154,16 @@ function R:is_alpha(world, id)
 	return e ~= nil and e.alpha == true and still_ours(world, id, e)
 end
 
+-- Notes `e` as the animal put into the world on `id`; a walk under way does not have it on its list.
+local function add(self, id, e)
+	e.fresh = FRESH_STEPS
+	self.ours[id], self.seen[id] = e, true
+	if self.walk then self.walk.present[id] = true end
+end
+
 -- A wilds beast of species `sp` put into the world on `id` another way (beastmaster.spawn): known like a swapped one.
 function R:adopt(id, sp)
-	self.ours[id] = { entry = { name = sp.creature, template = sp.template, scale = sp.scale, beast = sp.id } }
-	self.seen[id] = true
+	add(self, id, { entry = { name = sp.creature, template = sp.template, scale = sp.scale, beast = sp.id }, legend = sp.legend })
 end
 
 function R:on_died(id)
@@ -176,11 +184,12 @@ end
 -- The colour versions' damage, each while it is that wild animal (tamed or gone: no more).
 local function keep_bonuses(self, world)
 	for id, e in pairs(self.ours) do
+		if e.fresh then e.fresh = e.fresh > 1 and e.fresh - 1 or nil end
 		if e.keep then
 			local f = get(world, "Faction", id)
 			if still_ours(world, id, e) and f and (f.faction == 5 or f.faction == 6) then
 				keep_damage(world, id, e)
-			else
+			elseif not e.fresh then
 				e.keep = nil
 			end
 		end
@@ -238,8 +247,7 @@ function R:swap(world, id, entry, coat, alpha, legend)
 	local scaling = get(world, "DynamicEnemyScaling", new)
 	if scaling then scaling.nextUpdateTime = 0 end  -- the game rescales health and damage to the new level
 	local e = { entry = entry, coat = coat, alpha = alpha or nil, legend = legend and true or nil }
-	self.ours[new] = e
-	self.seen[new] = true
+	add(self, new, e)
 	if coat or alpha then
 		local mul = (coat and (self.env.setting("wild_coat_strength") or 100) / 100 or 1) * ((alpha or legend) and M.ALPHA_STRENGTH or 1)
 		if mul ~= 1 then

@@ -175,22 +175,22 @@ function M.stays(sp)
 	return sp ~= nil and sp.stays ~= false
 end
 
--- How a text names a kind (a species or its id): "albino snake", its name in lower case.
+-- How a text names a kind (a species or its id): "albino snake", its name in lower case; a legend: "legendary wolf".
 function M.word(sp)
 	if type(sp) == "string" then sp = by_id[sp] or { name = sp } end
-	return sp.legend and sp.name or sp.name:lower()  -- a legend's is its own name
+	if sp.legend then return "legendary " .. M.word(sp.colour_of) end
+	return sp.name:lower()
 end
 
 -- "the wolf"; a legend: "Stormcrest".
 function M.the(sp)
 	if type(sp) == "string" then sp = by_id[sp] or { name = sp } end
-	return (sp.legend and "" or "the ") .. M.word(sp)
+	return sp.legend and sp.name or "the " .. M.word(sp)
 end
 
 -- "a wolf", "an aurochs", "an albino snake".
 function M.a(sp)
 	local w = M.word(sp)
-	if w:find("^%u") then return w end  -- a legend
 	return (w:find("^[aeiou]") and "an " or "a ") .. w
 end
 
@@ -208,11 +208,6 @@ function M.variant(sp, roll)
 		if roll < acc then return r end
 	end
 	return sp
-end
-
--- "a legendary wolf" for a legend.
-function M.legend_text(sp)
-	return "a legendary " .. M.word(M.by_id(sp.colour_of))
 end
 
 -- An alpha's size against its kind's (replace.lua; it keeps it when tamed).

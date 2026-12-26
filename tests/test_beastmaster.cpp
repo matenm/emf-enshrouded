@@ -9147,6 +9147,35 @@ TEST_CASE("legend: a wild wolf can turn out to be Stormcrest: told of once, only
     CHECK(b.reply("beastmaster.inspect").find("Stormcrest: a legendary wolf. Only food wins it over: Feed it Lean Meat (6 times).") == 0);
 }
 
+TEST_CASE("wilds: an animal of ours asked for before the game has placed it stays known; one that never comes is let go") {
+    RollRig b;
+    b.edit_main("-- the scent a beast has of a wild animal\n",
+                "emf.command(\"ours\", \"test\", function(w, a)\n"
+                "  if a[2] then replace:adopt(tonumber(a[1]), species.by_id(a[2])) end\n"
+                "  emf.reply((replace:species_of(w, tonumber(a[1])) or { id = \"unknown\" }).id)\n"
+                "end)\n");
+    walked(b);
+    CHECK(b.reply("beastmaster.ours 7001 fox") == "fox");  // no position and no size yet
+    b.beast(7001, kWolfGraph, 0, 30, kWildBeast, 100, 100);
+    CHECK(b.reply("beastmaster.ours 7001") == "fox");  // placed, its size not there yet
+    component<ecs::ScaleComponent>(b.r.fake, 7001).uniformScale = 0.65f;
+    CHECK(b.reply("beastmaster.ours 7001") == "fox");
+    b.seconds(25);
+    CHECK(b.reply("beastmaster.ours 7001") == "fox");
+    component<ecs::ScaleComponent>(b.r.fake, 7001).uniformScale = 1.0f;  // the id is another creature's now
+    CHECK(b.reply("beastmaster.ours 7001") == "unknown");
+    CHECK(b.reply("beastmaster.ours 7002 fox") == "fox");
+    b.seconds(5);
+    CHECK(b.reply("beastmaster.ours 7002") == "unknown");
+}
+
+TEST_CASE("legend: called and looked at, a tamed one is named once") {
+    BeastRig b;
+    b.reply("beastmaster.give stormcrest");
+    b.reply("beastmaster.active stormcrest");
+    CHECK(b.reply("beastmaster.call stormcrest") == "Stormcrest the legendary wolf comes.");
+}
+
 TEST_CASE("legend: with the setting at 0 none comes; a legend's young one is of its family's plain kind; the journal marks it") {
     RollRig off({{"wild_legend_pct", "0"}});
     walked(off);

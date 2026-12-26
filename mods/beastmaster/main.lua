@@ -322,7 +322,7 @@ local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawn
 		if not px then return end
 		if sp.legend then
 			tell(world, player, string.format("%s is near, %d m to the %s: %s. Only food wins it over (%s).", sp.name,
-				math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5), track_mod.way(px, pz, x, z), species.legend_text(sp),
+				math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5), track_mod.way(px, pz, x, z), species.a(sp),
 				care.food_word(taming:bait(sp))))
 			return
 		end
@@ -748,7 +748,7 @@ taming = tame_mod.new({
 		pack:adopt(account, b, id, world)
 		show(world, "joy", id)
 		-- it takes a free slot; with none free it leaves (to the stable once the world has had one, else home)
-		local said = sp.legend and string.format("You won over %s, %s", b.name, species.legend_text(sp))
+		local said = sp.legend and string.format("You won over %s, %s", b.name, species.a(sp))
 			or string.format("You tamed %s: %s", alpha and "an alpha " .. species.word(sp) or species.a(sp), b.name)
 		local open = open_slots(world, player) or math.huge  -- a level not read yet: it stays
 		if beasts:stabled() then
@@ -1172,7 +1172,7 @@ function actions.inspect(world, player, account)
 	local pct = setting("tame_health_pct")
 	local bait = taming:bait(sp)
 	if sp.legend then
-		return string.format("%s: %s. Only food wins it over: Feed it %s (%d times).%s", sp.name, species.legend_text(sp),
+		return string.format("%s: %s. Only food wins it over: Feed it %s (%d times).%s", sp.name, species.a(sp),
 			care.food_word(bait), taming:feeds(sp), health)
 	end
 	local name = replace:is_alpha(world, id) and "Alpha " .. species.word(sp) or sp.name:gsub("^%l", string.upper)
