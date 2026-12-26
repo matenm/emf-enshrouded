@@ -42,6 +42,10 @@ M.HOMES = { ["5879f304-0050-4ecb-96f4-5cc0e66155d9"] = true }
 M.GROUNDS = { ["bb3549a0-5088-4c3b-8057-3a7e48a59ad6"] = true }
 -- Where beasts breed (breeding.lua): the Breeding Den.
 M.DENS = { ["d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7"] = true }
+-- The stables that switch a world to the stable's rules by standing there (roster.lua's has_stable): the beasts pack's
+-- own, besides the host's marks. The game's animal beds are for farm animals first: one is a stable once a player opens
+-- it (main.lua), and so are the Training Grounds and the Breeding Den.
+M.RULES = { ["1a49170a-b3d2-498d-9062-8946f6469613"] = true, ["5879f304-0050-4ecb-96f4-5cc0e66155d9"] = true }
 M.STABLE_ITEM = "Prop_Beastmaster_Stable"  -- the beasts pack's Stable: its item's debug name (the pack has both)
 
 local ASK_AGAIN_S = 60  -- s: craftable(t) asks again this long after an item lookup that found nothing
@@ -211,8 +215,8 @@ local S = {}
 S.__index = S
 
 -- env: now(world) -> seconds; log(text); on_found(world) (optional): called after a search or a mark when the world
--- has a stable; on_open(world, player, entity) (optional): a player pressed E at a stable's prompt; on_change(world)
--- (optional): the reported stables changed (to be saved).
+-- has a stable of its own (M.RULES) or a mark; ruled() (optional): the world has the stable's rules already;
+-- on_open(world, player, entity) (optional): a player pressed E at a stable's prompt; on_change(world) (optional): the reported stables changed (to be saved).
 function M.new(env)
 	local s = setmetatable({ env = env, marks = {}, reported = {} }, S)
 	s:reset()
@@ -311,7 +315,9 @@ function S:rebuild(world)
 	end
 	self.stables = list
 	if world then self:sync_offers(world) end
-	if world and #list > 0 and self.env.on_found then self.env.on_found(world) end
+	local own = #self.marks > 0
+	for _, b in ipairs(list) do own = own or M.RULES[b.model] == true end
+	if world and own and self.env.on_found then self.env.on_found(world) end
 end
 
 -- Whether stable `b`'s entity is at its place now (an id the game gave out again is not).
@@ -733,7 +739,11 @@ function S:mark(world, player)
 	if not id then return "Look at a prop within 8 m (a post, a trough, a fence), or stand next to one, and try again." end
 	local x, y, z = world:position(id)
 	for _, b in ipairs(self.stables) do
-		if dist(b, x, y, z) <= SAME_M then return "That is a stable already." end
+		if dist(b, x, y, z) <= SAME_M then
+			if b.kind == "mark" or not self.env.ruled or self.env.ruled() then return "That is a stable already." end
+			self.env.on_found(world)  -- a bed nobody used as a stable yet
+			return string.format("Marked: your %s is a stable now.", b.name:lower())
+		end
 	end
 	local model = self:model_of(world, id) or "-"
 	self.marks[#self.marks + 1] = { x = x, y = y, z = z, model = model, entity = id }
@@ -777,6 +787,9 @@ function S:list_text(world, player, had)
 		lines[#lines + 1] = string.format("%d. %s at %d, %d, %d%s%s", i, b.kind == "built" and b.name or "marked prop",
 			round(b.x), round(b.y), round(b.z), b.reported and ", seen by a player's game" or "",
 			x and string.format(" (%d m from you)", round(dist(b, x, y, z))) or "")
+	end
+	if not had then
+		lines[#lines + 1] = "None is used as a stable yet: press E at one, and from then on only active beasts can be called."
 	end
 	return table.concat(lines, "\n")
 end

@@ -3,7 +3,7 @@
 --   m <account> <passive|assist|defending|aggressive>
 --   y <account> <loyalty points> <name>   (a beast with points; none: 0)
 --   a <account> <name>                    (an active beast: in one of its owner's active slots)
---   s 1                                   (the world has had a stable: from then on only active beasts are called)
+--   s 1                                   (the world uses a stable: from then on only active beasts are called; stable.lua)
 --   t <account> <talent:points,...> <name> (a beast's talent points spent: "strength:2,guard:1", talents.lua)
 --   g <account> <fraction> <x,y,z> <name>  (a beast in training at the Training Grounds at x,y,z, with the fraction of
 --                                           a loyalty point it has earned there: training.lua)

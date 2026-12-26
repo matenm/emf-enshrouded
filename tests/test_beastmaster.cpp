@@ -26,6 +26,7 @@ std::map<std::string, std::string> no_natures(std::map<std::string, std::string>
     settings.emplace("natures", "false");
     settings.emplace("effects", "false");
     settings.emplace("tips", "false");
+    settings.emplace("first_tame", "false");  // and the help with a first beast
     settings.emplace("welcome", "false");
     settings.emplace("notes_at", "top");  // the messages where `noted` reads them
     settings.emplace("happiness", "false");  // treats and armour the same
@@ -1618,8 +1619,7 @@ TEST_CASE("stable: on the host, a bed built while the world runs counts within 1
     CHECK(b.reply("beastmaster.stable list").find("1. Animal bed at 10, 10, 0") != std::string::npos);
     remove_entity(b.r.fake, 950);  // taken down
     step_both(10);
-    CHECK(b.reply("beastmaster.stable list").rfind("No stable in this world now (there was one: only active beasts can be "
-                                                      "called): build an animal bed", 0) == 0);
+    CHECK(b.reply("beastmaster.stable list").rfind("No stable in this world yet: build an animal bed", 0) == 0);
 }
 
 TEST_CASE("stable: the host marks a prop as a stable, it is kept with the world and found again by place after a reload") {
@@ -8024,7 +8024,7 @@ TEST_CASE("beastmaster net: a joined player's game reports the stables it sees a
     CHECK(sent_up(b)[1].find("daeb81bb") == std::string::npos);
 }
 
-TEST_CASE("beastmaster net: a stable a joined player reports near a flame altar counts, gets its prompt, is kept with the world, and makes the world one with stables") {
+TEST_CASE("beastmaster net: a stable a joined player reports near a flame altar counts, gets its prompt and is kept with the world") {
     BeastRig b({}, true);
     b.r.fake.net_peer_version = 1;
     with_offers(b.r.api);
@@ -8036,7 +8036,7 @@ TEST_CASE("beastmaster net: a stable a joined player reports near a flame altar 
     b.seconds(31);
     CHECK(offers_on(b, 960) >= 1u);
     CHECK(b.saved().find("r 10.00 10.00 0.00 daeb81bb-8398-4128-9107-c75b2e3e7d5b") != std::string::npos);
-    CHECK(b.saved().find("s 1") != std::string::npos);
+    CHECK(b.saved().find("s 1") == std::string::npos);  // an animal bed: nobody uses it as a stable yet
     CHECK(logged("stables reported by 0x00000000000000bb: 1 seen, 1 added, 0 gone"));
     b.r.fake.session = 2;
     fire_load(1);
@@ -8081,7 +8081,7 @@ TEST_CASE("beastmaster net: a reported stable is gone only when a game within 40
     place(b.r.fake, 2, 30, 10, 0);
     b.seconds(3);
     from_player(b, 2, 0xBB, R"({"t":"stables","list":[]})");
-    CHECK(b.reply("beastmaster.stable list").rfind("No stable in this world now", 0) == 0);
+    CHECK(b.reply("beastmaster.stable list").rfind("No stable in this world yet", 0) == 0);
     b.seconds(1);
     CHECK(b.saved().find("r 10.00") == std::string::npos);
 }
@@ -8126,7 +8126,7 @@ TEST_CASE("beastmaster net: on the host, a reported stable the host's own game n
     step_both(20);
     CHECK(listed(b, "seen by a player's game"));
     step_both(20);
-    CHECK(b.reply("beastmaster.stable list").rfind("No stable in this world now", 0) == 0);
+    CHECK(b.reply("beastmaster.stable list").rfind("No stable in this world yet", 0) == 0);
 }
 
 TEST_CASE("beastmaster net: the E key on a joined player's game asks the server only near a stable it sees; the server opens the window only at one without the prompt") {
@@ -13462,4 +13462,363 @@ TEST_CASE("care: the bag without a treat leaves the rest as it is") {
     b.paid(kLeanMeat, 1, false);
     CHECK_FALSE(says(b.saved(), "rt "));
     CHECK_FALSE(b.noted("it rests only"));
+}
+
+// ---- a new player's first hour (1.34) ----
+namespace {
+constexpr const char* kNewStable = "Your world has a stable now: only active beasts can be called, as many as you have slots.";
+// Player 1's Fang, Tusk and Rex (two active slots), before the world's first stable; a base at (0, 0).
+void before_a_stable(BeastRig& b) {
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa boar 0 0 Tusk\n"
+                  "b 0x00000000000000aa hound 0 0 Rex\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    flame_altar(b, 900, 0, 0);
+}
+bool ruled(BeastRig& b) {
+    b.seconds(1);
+    return b.saved().find("s 1") != std::string::npos;
+}
+}  // namespace
+
+TEST_CASE("first hour: an animal bed in the base changes nothing until its E prompt is opened; then the players present hear once what changed") {
+    BeastRig b;
+    with_offers(b.r.api);
+    before_a_stable(b);
+    stable_prop(b, 950, 3, 10, 0);
+    b.seconds(65);
+    CHECK_FALSE(ruled(b));
+    CHECK_FALSE(noted(b, kNewStable));
+    b.spawnable(1);
+    CHECK(b.reply("beastmaster.call Rex").find("comes") != std::string::npos);  // any beast, as before
+    CHECK(has(b.reply("beastmaster.stable list"), "press E at one"));
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1);
+    const int hint = index_of(b.r.fake.wheels[0].items, "Stable: animal bed");  // still on the wheel
+    REQUIRE(hint >= 0);
+    b.r.fake.wheels[0].cb(kClient, hint, b.r.fake.wheels[0].user);
+    b.seconds(1);
+    CHECK(noted(b, "Press E at your animal bed to use it as a stable"));
+    REQUIRE(last_offer(b, 950) != nullptr);  // the prompt is there without the beasts pack
+    const Fake::Off o = *last_offer(b, 950);
+    o.cb(kServer, 1, 950, o.user);
+    CHECK(b.r.fake.windows.size() == 1u);
+    CHECK(ruled(b));
+    CHECK(noted(b, kNewStable));
+    CHECK(told(b, 2, kNewStable));
+    CHECK(b.saved().find("a 0x00000000000000aa Rex") != std::string::npos);  // the one out
+    b.r.fake.notes.clear();
+    b.seconds(65);
+    CHECK_FALSE(noted(b, kNewStable));
+}
+
+TEST_CASE("first hour: the beasts pack's Stable switches the stable's rules on by itself; its Training Grounds does not") {
+    for (const char* model : {kOwnStableModel, kLargeOwnStableModel}) {
+        BeastRig b;
+        before_a_stable(b);
+        stable_prop(b, 950, 5, 10, 0, model);
+        b.seconds(32);
+        CHECK(ruled(b));
+        CHECK(noted(b, kNewStable));
+    }
+    BeastRig c;
+    before_a_stable(c);
+    stable_prop(c, 950, 5, 10, 0, "bb3549a0-5088-4c3b-8057-3a7e48a59ad6");
+    c.seconds(32);
+    CHECK_FALSE(ruled(c));
+}
+
+TEST_CASE("first hour: a world that has the stable's rules keeps them with only an animal bed, and says nothing") {
+    BeastRig b;
+    three_beasts(b);
+    flame_altar(b, 900, 0, 0);
+    stable_prop(b, 950, 5, 10, 0);
+    b.seconds(65);
+    CHECK(ruled(b));
+    CHECK_FALSE(noted(b, kNewStable));
+    CHECK(has(b.reply("beastmaster.call Rex"), "Rex is in the stable"));
+}
+
+TEST_CASE("first hour: the host marking an animal bed, or a joined player using it by chat, switches the stable's rules on") {
+    BeastRig b;
+    before_a_stable(b);
+    stable_prop(b, 950, 0, 10, 3);
+    b.look(1, 0, 11.5, 0, 0);
+    b.seconds(32);
+    REQUIRE_FALSE(ruled(b));
+    CHECK(b.reply("beastmaster.stable mark") == "Marked: your animal bed is a stable now.");
+    CHECK(ruled(b));
+    CHECK(b.reply("beastmaster.stable mark") == "That is a stable already.");
+    BeastRig c;
+    write(c.data, "b 0x00000000000000bb wolf 0 0 Grey\n");
+    c.r.fake.session = 2;
+    fire_load(1);
+    flame_altar(c, 900, 30, 0);
+    stable_prop(c, 961, 33, 10, 0);
+    c.seconds(32);
+    REQUIRE_FALSE(ruled(c));
+    c.reply("beastmaster.store Grey", 2, 0xBB);
+    CHECK(ruled(c));
+    CHECK(told(c, 2, kNewStable));
+}
+
+TEST_CASE("first hour: a joined player whose game shows the window switches the rules on by opening it at a bed they reported") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    with_offers(b.r.api);
+    write(b.data, "b 0x00000000000000bb wolf 0 0 Grey\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    flame_altar(b, 900, 30, 0);
+    stable_prop(b, 960, 33, 10, 0, nullptr);
+    b.seconds(31);
+    from_player(b, 2, 0xBB, report_of(kStableModel, 33, 10, 0));
+    b.seconds(31);
+    REQUIRE_FALSE(ruled(b));
+    REQUIRE(last_offer(b, 960) != nullptr);
+    const Fake::Off o = *last_offer(b, 960);
+    o.cb(kServer, 2, 960, o.user);
+    CHECK(ruled(b));
+}
+
+namespace {
+// A wild wolf 5 m in front of player 1, who has had no beast; the game's Health storage of it: [0] health, [1] its minimum.
+ecs::Health& first_wolf(BeastRig& b, int32_t cur = 100) {
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, cur, 100);
+    return component<ecs::Health>(b.r.fake, 50);
+}
+void hit(BeastRig& b, uint32_t source, int32_t left) {
+    b.r.fake.attrs[{50, EMF_ATTR_HEALTH}] = left;
+    deliver(b.r.fake, "HitEvent", hit_event(source, 50));
+}
+const std::map<std::string, std::string> kFirst = {{"first_tame", "1"}};
+}  // namespace
+
+TEST_CASE("first beast: near a player who never had one a wild wolf cannot fall under 5 % health; that ends 12 s after it got there") {
+    BeastRig b(kFirst);
+    ecs::Health& h = first_wolf(b);
+    b.seconds(2);
+    CHECK(h.dataStorage[1] == 5);
+    b.seconds(60);
+    CHECK(h.dataStorage[1] == 5);  // nobody beat it down yet
+    hit(b, 1, 5);
+    b.seconds(1);
+    CHECK(noted(b, "The wolf is beaten: stop hitting it, hold F3 and choose Tame. For 12 s it cannot fall."));
+    CHECK(h.dataStorage[1] == 5);
+    b.r.fake.notes.clear();
+    b.seconds(14);
+    CHECK(h.dataStorage[1] == 0);  // it can fall now
+    b.seconds(120);
+    CHECK(h.dataStorage[1] == 0);  // never again for this one
+    CHECK_FALSE(noted(b, "is beaten"));
+}
+
+TEST_CASE("first beast: the wolf held at a sliver is tamed as ever, and keeps no minimum health after its 5 s") {
+    BeastRig b(kFirst);
+    ecs::Health& h = first_wolf(b);
+    b.seconds(2);
+    hit(b, 1, 5);
+    b.seconds(1);
+    REQUIRE(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    b.seconds(4);
+    REQUIRE(noted(b, "You tamed a wolf"));
+    CHECK(h.dataStorage[1] == 50);
+    b.seconds(8);
+    CHECK(h.dataStorage[1] == 0);
+}
+
+TEST_CASE("first beast: no help out of range, for a boss, a rat, after another player's hit, after a first beast, or with the setting off") {
+    SUBCASE("the player walks away") {
+        BeastRig b(kFirst);
+        ecs::Health& h = first_wolf(b);
+        b.seconds(2);
+        REQUIRE(h.dataStorage[1] == 5);
+        place(b.r.fake, 1, 0, 10, -10);
+        b.seconds(2);
+        CHECK(h.dataStorage[1] == 0);
+    }
+    SUBCASE("a boss") {
+        BeastRig b(kFirst);
+        ecs::Health& h = first_wolf(b);
+        component<ecs::BossHealthBar>(b.r.fake, 50);
+        b.seconds(2);
+        CHECK(h.dataStorage[1] == 0);
+    }
+    SUBCASE("a rat") {
+        BeastRig b(kFirst);
+        b.beast(50, "57a2f080-1f1e-4d18-8170-2d80b756fe56", 0, 5, kWildBeast, 100, 100);
+        auto& h = component<ecs::Health>(b.r.fake, 50);
+        b.seconds(2);
+        CHECK(h.dataStorage[1] == 0);
+    }
+    SUBCASE("someone else fights it") {
+        BeastRig b(kFirst);
+        b.reply("beastmaster.give wolf", 2, 0xBB);
+        write(b.data, "b 0x00000000000000bb wolf 0 0 Grey\n");
+        b.r.fake.session = 2;
+        fire_load(1);
+        ecs::Health& h = first_wolf(b);
+        b.seconds(2);
+        REQUIRE(h.dataStorage[1] == 5);
+        hit(b, 2, 60);
+        CHECK(h.dataStorage[1] == 0);
+        b.seconds(5);
+        CHECK(h.dataStorage[1] == 0);
+    }
+    SUBCASE("a beast before; a pack beast is none") {
+        BeastRig b(kFirst);
+        b.reply("beastmaster.give packllama");
+        ecs::Health& h = first_wolf(b);
+        b.seconds(2);
+        CHECK(h.dataStorage[1] == 5);
+        b.reply("beastmaster.give wolf");
+        b.seconds(2);
+        CHECK(h.dataStorage[1] == 0);
+    }
+    SUBCASE("off") {
+        BeastRig b;
+        ecs::Health& h = first_wolf(b);
+        b.seconds(2);
+        CHECK(h.dataStorage[1] == 0);
+    }
+}
+
+TEST_CASE("first beast: one beast at a time is held, and none for a minute after") {
+    BeastRig b(kFirst);
+    first_wolf(b);
+    b.beast(51, kWolfGraph, 3, 4, kWildBeast, 100, 100);
+    component<ecs::Health>(b.r.fake, 51);
+    b.seconds(2);
+    CHECK(live_of<ecs::Health>(b, 51).dataStorage[1] == 5);
+    hit(b, 1, 5);
+    b.seconds(2);
+    CHECK(live_of<ecs::Health>(b, 50).dataStorage[1] == 5);
+    CHECK(live_of<ecs::Health>(b, 51).dataStorage[1] == 0);  // its pack can be beaten off
+    b.seconds(40);
+    CHECK(live_of<ecs::Health>(b, 51).dataStorage[1] == 0);
+    b.seconds(40);
+    CHECK(live_of<ecs::Health>(b, 51).dataStorage[1] == 5);
+}
+
+TEST_CASE("first beast: the feeding window is three times as long until the first beast") {
+    for (const bool help : {true, false}) {
+        BeastRig b({{"first_tame", help ? "1" : "0"}});
+        b.r.fake.item_names[kLeanMeat] = "Food_T1_raw_bad_meat_LeanMeat";
+        first_wolf(b);
+        b.reply("beastmaster.feed");
+        REQUIRE(b.r.fake.takes.size() == 1u);
+        const EmfItemsRequest t = b.r.fake.takes.back();
+        t.cb(kServer, t.entity, t.item, t.count, 1, t.user);
+        b.seconds(20);  // the setting: 10 s
+        CHECK(noted(b, "lost interest") != help);
+        b.seconds(15);
+        CHECK(noted(b, "lost interest"));
+    }
+}
+
+TEST_CASE("where is it: a beast the game took for itself is said to be at home, once, with what brings it back") {
+    BeastRig b;
+    wolf_out(b);
+    b.seconds(1);
+    component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(6);
+    b.seconds(5);
+    size_t n = 0;
+    for (const auto& t : b.r.fake.notes) n += t.find("Wolf is at home: the game took it from you. Call it again.") != std::string::npos;
+    CHECK(n == 1u);
+}
+
+TEST_CASE("where is it: a beast out that the game will not bring says so in the line, and once why") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 1 Fang\n");
+    b.r.fake.session = 2;
+    b.r.fake.spawn_fails = true;
+    fire_load(1);
+    b.seconds(20);
+    CHECK(b.hud("out") == "Beasts (defending): Fang (on its way)");
+    size_t n = 0;
+    for (const auto& t : b.r.fake.notes) n += t.find("Fang cannot come to you here: the game refused it. It keeps trying while you walk on.") != std::string::npos;
+    CHECK(n == 1u);
+    b.r.fake.spawn_fails = false;
+    b.spawnable(1);
+    b.seconds(3);
+    CHECK(b.hud("out") == "Beasts (defending): Fang (out)");
+}
+
+TEST_CASE("where is it: a joined player's line says a beast is on its way; anything but true there is left out") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    from_server(b, R"({"t":"line","head":"Beasts: ","parts":[{"name":"Grey","state":"out","coming":true},)"
+                   R"({"name":"Tusk","state":"out","coming":"x"}]})");
+    client_steps(b, 181);
+    CHECK(b.hud("out") == "Beasts: Grey (on its way), Tusk (out)");
+}
+
+TEST_CASE("where is it: a fallen beast that does not come back by itself is said to need a call") {
+    BeastRig b({{"back_after_rest", "false"}});
+    wolf_out(b);
+    deliver(b.r.fake, "EntityDiedEvent", died_event(1234));
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;
+    b.seconds(2);
+    CHECK(noted(b, "Call it again then."));
+}
+
+namespace {
+constexpr const char* kPartsMissing = "Not installed:";
+size_t parts_told(BeastRig& b) {
+    size_t n = 0;
+    for (const auto& t : b.r.fake.notes) n += t.find(kPartsMissing) != std::string::npos;
+    return n;
+}
+}  // namespace
+
+TEST_CASE("missing parts: the host hears once in a world which packs are not there and what they give, over a reload too") {
+    BeastRig b({{"tips", "1"}});
+    b.seconds(40);
+    CHECK(parts_told(b) == 1u);
+    CHECK(noted(b, "Not installed: the beasts pack (a Stable, Training Grounds and Breeding Den to build, wild aurochs and "
+                   "snakes) and the wilds pack (foxes, big cats and more in the wild, pack beasts). They are in "
+                   "Beastmaster's download; the rest works without them."));
+    CHECK(b.saved().find("mp 1") != std::string::npos);
+    CHECK(told(b, 2, kPartsMissing) == false);  // the host's to install
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(40);
+    CHECK(parts_told(b) == 1u);
+}
+
+TEST_CASE("missing parts: nothing is said with the packs there, for what the settings leave out, or with the tips off") {
+    BeastRig all({{"tips", "1"}}, false, false);
+    all.r.fake.item_names[kStableItem] = "Prop_Beastmaster_Stable";
+    all.r.fake.item_names[0x5AB1E1u] = "Item_Beastmaster_Llama_Harness";
+    fire_load(1);
+    all.seconds(40);
+    CHECK(parts_told(all) == 0u);
+    CHECK(all.saved().find("mp ") == std::string::npos);
+    BeastRig some({{"tips", "1"}, {"wild_replace_pct", "0"}});
+    some.seconds(40);
+    CHECK(noted(some, "Not installed: the beasts pack ("));
+    CHECK_FALSE(noted(some, "the wilds pack"));
+    BeastRig off;
+    off.seconds(40);
+    CHECK(parts_told(off) == 0u);
+}
+
+TEST_CASE("missing parts: on a dedicated server the first player there hears it; an older mod's save line stays readable") {
+    BeastRig b({{"tips", "1"}}, false, false);
+    b.r.api.local_player = []() -> uint32_t { return 0; };
+    fire_load(1);
+    b.seconds(40);
+    size_t n = 0;
+    for (const auto& [p, text] : b.r.fake.tells) n += text.find(kPartsMissing) != std::string::npos;
+    CHECK(n == 1u);
+}
+
+TEST_CASE("missing parts: on Kiln the Rides mod is asked for too") {
+    for (const bool there : {false, true}) {
+        RideRig b({{"tips", "1"}});
+        if (!there) b.rides("absent");
+        b.seconds(40);
+        CHECK(noted(b, "Beastmaster Rides (riding your beasts)") == !there);
+    }
 }
