@@ -37,6 +37,7 @@
       "template_guid": "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f02",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/aurochs",
+        "blocks": true,
         "slot": 1,
         "material_guid": "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f03",
         "flat_size": 128
@@ -91,6 +92,7 @@
       "template_guid": "d4c87337-8c53-41df-8488-8079046e1502",
       "texture": {
         "albedo_dir": "../../../analysis/models/snake2/tex1k",
+        "blocks": true,
         "slot": 0,
         "material_guid": "d4c87337-8c53-41df-8488-8079046e1503",
         "flat_size": 64
@@ -491,6 +493,7 @@
       "template_guid": "d4c87337-8c53-41df-8488-8079046e1512",
       "texture": {
         "albedo_dir": "../../../analysis/models/snake2/tex1k_crimson",
+        "blocks": true,
         "slot": 0,
         "material_guid": "d4c87337-8c53-41df-8488-8079046e1513",
         "flat_size": 64
@@ -891,6 +894,7 @@
       "template_guid": "d4c87337-8c53-41df-8488-8079046e1522",
       "texture": {
         "albedo_dir": "../../../analysis/models/snake2/tex1k_golden",
+        "blocks": true,
         "slot": 0,
         "material_guid": "d4c87337-8c53-41df-8488-8079046e1523",
         "flat_size": 64
@@ -1291,6 +1295,7 @@
       "template_guid": "d4c87337-8c53-41df-8488-8079046e1532",
       "texture": {
         "albedo_dir": "../../../analysis/models/snake2/tex1k_albino",
+        "blocks": true,
         "slot": 0,
         "material_guid": "d4c87337-8c53-41df-8488-8079046e1533",
         "flat_size": 64

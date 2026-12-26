@@ -25,6 +25,7 @@
    "template_guid": "2e377d42-ff1e-4e6e-b77a-1596e9404afd",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/fox",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "744ba414-f277-4879-a304-2b678339a118"
@@ -50,6 +51,7 @@
    "template_guid": "9c54a6f2-8075-4688-8668-533b44fddd8c",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/fox_arctic",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "d9df1150-badf-4ce7-bbe6-51a797b1154e"
@@ -75,6 +77,7 @@
    "template_guid": "f08e4f1f-ac91-455b-b2a3-5fee230cbd39",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/fox_silver",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "59d2223c-bd12-446d-a37c-8f6d8e42becd"
@@ -100,6 +103,7 @@
    "template_guid": "4ecf0cd1-ffe3-4416-b95c-71f20f4ea3da",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/fox_sand",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "5941309c-6662-40e1-8c22-786f18a7dffd"
@@ -125,6 +129,7 @@
    "template_guid": "3b56fae6-fc92-4a13-bedb-207c52973c07",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/wolf",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "31846248-78fa-400c-8385-0b47e9ffc9c5"
@@ -150,6 +155,7 @@
    "template_guid": "856d751b-f604-4237-b14d-06833ad90ea2",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/wolf_white",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "9f379d82-e862-4884-bb12-6cd1478520de"
@@ -175,6 +181,7 @@
    "template_guid": "53ae5a6f-8cbc-4294-813c-155894104aec",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/wolf_black",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "1b1b1022-781f-4da4-8515-f1168389a132"
@@ -200,6 +207,7 @@
    "template_guid": "54f4bc35-24fe-4a9f-8456-98e5d1f60587",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/wolf_red",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "9e86a9ba-2f4d-4b0b-9174-c5f3911f387c"
@@ -225,6 +233,7 @@
    "template_guid": "ebb758bf-64b9-4b77-ad45-931e2dcfa78c",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/bear",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "281a3d94-d10a-4d94-a873-25a9fc1bc974"
@@ -250,6 +259,7 @@
    "template_guid": "797eac81-cf61-413b-8ae4-81297aac0ae6",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/bear_black",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "b3138076-b486-432a-b322-a4465d899bb0"
@@ -275,6 +285,7 @@
    "template_guid": "8027e2cc-db55-4242-9977-a0dcf5fabbb6",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/bear_snow",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "5d051c6e-737e-46a6-b903-7747aaf350ff"
@@ -300,6 +311,7 @@
    "template_guid": "ffa09987-f202-43c0-915c-cbcee5fe02c8",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/bear_cinnamon",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "a093d16f-de12-47ef-adba-80de95160eb0"
@@ -325,6 +337,7 @@
    "template_guid": "e7503d65-67fc-4bc6-a61e-9c3330a96c67",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/panther",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "87ae73f6-87bb-4eca-9720-3f44e70025d1"
@@ -350,6 +363,7 @@
    "template_guid": "96ae9a28-0684-4a01-b7fc-37be9c05622e",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/panther_black",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "bda6e8a3-1c49-4101-a39a-94b9625b418e"
@@ -375,6 +389,7 @@
    "template_guid": "faadafd6-add1-4fb2-963d-63918576e805",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/panther_golden",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "b950175c-f6f9-4674-a130-8bc7663c0db5"
@@ -400,6 +415,7 @@
    "template_guid": "a5bb5bae-429d-43f7-9e0f-4cf2a4c066a9",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/panther_snow",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "784e96af-0b16-4dca-9e95-4571f8a7e0ab"
@@ -425,6 +441,7 @@
    "template_guid": "741654d6-1e0f-43f2-8c7f-c03c721be9fc",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/panther_tiger",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "eb723fb2-e214-466b-aa04-1dda78f86271"
@@ -450,6 +467,7 @@
    "template_guid": "7e1aac14-7949-4c89-8463-a8a58b57e029",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/lynx",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "510c4fb9-0579-4abf-9350-38deb4b4ee96"
@@ -475,6 +493,7 @@
    "template_guid": "b810787c-a8c5-4aab-8b4f-03ed113fbd66",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lynx_snow",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "cc7d5c81-24b7-40d2-a3b0-5dc3824aaf62"
@@ -500,6 +519,7 @@
    "template_guid": "112dbfc5-a3a6-4238-ad04-3bf0a4a79a56",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lynx_dark",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "5813f340-2399-495f-9651-e15ad4de5a3c"
@@ -525,6 +545,7 @@
    "template_guid": "f268e168-2086-4425-aa0f-03f1145a7413",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lynx_red",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "b877228f-2e9b-401d-be56-918ce7659bc8"
@@ -550,6 +571,7 @@
    "template_guid": "2d1e9269-b64b-44b5-94c5-7543f5be2ae6",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/goat",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "c4fc7daa-69ff-4233-949d-43d92a79d9ab"
@@ -575,6 +597,7 @@
    "template_guid": "9fd8da53-63c1-4a0a-ab8f-2c096089d876",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/goat_black",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "a61920ef-cb0b-4cce-9c76-bade8eefb505"
@@ -600,6 +623,7 @@
    "template_guid": "918db95d-e945-40b3-8382-bfc9d3a70f78",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/goat_piebald",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "aa1a843b-3479-4269-b2a8-d9f1458e652c"
@@ -625,6 +649,7 @@
    "template_guid": "621380f8-caab-4234-be8b-3f64ac8180a1",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/goat_chamois",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "5aaa7284-cc31-4053-b7e8-d1b88dadbf61"
@@ -650,6 +675,7 @@
    "template_guid": "c13b1c2f-ba75-47b0-b0ba-bf92ffc759b7",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/ram",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "9a3af707-4a85-45f0-bfc0-0253c0b4e559"
@@ -675,6 +701,7 @@
    "template_guid": "0605d235-d7e2-46c4-ba3f-e0e0c475b576",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/ram_black",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "d8258d47-d647-4391-890b-022053b1a2e9"
@@ -700,6 +727,7 @@
    "template_guid": "ffb8bdb0-c9c1-43ac-b96b-d58125602c97",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/ram_golden",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "d5611d52-cd63-492c-bd2a-248c490fb2c3"
@@ -725,6 +753,7 @@
    "template_guid": "83c3422f-63bb-4b37-9164-a4837f6f7241",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/ram_mouflon",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "50062204-2191-44c8-8630-fd3f4023dfca"
@@ -750,6 +779,7 @@
    "template_guid": "50173bb8-9057-45f8-8269-d2049469f9fb",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/deer",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "1cb8507d-a544-4a6e-8418-b2488283744a"
@@ -775,6 +805,7 @@
    "template_guid": "2f439967-180c-4156-8ded-ccf31e055c00",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/deer_white",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "0fbe70c0-d764-4ae8-9b62-bcc3cb3c7269"
@@ -800,6 +831,7 @@
    "template_guid": "a5e4052a-f4f7-4872-9124-3c7e862fa925",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/deer_dark",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "a68830ee-af02-4918-80ed-c03f73cd19ed"
@@ -825,6 +857,7 @@
    "template_guid": "4e6c70fb-52ae-4e3f-a8d3-efe6214a982a",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/deer_fallow",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "58c8b023-442c-42cb-b887-4a81a252dec0"
@@ -850,6 +883,7 @@
    "template_guid": "a04ae5ce-7ce9-4daa-b128-d96da02411c6",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/elk",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "f0238b34-fa71-4a42-a807-d91cda11976e"
@@ -875,6 +909,7 @@
    "template_guid": "0632d636-df6d-4f91-b1c6-9c0b1986978e",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/elk_white",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "00e6ef33-5249-4f6a-8488-651418853e4d"
@@ -900,6 +935,7 @@
    "template_guid": "c87dcfeb-7073-4cac-ad06-04509bb82346",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/elk_dark",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "62d4bcb9-4bff-491e-876f-e9f4721c0f61"
@@ -925,6 +961,7 @@
    "template_guid": "e7fcf30a-5f3d-48d0-8a33-3d3114731aae",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/elk_grey",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "cfe19d91-f443-4354-b869-0302329f3b9c"
@@ -950,6 +987,7 @@
    "template_guid": "12454bfc-06a3-402b-a332-d3cf40a5db16",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/ox",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "573f55ba-138a-4397-89e3-d1b9b84f2630"
@@ -975,6 +1013,7 @@
    "template_guid": "9678a7cc-74f3-4864-b215-232b3df29321",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/ox_white",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "9718d68f-462c-4f1e-a7ae-9ee3f7d4cb38"
@@ -1000,6 +1039,7 @@
    "template_guid": "d6793ae5-58cc-4c29-9625-1a1927c8c055",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/ox_black",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "6f71bafa-dbe7-4251-a149-910966d90d18"
@@ -1025,6 +1065,7 @@
    "template_guid": "e0ecf31d-0ede-49d0-b5a6-6feb1c87b261",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/ox_red",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "a0e4161c-8b41-422e-b0b2-50d940df794d"
@@ -1050,6 +1091,7 @@
    "template_guid": "53770260-cd3e-4517-8773-0ef84170e831",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/llama",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "2b6169a8-197f-42ea-aac2-66cc07f5d2d0"
@@ -1075,6 +1117,7 @@
    "template_guid": "50004771-332b-42c1-a130-76aee596e821",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/lion",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "958fe361-c77a-4e8f-b129-38c83803e24a"
@@ -1100,6 +1143,7 @@
    "template_guid": "56c94c24-6ebb-4aa8-976c-76ecd340533e",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lion_white",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "2c8771a9-c173-42b3-aa82-5dc99e091ee3"
@@ -1125,6 +1169,7 @@
    "template_guid": "5039b748-2ed9-42c0-abed-a23e2ca49791",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lion_dark",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "0c32dfd2-657e-4c5e-8f8b-d237391d182a"
@@ -1150,6 +1195,7 @@
    "template_guid": "8c80ab00-2569-4462-adf2-bbeb937eefdc",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/lioness",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "fd5682d1-39c9-4777-9764-f9fdef3b61ac"
@@ -1175,6 +1221,7 @@
    "template_guid": "49f2aaa6-437d-4e06-a792-2ff9872c55b1",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lioness_white",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "4774ff86-d3eb-4959-96b8-855f7540447c"
@@ -1200,6 +1247,7 @@
    "template_guid": "77914bf9-e046-47a7-a5bd-135049b8d5d3",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lioness_dark",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "8f67f4d2-221a-4403-b192-3364805288d8"
@@ -1225,6 +1273,7 @@
    "template_guid": "46a0ad95-af5c-4331-895d-79c8aa55083a",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/hyena",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "3d7b6b07-87f9-44ce-a099-e652806fe043"
@@ -1250,6 +1299,7 @@
    "template_guid": "afe92584-517d-48d6-a6f5-1cac320cc77e",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/hyena_brown",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "2a605ccf-dc1e-4296-a2fe-5bae969b5501"
@@ -1275,6 +1325,7 @@
    "template_guid": "c182acd1-07e9-48dd-b6ec-19e06cd85de8",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/hyena_pale",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "d6cba37a-ed70-44ff-836c-63437d96cf20"
@@ -1300,6 +1351,7 @@
    "template_guid": "40375c39-dcff-4cab-96c5-1dd4e99bd693",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/jackal",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "7452229b-76d5-42bd-acb3-0233956cd97e"
@@ -1325,6 +1377,7 @@
    "template_guid": "d240e3ac-2105-42d7-b447-320b0b01c74a",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/jackal_dark",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "43bdf8d8-0f67-45d0-b6d6-f8e5e6fce2a9"
@@ -1350,6 +1403,7 @@
    "template_guid": "ee8f4c63-e5d9-4c66-a305-03ceda2a04fd",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/jackal_silver",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "80889d23-c2b9-4867-aede-86703bf12c01"
@@ -1375,6 +1429,7 @@
    "template_guid": "968a2b5d-5185-41bb-815a-8125bfd4eb20",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/ibex",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "f2debf27-69ce-4d0a-8cd8-ee138ad617bb"
@@ -1400,6 +1455,7 @@
    "template_guid": "4bcb9596-3fc8-426c-86a6-1b35a0249687",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/ibex_white",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "8663694e-2eaa-4cc9-a187-f594487e2f4b"
@@ -1425,6 +1481,7 @@
    "template_guid": "771575e7-e1fd-4692-980c-8afee8332e69",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/ibex_dark",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "738783eb-020e-4c70-978c-17128ec660b0"
@@ -1450,6 +1507,7 @@
    "template_guid": "5bdc9808-e08d-419e-81c9-7b9f37507135",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/bison",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "f603a20b-a525-400d-a4cb-11c12ddd2108"
@@ -1475,6 +1533,7 @@
    "template_guid": "2854fd7c-225f-4050-8136-7eb893a1fcd1",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/bison_white",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "f609db01-6d21-4d28-8991-53d157b7def8"
@@ -1500,6 +1559,7 @@
    "template_guid": "66621bdc-0ea0-4b95-882c-cc9fa501ee10",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/bison_black",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "f143900e-5549-4dcf-bb7c-a8baa77b04f5"
@@ -1525,6 +1585,7 @@
    "template_guid": "80998139-d86b-4945-bf7c-d3e9c2c3d9c3",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/muskox",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "2d185541-36cc-4645-8ef5-235622138b07"
@@ -1550,6 +1611,7 @@
    "template_guid": "d165becc-b1ef-4a56-ac13-4df2fafb7c85",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/muskox_white",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "d1c82aba-27c8-4c34-abee-4576eefb1d75"
@@ -1575,6 +1637,7 @@
    "template_guid": "d66cdcd1-d982-4d59-a3e6-a83e86c9d5c1",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/muskox_dark",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "f44ebafe-dfdf-463b-b30d-6ee743ac96d9"
@@ -1600,6 +1663,7 @@
    "template_guid": "feaf66ab-ba50-4277-8fc2-530ff5f0cdca",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/antelope",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "1b2fee69-2bac-4e39-ae33-da3ef106b62f"
@@ -1625,6 +1689,7 @@
    "template_guid": "c8feb2d4-9d17-4406-b7f0-1e2c7eae5fc4",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/antelope_sable",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "7cdc9677-0dbe-484d-b0a9-f3f5d02caeb6"
@@ -1650,6 +1715,7 @@
    "template_guid": "db1ac0ed-92f4-45db-b031-d23bde6f79b4",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/antelope_white",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "7bc274c8-238f-49d0-bee9-dfb1fd18c85e"
@@ -1675,6 +1741,7 @@
    "template_guid": "cd406bca-9dc0-4959-847f-986696d6a7df",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/mule",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "375396c5-d3a1-4eb4-aa33-dde3456fedc1"
@@ -1700,6 +1767,7 @@
    "template_guid": "e9b400b1-ddb8-4d47-a210-8ced9b92547f",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/mule_grey",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "7df6884c-9ba5-4e76-9af1-e1eb0243fdda"
@@ -1725,6 +1793,7 @@
    "template_guid": "7c2ce935-828f-4f51-b129-0fe4f17404c9",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/mule_black",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "89d69581-c0d6-4afd-aea5-678c4c3ca35e"
@@ -1750,6 +1819,7 @@
    "template_guid": "a6f39587-810c-4902-8acb-ef03944cddb8",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/lizard",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "4153bf50-3f3d-4a96-afab-4d5610435500"
@@ -1775,6 +1845,7 @@
    "template_guid": "0d281f55-f8f7-43df-b963-47fb8654edaa",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lizard_green",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "77d3130e-be6f-434f-8894-0ab2cfc548d5"
@@ -1800,6 +1871,7 @@
    "template_guid": "e01ad44c-6f8e-4f84-b3cd-81a7bf04d244",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lizard_sand",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "481050ce-5814-4e52-bd6f-2f8e5223e391"
@@ -1825,6 +1897,7 @@
    "template_guid": "d0330944-2224-4e5e-8aae-6312412a5ceb",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex512/lizard_black",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "573f2d3c-e9d5-4b44-bd7f-cd97e3bf9faa"
@@ -1850,6 +1923,7 @@
    "template_guid": "c692014d-0902-47b2-b885-dd2a8727b32d",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/camel",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "b2fc418e-d855-4498-bb86-44aaee09acf0"
@@ -1956,6 +2030,7 @@
    "template_guid": "05b4e00f-ad29-4826-859f-ac8b8ec270cf",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/packmule",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "2d79721b-c02e-48b6-875a-f074d5e2dd67"
@@ -2062,6 +2137,7 @@
    "template_guid": "d9da8d97-981f-4e72-86ac-ec81ff70b6d2",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/packllama",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "620a8528-ed47-4ef6-9617-23d4e9011234"
@@ -2768,6 +2844,7 @@
    "template_guid": "35abf1cd-df97-4df5-a502-530a81d107dc",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/wolf_frost",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "15b242aa-cc52-45d9-8173-00a830e45339"
@@ -2793,6 +2870,7 @@
    "template_guid": "d3fc2e6e-c841-40de-8d26-a6b161c8babd",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/fox_shadow",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "8fc26a30-a60d-44d6-9e87-ab219781d42e"
@@ -2818,6 +2896,7 @@
    "template_guid": "7773ad89-5e94-4f3e-ad0e-5aa124c91a1a",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/bear_honey",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "5cfdc849-1b1b-4473-8153-0396fffbe652"
@@ -2843,6 +2922,7 @@
    "template_guid": "9c718f24-ece8-4f71-a729-f58b7e8b094d",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/panther_smoke",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "008925ad-54bd-4606-ac49-644a920893a3"
@@ -2868,6 +2948,7 @@
    "template_guid": "28ef0c89-1d05-429a-960b-9624b098a606",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/lynx_gold",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "ab4b0d78-820c-49d0-a0c6-f2b988317e5e"
@@ -2893,6 +2974,7 @@
    "template_guid": "fceefc0d-e2f9-4249-8e9d-31d9bf0f1d25",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/hyena_ink",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "4092bc6a-f54a-48e4-ad60-9d7fecbced9f"
@@ -2918,6 +3000,7 @@
    "template_guid": "0f6bc1fc-14d2-49b3-bc23-93f4a6d09e28",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/jackal_copper",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "2d84c05c-8eaa-462f-bca4-68173f82739a"
@@ -2943,6 +3026,7 @@
    "template_guid": "de33d295-71bc-4e74-a27d-c658065cdedc",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/lion_silver",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "71bfaa5a-2771-41a9-955a-0fc77ea489ec"
@@ -2968,6 +3052,7 @@
    "template_guid": "4eee2074-3af9-470e-b602-841c6d6de7df",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/lioness_silver",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "eae4f08d-5071-4993-b227-2bdf06ad33d4"
@@ -3153,6 +3238,7 @@
    "template_guid": "1fd9169d-3877-4526-9144-9a0e97260dbc",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/legend_stormcrest",
+    "blocks": true,
     "slot": 0,
     "flat_size": 64,
     "material_guid": "09a8057c-1863-486d-b4ac-2ef5db053079"
@@ -3178,6 +3264,7 @@
    "template_guid": "1f7ded1e-f064-41c3-a804-d61093513d13",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/legend_mossback",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "d32f1fb6-d894-4d03-a092-bf03bf750bf1"
@@ -3203,6 +3290,7 @@
    "template_guid": "b2f62933-f28c-477c-953c-8cbfd96a679d",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/legend_sunmane",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "a708072e-0921-4866-bb5e-0a95d751330e"
@@ -3228,6 +3316,7 @@
    "template_guid": "2e82e304-71d6-4e6a-b5c3-05c8bfd51c4f",
    "texture": {
     "albedo_dir": "../../../analysis/models/wilds/tex/legend_thornveil",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "9beb2752-bdd7-41e7-80ed-5cfe5d3f557d"

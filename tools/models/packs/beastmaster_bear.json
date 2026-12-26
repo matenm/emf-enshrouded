@@ -27,6 +27,7 @@
    "template_guid": "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02",
    "texture": {
     "albedo_dir": "../../../analysis/models/bear3/tex",
+    "blocks": true,
     "slot": 1,
     "flat_size": 64,
     "material_guid": "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f03"
