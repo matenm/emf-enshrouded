@@ -1,7 +1,7 @@
 {
   "id": "emf_necromancer_undead",
   "title": "Necromancer: new undead",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "out": "../../../analysis/models/mods/emf_necromancer_undead",
   "description": "New undead for the Necromancer mod, made with Meshy: a Lich (a robed sorcerer that casts bolts, on the game's skeleton mage), a Bone Golem (a 3 m brute of fused bones, on the game's Vukah elite) and a Bone Wolf (a wolf's skeleton with a horned skull, on the game's wolf). Raise them with the Necromancer's wheel or /necromancer raise lich | golem.",
   "authors": [
@@ -29,6 +29,7 @@
       "template_guid": "c4e1a7d2-6b3f-4d8e-9a10-5f2b7c3d9e02",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/lich",
+        "blocks": true,
         "slot": 0,
         "material_guid": "c4e1a7d2-6b3f-4d8e-9a10-5f2b7c3d9e03",
         "flat_size": 128
@@ -53,6 +54,7 @@
       "template_guid": "e7b3c9d1-2a4f-4e6b-8c15-9d2f4a6b8e02",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/golem",
+        "blocks": true,
         "slot": 1,
         "material_guid": "e7b3c9d1-2a4f-4e6b-8c15-9d2f4a6b8e03",
         "flat_size": 128
@@ -68,6 +70,7 @@
       "template_name": "Necromancer_BoneWolf",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/skeleton_wolf",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "982ed9d1-aef7-414a-a188-1591173a519d"
@@ -93,6 +96,7 @@
       "template_name": "Necromancer_GraveHulk",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_hulk",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "1e09acbc-e989-428c-8cdd-95b8b40fae28"
@@ -110,6 +114,7 @@
       "template_name": "Necromancer_BarrowGiant",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_barrow",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "f6c6d245-f593-467f-9b67-660764d6bfdb"
@@ -130,6 +135,7 @@
       ],
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_ghoul",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "987da962-6414-48d3-9a23-1b63c922385b"
@@ -147,6 +153,7 @@
       "template_name": "Necromancer_Draugr",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_draugr",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "804c8efa-cf5d-45c5-9652-deab202ea471"
@@ -167,6 +174,7 @@
       ],
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_mummy",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "54773c6f-ee55-4cd7-9bbd-af59fe199250"
@@ -184,6 +192,7 @@
       "template_name": "Necromancer_Revenant",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_revenant",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "2d39ee60-b737-4496-87d2-2dea09a47fba"
@@ -201,6 +210,7 @@
       "template_name": "Necromancer_DeathKnight",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_deathknight",
+        "blocks": true,
         "slot": 1,
         "flat_size": 128,
         "material_guid": "d4fe7c52-6f4e-48be-b4f0-7ad20b91d565"
@@ -218,6 +228,7 @@
       "template_name": "Necromancer_GraveWarden",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_wraithknight",
+        "blocks": true,
         "slot": 1,
         "flat_size": 128,
         "material_guid": "beed5402-a735-483a-90bc-e3eeb42ce7ca"
@@ -235,6 +246,7 @@
       "template_name": "Necromancer_Banshee",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_banshee",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "ae93b34c-6254-44d2-9f2d-b7d74afa1ad7"
@@ -252,6 +264,7 @@
       "template_name": "Necromancer_GraveHag",
       "texture": {
         "albedo_dir": "../../../analysis/models/tex/necro_hag",
+        "blocks": true,
         "slot": 0,
         "flat_size": 128,
         "material_guid": "04304b52-1ed9-42de-a927-9877b9ae43a4"
