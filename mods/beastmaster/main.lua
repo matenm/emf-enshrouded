@@ -88,6 +88,7 @@ local function creatures_now(world) return census:creatures(world) end
 
 -- the stables in the world (built ones and the host's marks; the marks are kept with the world)
 local stables = stable_mod.new({ now = now, log = emf.log, on_found = function(world) on_first_stable(world) end,
+	ruled = function() return beasts:stabled() end,
 	on_open = function(world, player, entity) at_stable_open(world, player, entity) end,
 	on_change = function(world) on_stables_changed(world) end })
 
@@ -108,11 +109,12 @@ end
 local training  -- the beasts in training at a Training Grounds (made below; save() writes its lines)
 local breeding  -- the pairs and the young ones at a Breeding Den (made below; save() writes its lines)
 local bag  -- the pack llama's bag (bag.lua, made below)
+local newcomer = {}  -- a new player's first hour: first (first_tame.lua), parts (missing.lua), rules_news (made below)
 local function save()
 	if not loaded then return end
 	local text = beasts:serialize()
 	for _, more in ipairs({ stables:serialize(), training and training:serialize() or "", breeding and breeding:serialize() or "",
-		bag and bag:serialize() or "" }) do
+		bag and bag:serialize() or "", newcomer.parts and newcomer.parts:serialize() or "" }) do
 		if more ~= "" then text = text ~= "" and (text .. "\n" .. more) or more end
 	end
 	emf.save_world_data(text)
@@ -392,6 +394,9 @@ emf.on_world_data(function(world, text)
 	training:load(text)
 	breeding:load(text)
 	bag:load(text)
+	newcomer.parts:load(text)
+	newcomer.first:reset()
+	newcomer.rules_news = nil
 	give_natures()
 	care.follow(setting)
 	abilities.follow(setting)
@@ -678,10 +683,11 @@ at_stable_open = function(world, player, entity)
 	if not stables:stable_of(world, entity) then return end
 	local host = emf.local_player()
 	if host and host ~= 0 and player == host then
-		window:show(world, player)
+		if not window:show(world, player) then return end
 	elseif not (remote:is_remote(world, player) and remote:open_window(world, player)) then
 		emf.tell(world, player, AT_STABLE_CHAT)
 	end
+	on_first_stable(world)  -- an animal bed is a stable from here on
 end
 
 -- The E key (stable_key): the Beasts window at a stable under the host's crosshair that has no prompt (the game refused
@@ -702,7 +708,7 @@ emf.on_key("stable_key", function(world)
 	if not player or player == 0 then return end
 	local b = stables:under_crosshair(world, player, STABLE_REACH_M)
 	if not b or stables:prompted(world, b) then return end
-	window:show(world, player)
+	if window:show(world, player) then on_first_stable(world) end
 end)
 
 -- Answers with `lines`, each a reply of its own (one reply is cut at 511 bytes). A chat gets at most CHAT_LINES of them: for a player who joined, several go on one line then.
@@ -766,6 +772,8 @@ taming = tame_mod.new({
 	creatures = creatures_now,
 	now = now,
 	tell = tell,
+	window = function(world, player) return newcomer.first:window(world, player) end,
+	let_go = function(world, id) newcomer.first:let_go(world, id) end,
 	on_tamed = function(world, player, id, sp)
 		local alpha = replace:is_alpha(world, id)
 		replace:tamed(world, id)  -- a wild colour version's damage bonus comes off before the pack gives it its role
@@ -803,6 +811,39 @@ taming = tame_mod.new({
 		tell(world, player, news(said, account, b))
 	end,
 })
+
+newcomer.first = require("first_tame").new({
+	setting = setting,
+	now = now,
+	tell = tell,
+	players = players_now,
+	creatures = creatures_now,
+	kinds = function(account) return beasts:kinds(account) end,
+	species_of = function(world, id) return tame_mod.species_of(world, id) end,
+	boss = function(world, id) return pack_mod.boss(world, id) end,
+	calm = function(world, id) pack_mod.calm(world, id, true) end,
+	taming = function(id) return taming:has(id) end,
+	host = function(player) return player == emf.local_player() end,
+})
+newcomer.parts = require("missing").new({
+	setting = setting,
+	tell = tell,
+	save = function() save() end,
+	present = function() return pack.present end,
+	ready = function(world, player) return level_of(world, player) > 0 end,
+	stable = function() return stable_mod.craftable() end,
+	no_rides = function(world) return riding:missing(world) end,
+})
+
+-- The stable's rules began: every player there hears it once.
+function newcomer.tell_rules(world)
+	if not newcomer.rules_news then return end
+	for _, player in pairs(players_now(world)) do
+		newcomer.rules_news = nil
+		tell(world, player, "Your world has a stable now: only active beasts can be called, as many as you have slots. " ..
+			"Choose them at the stable.")
+	end
+end
 
 -- Nil, or what to say: no room for one more beast (a free active slot or room in the stable; before a stable, in the
 -- collection).
@@ -974,6 +1015,10 @@ function actions.stable_hint(world, player, account)
 	if beasts:stabled() then
 		return "Your world's stables are gone: build " .. what .. " in your base, and press E at it to choose your " ..
 			"active beasts."
+	end
+	if stables:count() > 0 and not stable_mod.craftable() then
+		return "Press E at your " .. stables.stables[1].name:lower() .. " to use it as a stable: you choose your active beasts " ..
+			"there, and from then on only those can be called."
 	end
 	return "Build " .. what .. " in your base: press E at it to choose your active beasts. Until your world has one, " ..
 		"you can call any beast, as many at once as your active slots."
@@ -1449,10 +1494,16 @@ local function stable_command(word, help, fn)
 end
 
 stable_command("active", "<name or number>: make a beast active (at a stable): it can be called",
-	function(world, player, account, b) return stable_do.make_active(world, account, player, b) end)
+	function(world, player, account, b)
+		on_first_stable(world)
+		return stable_do.make_active(world, account, player, b)
+	end)
 
 stable_command("store", "<name or number>: put a beast into the stable (at a stable)",
-	function(world, player, account, b) return stable_do.store(world, account, b) end)
+	function(world, player, account, b)
+		on_first_stable(world)
+		return stable_do.store(world, account, b)
+	end)
 
 stable_command("release", "<name or number>: let a beast go for good (at a stable; type it twice)",
 	function(world, player, account, b)
@@ -1729,7 +1780,7 @@ local function wheel_items(world, player)
 	add("Inspect", { action = "inspect" })
 	add("Track", { action = "track" })
 	if account then add("Mode: " .. beasts:mode(account):gsub("^%l", string.upper), { action = "mode" }) end
-	if stables:count() == 0 then
+	if stables:count() == 0 or not beasts:stabled() then
 		add(stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
 	end
 	if account and pack:aside_by_command(account) then add("Come back", { action = "come_back" }) end
@@ -1819,7 +1870,7 @@ local function wheel_tree(world, player)
 				one and { action = "beast_mode", key = m .. " " .. one.name } or { action = "mode", key = m })
 		end
 	end
-	if stables:count() == 0 then
+	if stables:count() == 0 or not beasts:stabled() then
 		leaf(tree, "", stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
 	end
 	if account and pack:aside_by_command(account) then leaf(tree, "", "Come back", { action = "come_back" }) end
@@ -1941,6 +1992,7 @@ remote = remote_mod.new({
 		local b = stables:under_crosshair(world, player, STABLE_REACH_M)
 		return b ~= nil and not stables:prompted(world, b)
 	end,
+	at_stable = function(world) on_first_stable(world) end,
 	wheel_items = wheel_items,
 	wheel_tree = wheel_tree,
 	line = function(world, account)
@@ -1975,6 +2027,7 @@ local function update_hud(world)
 	if now_s < next_hud then return end
 	next_hud = now_s + 1
 	tell_natures(world)
+	newcomer.tell_rules(world)
 	local account = world:account(emf.local_player())
 	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:posted(b) end) or {}
 	local line = beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0)
@@ -2014,6 +2067,7 @@ local function on_hit_event(world, e)
 	trainees:on_hit(world, e.rootSourceId, e.targetId)
 	denned:on_hit(world, e.rootSourceId, e.targetId)
 	rare:on_hit(world, e.rootSourceId, e.targetId)
+	newcomer.first:on_hit(world, e.rootSourceId, e.targetId)
 	if e.rootSourceId ~= 0 and e.rootSourceId ~= e.targetId and world:get("PlayerState", e.targetId) then
 		last_hit[e.targetId] = { id = e.rootSourceId, at = now(world) }
 	end
@@ -2055,6 +2109,7 @@ emf.on_tick(function(world)
 	run("census", census.step, census, world)
 	run("stables", stables.step, stables, world)
 	run("taming", taming.step, taming, world)
+	run("first beast", newcomer.first.step, newcomer.first, world)
 	run("riding", riding.step, riding, world)
 	run("pack", pack.step, pack, world)
 	run("bag", bag.step, bag, world)
@@ -2065,6 +2120,7 @@ emf.on_tick(function(world)
 	run("finds", finds.step, finds, world, now(world))
 	run("tips", tips.step, tips, world, now(world))
 	run("welcome", welcome.step, welcome, world, now(world))
+	run("missing parts", newcomer.parts.step, newcomer.parts, world, now(world))
 	run("trainees", trainees.step, trainees, world)
 	run("training", training.step, training, world)
 	run("breeding", breeding.step, breeding, world)
@@ -2099,7 +2155,8 @@ emf.command("perf", " [on|off]: time each part of Beastmaster's world step; noth
 		end
 	end)
 
--- The world's first stable (found or marked; kept with the world): from now on only active beasts are called. Each
+-- The world's first stable (the beasts pack's, a marked prop, or an animal bed a player opened; kept with the world): from
+-- now on only active beasts are called. Each
 -- player's active slots fill with the beasts out, then the first in list order (a player not in the world: one slot).
 on_first_stable = function(world)
 	if beasts:stabled() then return end
@@ -2118,6 +2175,7 @@ on_first_stable = function(world)
 			end
 		end
 	end
+	newcomer.rules_news = true
 	save()
 	emf.log("this world has its first stable: from now on only active beasts are called")
 end

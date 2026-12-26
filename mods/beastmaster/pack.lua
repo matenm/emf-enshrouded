@@ -178,6 +178,7 @@ end
 local function no_pack(sp)
 	return string.format("%s come with Beastmaster's creature packs (in its download)", sp.plural or (sp.id .. "s"))
 end
+local TAKEN = " is at home: the game took it from you. Call it again."
 local INSTALL = "Install Beastmaster's download with Kiln, leave its creature packs switched on and restart the game."
 
 -- What Attack may send beasts at: a living creature, never a player, an automated player, an ally (a beast) or a farm
@@ -670,7 +671,7 @@ function P:dismiss(world, account, beast)
 	end
 	beast.entity = nil
 	beast.out = false
-	self.back[beast] = nil
+	self.back[beast], self.refused[beast] = nil, nil
 	if self:out_count(account) == 0 then self.aside:release(account) end  -- none left to step aside
 	self.env.save()
 	return beast.name .. " goes home."
@@ -1270,6 +1271,8 @@ function P:step(world)
 					b.out = false
 					self.back[b] = nil
 					self.env.save()
+					local owner = self.present and self.present[account]
+					if owner then self.env.tell(world, owner, b.name .. " stays home after its rest: call it again then.") end
 				elseif b.out and not b.entity then
 					self.back[b] = true  -- it comes back after its rest (also a save's beast after a reload)
 				end
@@ -1359,7 +1362,7 @@ function P:step(world)
 		local owner = present[e.account]
 		if owner then
 			local back = self.back[e.beast]
-			self.env.tell(world, owner, string.format(back and "%s fell; it comes back in %s." or "%s fell; it rests for %s.",
+			self.env.tell(world, owner, string.format(back and "%s fell; it comes back in %s." or "%s fell; it rests for %s. Call it again then.",
 				e.beast.name, mmss(e.beast.rest)))
 		end
 	end
@@ -1405,6 +1408,7 @@ function P:step(world)
 					-- once, its death event still to come) stays out and comes back beside its owner; one whose id names
 					-- another creature now went home
 					local lost = stranger or not world:position(b.entity)
+					local taken = not lost  -- there, and not on the players' side any more
 					if lost and post then
 						-- on a post, and the game took its creature out of the world (its owner too far for the game to keep
 						-- it): it goes home rather than being put back where the game will not keep it
@@ -1432,6 +1436,7 @@ function P:step(world)
 					self.stamp[b.entity] = nil
 					b.entity = nil
 					if not lost then
+						if taken and owner then self.env.tell(world, owner, b.name .. TAKEN) end
 						self:unpost(world, b)
 						b.out = false
 						self.env.save()
@@ -1481,6 +1486,7 @@ function P:step(world)
 						self:unpost(world, b)
 						b.out = false
 						self.env.save()
+						self.env.tell(world, owner, b.name .. TAKEN)
 					else
 						if not moving and post then
 							self:hold(world, b, post, want, now)
@@ -1529,6 +1535,11 @@ function P:step(world)
 						self.back[b] = nil
 						self.env.save()
 						self.env.tell(world, owner, string.format("%s stays home: %s.", b.name, why))
+					end
+				elseif refused then  -- a beast of the game's own: tried again every second, said once
+					self.refused[b] = (self.refused[b] or 0) + 1
+					if self.refused[b] == REFUSALS then
+						self.env.tell(world, owner, b.name .. " cannot come to you here: the game refused it. It keeps trying while you walk on.")
 					end
 				end
 			end

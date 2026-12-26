@@ -14,7 +14,8 @@ M.WHY = { build = "building", near = "a player builds near", air = "in the air" 
 -- The parts of a player's line: their beasts resting (with the seconds left; also one out that comes back after its
 -- rest) and out ("out", or "aside" while they stepped aside, with `why`, the reason), in list order. `post_of(b)`
 -- (optional): "stay" or "guard" for a beast on a post (pack.lua), shown instead of "out". A beast with a mode of
--- its own (modes.lua) has it named.
+-- its own (modes.lua) has it named. One out without a creature (the game took it, or refuses it) is `coming`: it is
+-- brought back every second.
 M.POSTS = { stay = "stays", guard = "guards" }
 function M.parts(list, why, post_of)
 	local parts = {}
@@ -23,9 +24,10 @@ function M.parts(list, why, post_of)
 			parts[#parts + 1] = { name = b.name, state = "rest", rest = b.rest }
 		elseif b.out then
 			local post = not why and post_of and post_of(b) or nil
+			local coming = not why and not b.entity or nil
 			parts[#parts + 1] = { name = b.name, state = why and "aside" or "out", why = M.WHY[why] and why or nil,
 				post = M.POSTS[post] and post or nil, happy = care.is_happy(b) or nil,
-				mode = not why and b.mode or nil }
+				mode = not why and b.mode or nil, coming = coming }
 		end
 	end
 	return parts
@@ -48,6 +50,8 @@ function M.text(head, parts, elapsed)
 		elseif p.state == "aside" then
 			local why = M.WHY[p.why]
 			shown[#shown + 1] = p.name .. (why and " (aside, " .. why .. ")" or " (aside)")
+		elseif p.coming then
+			shown[#shown + 1] = p.name .. " (on its way)"
 		else
 			shown[#shown + 1] = p.name .. " (" .. (M.POSTS[p.post] or "out") .. (modes.IS[p.mode] and ", " .. p.mode or "") .. (p.happy and ", happy)" or ")")
 		end
@@ -58,7 +62,7 @@ end
 -- What was sent at `now`, to compare the next line with.
 function M.snapshot(head, parts, now)
 	local s = { head = head, parts = {} }
-	for i, p in ipairs(parts) do s.parts[i] = { name = p.name, state = p.state, why = p.why, post = p.post, happy = p.happy, mode = p.mode, ends = p.rest and now + p.rest } end
+	for i, p in ipairs(parts) do s.parts[i] = { name = p.name, state = p.state, why = p.why, post = p.post, happy = p.happy, mode = p.mode, coming = p.coming, ends = p.rest and now + p.rest } end
 	return s
 end
 
@@ -68,7 +72,7 @@ function M.changed(sent, head, parts, now)
 	if not sent or sent.head ~= head or #sent.parts ~= #parts then return true end
 	for i, p in ipairs(parts) do
 		local q = sent.parts[i]
-		if q.name ~= p.name or q.state ~= p.state or q.why ~= p.why or q.post ~= p.post or q.happy ~= p.happy or q.mode ~= p.mode then return true end
+		if q.name ~= p.name or q.state ~= p.state or q.why ~= p.why or q.post ~= p.post or q.happy ~= p.happy or q.mode ~= p.mode or q.coming ~= p.coming then return true end
 		if p.rest and (not q.ends or math.abs(now + p.rest - q.ends) > DRIFT_S) then return true end
 	end
 	return false

@@ -64,6 +64,14 @@ function R:reset() self.rides, self.absent = {}, nil end
 
 function R:available() return self.token ~= nil and not self.absent end
 
+-- Whether the core takes C# mods and the Rides mod is not among them: asked with a ride to end that is none.
+function R:missing(world)
+	if not self.token then return false end
+	local asked, no = self.env.api.call(world, M.MOD .. ":ride.end", 1, { entity = 0 }, function() end)
+	if not asked and no == "unavailable" then self.absent = true end
+	return self.absent == true
+end
+
 -- Whether beast entity `id` is ridden, or about to be.
 function R:has(id) return self.rides[id] ~= nil end
 

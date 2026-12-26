@@ -7,7 +7,7 @@
 -- `screen`), stable_key(world, player) (a stable without the game's prompt is under that player's crosshair: their
 -- stable key opens the window there), report(world, player, list) (the stables their game shows), wheel_items(world,
 -- player) -> labels, entries (that player's wheel), wheel_tree(world, player) -> entries, what each path does (the same with rings), run(world, player, account, entry) -> text (a wheel pick done),
--- tell(world, player, text), line(world, account) -> head, parts (beast_line.lua).
+-- at_stable(world) (such a window opened), tell(world, player, text), line(world, account) -> head, parts (beast_line.lua).
 local wire = require("wire")
 local rings = require("rings")
 local beast_line = require("beast_line")
@@ -178,7 +178,7 @@ end
 -- The stable key on the player's game near a stable it shows: the window, when the server sees them at one without
 -- the game's prompt (with the prompt, the prompt opens it).
 function on.open(self, world, player, account, msg)
-	if self.env.stable_key(world, player) then self:open_window(world, player) end
+	if self.env.stable_key(world, player) and self:open_window(world, player) then self.env.at_stable(world) end
 end
 
 -- The ride key on the player's game: they climb on the beast beside them, or get off.

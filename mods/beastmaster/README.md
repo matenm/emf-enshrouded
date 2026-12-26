@@ -12,7 +12,9 @@ comes with three creature packs (the **bear pack**, the **beasts pack** and the 
 Kiln: **Install with Kiln** on its kiln.nexus page, or in the Kiln Launcher **Add mods** on the Play page with the zip
 (or drop the zip on the launcher window). Beastmaster and each pack are an entry of their own: leave them switched on
 and press Play. Kiln applies the packs when the game starts. Without them everything else works and the bear, the
-aurochs, the snakes and the wilds pack's animals are simply not there. Its settings are in Kiln's menu in the game
+aurochs, the snakes and the wilds pack's animals are simply not there; the host is told once in a world what is not
+installed and what it would give (1.34.0; the beasts pack, the wilds pack and Beastmaster Rides, as far as the settings
+use them; a missing bear pack cannot be seen from here; off with the setting `tips`). Its settings are in Kiln's menu in the game
 (Settings, Beastmaster) and in the launcher. Coming from EMF: your beasts and stables are in the world save and stay,
 and Kiln takes Beastmaster's settings from EMF's at its first start.
 
@@ -29,6 +31,12 @@ and Kiln takes Beastmaster's settings from EMF's at its first start.
      rats drop it) for wolves, boars and snakes; the game's animal baits from the Farmer for the rest: dog bait for
      hounds, cat bait for sabretooths, goat bait for aurochs; red berries for bears and rats; for the rare snakes game meat
      (crimson), turkey bait (golden king) and yak bait (albino).
+   - **Your first beast** (1.34.0): until you have had a beast of your own (a pack beast does not count), a beast that
+     can be tamed by defeat and is within 12 m of you cannot fall under 5 % of its health. When you have beaten one
+     down that far, a message tells you to choose Tame: for 12 s it cannot fall and does not fight you, then it can fall
+     like any other. After that no other beast is held for you for a minute, so its pack can be beaten off. Never a boss,
+     a legend or a rat, and another player's hit on the beast ends it. Your feeding window is three times as long
+     (30 s). **Help with a player's first beast** (`first_tame`) turns it off for the world.
 2. A tamed beast becomes your ally, guards you, and joins your collection with a name: "Wolf", "Wolf 2", "Boar"... For its first
    5 s it cannot fall (a swing it began as a wild beast can land on itself).
 3. **Call a beast** from your collection: **Call <name>** on the wheel, or `/beastmaster call <name or number>`. It costs
@@ -65,7 +73,9 @@ and Kiln takes Beastmaster's settings from EMF's at its first start.
    and `/beastmaster list` show "rests 0:40, then comes back"). It keeps its active slot meanwhile: **Dismiss** it (the
    wheel shows "Dismiss Wolf (rests 0:40)") to leave it at home and call another. With **A fallen beast comes back by
    itself after its rest** (`back_after_rest`) off it waits at home after its rest until you call it. Its body is gone
-   a second after, so our own beasts never drop loot.
+   a second after, so our own beasts never drop loot. A beast that leaves you for another reason says why in a message
+   or in the line at the bottom left, and what brings it back; "Wolf (on its way)" (1.34.0) is out, but not in the world
+   just now: it is brought to you again every second.
 8. **Dismiss** a beast to send it home: **Dismiss <name>** on the wheel (one for each beast that is out), **Dismiss
    all** (with two or more out), or `/beastmaster dismiss <name or number>`; `/beastmaster dismiss` alone sends every
    beast home. A dismissed beast waits at home: call it again whenever you like. Beasts that are out stay out when you
@@ -109,7 +119,11 @@ or the game's **animal bed** (the straw
 bed for farm animals, large or small), built in your base, within 80 m of a flame altar (on the host a new one counts
 within seconds), or any prop the host
 marks with `beastmaster.stable mark` while looking at it (on a dedicated server a stable counts once a player's game
-with Beastmaster sees it, see Playing on a server; an admin can still type `/beastmaster.stable mark` in the chat). An animal bed your farm animals already use counts too; it keeps working for them. Once your world has a stable (it
+with Beastmaster sees it, see Playing on a server; an admin can still type `/beastmaster.stable mark` in the chat). An animal bed your farm animals already use can be one too; it keeps working for them. **An animal bed is a stable
+only once somebody uses it as one** (1.34.0): the first time a player opens the Beasts window at it (its E prompt), uses
+`/beastmaster active` or `store` beside it, or the host marks it. A farm alone changes nothing. The Training Grounds and
+the Breeding Den are the same; the beasts pack's Stable and Large Stable and a marked prop count at once. Every player
+there is told once when it begins, and a world where it began before stays as it is. Once your world has a stable (it
 stays so, kept with the world):
 - only **active** beasts can be called, and the wheel lists only those; the others wait in the stable. Calling one in
   the stable says to make it active at a stable;
@@ -356,7 +370,7 @@ resting and active or in the stable, then "Talents: 3 points (1 left)", a row pe
 +8 % damage") and a **+** (off when the talent is full or no point is left; Second Wind says "ready" or when it works
 again while the beast is out), **Reset talents**, and Make active, Store and Release.
 
-**The wheel (hold F3):** Tame, Feed, Attack, **Mode** (steps defending, aggressive, passive, assist), **Stable: animal bed** (with the beasts pack: **Stable: Workbench**) while your world has no stable (it says what to build), **Come back** while your beasts stepped aside by `/beastmaster aside`,
+**The wheel (hold F3):** Tame, Feed, Attack, **Mode** (steps defending, aggressive, passive, assist), **Stable: animal bed** (with the beasts pack: **Stable: Workbench**) while your world uses no stable (it says what to build, or to press E at the bed you have), **Come back** while your beasts stepped aside by `/beastmaster aside`,
 **Dismiss <name>** for each beast that is out (and **Dismiss all** with two or more out), then **Call all** (as many as you have free
 slots, with two or more to come) and **Call <name>** for up to 6 beasts that are at home or resting (once your world has a stable: the active ones); a resting one shows its time
 left. The labels are short so they fit the
@@ -510,7 +524,7 @@ Beastmaster runs where the world runs (the host, or a dedicated server). A playe
 tell it where the stables they see are (a Stable, a Large Stable or an animal bed within 80 m of a flame altar). Those
 stables count for everyone, are kept with the world, and stop counting when a player's game near one no longer sees
 it. Marking stables (`/beastmaster.stable mark`) still works. The Large Stable's beasts at home show up there too. The
-first stable a world gets makes it one where only active beasts can be called (as in a game someone hosts): players
+first stable a world gets (a bed: once a player uses it as one, see The stable) makes it one where only active beasts can be called (as in a game someone hosts): players
 without EMF then choose their active beasts with the chat commands at a stable. Any player's game can report a stable,
 so a player could make a prop count as one; a stable only opens the window and holds the beasts at home.
 
@@ -614,6 +628,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Taming takes (`tame_channel_s`) | 3 s | |
 | Taming range (`tame_range_m`) | 8 m | |
 | Baits to tame by feeding (`feed_count`), Feeding window (`feed_window_s`) | 3, 10 s | |
+| Help with a player's first beast (`first_tame`) | on | until they have had one: a beast beaten down near them cannot fall for 12 s, and the feeding window is three times as long (1.34.0) |
 | Bait for wolves, hounds, boars, sabretooths, bears, aurochs, snakes, the rare snakes (`bait_<kind>`) | see above | an item's debug name (`items meat` in the console) |
 | Beasts drop a chase at (`chase_m`) | 45 m | they turn from the fight and run back |
 | Beast health (`beast_health`) | 150 % | every beast's health against its kind's own (its role, loyalty and talents on top); applies at once to the beasts out and (1.20.1) the beasts at home (1.20.0; before: 100 %) |
