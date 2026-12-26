@@ -5145,6 +5145,7 @@ TEST_CASE("threat: never on a monster not in the fight, a player-side creature, 
     component<ecs::Faction>(b.r.fake, 70).faction = static_cast<emf::gen::FactionType>(kPlayerAlly);  // tamed
     one_step(b);
     CHECK(switches(b, 70));
+    CHECK(pick_of(b, 70) == 0);  // our pick does not stay on it
     game_picks(b, 70, 0);
     b.seconds(2);
     CHECK(pick_of(b, 70) == 0);
@@ -5173,6 +5174,48 @@ TEST_CASE("threat: never on a monster not in the fight, a player-side creature, 
 
 // A creature the game keeps pacified (the game's Beastmaster skill on Vukah) is no foe: the beasts never draw it into
 // the fight, not even when it hits their player, and one held that becomes pacified is let go.
+TEST_CASE("threat: a monster held on a beast is let go at the step it is calmed for a taming, its pick cleared for good") {
+    for (int phase = 0; phase < 7; ++phase) {
+        CAPTURE(phase);
+        RollRig b;
+        b.reply("beastmaster.give boar");
+        out_at(b, "Boar", 1234, 0, 8);
+        b.roll(0.99);
+        b.beast(70, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+
+        component<ecs::DynamicAggro>(b.r.fake, 70).allowTargetSwitches = true;
+        game_picks(b, 70, 1);
+        b.steps(120 + phase);
+        REQUIRE(pick_of(b, 70) == 1234);
+        b.look(1, 0, 10.5, 0, 0);
+        const std::string tame = b.reply("beastmaster.tame");
+        CAPTURE(tame);
+        REQUIRE(says(tame, "Taming"));
+        for (int i = 0; i < 12; ++i) {
+            CHECK(pick_of(b, 70) == 0);
+            CHECK(switches(b, 70));
+            b.steps(1);
+        }
+    }
+}
+
+TEST_CASE("threat: a monster that turns out to be a boss while it is held keeps its target in an attack") {
+    RollRig b;
+    b.reply("beastmaster.give boar");
+    out_at(b, "Boar", 1234, 0, 4);
+    b.roll(0.99);
+    monster(b, 70, 6, 4, 1);
+    component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 70).state = emf::gen::enemy01::State::Combat;
+    b.steps(120);
+    REQUIRE(pick_of(b, 70) == 1234);
+    component<ecs::Boss>(b.r.fake, 70);  // read a moment after it was held
+    b.steps(12);
+    live_of<ecs::DynamicEnemy01BehaviorState>(b, 70).state = emf::gen::enemy01::State::ControlledByAttack;
+    live_of<ecs::SelectedTargets>(b, 70).targets[0].targetEntityId.id = 1;
+    b.steps(12);
+    CHECK(pick_of(b, 70) == 1);
+}
+
 TEST_CASE("threat (1.20): a pacified monster is never drawn to the beasts, even after hitting their player; one held that becomes pacified gets its own pick back") {
     RollRig b;
     b.reply("beastmaster.give boar");

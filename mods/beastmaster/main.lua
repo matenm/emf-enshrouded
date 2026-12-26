@@ -928,7 +928,10 @@ emf.command("species", "<animation graph guid> <faction number> [scale]: which b
 -- ---- taming ----
 taming = tame_mod.new({
 	setting = setting,
-	calm = pack_mod.calm,
+	calm = function(world, id, only)
+		pack.threat:let_go(world, id)  -- before its pick is cleared: nothing points it at a beast again
+		return pack_mod.calm(world, id, only)
+	end,
 	creatures = creatures.near,
 	now = now,
 	tell = tell,
