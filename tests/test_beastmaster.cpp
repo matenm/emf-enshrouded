@@ -11760,8 +11760,8 @@ constexpr const char* kWhiteWolfHide = "3a9be7c7-409e-47db-82d4-f46b337bebd4";
 struct ArmourLook : CareRig {
     explicit ArmourLook(const std::map<std::string, std::string>& settings = kCare) : CareRig(settings) {}
     // White Fang, a white wolf in armour `h` ("0 1 1.0000": hide, whole; "" none), is out as 1234, well; a second creature waits.
-    void out(const std::string& h) {
-        write(data, "b 0x00000000000000aa white_wolf 0 0 Fang\n" + (h.empty() ? "" : "h 0x00000000000000aa " + h + " Fang\n"));
+    void out(const std::string& h, const std::string& kind = "white_wolf") {
+        write(data, "b 0x00000000000000aa " + kind + " 0 0 Fang\n" + (h.empty() ? "" : "h 0x00000000000000aa " + h + " Fang\n"));
         r.fake.session = 2;
         fire_load(1);
         seconds(1);
@@ -11812,6 +11812,38 @@ TEST_CASE("armour look: a beast in hide armour comes in its armoured body; bare,
     off = kCare;
     off["armour"] = "0";
     comes_as("0 1 1.0000", kWhiteWolf, off);
+}
+
+TEST_CASE("armour look: every wolf and bear of the wilds pack has a body in hide in its own coat, and is plain without that pack") {
+    struct Kind {
+        const char *id, *plain, *hide;
+    };
+    for (const Kind& k : std::initializer_list<Kind>{
+             {"black_wolf", "53ae5a6f-8cbc-4294-813c-155894104aec",
+              "83a28572-6c57-5f40-a4fd-c5fb54cbe379"},
+             {"red_wolf", "54f4bc35-24fe-4a9f-8456-98e5d1f60587",
+              "29a98d25-5d07-588b-be45-c971789501bd"},
+             {"frost_wolf", "35abf1cd-df97-4df5-a502-530a81d107dc",
+              "9b30a068-2b2c-5cab-8ec0-60f48b6ebf60"},
+             {"brown_bear", "ebb758bf-64b9-4b77-ad45-931e2dcfa78c",
+              "c041d7b9-8149-53b5-9c9d-70fd21b9e2da"},
+             {"black_bear", "797eac81-cf61-413b-8ae4-81297aac0ae6",
+              "8e6492fd-74f5-5f9e-af20-d6153df6139c"},
+             {"snow_bear", "8027e2cc-db55-4242-9977-a0dcf5fabbb6",
+              "77de76fc-8ddc-5db8-873b-b014efc93e50"},
+             {"cinnamon_bear", "ffa09987-f202-43c0-915c-cbcee5fe02c8",
+              "80d3caad-6cc0-556d-b6d6-bf03c69f85ef"},
+             {"honey_bear", "7773ad89-5e94-4f3e-ad0e-5aa124c91a1a",
+              "addea06b-6401-57b6-ae04-edeb336cce8b"}}) {
+        CAPTURE(k.id);
+        for (const bool pack : {true, false}) {
+            ArmourLook b;
+            if (!pack) b.r.fake.missing_templates.insert(guid_bytes(k.hide));
+            b.out("0 1 1.0000", k.id);
+            CHECK(b.last(pack ? k.hide : k.plain));
+            CHECK(b.host->status(b.id) == "running");
+        }
+    }
 }
 
 TEST_CASE("armour look: without the body in the game the beast is plain, asked for once, and never spawned anew") {

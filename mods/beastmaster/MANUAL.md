@@ -389,8 +389,8 @@ A treat for a beast that rests after a fall also halves the rest that is left, a
 **Armour** takes hits before the beast's health does, until it is worn through. **Repair** makes it whole for a part of the
 price, by how worn it is. A blow bigger than the beast's health still fells it. Armour stays on when the beast falls.
 
-You see the armour on a beast whose kind has an armoured look in an installed creature pack; every other one looks plain, and
-its armour works all the same. Broken armour is not shown until it is repaired. A beast that is out changes its look a few
+With the armour pack (`emf_beastmaster_armour`) you see hide armour on the wilds pack's wolves and bears, in all their coats.
+Every other beast, and every beast in bone or metal armour, looks plain, and its armour works all the same. Broken armour is not shown until it is repaired. A beast that is out changes its look a few
 seconds after a fight, once it has healed, and not while you ride it. The setting **Show beast armour** turns the look off.
 
 | Armour | Takes | Price | Repair, at most |

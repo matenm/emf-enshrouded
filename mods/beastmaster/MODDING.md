@@ -107,13 +107,13 @@ Beastmaster has no functions for other mods to call. What works together with it
 
 ## The content packs
 
-The three packs are EML data patches in Beastmaster's download. Kiln applies them when the game starts. They hold our models
+The four packs are EML data patches in Beastmaster's download. Kiln applies them when the game starts. They hold our models
 and textures, plus instructions that copy and change the game's creatures at load time; no game files are copied into them.
 With a pack, everyone in the world needs it, because it changes the game's data. Each template GUID is fixed for good.
 
 To rebuild one (the sources are not in the repository):
-`python -I tools/models/make_mod.py tools/models/packs/beastmaster_bear.json`, or `beastmaster_beasts.json` or
-`beastmaster_wilds.json`.
+`python -I tools/models/make_mod.py tools/models/packs/beastmaster_bear.json`, or `beastmaster_beasts.json`,
+`beastmaster_wilds.json` or `beastmaster_armour.json`.
 
 ### The bear pack (`emf_beastmaster_bear`)
 
@@ -174,6 +174,13 @@ How its animals come into the world (`replace.lua`, the pools in `species_wilds.
   fox from a wolf. After a script reload the ones already about cannot be tamed until the next world load.
 - The first spawn the game refuses (no pack) turns the replacing off until the next world load, with one line in the log, and
   takes nothing out.
+
+### The armour pack (`emf_beastmaster_armour`)
+
+Nine creatures: the wilds pack's four coloured wolves and five bears in hide armour, each the same body in the same coat, on
+the same skeleton, graph and scale, with the armour as a second material. `armoured` in `species_wilds.lua` names their
+templates. It is a pack of its own so that an armour set is a small download. Beastmaster runs without it: the beast comes in
+its plain body, with one line in the log for each kind. A Beastmaster older than 1.36.0 does not use it.
 
 ## Where the numbers are
 
