@@ -177,7 +177,7 @@ How its animals come into the world (`replace.lua`, the pools in `species_wilds.
 ## Where the numbers are
 
 What is not a setting stands in a table at the top of its file: talents in `talents.lua`, natures and quirks in `nature.lua`,
-abilities in `abilities.lua`, pack tactics in `tactics.lua`, treats and armour in `care.lua`, milestones in `milestones.lua`, finds in `finds.lua`, breeding in
+abilities in `abilities.lua`, pack tactics in `tactics.lua`, treats and armour in `care.lua`, milestones in `milestones.lua`, trials in `trials.lua`, finds in `finds.lua`, breeding in
 `breeding.lua`, the roles of the beasts in `species.lua` and `species_wilds.lua`. The head of every file says what it does. What
 is kept with the world is described at the top of `roster.lua`.
 
@@ -282,4 +282,4 @@ For reports from older versions.
 | 1.32.0 | no journal, no legends |
 | 1.33.0 | no choice of what a beast brings, no message about home |
 | 1.34.0 | no help with the first beast, whistle, sharing, guide, milestones, limits, breeding chances, a mode for one beast, quiet beasts while you sneak or beasts that go out of your way; a treat did not shorten a rest; players who joined had a wheel without rings; an animal bed was a stable as soon as it stood in a base |
-| 1.35.0 | no pack tactics; no Orders page, so a controller could not use the wheel; a passive beast took all of the damage; one long message took the place of another before you could read it |
+| 1.35.0 | no pack tactics, no trials; no Orders page, so a controller could not use the wheel; a passive beast took all of the damage; one long message took the place of another before you could read it |

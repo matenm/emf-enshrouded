@@ -5,7 +5,8 @@
 -- setting milestone_rewards off: none of them counts, the goals stay. The last one reached in the list is their title.
 -- Kept with the world in lines of its own: "ms <account> <milestone,...>".
 -- M.new(env) where env has: setting(key), now(world), beasts() (the roster), present() (account -> player entity),
--- ready(world, player) (their character is loaded), tell(world, player, text), save().
+-- ready(world, player) (their character is loaded), tell(world, player, text), save(), trials(account) (how many they won:
+-- trials.lua).
 local species = require("species")
 local loyalty = require("loyalty")
 local journal = require("journal")
@@ -29,6 +30,7 @@ M.LIST = {
 	{ id = "keeper", name = "Beast Keeper", goal = "Have had 30 kinds of beast", what = "kinds", need = 30, reward = "places" },
 	{ id = "legend", name = "Legend Seeker", goal = "Have had a legendary beast", what = "legend", need = 1, reward = "places" },
 	{ id = "bloodline", name = "Bloodline", goal = "Have had every coat of one family", what = "coats", reward = "rest" },
+	{ id = "trials", name = "Trial Champion", goal = "Win every trial at a Training Grounds", what = "trials", need = 3, reward = "treats" },
 	{ id = "master", name = "Beastmaster", goal = "Have had every kind of beast", what = "kinds", reward = "places" },
 }
 
@@ -86,7 +88,8 @@ function G:facts(account)
 	local roster, pace = self.env.beasts(), self.env.setting("loyalty_pace")
 	local had = roster:kinds(account)
 	local kinds, total = journal.count(had)
-	local f = { kinds = { kinds, total }, coats = { 0, M.LEAST_COATS }, alpha = { 0 }, bred = { 0 }, loyalty = { 0 }, legend = { 0 } }
+	local f = { kinds = { kinds, total }, coats = { 0, M.LEAST_COATS }, alpha = { 0 }, bred = { 0 }, loyalty = { 0 }, legend = { 0 },
+		trials = { self.env.trials and self.env.trials(account) or 0 } }
 	for _, family in ipairs((journal.families())) do
 		local n, all = 0, #family.kinds
 		for _, sp in ipairs(family.kinds) do
@@ -189,7 +192,7 @@ function G:text(account)
 		(#open > 0 and "\nTo reach: " .. table.concat(open, ", ") or "")
 end
 
--- /beastmaster journal milestones: ten lines, as many as the chat shows.
+-- /beastmaster journal milestones.
 function G:page(account)
 	local n, title = head(self, account)
 	local done, facts = done_of(self, account), self:facts(account)

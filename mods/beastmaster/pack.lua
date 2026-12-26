@@ -879,6 +879,8 @@ end
 
 -- beastmaster.attack: every beast of `account` that is out goes for `target` at once, for SENT_S or until it dies.
 -- `hunting` (aggressive mode): a beast with an order keeps it (the player's Attack, or the foe it hunts already).
+-- `hunting` "trial" (trials.lua): the same, and the order holds as the player's own does (whatever the mode, on a creature
+-- the game keeps pacified too).
 -- `mode`: only the beasts that fight in it.
 function P:attack(world, account, target, hunting, mode)
 	local n = 0
@@ -899,7 +901,7 @@ function P:attack(world, account, target, hunting, mode)
 			if heeled then self.recall[b.entity] = nil end
 			self.sent[b.entity] = now + SENT_S
 			self.orders[b.entity] = target
-			self.hunts[b.entity] = hunting or nil
+			self.hunts[b.entity] = hunting == true or nil
 			order(world, b.entity, target)
 			n = n + 1
 		end
@@ -1024,11 +1026,12 @@ function P:on_hit(world, source, target, change)
 		if post and post.sc then idle_mod.wake(world, target, post.sc) end  -- one told to Stay gets up at once
 	end
 	local f = self.ids[source] and world:get("Faction", target)
-	if f and HOSTILE[f.faction] and not world:get("PlayerState", target) then
+	local apart = self.env.apart ~= nil and self.env.apart(target)  -- a trial's foe: no kill to anyone's name (trials.lua)
+	if f and HOSTILE[f.faction] and not apart and not world:get("PlayerState", target) then
 		self.hits[target] = self.hits[target] or {}
 		self.hits[target][source] = now
 	end
-	self:credit(world, source, target)
+	if not apart then self:credit(world, source, target) end
 	self.fight:on_hit(world, source, target, change or 0, self.ids[source], self.ids[target], self:was_credited(world, target))
 	if self.ids[source] then self.abilities:on_hit(world, source, target, change or 0, self.ids[source], self:was_credited(world, target)) end
 end

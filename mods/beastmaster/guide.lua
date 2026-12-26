@@ -53,7 +53,10 @@ function M.topics(setting, host)
 		if setting("armour") then lines[#lines + 1] = "Armour from hide, bone or metal takes a part of each hit." end
 		topic("care", "Care", lines)
 	end
-	topic("training", "Training", { "Train on its card, near a Training Grounds: a beast at home learns while you are out." })
+	topic("training", "Training", {
+		"Train on its card, near a Training Grounds: a beast at home learns while you are out.",
+		setting("trials") ~= false and "Trials: stand there with your beasts out and choose Trial on the wheel." or nil,
+	})
 	if setting("breeding") then
 		topic("breeding", "Breeding", {
 			string.format("Two beasts of one family, at loyalty %d, at home, near a Breeding Den: Pair on a card.",

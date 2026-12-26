@@ -20,7 +20,7 @@ If it falls it rests for a minute and comes back. You cannot lose it.
 |---|---|
 | **Stable** | choose which beasts are active, and spend their talent points (press E at it) |
 | **Large Stable** | the same, and the beasts you left at home live there: they stroll, sleep and can be petted |
-| **Training Grounds** | a beast at home learns while you are out exploring |
+| **Training Grounds** | a beast at home learns while you are out exploring; [trials](MANUAL.md#trials) for the beasts you have out |
 | **Breeding Den** | two beasts of one family have a young one, with their nature and sometimes a coat of its own |
 
 **What you need:** Kiln 1.0 or newer. Add the zip in the Kiln Launcher (**Add mods**), leave Beastmaster and its three
@@ -78,7 +78,7 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
   world. Pet one to get it all.
 - **[Breeding](MANUAL.md#the-breeding-den):** a young one takes after its parents. You see the chances before you pair them, and
   some coats are only born.
-- **[Journal and milestones](MANUAL.md#journal-and-milestones):** the kinds of beast you have had, and nine goals with small
+- **[Journal and milestones](MANUAL.md#journal-and-milestones):** the kinds of beast you have had, and ten goals with small
   lasting rewards.
 
 **With friends**
