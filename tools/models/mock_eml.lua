@@ -2,6 +2,13 @@
 -- usage: lua mock_eml.lua <mod src folder>
 local src = arg[1]
 package.path = src .. "/?.lua;" .. package.path
+-- EML's: a file of the mod's folder, whole
+io.read_to_string = function(p)
+	local f = assert(io.open(src .. "/../" .. p, "rb"))
+	local s = f:read("a")
+	f:close()
+	return s
+end
 -- EML's warn goes to its log as a warning (and into the build's reply); here: a line that says so
 warn = function(...) print("warning:", ...) end
 

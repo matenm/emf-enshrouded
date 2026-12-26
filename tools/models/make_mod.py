@@ -5,7 +5,8 @@
 --leave-out builds the pack without that creature (one whose licence is not settled), its files removed from the out
 folder; the mod's description is the pack's and each kept creature's own "description" (its sentence and credit).
 
-pack.json:
+pack.json ("binary": true beside "id": texture levels and render data go into files under bin/ that EML reads with
+io.read_to_string, about a third of the size of Lua text):
   {
     "id": "my_beasts", "title": "My beasts", "out": "content/my_beasts",
     "creatures": [
@@ -27,7 +28,8 @@ pack.json:
                                                       #   material_mipNN.png (blender/material_maps.py) and
                                                       #   emissive_mipNN.png; more keys: "A texture's emissive map"
         "more_textures": [{"albedo_dir": "tex/armour", "slot": 1}],  # optional: ours for more material slots, each
-                                                      #   with the keys of "texture"
+                                                      #   with the keys of "texture"; or {"slot": 1, "texture_of":
+                                                      #   "wolf"}: what that earlier creature wears in that slot
         "template_add": [{"type": "ScaleComponent", "value": {"uniformScale": 1.4}}],  # optional: whole components
         "template_set": {"DamageMod": {"dataStorage[2]": {"mul": 1.5}}},  # optional: fields (a value or {"mul": n})
         "template_drop_sub_entities": ["<template guid>"],  # optional: sub-entities of the source template (a
@@ -1123,9 +1125,16 @@ MORE_LUA = (
 """, """				or (": texture failed, keeping the source material: " .. tostring(result))))
 		end
 		for _, t in ipairs(c.more_textures or {}) do
-			local ok, result = pcall(make_material, t, m)
-			log(c.name .. (ok and (": material " .. t.texture.material_guid .. ": " .. result)
-				or (": texture failed, keeping the source material: " .. tostring(result))))
+			if t.wears then
+				local there = game.assets.get_resource(t.wears.material_guid, "keen::RenderMaterialResource")
+				if there then m.materials[t.wears.slot + 1].material = t.wears.material_guid end
+				log(string.format(there and "%s: slot %d wears %s" or "%s: slot %d keeps the source material: %s was not made",
+					c.name, t.wears.slot, t.wears.material_guid))
+			else
+				local ok, result = pcall(make_material, t, m)
+				log(c.name .. (ok and (": material " .. t.texture.material_guid .. ": " .. result)
+					or (": texture failed, keeping the source material: " .. tostring(result))))
+			end
 		end
 """),
 )
@@ -1214,7 +1223,8 @@ OWN_GENERATED = ("_skeleton.lua", "_clips.lua")
 def module_names(pack):
     """The names a pack's generated files start with: its creatures, their more textures' and its props."""
     return ({c["name"] for c in pack["creatures"]} | {p.get("name") for p in pack.get("props", [])}
-            | {slot_name(c, t) for c in pack["creatures"] for t in c.get("more_textures", [])})
+            | {slot_name(c, t) for c in pack["creatures"] for t in c.get("more_textures", [])
+               if not t.get("texture_of")})
 
 
 def slot_name(c, t):
@@ -1374,8 +1384,26 @@ def texture_entry(c, src, path, groups):
     return entry, changed
 
 
-def more_textures(c, src, path, groups):
-    """A creature's "more_textures" for the mod (texture_entry for each), and whether a GUID was added."""
+def worn_slot(c, t, creatures):
+    """{"slot", "material_guid"} of `t` out of `c`'s more_textures with a "texture_of": the texture of its own that this
+    earlier creature has in the same slot."""
+    if t.get("albedo_dir"):
+        raise SystemExit("%s: slot %s: albedo_dir or texture_of, not both" % (c["name"], t.get("slot")))
+    for other in creatures:
+        if other is c:
+            break
+        if other["name"] == t["texture_of"]:
+            theirs = [(int(o.get("slot", 1)), o) for o in [other.get("texture")] + other.get("more_textures", []) if o]
+            for slot, o in theirs:
+                if slot == int(t["slot"]) and o.get("material_guid"):
+                    return {"slot": slot, "material_guid": o["material_guid"]}
+    raise SystemExit("%s: texture_of names no earlier creature with a texture of its own in slot %d: %s"
+                     % (c["name"], int(t["slot"]), t["texture_of"]))
+
+
+def more_textures(c, src, path, groups, creatures=()):
+    """A creature's "more_textures" for the mod (texture_entry for each, or what it wears of an earlier one of
+    `creatures`), and whether a GUID was added."""
     taken = {s["slot"] for s in material_slots(c["name"], c["materials"])} if c.get("materials") else set()
     if c.get("texture"):
         taken.add(int(c["texture"].get("slot", 1)))
@@ -1385,10 +1413,74 @@ def more_textures(c, src, path, groups):
         if slot in taken:
             raise SystemExit("%s: slot %d has a material or a texture already" % (c["name"], slot))
         taken.add(slot)
+        if t.get("texture_of"):
+            check_texture_slot(c["name"], slot, groups)
+            entries.append({"wears": worn_slot(c, t, creatures)})
+            continue
         entry, added = texture_entry({"name": name, "texture": t}, src, path, groups)
         entries.append({"name": name, "texture": entry})
         changed = changed or added
     return entries, changed
+
+
+BINARY_FILE = re.compile(r"^(icon_.+|.+(_blob|_albedo|_normal|_material|_emissive))\.lua$")
+BINARY_NAME = re.compile(r"^.+-[0-9a-f]{16}\.bin$")
+LUA_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+LONG_STRING = 256  # shorter ones stay in the Lua file
+
+
+def write_binary(out):
+    """Moves the long strings (lua_bytes) of the generated textures, render data and icons in `out`/src into
+    `out`/bin/<module>-<hash>.bin, which the module reads with EML's io.read_to_string (paths are relative to the mod's
+    folder). The hash is the content's: a changed picture is a changed Lua file too. The clips stay text (their Lua
+    references are counted there). bin files of ours that no module reads any more go."""
+    src, folder, used = os.path.join(out, "src"), os.path.join(out, "bin"), set()
+    for f in sorted(os.listdir(src)):
+        if not BINARY_FILE.match(f):
+            continue
+        with open(os.path.join(src, f), encoding="ascii", newline="") as fh:
+            text = fh.read()
+        head, _, body = text.partition("\n")
+        if not head.startswith("-- generated by tools/models/make_mod.py"):
+            continue
+        read = re.match(r'local s = io\.read_to_string\("bin/([^"]+)"\)', body)
+        if read:  # made by an earlier build and not written again
+            used.add(read.group(1))
+            continue
+        parts, at = [], [0]
+
+        def move(m):
+            data = re.sub(rb"\\(\d{3})", lambda d: bytes([int(d.group(1))]), m.group(0)[1:-1].encode("ascii"))
+            if len(data) < LONG_STRING:
+                return m.group(0)
+            parts.append(data)
+            at[0] += len(data)
+            return "s:sub(%d, %d)" % (at[0] - len(data) + 1, at[0])
+        body = LUA_STRING.sub(move, body)
+        if not parts:
+            continue
+        data = b"".join(parts)
+        name = "%s-%s.bin" % (f[:-len(".lua")], hashlib.sha256(data).hexdigest()[:16])
+        used.add(name)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, name), "wb") as fh:
+            fh.write(data)
+        with open(os.path.join(src, f), "w", encoding="ascii", newline="\n") as fh:
+            fh.write('%s\nlocal s = io.read_to_string("bin/%s")\nassert(#s == %d, "a damaged file, unpack the mod again: bin/%s")\n%s'
+                     % (head, name, len(data), name, body))
+    remove_binary(out, used)
+
+
+def remove_binary(out, keep=()):
+    """Removes write_binary's files from `out`/bin but those in `keep`, and the folder when it is empty."""
+    folder = os.path.join(out, "bin")
+    if not os.path.isdir(folder):
+        return
+    for f in os.listdir(folder):
+        if BINARY_NAME.match(f) and f not in keep:
+            os.remove(os.path.join(folder, f))
+    if not os.listdir(folder):
+        os.rmdir(folder)
 
 
 def write_icons(src, icons, path):
@@ -1592,7 +1684,8 @@ def main():
         if c.get("more_textures"):
             if entry.get("wears") and entry["wears"]["slot"] in [int(t.get("slot", -1)) for t in c["more_textures"]]:
                 raise SystemExit("%s: slot %d has a texture_of already" % (c["name"], entry["wears"]["slot"]))
-            entry["more_textures"], added = more_textures(c, os.path.join(out, "src"), path, groups)
+            entry["more_textures"], added = more_textures(c, os.path.join(out, "src"), path, groups,
+                                                         pack["creatures"])
             changed = changed or added
         listing.append(entry)
         print("%s: %d meshes, %d bytes, template %s %s" % (c["name"], len(fields["meshes"]), len(blob),
@@ -1606,6 +1699,10 @@ def main():
         changed = changed or added
         props.append(entry)
     write_scripts(os.path.join(out, "src"), pack, listing, content_modules, props)
+    if pack.get("binary"):
+        write_binary(out)
+    else:
+        remove_binary(out)
     with open(os.path.join(out, "mod.json"), "w", encoding="utf-8") as f:
         json.dump({"id": pack["id"], "name": pack.get("title", pack["id"]), "version": pack.get("version", "0.1.0"),
                    "capabilities": ["patch"],

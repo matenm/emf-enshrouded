@@ -69,6 +69,25 @@ class MoreTextures(unittest.TestCase):
         make_mod.remove_stale(src, make_mod.module_names({"creatures": [self.wolf(self.armour())]}))
         self.assertEqual(sorted(os.listdir(src)), ["wolf_albedo.lua", "wolf_slot1_albedo.lua"])
 
+    def test_a_slot_can_wear_an_earlier_creatures_texture(self):
+        first = self.wolf(self.armour())
+        coat = dict(self.wolf({"slot": 1, "texture_of": "wolf"}), name="wolf_black")
+        src = self.temp()
+        entries, added = make_mod.more_textures(coat, src, lambda p: p, BOTH, [first, coat])
+        self.assertFalse(added)
+        self.assertEqual(entries, [{"wears": {"slot": 1, "material_guid": "armour"}}])
+        self.assertEqual(os.listdir(src), [])
+        self.assertEqual(make_mod.module_names({"creatures": [first, coat]}), {"wolf", "wolf_slot1", "wolf_black"})
+        lone = dict(self.wolf({"slot": 1, "texture_of": "wolf"}), name="wolf_red")
+        plain = self.wolf()
+        for creatures, c in (([lone, first], lone), ([plain, lone], lone),          # a later one; one without it
+                             ([first, coat, dict(lone, more_textures=[{"slot": 1, "texture_of": "wolf_black"}])], None)):
+            with self.assertRaises(SystemExit):
+                make_mod.more_textures(c or creatures[-1], src, lambda p: p, BOTH, creatures)
+        both = self.wolf(self.armour(texture_of="wolf"))
+        with self.assertRaises(SystemExit):
+            make_mod.more_textures(dict(both, name="x"), src, lambda p: p, BOTH, [first, both])
+
     def scripts(self, d, c, listing):
         make_mod.write_scripts(d, {"id": "test_pack", "title": "Test", "creatures": [c]}, listing)
         with open(os.path.join(d, "mod.lua"), encoding="utf-8") as f:
@@ -103,6 +122,27 @@ class MoreTextures(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("wolf: material coat: albedo BC7_srgb_block; flat normal", out.stdout)
         self.assertIn("wolf: material armour: albedo BC7_srgb_block; normal BC5_unorm_block; flat material", out.stdout)
+        self.assertNotIn("failed", out.stdout)
+
+    @unittest.skipUnless(shutil.which("lua"), "needs lua 5.4 on PATH")
+    def test_the_shared_slot_in_the_mock(self):
+        d, c = self.temp(), self.wolf(self.armour())
+        coat = dict(self.wolf({"slot": 1, "texture_of": "wolf"}), name="black", model_guid="m-2", template_guid="t-2")
+        listing = []
+        for x in (c, coat):
+            e = make_mod.listing_entry(x)
+            e["texture"], _ = make_mod.texture_entry(x, d, lambda p: p, BOTH)
+            e["more_textures"], _ = make_mod.more_textures(x, d, lambda p: p, BOTH, [c, coat])
+            listing.append(e)
+        listing[1]["geometry"] = "wolf"
+        self.scripts(d, c, listing)
+        for name, text in (("data", STUB_DATA), ("blob", 'return "blob"\n')):
+            with open(os.path.join(d, "wolf_%s.lua" % name), "w", encoding="ascii", newline="\n") as f:
+                f.write(text)
+        out = subprocess.run(["lua", MOCK, d], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("black: slot 1 wears armour", out.stdout)
+        self.assertEqual(out.stdout.count("keen::RenderMaterialResource armour"), 1)
         self.assertNotIn("failed", out.stdout)
 
 
