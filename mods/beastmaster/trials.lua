@@ -272,8 +272,8 @@ local function spots_known(self, world, t, now)
 	table.sort(t.spots, function(a, b) return a.altar > b.altar end)
 	for i = #t.spots, math.max(LEAST_SPOTS, math.ceil(#t.spots / 2)) + 1, -1 do t.spots[i] = nil end
 	t.wave_at = now + FIRST_S
-	self.env.tell(world, t.player, string.format("%s: %d waves in %s. The first comes in %d s.", t.name, #t.level.waves,
-		minutes(t.level.limit_s), FIRST_S))
+	self.env.tell(world, t.player, string.format("%s: %d waves in %s. The first comes in %d s.%s", t.name, #t.level.waves,
+		minutes(t.level.limit_s), FIRST_S, t.rule and t.rule.hands_off and "" or " You may help your beasts."))
 end
 
 -- Whether somebody else than `account` waits at Training Grounds `g`: there, with a beast that can go at the animals.
