@@ -25,7 +25,7 @@ local LOOK_M = 40  -- m: what counts as looked at (as far as Attack and the orde
 
 -- An action's place in the list, and whether its ring is shown in the list itself.
 local SECTIONS = {
-	{ "attack" }, { "come_back" }, { "ride" }, { "order", "go", "whistle", flat = true }, { "call" }, { "dismiss" },
+	{ "attack" }, { "come_back" }, { "ride" }, { "order", "go", "whistle", flat = true }, { "trial" }, { "call" }, { "dismiss" },
 	{ "tame", "feed", "inspect", "track", flat = true }, { "mode", "beast_mode" }, { "stable_hint" },
 }
 local SECTION, FLAT = {}, {}
@@ -120,7 +120,8 @@ function W:best_first(seen)
 		end
 	end
 	local out = find("order") ~= nil
-	local at = self.env.riding(self.player) and find("ride") or find("come_back")
+	local at = find("trial", "stop") and find("attack")  -- in a trial
+		or self.env.riding(self.player) and find("ride") or find("come_back")
 		or seen.own and (find("ride") or find("order", "stay"))
 		or seen.legend and find("feed") or seen.weak and find("tame")
 		or out and find("attack") or seen.wild and find("feed") or find("call") or find("tame")

@@ -15486,3 +15486,31 @@ TEST_CASE("trial: the extra a bite deals is the beast's own, never its owner's k
     CHECK_FALSE(b.added(1234, EMF_ATTR_HEALTH, 25));
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
 }
+
+TEST_CASE("trial: the Orders page has the trials as a list of their own; in one Attack comes first and the end of it is there") {
+    TrialRig b("tr " + kMine + " 60 - -\n");
+    place(b.r.fake, 1234, 0, 10, 5);
+    b.look(1, 0, 10.5, 0, 0);
+    b.play(1);
+    open_page(b);
+    CHECK(first_choice(shown(b)) == "Stay");  // looking at Fang
+    const auto texts = shown(b).texts;
+    auto at = [&](const std::string& t) { return std::find(texts.begin(), texts.end(), t) - texts.begin(); };
+    CHECK(at("Trial...") > at("Go there"));
+    CHECK(at("Trial...") < at("Tame"));
+    choose(b, "Trial...");
+    CHECK(key_of(shown(b), "Champion") == "<none>");
+    choose(b, "Novice");
+    b.spawnable(20);
+    b.grounds_at(10);
+    b.play(7);
+    CHECK(noted(b, "Wave 1 of 2"));
+    place(b.r.fake, 1234, 0, 10, 5);
+    open_page(b);
+    CHECK(shows(shown(b), "You look at Fang"));
+    CHECK(first_choice(shown(b)) == "Attack");
+    choose(b, "End the trial");
+    b.play(1);
+    CHECK(noted(b, "You ended the trial."));
+    CHECK(b.foes().empty());
+}
