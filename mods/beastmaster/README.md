@@ -64,7 +64,7 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
 - **[Riding](MANUAL.md#riding)** (End, or on the wheel): the big beasts carry you from loyalty 3. This needs the Beastmaster
   Rides mod, which comes in the same download.
 - **[Pack beasts](MANUAL.md#pack-beasts):** a llama, a camel or a mule with a bag of 16 slots. Craft a harness or a saddle at the
-  Workbench, then type `/beastmaster pack`.
+  Workbench, then choose **Call** in the Beasts window or type `/beastmaster pack`.
 - **[Track](MANUAL.md#track) and [Inspect](MANUAL.md#inspect):** your beast finds a rare animal near you; a look tells you what a
   creature is and which bait it takes.
 - **[Rare animals](MANUAL.md#beasts-in-the-wild):** foxes, panthers, lions and many more live among the game's own, some in rare
