@@ -59,11 +59,14 @@ local OWN_S = 1  -- s: a hit dealt here comes back as an event within this
 M.on = true  -- the setting `abilities` (main.lua)
 function M.follow(setting) M.on = setting("abilities") ~= false end
 
+-- A kind's breath: the list above, or its entry's own (species_extra.lua).
+local function breath(sp) return sp and (BREATH[sp.id] or sp.breath) end
+
 -- The ability of a kind (a species id), or nil.
 function M.of(id)
 	local sp = species.by_id(id)
 	if not sp or species.is_carrier(id) then return nil end
-	local key = sp.ability or (BREATH[id] and BREATH[id][1]) or BY_ID[sp.rare_of or sp.id] or (sp.graph and BY_GRAPH[sp.graph])
+	local key = sp.ability or (breath(sp) and breath(sp)[1]) or BY_ID[sp.rare_of or sp.id] or (sp.graph and BY_GRAPH[sp.graph])
 	if key == "rend" and not sp.ability and sp.tank then key = "sunder" end
 	return M.LIST[key]
 end
@@ -139,7 +142,8 @@ function A:show(world, source, target, sp_id, fx)
 	local dx, dz = tx - x, tz - z
 	local far = math.sqrt(dx * dx + dz * dz)
 	if far < 0.05 then dx, dz, far = 0, 1, 1 end
-	local ahead, up = BREATH[sp_id] and BREATH[sp_id][2] or 0.8, BREATH[sp_id] and BREATH[sp_id][3] or 0.7
+	local from = breath(species.by_id(sp_id))
+	local ahead, up = from and from[2] or 0.8, from and from[3] or 0.7
 	emf.spawn(world, fx, x + dx / far * ahead, y + up, z + dz / far * ahead, nil, { yaw = math.deg(math.atan(dx, dz)) })
 end
 

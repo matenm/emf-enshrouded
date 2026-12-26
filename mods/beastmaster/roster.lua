@@ -278,7 +278,7 @@ function M.parse(text)
 		local i_account, i_told = line:match("^i (%S+) (%l+)$")
 		if i_account then r.tips[i_account] = i_told end  -- the tips told (tips.lua)
 		local u_account, u_kinds = line:match("^u (%S+) (%S+)$")
-		for kind in (u_kinds or ""):gmatch("[%w_]+") do r:met(u_account, kind) end
+		for kind in (u_kinds or ""):gmatch("[%w_%-]+") do r:met(u_account, kind) end
 		local m_account, mode = line:match("^m (%S+) (%S+)$")
 		if m_account then r:set_mode(m_account, mode) end
 		local account, species, rest, out, name = line:match("^b (%S+) (%S+) (%d+) ([01]) (.+)$")

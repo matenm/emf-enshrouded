@@ -61,7 +61,7 @@ end
 -- The item a beast is fed: its setting (bait_<id>), or for a beast from species_extra.lua, its entry's bait; nil when
 -- it takes none.
 local function bait_of(self, sp)
-	return self.env.setting("bait_" .. sp.id) or sp.bait
+	return self.env.setting("bait_" .. sp.id) or sp.bait or (sp.bait_like and self.env.setting("bait_" .. sp.bait_like))
 end
 
 -- The item species `sp` is fed, or nil (the inspect card).
@@ -299,10 +299,10 @@ function T:feed(world, player)
 	end)
 	if not called then
 		if fresh then self:drop(world, player) end  -- lets the beast go (its hold) too
-		if self.env.setting("bait_" .. sp.id) == nil then
+		if self.env.setting("bait_" .. sp.id) == nil and not sp.bait_like then
 			return string.format("The game has no item named %s: check its bait in species_extra.lua.", tostring(bait))
 		end
-		return string.format("The game has no item named %s: check the setting bait_%s.", tostring(bait), sp.id)
+		return string.format("The game has no item named %s: check the setting bait_%s.", tostring(bait), sp.bait_like or sp.id)
 	end
 	if not ok then return "Feeding did not work just now; try again." end
 	return string.format("You offer %s some %s.", species.the(sp), food_word(bait))

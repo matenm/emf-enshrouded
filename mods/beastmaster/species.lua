@@ -113,18 +113,10 @@ for _, s in ipairs(M.list) do by_id[s.id] = s end
 
 -- More beasts from species_extra.lua beside this file, when there is one: it returns a list of entries like the ones
 -- above (a creature pack that cannot be shared, a modder's own creature). Each needs id, name, template and graph
--- (GUID text); bait: the item it is fed (the beasts above have settings for theirs). An entry without those, or with
--- an id that is taken, is skipped; the skips, what was added and a file that does not load are logged.
-local NEEDED = { "id", "name", "template", "graph" }
-
-local function why_not(s)
-	if type(s) ~= "table" then return "not a table" end
-	for _, key in ipairs(NEEDED) do
-		if type(s[key]) ~= "string" or s[key] == "" then return "it has no " .. key end
-	end
-	if by_id[s.id:lower()] then return "the id " .. s.id .. " is taken" end
-	return nil
-end
+-- (GUID text), or `like`, a beast whose graph and way of playing it takes; bait: the item it is fed (the beasts above
+-- have settings for theirs); breath: { kind, metres ahead of its feet, metres over them }. species_check.lua checks an
+-- entry; one that cannot be used is skipped. The skips, what was added and a file that does not load are logged.
+local check = require("species_check")
 
 local function add_extra()
 	local ok, extra = pcall(require, "species_extra")
@@ -140,9 +132,10 @@ local function add_extra()
 	end
 	local added = {}
 	for i, s in ipairs(extra) do
-		local why = why_not(s)
+		local why, said = check.entry(s, by_id)
+		local named = type(s) == "table" and type(s.id) == "string" and s.id ~= "" and " (" .. s.id .. ")" or ""
+		for _, line in ipairs(said or {}) do emf.log(string.format("species_extra.lua: entry %d%s %s", i, named, line)) end
 		if why then
-			local named = type(s) == "table" and type(s.id) == "string" and s.id ~= "" and " (" .. s.id .. ")" or ""
 			emf.log(string.format("species_extra.lua: entry %d%s skipped: %s", i, named, why))
 		else
 			s.id, s.graph = s.id:lower(), s.graph:lower()
@@ -230,7 +223,7 @@ function M.of(graph, faction, scale, has_scale)
 		end
 	end
 	for _, s in ipairs(M.list) do
-		if not s.wilds and (s.graph == graph or s.also == graph) and (not s.factions or s.factions[faction])
+		if not s.wilds and not s.unseen and (s.graph == graph or s.also == graph) and (not s.factions or s.factions[faction])
 			and (not s.min_scale or scale >= s.min_scale) and (not s.max_scale or scale < s.max_scale) then
 			return s
 		end

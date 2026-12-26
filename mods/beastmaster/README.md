@@ -749,9 +749,42 @@ return {
 }
 ```
 
-Each entry needs `id`, `name`, `template` and `graph`. An entry without them, or with an id that is taken, is
-skipped. EMF's log lists the skipped entries and the beasts added, and says when the file does not load. Beastmaster
-does not ship this file. A beast added here has no picture on its tab (the pictures are listed in Beastmaster's
+Each entry needs `id`, `name`, `template` and `graph`. The id is saved with every such beast: letters, digits, `_` and
+`-` only, and never change it later.
+
+**`like`** saves most of the rest: the beast plays like the one it names (role, health, tank, sleeping, ability and
+bait), and runs its graph unless the entry has one. Whatever the entry gives itself counts first.
+
+```lua
+return {
+	{ id = "direwolf", name = "Dire wolf", plural = "dire wolves", like = "wolf",
+		template = "<GUID>",
+		min_scale = 1.5 },          -- on the wolf's graph: a wild wolf of this size or bigger is a dire wolf
+}
+```
+
+A beast on another's graph needs `min_scale`, `max_scale` or `factions` to be told apart in the wild. Without them it
+can be given and called, but a wild one is taken for the other beast (the log says so). Beastmaster's own beasts come
+first. Among the game's wild animals (faction 6) only the wolf's graph has room, from `min_scale = 1.3`: on the
+sabretooth's everything from 1.3 is the bear, on the boar's everything from 1.2 the aurochs. Give a beast on those a
+graph of its own.
+
+More fields, all optional:
+
+| Field | What it does |
+|---|---|
+| `role_health`, `role_damage` | a tamed one's health and damage against a wild one's (1: the same) |
+| `tank = true` | it draws the enemies to itself |
+| `sleeps = true` | it lies down while you stand still (its graph needs sleep states) |
+| `scale` | the size in its template's ScaleComponent |
+| `ability` | `hamstring`, `pin`, `rend`, `venom`, `sunder`, `frost`, `fire` or `poison` |
+| `breath = { "fire", 1.0, 0.8 }` | a breath (`frost`, `fire`, `poison`) and where its mouth is: metres ahead of its feet and over them |
+| `colour_of = "wolf"` | another coat of that beast: the same page in the journal, and they can breed |
+| `young` | the template of its young one |
+
+Beastmaster checks every entry. One it cannot use is skipped, and the log says which field is wrong; a field it does not
+know (a typing mistake) is named too. The log also lists the beasts added, and says when the file does not load.
+Beastmaster does not ship this file; keep a copy of yours, because an update may replace Beastmaster's folder. A beast added here has no picture on its tab (the pictures are listed in Beastmaster's
 `mod.json`).
 
 ## Good to know

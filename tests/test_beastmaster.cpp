@@ -3945,6 +3945,89 @@ TEST_CASE("beastmaster: a species_extra.lua that does not load or gives no list 
     CHECK(b.reply("beastmaster.give wolf").find("added") != std::string::npos);
 }
 
+TEST_CASE("species_extra: an entry with a field Beastmaster cannot use is skipped, and the log names the field") {
+    BeastRig b;
+    auto bad = [&](const char* id, const std::string& more) { return entry(id, "Troll", kTrollTemplate, kTrollGraph, more); };
+    extra_species(b, "return {\n" + bad("ice troll", "") + bad("t1", ", role_health = \"3\"") + bad("t2", ", tank = 1") +
+                         bad("t3", ", factions = { 3 }") + bad("t4", ", scale = 0") + bad("t5", ", young = \"cub\"") +
+                         bad("t6", ", colour_of = \"unicorn\"") + bad("t7", ", legend = true") +
+                         bad("t8", ", rare_of = \"wolf\"") + bad("t9", ", ability = \"laser\"") +
+                         bad("t10", ", breath = { \"fire\", 1 }") + bad("t11", ", bonus = { runes = 3 }") +
+                         bad("t12", ", bait = 5") + entry("t13", "Troll", "troll", kTrollGraph) +
+                         bad("t14", ", helth_mul = 3") + "}\n");
+    auto skipped = [&](int i, const char* id, const std::string& why) {
+        const std::string line = "species_extra.lua: entry " + std::to_string(i) + " (" + id + ") skipped: " + why;
+        CHECK_MESSAGE(logged(b.r.fake, line) == 1, line);
+    };
+    skipped(1, "ice troll", "its id may only have letters, digits, _ and -");
+    skipped(2, "t1", "role_health must be a number above 0");
+    skipped(3, "t2", "tank must be true or false");
+    skipped(4, "t3", "factions must look like { [6] = true }");
+    skipped(5, "t4", "scale must be a number above 0");
+    skipped(6, "t5", "young must be a GUID");
+    skipped(7, "t6", "colour_of names no beast (unicorn)");
+    skipped(8, "t7", "a legend needs colour_of");
+    skipped(9, "t8", "rare_of needs chance");
+    skipped(10, "t9", "ability names none of Beastmaster's (laser)");
+    skipped(11, "t10", "breath must look like { \"fire\", 1.0, 0.8 }");
+    skipped(12, "t11", "bonus must look like { runes = { 3, 5 }, rune2 = 0.1, gear = 0.05, gear_rarity = \"epic\" }");
+    skipped(13, "t12", "bait must be text");
+    skipped(14, "t13", "template must be a GUID");
+    // an unknown field is a typo more often than not: said, but the beast is there
+    CHECK(logged(b.r.fake, "species_extra.lua: entry 15 (t14) has a field Beastmaster does not know: helth_mul") == 1);
+    CHECK(logged(b.r.fake, "species_extra.lua: 1 beast added (t14)") == 1);
+}
+
+TEST_CASE("species_extra: like takes over what the entry leaves out, never what makes the other beast itself") {
+    BeastRig b({{"beast_health", "100"}, {"beast_damage", "100"}, {"bait_wolf", "Food_T2_Dog_Bait"}});
+    b.r.fake.item_names[kDogBait] = "Food_T2_Dog_Bait";
+    extra_species(b, "return {\n\t{ id = \"direwolf\", name = \"Dire wolf\", template = \"" + std::string(kTrollTemplate) +
+                         "\", like = \"wolf\", min_scale = 1.5, role_health = 2 },\n" +
+                         "\t{ id = \"trollwolf\", name = \"Troll wolf\", template = \"" + kOgreTemplate + "\", graph = \"" +
+                         kOgreGraph + "\", like = \"direwolf\" },\n" +
+                         "\t{ id = \"ghost\", name = \"Ghost\", template = \"" + kOgreTemplate + "\", like = \"unicorn\" },\n" +
+                         "\t{ id = \"cart\", name = \"Cart\", template = \"" + kOgreTemplate + "\", like = \"packmule\" },\n}\n");
+    CHECK(logged(b.r.fake, "species_extra.lua: 2 beasts added (direwolf, trollwolf)") == 1);
+    CHECK(logged(b.r.fake, "species_extra.lua: entry 3 (ghost) skipped: like names no beast (unicorn)") == 1);
+    CHECK(logged(b.r.fake, "species_extra.lua: entry 4 (cart) skipped: like names a pack beast (packmule)") == 1);
+    CHECK(b.reply(std::string("beastmaster.species ") + kWolfGraph + " 6 1.6") == "direwolf");  // the wolf's graph and faction
+    CHECK(b.reply(std::string("beastmaster.species ") + kWolfGraph + " 6 1") == "wolf");
+    CHECK(b.reply(std::string("beastmaster.species ") + kWolfGraph + " 4 1.6") == "hound");
+    CHECK(b.reply(std::string("beastmaster.species ") + kOgreGraph + " 3") == "trollwolf");  // its own graph: no limits of the wolf's
+    b.beast(50, kOgreGraph, 0, 5, kVukah, 100, 100);
+    b.look(1, 0, 10.5, 0, 0);
+    CHECK(b.reply("beastmaster.feed") == "You offer the troll wolf some Dog Bait.");  // the wolf's bait, by its setting
+}
+
+TEST_CASE("species_extra: on the wolf's graph a size from 1.3 is free; on the sabretooth's and the boar's the mod's own beasts come first") {
+    BeastRig b;
+    extra_species(b, "return {\n\t{ id = \"w\", name = \"W\", template = \"" + std::string(kTrollTemplate) + "\", like = \"wolf\", min_scale = 1.3 },\n" +
+                         "\t{ id = \"s\", name = \"S\", template = \"" + kTrollTemplate + "\", like = \"sabretooth\", min_scale = 1.3 },\n" +
+                         "\t{ id = \"p\", name = \"P\", template = \"" + kTrollTemplate + "\", like = \"boar\", min_scale = 1.2 },\n}\n");
+    CHECK(b.reply(std::string("beastmaster.species ") + kWolfGraph + " 6 1.3") == "w");
+    CHECK(b.reply("beastmaster.species 9c1b120e-4901-495c-9cc0-5de134fbe140 6 1.3") == "bear");
+    CHECK(b.reply("beastmaster.species aed0ecec-8a98-4fd3-a450-ab4c508b0ad4 6 1.2") == "aurochs");
+}
+
+TEST_CASE("species_extra: a beast on another's graph without a size of its own is never taken for one in the wild") {
+    BeastRig b;
+    extra_species(b, "return {\n\t{ id = \"direwolf\", name = \"Dire wolf\", template = \"" + std::string(kTrollTemplate) +
+                         "\", like = \"wolf\" },\n}\n");
+    CHECK(logged(b.r.fake, "species_extra.lua: entry 1 (direwolf) runs the wolf's graph and gives no min_scale, max_scale or factions: "
+                           "a wild one is taken for a wolf") == 1);
+    CHECK(b.reply(std::string("beastmaster.species ") + kWolfGraph + " 6 1.6") == "unknown");
+    CHECK(b.reply("beastmaster.give direwolf").find("added") != std::string::npos);  // it can still be had
+}
+
+TEST_CASE("species_extra: a beast whose id has a hyphen keeps its place in the journal over a save") {
+    BeastRig b;
+    write(b.data, "u 0x00000000000000aa ice-troll,wolf\n");
+    extra_species(b, "return {\n" + entry("ice-troll", "Ice troll", kTrollTemplate, kTrollGraph) + "}\n");
+    fire_load(1);
+    b.seconds(1);
+    CHECK(b.reply("beastmaster.journal").find("Your journal: 2 of ") == 0);
+}
+
 TEST_CASE("wild beasts: a species_extra.lua beast with a pack comes as a wild beast too") {
     BeastRig b({{"wild_bear_minutes", "1"}});
     for (const char* t : {kBearTemplate, kAurochsTemplate, kSnakeTemplate}) b.r.fake.missing_templates.insert(guid_bytes(t));
@@ -10874,6 +10957,23 @@ TEST_CASE("ability: a fire or poison breath shares 60 % of the bite between the 
         CHECK(first == 30);
         CHECK(second == 30);
     }
+}
+
+TEST_CASE("ability: a species_extra.lua entry's own breath is what its beast breathes") {
+    BeastRig b({{"abilities", "1"}});
+    extra_species(b, "return {\n" + entry("troll", "Troll", kTrollTemplate, kTrollGraph, ", breath = { \"fire\", 1.2, 1.5 }") + "}\n");
+    b.reply("beastmaster.give troll");
+    b.reply("beastmaster.loyalty 1 2");
+    next_beast(b, 1234);
+    REQUIRE(b.reply("beastmaster.call 1").find("comes") != std::string::npos);
+    creature(b, 70, 0, 10, kSkeletonFoe);
+    b.r.fake.attrs[{70, EMF_ATTR_HEALTH}] = b.r.fake.attrs[{70, EMF_ATTR_MAX_HEALTH}] = 1000;
+    b.seconds(1);
+    b.r.fake.spawns.clear();
+    deliver(b.r.fake, "HitEvent", hit(1234, 70, -100));
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    REQUIRE(b.r.fake.spawns.size() == 1u);
+    CHECK(guid_text(b.r.fake.spawns[0].guid) == kFireFx);
 }
 
 TEST_CASE("ability: a breath works without its effect, and a killed foe ends its own share only") {
