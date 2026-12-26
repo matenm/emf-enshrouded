@@ -16344,3 +16344,22 @@ TEST_CASE("trial: the beasts at home stay out of it, unless one of its animals b
     REQUIRE_FALSE(orders_of(b, rex).empty());
     CHECK(orders_of(b, rex)[0].target == foe);
 }
+
+TEST_CASE("orders page: Live here is a list of its own, after the beasts to call") {
+    BeastRig b;
+    in_base(b);
+    place(b.r.fake, 1, 5, 10, 5);
+    open_page(b);
+    const auto texts = shown(b).texts;
+    auto at = [&](const std::string& t) {
+        for (size_t i = 0; i < texts.size(); ++i)
+            if (texts[i].rfind(t, 0) == 0) return i;
+        return texts.size();
+    };
+    CHECK(at("Live here...") < at("Mode ("));
+    CHECK(at("Live here...") > at("Call"));
+    choose(b, "Live here...");
+    choose(b, "Fang lives here");
+    b.seconds(8);  // the game says whether the way there is narrow
+    CHECK(b.noted("Fang lives here now."));
+}
