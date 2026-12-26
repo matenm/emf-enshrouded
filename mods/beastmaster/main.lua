@@ -1160,6 +1160,29 @@ command("ride", "[name or number]: ride the beast you stand beside (the one you 
 		emf.reply(actions.ride(world, player, account, table.concat(args, " ")))
 	end)
 
+-- ---- the whistle (1.34.0) ----
+-- Nil: they whistled a moment ago.
+function actions.whistle(world, player, account)
+	if not account then return "Your account is not known yet." end
+	return pack:whistle(world, player, account)
+end
+command("whistle", ": your beasts out come to your side at once and stop fighting; those on Stay or Guard keep their spots",
+	function(world, args)
+		local player, account = who(world)
+		emf.reply(actions.whistle(world, player, account) or "You whistled a moment ago.")
+	end)
+-- Its key (a tap of the wheel key opens the wheel for a click: Kiln's and EMF's rule, so the whistle has its own).
+emf.on_key("whistle_key", function(world)
+	if not world:is_server() then
+		if wire.server_peer() then wire.send({ t = "whistle" }) end
+		return
+	end
+	local player = emf.local_player()
+	if not loaded or not player or player == 0 then return end
+	local text = actions.whistle(world, player, world:account(player))
+	if text then tell(world, player, text) end
+end)
+
 -- ---- track (1.30): the wild animal your beast smells ----
 -- The nearest beast out smells out a wild animal to tame (track.lua); `kind` (optional): the kind to look for.
 function actions.track(world, player, account, kind)
@@ -1745,6 +1768,7 @@ local function wheel_items(world, player)
 			else
 				add("Stay", { action = "order", key = "stay" })
 			end
+			add("Whistle", { action = "whistle" })
 			break
 		end
 	end
@@ -1850,6 +1874,7 @@ local function wheel_tree(world, player)
 		leaf(g, at, "Guard here", { action = "order", key = "guard" })
 		leaf(g, at, "Go there", { action = "go" })
 		leaf(g, at, "Follow", { action = "order", key = "follow" })
+		leaf(g, at, "Whistle", { action = "whistle" })
 	end
 	if #home == 1 then
 		leaf(tree, "", "Call " .. named(home[1]), { action = "call", key = home[1].name })
@@ -1944,7 +1969,7 @@ remote = remote_mod.new({
 	wheel_items = wheel_items,
 	wheel_tree = wheel_tree,
 	line = function(world, account)
-		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:posted(b) end)
+		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:line_state(b, account) end)
 	end,
 	run = function(world, player, account, entry) return actions[entry.action](world, player, account, entry.key) end,
 	tell = function(world, player, text) tell(world, player, text) end,
@@ -1976,7 +2001,7 @@ local function update_hud(world)
 	next_hud = now_s + 1
 	tell_natures(world)
 	local account = world:account(emf.local_player())
-	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:posted(b) end) or {}
+	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:line_state(b, account) end) or {}
 	local line = beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0)
 	emf.hud("out", line, "bottom_left")
 	client.drawn = line  -- in someone else's game this line goes (client.lua)

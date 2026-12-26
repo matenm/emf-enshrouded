@@ -188,6 +188,13 @@ function on.ride(self, world, player, account, msg)
 	if text then self.env.tell(world, player, text) end
 end
 
+-- The whistle key on the player's game: their beasts come (at most one whistle every 2 s counts: whistle.lua).
+function on.whistle(self, world, player, account, msg)
+	if not self.env.loaded() then return end
+	local text = self.env.run(world, player, account, { action = "whistle" })
+	if text then self.env.tell(world, player, text) end
+end
+
 -- The wheel key on the player's game: their wheel's items (as the host's are made, for their account).
 function on.wheel(self, world, player, account, msg)
 	self.seq = self.seq + 1

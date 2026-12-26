@@ -28,6 +28,9 @@ local fight_mod = require("fight")
 local abilities = require("abilities")
 local threat_mod = require("threat")
 local idle_mod = require("idle")
+local sidestep_mod = require("sidestep")
+local quiet_mod = require("quiet")
+local whistle = require("whistle")
 local stable_mod = require("stable")
 local perf = require("perf")
 
@@ -63,6 +66,7 @@ local LIE_M = 4          -- and held still (the game's Sleep state) within this 
 local POST_SLACK_M = 5   -- a beast on Guard is sent back from twice guard_m plus this
 local POST_FAR_M = 20    -- and one this much farther still, for 3 s, is put back on its spot
 local FRESH_S = 5        -- a called beast without health this long after its spawn is not set up yet
+local CALM_S = 5         -- no beast goes out of the way this soon after a hit to or from it or its owner
 local GOING_S = 20       -- a beast sent to a spot has this long to walk there
 M.POSTS = { stay = true, guard = true }
 
@@ -116,6 +120,38 @@ function M.new(env)
 			local post = e and p.posts[e.beast]
 			return post ~= nil and post.sc ~= nil and post.sc.held == true
 		end,
+		narrow = function(world, id, owner) return p.sidestep:narrow(world, id, owner) end,
+	})
+	p.quiet = quiet_mod.new({
+		now = env.now,
+		setting = env.setting,
+		account_of = function(world, id) return p.idle:account_of(world, id) end,
+	})
+	p.sidestep = sidestep_mod.new({
+		now = env.now,
+		setting = env.setting,
+		beside = function() return p.beside end,
+		number = function(account, beast) return p:number(account, beast) end,
+		busy = function(world, id, e, owner)
+			local now, hit = env.now(world), p.idle.hit_at[e.account]
+			local _, off = p.aside:movement(owner)
+			return off or p.orders[id] ~= nil or p:ridden(id) or env.riding ~= nil and env.riding(owner)
+				or now < (p.recall[id] or 0)
+				or hit ~= nil and now - hit < CALM_S or p.threat:holds(e.account)
+		end,
+		posted = function(beast) return p:posted(beast) ~= nil end,
+		up = function(world, account, id, beast)
+			p.idle:stop(world, account)
+			local post = p.posts[beast]
+			if post then
+				idle_mod.wake(world, id, post.sc)
+				post.going = env.now(world) + GOING_S  -- it walks back to its spot after
+			end
+		end,
+		guard = function(world, id, beast, owner)
+			local post = p.posts[beast]
+			emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = post and p:mark(world, post) or owner })
+		end,
 	})
 	p:reset()
 	return p
@@ -157,7 +193,11 @@ function P:reset()
 	self.stepped = {}    -- account -> {at, why}: when and why its beasts stepped aside (logged when they come back)
 	self.posts = setmetatable({}, { __mode = "k" })  -- beast -> {kind = "stay" | "guard", x, y, z, mark = entity id}
 	self.hurt = {}       -- entity id -> when something last hit it (a beast told to Stay fights back for HURT_S)
+	self.whistled = {}   -- account -> when they whistled last (whistle.lua)
+	self.heel = {}       -- account -> until when their beasts hunt nothing after a whistle
 	self.beside = beside_mod.new()
+	self.sidestep:reset()
+	self.quiet:reset()
 	self.aside:reset()
 	self.fight:reset()
 	self.abilities:reset()
@@ -639,6 +679,22 @@ function P:come_back(world, account, owner)
 	return coming_back(self, world, account, owner)
 end
 
+-- The whistle's: an aside by the command ends; the reply says when they come.
+function P:back_from_aside(world, account, owner)
+	self.aside:release(account)
+	return coming_back(self, world, account, owner)
+end
+
+-- Their beasts out come to `owner`'s side (whistle.lua). Returns the reply, or nil (they whistled a moment ago).
+function P:whistle(world, owner, account)
+	return whistle.blow(self, calm, world, owner, account)
+end
+
+-- What the beast line says of `beast` instead of "out": "stay", "guard", "quiet" (its owner sneaks), or nil.
+function P:line_state(beast, account)
+	return self:posted(beast) or not species.is_carrier(beast.species) and self.quiet:is(account) and "quiet" or nil
+end
+
 -- Aside now (by the command, or while building): the HUD and the list say so.
 function P:is_aside(account)
 	return self.aside:is_aside(account)
@@ -725,6 +781,7 @@ end
 function P:ridden(id) return self.env.ridden ~= nil and self.env.ridden(id) end
 
 function P:end_order(world, id)
+	self.sidestep:stop(id)
 	self.sent[id] = nil
 	self.hunts[id] = nil
 	if not self.orders[id] then return end
@@ -758,6 +815,7 @@ function P:assist(world, source, target)
 	if not source or source == 0 or source == target or self.ids[target] or self:was_credited(world, target) then return end
 	local account = world:get("PlayerState", source) and world:account(source)
 	if not (account and self:any_in(account, "assist") and M.fightable(world, target)) then return end
+	if self.env.now(world) < (self.heel[account] or 0) then return end  -- whistled back a moment ago
 	-- a foe the player left for another a moment ago does not call them back while that one stands (a bleed or a burn on
 	-- it goes on hitting in the player's name)
 	local now, a = self.env.now(world), self.assists[account]
@@ -775,6 +833,11 @@ end
 function P:attack(world, account, target, hunting, mode)
 	local n = 0
 	local now = self.env.now(world)
+	local heeled = now < (self.heel[account] or 0)
+	if not hunting and not mode then  -- the player's Attack: it ends a whistle, and quiet
+		self.heel[account] = nil
+		self.quiet:wake(world, account)
+	end
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if b.out and b.entity and ours(world, b.entity) and not species.is_carrier(b.species)  -- a pack beast never fights
 			and not self.posts[b]  -- one told to Stay or Guard keeps its spot
@@ -782,6 +845,8 @@ function P:attack(world, account, target, hunting, mode)
 			and not (mode and self.env.mode(account, b) ~= mode)
 			and not (hunting and self.orders[b.entity]) then
 			if n == 0 then self.idle:stop(world, account) end  -- every beast of theirs gets up
+			self.sidestep:stop(b.entity)
+			if heeled then self.recall[b.entity] = nil end
 			self.sent[b.entity] = now + SENT_S
 			self.orders[b.entity] = target
 			self.hunts[b.entity] = hunting or nil
@@ -879,12 +944,14 @@ function P:on_hit(world, source, target, change)
 	if source and source ~= 0 and (self.ids[target] or world:get("PlayerState", target)) and M.critter(world, source) then
 		self.provoked[source] = now + PROVOKED_S
 	end
+	if not self:was_credited(world, target) then self.quiet:on_hit(world, source, target) end
 	self:assist(world, source, target)
 	if not (self.ids[source] or self.ids[target]) then return end
 	if self.ids[source] then self.fought[source] = now end
 	if self.ids[target] then
 		self.fought[target] = now
 		self.hurt[target] = now
+		self.sidestep:stop(target)
 		local post = self.posts[self.ids[target].beast]
 		if post and post.sc then idle_mod.wake(world, target, post.sc) end  -- one told to Stay gets up at once
 	end
@@ -979,6 +1046,7 @@ function P:on_died(id, world)
 	-- with back_after_rest it stays out (and holds its slot) without a body, and comes back after its rest
 	e.beast.out = self.env.setting("back_after_rest") == true
 	e.beast.rest = math.floor(self.env.setting("rest_s") * nature.rest(e.beast) + 0.5)
+	e.beast.eased = nil  -- the treats that shorten this rest (care.lua)
 	self.back[e.beast] = e.beast.out or nil
 	if body then self.bodies[id] = true end
 	self.fallen[#self.fallen + 1] = e
@@ -1305,13 +1373,16 @@ function P:step(world)
 	-- every step: passive beasts (unless Attack sent them), beasts on assist nothing was hit for (one bitten defends itself) and beasts coming back from a chase fight nothing; the others
 	-- nothing the game keeps pacified, but for the creature an order sent them at
 	local spared = function(e) return self:spared(world, e, now) end
+	perf.run("pack: quiet", self.quiet.step, self.quiet, world, self.present or {})
 	local falls_hurt = self.env.setting("fall_damage") == true
 	for id, e in pairs(self.ids) do
 		if not falls_hurt then soften_fall(world, id) end
 		local post = e.beast ~= nil and self.posts[e.beast] or nil
 		-- one on Guard fights whatever its owner's mode; one told to Stay only what hit it lately
 		local mode = self.env.mode and self.env.mode(e.account, e.beast)
-		local passive = (mode == "passive" or mode == "assist" and now - (self.hurt[id] or -math.huge) > HURT_S)
+		local quiet = self.quiet:is(e.account)  -- its owner sneaks
+		if quiet and self.hunts[id] and not post then self:end_order(world, id) end
+		local passive = (mode == "passive" or (quiet or mode == "assist") and now - (self.hurt[id] or -math.huge) > HURT_S)
 			and now >= (self.sent[id] or 0) and not (post and post.kind == "guard")
 		local stays = post ~= nil and post.kind == "stay" and now - (self.hurt[id] or -math.huge) > HURT_S
 		local carrier = e.beast ~= nil and species.is_carrier(e.beast.species)  -- a pack beast never fights: always calm
@@ -1336,6 +1407,7 @@ function P:step(world)
 		local _, off = self.aside:movement(pl)
 		self.beside:note(pl, x, y, z, not off)
 	end
+	perf.run("pack: out of the way", self.sidestep.step, self.sidestep, world, self.present or {}, self.ids)
 	if now < self.next_check then return end
 	self.next_check = now + 1
 	-- hits on foes that did not die within KILL_HIT_S count for nothing any more
@@ -1533,7 +1605,7 @@ function P:step(world)
 				end
 			end
 		end
-		if owner and not away and self:any_in(account, "aggressive") and #self:spots(account) > 0 then
+		if owner and not away and not self.quiet:is(account) and now >= (self.heel[account] or 0) and self:any_in(account, "aggressive") and #self:spots(account) > 0 then
 			self:hunt(world, account, owner)
 		end
 		-- the server's log says each time why they went and how long they stayed away

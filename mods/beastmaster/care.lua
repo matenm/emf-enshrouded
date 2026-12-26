@@ -3,6 +3,8 @@
 --   A treat is one of the food its kind is tamed with (tame.lua's bait; M.TREAT for a kind without one). It heals
 --     TREAT_HEAL of a beast that is out and makes it happy for HAPPY_S of play (its owner in the world): HAPPY_UP more
 --     health and damage, on top of its role, loyalty, talents and nature. Another treat starts the time again.
+--     Given to a beast that rests after a fall it also halves the rest that is left, EASE times a fall (1.34.0; the
+--     count is kept in the roster's rt line).
 --   Armour is a second pool, a share of the beast's full health: what a hit takes is given back from it (as Guard does,
 --     fight.lua) until it is worn through. A blow bigger than the beast's health kills it all the same. Repair costs a
 --     part of its price, by how worn it is. It stays on the beast when it falls.
@@ -19,6 +21,7 @@ C.__index = C
 M.HAPPY_S = 30 * 60
 M.HAPPY_UP = 0.05
 M.TREAT_HEAL = 0.25
+M.EASE = 2
 M.TREAT = "Food_T1_raw_bad_meat_LeanMeat"
 M.TIERS = {
 	{ name = "Hide", share = 0.15, item = "Material_T1_Dried_Fur", word = "Dried Fur", price = 10, repair = 3 },
@@ -75,8 +78,9 @@ end
 function M.buttons(b, food)
 	local out = {}
 	if M.happiness and cares(b) then
-		out[#out + 1] = { key = "treat", text = "Treat", line = 1, tip = string.format("Costs 1 %s: heals it %d %% and makes it happy for %d min",
-			M.food_word(food), pct(M.TREAT_HEAL), M.HAPPY_S / 60) }
+		local tip = string.format("Costs 1 %s: heals it %d %% and makes it happy for %d min. After a fall it halves the rest left, %d times",
+			M.food_word(food), pct(M.TREAT_HEAL), M.HAPPY_S / 60, M.EASE)
+		out[#out + 1] = { key = "treat", text = "Treat", line = 1, tip = tip }
 	end
 	if M.armour and cares(b) then
 		local has, price = M.tier(b), M.repair_price(b)
@@ -147,11 +151,12 @@ end
 function C:treat(world, player, account, b)
 	if not M.happiness then return "Treats are off (the setting Beasts can be happy)." end
 	if not cares(b) then return "A pack beast takes no treats." end
-	if (b.rest or 0) > 0 then return b.name .. " rests: give it a treat when it is up again." end
+	local rests = (b.rest or 0) > 0
+	if rests and (b.eased or 0) >= M.EASE then return string.format("%s had %d treats since it fell: let it rest now.", b.name, M.EASE) end
 	local cur, max
 	if b.entity then cur, max = emf.health(world, b.entity) end
 	local hurt = cur and max and cur > 0 and cur < max
-	if not hurt and (b.happy or 0) > M.HAPPY_S - 60 then return b.name .. " just had a treat." end
+	if not rests and not hurt and (b.happy or 0) > M.HAPPY_S - 60 then return b.name .. " just had a treat." end
 	local food = self.env.bait(species.by_id(b.species)) or M.TREAT
 	return self:pay(world, player, account, b, food, M.food_word(food), 1, function(w)
 		local was = M.is_happy(b)
@@ -163,6 +168,12 @@ function C:treat(world, player, account, b)
 			if c and m and c > 0 and c < m then
 				emf.attribute_add(w, b.entity, "health", math.min(m - c, math.floor(m * M.TREAT_HEAL + 0.5)))
 			end
+		end
+		if (b.rest or 0) > 0 and (b.eased or 0) < M.EASE then
+			b.rest, b.eased = b.rest / 2, (b.eased or 0) + 1
+			self.env.tell(w, player, string.format("%s liked that: it rests only %d:%02d more.", b.name, math.floor(b.rest / 60),
+				math.floor(b.rest % 60)))
+			return
 		end
 		self.env.tell(w, player, string.format("%s liked that: happy for %d min.", b.name, M.HAPPY_S / 60))
 	end)

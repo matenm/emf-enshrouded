@@ -61,6 +61,14 @@ and Kiln takes Beastmaster's settings from EMF's at its first start.
      holds back. The line at the bottom left names it ("Wolf (out, passive)"); clicking on to "as the others", or
      `/beastmaster mode Fang pack`, ends it. A beast you give away loses it. On a wheel with rings, look at the beast:
      the **Mode** ring is then that beast's own.
+   - **Sneak together** (1.34.0): while you sneak your beasts start no fight, on Aggressive and Assist too, and the line at
+     the bottom left says "Wolf (quiet)". When you strike a creature, one hits you, or you give Attack, they fight as
+     their mode says; 10 s after the last hit they are quiet again if you still sneak. A beast that is bitten defends
+     itself, and one on Guard keeps guarding its spot. **Beasts hold back while you sneak** (`sneak_quiet`) turns it off.
+   - **Whistle** (1.34.0; NumpadMultiply, **Whistle** on the wheel, or `/beastmaster whistle`): the beasts that follow you
+     come to your side at once. Attack ends, one on a chase turns back, and for 5 s they go after nothing unless you give
+     Attack; one farther than 30 m is put beside you. Beasts on Stay or Guard keep their spots. The key is its own because a
+     tap of the wheel key already opens the wheel for a click.
 7. **A beast that falls** rests for 60 seconds, then comes back beside you by itself, free (the line at the bottom left
    and `/beastmaster list` show "rests 0:40, then comes back"). It keeps its active slot meanwhile: **Dismiss** it (the
    wheel shows "Dismiss Wolf (rests 0:40)") to leave it at home and call another. With **A fallen beast comes back by
@@ -336,6 +344,7 @@ Nothing here ever makes a beast weaker than it is without it.
   one of the food its kind is tamed with, Lean Meat for a kind without a bait. It heals the beast 25 % and makes it
   **happy** for 30 minutes of play: +5 % damage and health. Another treat starts the 30 minutes again. The beast line says
   who is happy. A beast that is not happy is content: as strong as ever.
+  Given to a beast that rests after a fall, a treat also halves the rest that is left, twice a fall (1.34.0).
 - **Armour** takes hits before the beast's health does, until it is worn through; **Repair** makes it whole for a part of
   the price, by how worn it is. A blow bigger than the beast's health still kills it. It stays on when the beast falls.
   It does not show on the beast yet.
@@ -489,6 +498,16 @@ stillness. Each player's beasts follow only that player's stillness. **Beasts pa
 (`idle`) turns it off; **After you stand still for** (`idle_s`) sets the 10 s. `beastmaster.idle` (console) says what
 each beast does now.
 
+In a narrow place you came through (a door, a corridor under 2 m wide) a beast does not lie down or stay: it wanders on
+(1.34.0). The mod asks the game's path finder for that, so it knows only ground you walked over lately.
+
+## Out of your way (1.34.0)
+
+A beast that stands close in front of you (1.5 m) while you want to walk goes behind you, to ground you came over. If it
+is still in the way 1.5 s later it is put there. A beast on Stay or Guard moves only when you push against it for a
+moment and get nowhere, and goes back to its spot after. Not in a fight, not a beast you ride, and at most once every
+5 s for each beast. **Beasts go out of your way** (`out_of_way`) turns this and the narrow places off.
+
 ## Playing on a server
 
 Beastmaster runs where the world runs (the host, or a dedicated server). A player who joins:
@@ -551,7 +570,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster talents <name or number>` | a beast's talents: its points and each talent's |
 | `/beastmaster talent <name or number> <talent>` | within 10 m of a stable: spend a talent point (strength, toughness, swiftness, second wind, ambush, guard, menace or taunt) |
 | `/beastmaster talents <name or number> reset` | within 10 m of a stable: every talent point back, free |
-| `/beastmaster treat <name or number>` | a treat from your bag: it heals and is happy for 30 min |
+| `/beastmaster treat <name or number>` | a treat from your bag: it heals and is happy for 30 min; after a fall it halves the rest left (1.34.0) |
+| `/beastmaster whistle` | your beasts out come to your side at once and stop fighting; those on Stay or Guard keep their spots (1.34.0) |
 | `/beastmaster armour <hide, bone or metal> <name or number>` | armour for materials from your bag |
 | `/beastmaster repair <name or number>` | makes its armour whole |
 | `/beastmaster retrain <name or number>` | within 10 m of a stable, typed twice: another nature for one loyalty, once a day |
@@ -597,6 +617,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Setting | Default | What it does |
 |---|---|---|
 | Beast wheel (`wheel_key`) | F3 | hold it for the wheel (any key the game does not use; B is its backpack key) |
+| Whistle: your beasts come to you (`whistle_key`) | NumpadMultiply | as Whistle on the wheel; for players who joined too (1.34.0) |
 | Ride the beast beside you, or get off (`ride_key`) | End | as Ride on the wheel; for players who joined too (1.31.0) |
 | Inspect the creature you look at (`inspect_key`) | Home | a note about the creature under your crosshair (the host's game) |
 | Beasts window (at a stable without the prompt) (`stable_key`) | E | a stable has the game's E Open prompt; this key opens the window only at a stable without the prompt (a marked prop with its own E use or no collider, a prompt the game or EMF dropped), under your crosshair within 4 m; elsewhere E does what the game does |
@@ -639,6 +660,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | You get your beasts' kills (`xp_credit`) | on | XP and loot for the owner |
 | Beasts leave small critters alone (`spare_critters`) | on | rats in houses and ruins: beasts neither go after them nor fight them, unless one bites you or a beast (then for 30 s); Attack on one is still your call (1.21.0). A rat can also be tamed as a beast with red berries |
 | Beasts step aside while someone builds next to them (`make_room`) | on | while you, or a player within 10 m of you or them, hold something to build or place, your beasts leave and come back after (1.23.0; before: 20 m) |
+| Beasts go out of your way (`out_of_way`) | on | one that stands in front of you while you want to walk goes behind you, and none lies down in a narrow way you came through (1.34.0) |
+| Beasts hold back while you sneak (`sneak_quiet`) | on | they start no fight until you strike, are hit or give Attack (1.34.0) |
 | Beasts take fall damage (`fall_damage`) | off | off: a beast that jumps after you off a cliff lands unhurt (1.23.0) |
 | Beasts pass the time while you stand still (`idle`) | on | off: they keep following you as before (see When you stand still) |
 | After you stand still for (`idle_s`) | 10 s | 5-60 |

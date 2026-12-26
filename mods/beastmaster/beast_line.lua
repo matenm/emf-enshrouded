@@ -13,9 +13,9 @@ M.WHY = { build = "building", near = "a player builds near", air = "in the air" 
 
 -- The parts of a player's line: their beasts resting (with the seconds left; also one out that comes back after its
 -- rest) and out ("out", or "aside" while they stepped aside, with `why`, the reason), in list order. `post_of(b)`
--- (optional): "stay" or "guard" for a beast on a post (pack.lua), shown instead of "out". A beast with a mode of
+-- (optional): "stay" or "guard" for a beast on a post, "quiet" while its owner sneaks (pack.lua), shown instead of "out". A beast with a mode of
 -- its own (modes.lua) has it named.
-M.POSTS = { stay = "stays", guard = "guards" }
+M.POSTS = { stay = "stays", guard = "guards", quiet = "quiet" }
 function M.parts(list, why, post_of)
 	local parts = {}
 	for _, b in ipairs(list) do

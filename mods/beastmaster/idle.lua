@@ -18,6 +18,8 @@
 --       first by entity id) keeps watch, turned away from its owner and held; the beasts with sleep states settle. With
 --       none without sleep states, or one beast alone, nobody keeps watch.
 --     Sniffing about: nothing written; the game's own roaming.
+--   In a narrow place its owner came through (env.narrow: a door, a corridor) a beast is not held: it sniffs about, and
+--   picks again after NARROW_S (1.34.0).
 --   A kind with stays = false (species.stays) is never held: it only turns.
 --   A turn is the game's teleport in place (its own position, no ground search) with a yaw (0 = +z, 90 = +x); a
 --   refused one (a beast spawned a moment ago reads as dead) is no turn. While a turned beast is held, the game's own
@@ -42,7 +44,8 @@
 -- busy(world, id) (an Attack order on the beast, or it comes back from a chase), held(account) (the threat share holds
 -- a monster in that player's fight), building(world, account, owner) (the player builds, or their beasts are aside),
 -- called_at(id) (env.now when Beastmaster spawned that beast, or nil), kept(id) (optional: a creature another part of
--- the mod holds asleep, a beast at home: the search leaves it as it is).
+-- the mod holds asleep, a beast at home: the search leaves it as it is), narrow(world, id, owner) (optional: whether
+-- that beast is in a narrow place its owner came through; nil: not known yet, asked again at the next step).
 local species = require("species")
 
 local M = {}
@@ -65,6 +68,7 @@ local NEAR_M = 15  -- a beast takes part within this of its owner; a fire or a v
 local QUIET_S = 10 -- no hit to or from the player or one of their beasts for this long before idling
 local SCENE_MIN_S, SCENE_MAX_S = 30, 60  -- a scene lasts this long, then the beast picks again
 local NIGHT_FROM, NIGHT_TO = 18, 6  -- the game's night: its clock's night start and day start (hours)
+local NARROW_S = 10  -- a beast in a narrow place looks for another scene this soon
 local SCAN_PER_STEP = 250  -- entities looked at per step while the world is searched
 local FIND_EVERY_S = 30    -- s between two searches for fires and villagers while players stand still
 local PLAYER_ALLY = 11
@@ -319,8 +323,8 @@ function I:watcher(group)
 end
 
 -- A scene for beast `id` of `account` (`owner` their entity; `group` the beasts of the idling, in order), picked and set
--- up.
-function I:pick(world, id, account, owner, group, now)
+-- up. `narrow`: it must not lie down here.
+function I:pick(world, id, account, owner, group, now, narrow)
 	local e = self.env.ids()[id]
 	local sp = e and species.by_id(e.beast.species)
 	local sleeps, stays = species.sleeps(sp), species.stays(sp)
@@ -357,11 +361,12 @@ function I:pick(world, id, account, owner, group, now)
 		if scene == "fire" then fx, fz, key = rx, rz, rkey end
 		if scene == "watch" then fx, fz, key = vx, vz, vkey end
 	end
+	if narrow then scene, key, fx, fz = "sniff", nil, nil, nil end
 	local sc = self.scenes[id] or { account = account }
 	self.scenes[id] = sc
 	local same = sc.scene == scene and sc.key == key
 	sc.scene, sc.key = scene, key
-	sc.until_s = now + math.random(SCENE_MIN_S, SCENE_MAX_S)
+	sc.until_s = now + (narrow and NARROW_S or math.random(SCENE_MIN_S, SCENE_MAX_S))
 	if not same then
 		sc.turned = fx ~= nil and turn(world, id, fx, fz, function() return self.scenes[id] == sc and sc.key == key end)
 	end
@@ -500,7 +505,11 @@ function I:step_player(world, account, owner, list, now)
 	if not p.idle then p.idle, p.sx, p.sy, p.sz = true, p.x, p.y, p.z end
 	for _, id in ipairs(group) do
 		local sc = self.scenes[id]
-		if not sc or now >= sc.until_s then self:pick(world, id, account, owner, group, now) end
+		if not sc or now >= sc.until_s then
+			local narrow = false
+			if self.env.narrow then narrow = self.env.narrow(world, id, owner) end
+			if narrow ~= nil then self:pick(world, id, account, owner, group, now, narrow) end
+		end
 	end
 end
 

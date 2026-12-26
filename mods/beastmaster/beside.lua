@@ -57,11 +57,14 @@ local function facing(world, p)
 end
 
 -- The spot for player `p`'s `n`th beast (1 for the first): x, y (the ground's height there: add the half metre a spawn
--- or teleport needs), z; nil when the player's position is not known.
-function B:spot(world, p, n)
+-- or teleport needs), z; nil when the player's position is not known. `dir` (optional, a unit x, z): behind them is
+-- away from it, not from where their camera looks; `past` (optional): this many metres farther behind.
+function B:spot(world, p, n, dir, past)
 	local x, y, z = world:position(p)
 	if not x then return nil end
-	local fx, fz = facing(world, p)
+	past = past or 0
+	local fx, fz
+	if dir then fx, fz = dir.x, dir.z else fx, fz = facing(world, p) end
 	local sx, sy, sz, ax, az  -- the spot, and the way across (unit x, z)
 	local t = self.trails[p] or {}
 	for i = #t, 1, -1 do
@@ -69,7 +72,7 @@ function B:spot(world, p, n)
 		local dx, dy, dz = q[1] - x, q[2] - y, q[3] - z
 		local d = math.sqrt(dx * dx + dy * dy + dz * dz)
 		local h = math.sqrt(dx * dx + dz * dz)
-		if d >= TRAIL_MIN_M and d <= TRAIL_MAX_M and h >= 1e-6 then
+		if d >= TRAIL_MIN_M + past and d <= TRAIL_MAX_M + past and h >= 1e-6 then
 			if not fx or (dx * fx + dz * fz) / h <= FRONT_COS then
 				sx, sy, sz = q[1], q[2], q[3]
 				ax, az = -dz / h, dx / h
@@ -78,7 +81,7 @@ function B:spot(world, p, n)
 		end
 	end
 	if not sx and fx then
-		sx, sy, sz = x - fx * BEHIND_M, y, z - fz * BEHIND_M
+		sx, sy, sz = x - fx * (BEHIND_M + past), y, z - fz * (BEHIND_M + past)
 		ax, az = fz, -fx
 	elseif not sx then
 		sx, sy, sz = x + BESIDE_M, y, z

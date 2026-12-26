@@ -12274,3 +12274,406 @@ TEST_CASE("review: in the chat a long answer comes in at most 10 lines, with not
     const std::string t = b.reply("beastmaster.list", 2, 0xBB);
     for (int i = 1; i <= 14; ++i) CHECK(says(t, "Fang" + std::to_string(i) + "x"));
 }
+
+// ---- 1.34.0: out of the way (sidestep.lua) ----
+namespace {
+// `n` steps a tenth of a second apart.
+void tenths(BeastRig& b, int n) {
+    for (int i = 0; i < n; ++i) {
+        b.r.fake.tick += 6;
+        b.host->tick(kServer);
+    }
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+}
+// Player `p`'s movement stick or keys (y: forward, x: right).
+void stick(BeastRig& b, uint32_t p, float x, float y) {
+    auto& s = live_of<ecs::PlayerInput>(b, p).fromClient.movementStick;
+    s.x = x;
+    s.y = y;
+}
+// Player 1 looks along +z; their wolf (entity 1234) follows them, at (x, 10, z).
+void wolf_at(BeastRig& b, double x, double z) {
+    b.look(1, 0, 11.5, 0, 0);
+    b.reply("beastmaster.give wolf");
+    out_at(b, "Wolf", 1234, x, z);
+    b.seconds(1);
+    place(b.r.fake, 1234, x, 10, z);
+    b.r.fake.moves.clear();
+    b.r.fake.teleports.clear();
+}
+}  // namespace
+
+TEST_CASE("way: a beast in front of its owner who wants to walk goes behind them, at most every 5 s") {
+    BeastRig b;
+    wolf_at(b, 0, 1.2);
+    tenths(b, 20);
+    CHECK(b.r.fake.moves.empty());  // they stand: it may be there
+    stick(b, 1, 0, 1);
+    tenths(b, 3);
+    CHECK(b.r.fake.moves.empty());  // just passing
+    tenths(b, 4);
+    REQUIRE(b.r.fake.moves.size() == 1u);
+    CHECK(b.r.fake.moves[0].o.enemy == 1234u);
+    REQUIRE(b.r.fake.moves[0].points.size() == 1u);
+    CHECK(b.r.fake.moves[0].points[0].z < -4);  // well behind: it stops about 3 m short
+    CHECK(teleports_of(b.r.fake, 1234) == 0u);
+    place(b.r.fake, 1234, 0, 10, -2);  // it went
+    tenths(b, 25);
+    CHECK(teleports_of(b.r.fake, 1234) == 0u);
+    place(b.r.fake, 1234, 0, 10, 1.2);  // in the way again, 3 s after
+    tenths(b, 10);
+    CHECK(b.r.fake.moves.size() == 1u);
+    tenths(b, 25);
+    CHECK(b.r.fake.moves.size() == 2u);
+}
+
+TEST_CASE("way: the keys count from where the camera looks; a beast beside or behind, far ahead, or running ahead is not in the way") {
+    BeastRig b;
+    wolf_at(b, 1.2, 0);  // to the right
+    stick(b, 1, 0, 1);
+    tenths(b, 15);
+    CHECK(b.r.fake.moves.empty());
+    place(b.r.fake, 1234, 0, 10, 3);
+    tenths(b, 15);
+    CHECK(b.r.fake.moves.empty());
+    for (int i = 0; i < 15; ++i) {  // both run: it stays 1.2 m ahead
+        place(b.r.fake, 1, 0, 10, 0.4 * i);
+        place(b.r.fake, 1234, 0, 10, 0.4 * i + 1.2);
+        tenths(b, 1);
+    }
+    CHECK(b.r.fake.moves.empty());
+    place(b.r.fake, 1, 0, 10, 0);
+    place(b.r.fake, 1234, 1.2, 10, 0);
+    stick(b, 1, 1, 0);  // now to the right
+    tenths(b, 7);
+    REQUIRE(b.r.fake.moves.size() == 1u);
+    CHECK(b.r.fake.moves[0].points[0].x < 0);
+}
+
+TEST_CASE("way: one that is still there after 1.5 s, or that cannot be sent, is put behind its owner") {
+    for (const bool sent : {true, false}) {
+        CAPTURE(sent);
+        BeastRig b;
+        if (!sent) b.edit_main("local wild_mod = require(\"wild\")\n", "emf.enemy_move = nil\n");
+        wolf_at(b, 0, 1.2);
+        stick(b, 1, 0, 1);
+        tenths(b, 7);
+        CHECK(b.r.fake.moves.size() == (sent ? 1u : 0u));
+        if (sent) {
+            CHECK(teleports_of(b.r.fake, 1234) == 0u);
+            tenths(b, 16);
+            CHECK(b.r.fake.move_cancels.size() == 1u);
+        }
+        REQUIRE(teleports_of(b.r.fake, 1234) == 1u);
+        const auto g = b.guards();
+        REQUIRE_FALSE(g.empty());
+        CHECK(g.back() == std::make_pair(1234u, 1u));  // it follows again
+    }
+}
+
+TEST_CASE("way: not with the setting off, after a hit, or under an order; one lying down gets up first") {
+    BeastRig b;
+    armed(b, 1234);
+    wolf_at(b, 0, 1.2);
+    b.r.fake.settings["beastmaster.out_of_way"] = "false";
+    stick(b, 1, 0, 1);
+    tenths(b, 10);
+    CHECK(b.r.fake.moves.empty());
+    b.r.fake.settings["beastmaster.out_of_way"] = "1";
+    creature(b, 70, 0, 20, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit(70, 1, -5));
+    tenths(b, 40);
+    CHECK(b.r.fake.moves.empty());
+    tenths(b, 25);
+    CHECK(b.r.fake.moves.size() == 1u);
+    place(b.r.fake, 1234, 0, 10, 1.2);
+    b.look(1, 0, 10.5, 0, 0);
+    REQUIRE(says(b.reply("beastmaster.attack"), "attack"));
+    REQUIRE(ordered(b, 1234) == 70u);
+    tenths(b, 70);
+    CHECK(b.r.fake.moves.size() == 1u);
+}
+
+TEST_CASE("way: a beast on Stay goes only when its owner really pushes against it, and keeps its post") {
+    BeastRig b;
+    wolf_at(b, 0, 1.2);
+    REQUIRE(says(b.reply("beastmaster.stay Wolf"), "stays here"));
+    b.seconds(1);
+    b.r.fake.moves.clear();
+    stick(b, 1, 0, 1);
+    for (int i = 0; i < 9; ++i) {  // they get on: it is no wall
+        place(b.r.fake, 1, 0, 10, 0.1 * i);
+        tenths(b, 1);
+    }
+    CHECK(b.r.fake.moves.empty());
+    stick(b, 1, 0, 0);
+    tenths(b, 3);
+    place(b.r.fake, 1, 0, 10, 0);
+    tenths(b, 10);
+    CHECK(b.r.fake.moves.empty());
+    stick(b, 1, 0, 1);
+    tenths(b, 6);
+    CHECK(b.r.fake.moves.empty());  // not at once
+    tenths(b, 5);
+    CHECK(b.r.fake.moves.size() == 1u);
+    CHECK(says(b.reply("beastmaster.list"), "stays"));
+}
+
+TEST_CASE("way: a beast does not lie down in a narrow place its owner came through; elsewhere it does") {
+    for (const bool narrow : {true, false}) {
+        CAPTURE(narrow);
+        RollRig b;
+        b.roll(0.0);
+        b.reply("beastmaster.give wolf");
+        roaming(b, "Wolf", 1234, 0, -3);
+        for (int i = 0; i <= 6; ++i) {  // they walk along z, through where it will be
+            place(b.r.fake, 1, 0, 10, -6 + i);
+            b.seconds(1);
+        }
+        place(b.r.fake, 1234, 0, 10, -3);
+        for (int i = 0; i < 14 && b.r.fake.paths.empty(); ++i) b.seconds(1);
+        REQUIRE(b.r.fake.paths.size() == 1u);
+        CHECK(b.r.fake.paths[0].q.width == 1.0f);
+        CHECK(awake(b, 1234));  // not before the answer
+        EmfPathResult res{};
+        res.size = sizeof res;
+        res.status = narrow ? EMF_PATH_NO_PATH : EMF_PATH_FOUND;
+        res.reaches = narrow ? 0 : 1;
+        res.length = 4;
+        EmfPathPoint pts[2] = {};
+        res.count = narrow ? 0 : 2;
+        b.r.fake.paths[0].cb(kServer, 1, &res, pts, b.r.fake.paths[0].user);
+        b.seconds(2);
+        REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+        CHECK(asleep(b, 1234) != narrow);
+    }
+}
+
+// ---- 1.34.0: the whistle (whistle.lua) ----
+TEST_CASE("whistle: the beasts out come at once, an Attack order ends; its key is one the game leaves free") {
+    const std::string key = game_bindings::manifest_default("mods/beastmaster/mod.json", "whistle_key");
+    CHECK_FALSE(key.empty());
+    CHECK_FALSE(game_bindings::is_game_key(key));
+    BeastRig b;
+    wolf_at(b, 0, 12);
+    armed(b, 1234);
+    creature(b, 70, 0, 20, kSkeletonFoe);
+    b.look(1, 0, 10.5, 0, 0);
+    REQUIRE(says(b.reply("beastmaster.attack"), "attack"));
+    REQUIRE(ordered(b, 1234) == 70u);
+    const size_t before = b.guards().size();
+    press(b, VK_MULTIPLY);
+    CHECK(b.noted("You whistle: Wolf comes to you."));
+    CHECK(ordered(b, 1234) != 70u);
+    CHECK_FALSE(held(b, 1234));
+    const auto g = b.guards();
+    REQUIRE(g.size() > before);
+    CHECK(g.back() == std::make_pair(1234u, 1u));
+    CHECK(teleports_of(b.r.fake, 1234) == 0u);
+}
+
+TEST_CASE("whistle: one far away is put beside its owner; one on Stay or Guard keeps its post and the message says so") {
+    BeastRig b({{"call_cooldown_s", "0"}});
+    CHECK(b.reply("beastmaster.whistle") == "No beast of yours is out.");
+    b.seconds(3);
+    wolf_at(b, 0, 40);
+    CHECK(b.reply("beastmaster.whistle") == "You whistle: Wolf comes to you.");
+    CHECK(teleports_of(b.r.fake, 1234) == 1u);
+    CHECK(b.reply("beastmaster.whistle") == "You whistled a moment ago.");
+    place(b.r.fake, 1234, 0, 10, 4);
+    b.seconds(3);
+    REQUIRE(says(b.reply("beastmaster.stay Wolf"), "stays here"));
+    CHECK(b.reply("beastmaster.whistle") == "Wolf keeps its spot (Stay or Guard): tell it to Follow first.");
+    b.reply("beastmaster.give boar");
+    out_at(b, "Boar", 1235, 0, 6);
+    b.seconds(3);
+    CHECK(b.reply("beastmaster.whistle") == "You whistle: Boar comes to you. Wolf keeps its spot (Stay or Guard).");
+    CHECK(says(b.reply("beastmaster.list"), "stays"));
+}
+
+TEST_CASE("whistle: an aggressive beast hunts nothing for 5 s after it; Attack ends that at once") {
+    BeastRig b;
+    wolf_at(b, 0, 3);
+    armed(b, 1234);
+    b.reply("beastmaster.mode aggressive");
+    creature(b, 70, 0, 10, kSkeletonFoe);
+    b.seconds(2);
+    REQUIRE(ordered(b, 1234) == 70u);
+    b.reply("beastmaster.whistle");
+    b.seconds(3);
+    CHECK(ordered(b, 1234) != 70u);
+    b.look(1, 0, 10.5, 0, 0);
+    b.reply("beastmaster.attack");
+    CHECK(ordered(b, 1234) == 70u);
+    b.reply("beastmaster.whistle");
+    CHECK(ordered(b, 1234) != 70u);
+    b.seconds(7);
+    CHECK(ordered(b, 1234) == 70u);  // as before
+}
+
+TEST_CASE("whistle: it is on both wheels") {
+    BeastRig b;
+    ring_wheel(b);
+    wolf_out(b);
+    b.seconds(1);
+    press(b, VK_F3);
+    CHECK(says(b.reply("beastmaster.tree"), "|Whistle"));
+    b.reply("beastmaster.tree_pick Whistle");
+    b.seconds(1);
+    CHECK(b.noted("You whistle: Wolf comes to you."));
+}
+
+TEST_CASE("whistle net: a joined player's key is a message; the server whistles for that player only, once in 2 s") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    take_sent(b, 0);
+    press_client(b, VK_MULTIPLY);
+    const auto up = sent_up(b);
+    REQUIRE(up.size() == 1u);
+    CHECK(says(up[0], "\"whistle\""));
+}
+
+TEST_CASE("whistle net: the server whistles for the player who sent it, whatever the message says, and once in 2 s") {
+    BeastRig b({{"call_cooldown_s", "0"}}, true);
+    write(b.data, "b 0x00000000000000bb wolf 0 1 Grey\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    next_beast(b, 1234);
+    b.seconds(1);
+    b.reply("beastmaster.give wolf");
+    out_at(b, "Wolf", 1235, 0, 40);
+    place(b.r.fake, 1234, 30, 10, 40);
+    b.r.fake.teleports.clear();
+    b.r.fake.net_sent.clear();
+    for (int i = 0; i < 5; ++i) from_player(b, 2, 0xBB, "{\"t\":\"whistle\",\"account\":\"0xaa\",\"beast\":7}");
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    CHECK(teleports_of(b.r.fake, 1234) == 1u);
+    CHECK(teleports_of(b.r.fake, 1235) == 0u);
+    size_t said = 0;
+    for (const auto& [player, text] : b.r.fake.tells)
+        if (player == 2 && says(text, "You whistle: Grey comes")) ++said;
+    for (const auto& m : sent_to(b, 2))
+        if (says(m, "You whistle: Grey comes")) ++said;
+    CHECK(said == 1u);
+}
+
+// ---- 1.34.0: sneaking together (quiet.lua) ----
+namespace {
+void sneak(BeastRig& b, uint32_t p, bool on) { component<ecs::Actor>(b.r.fake, p).currentState = on ? 1ull << 21 : 0; }
+}  // namespace
+
+TEST_CASE("quiet: while its owner sneaks an aggressive beast hunts nothing and the beast line says so; standing up ends it") {
+    BeastRig b;
+    wolf_at(b, 0, 3);
+    armed(b, 1234);
+    b.reply("beastmaster.mode aggressive");
+    sneak(b, 1, true);
+    b.seconds(2);
+    creature(b, 70, 0, 10, kSkeletonFoe);
+    b.seconds(3);
+    CHECK(ordered(b, 1234) != 70u);
+    CHECK(says(b.hud("out"), "Wolf (quiet)"));
+    sneak(b, 1, false);
+    b.seconds(2);
+    CHECK(ordered(b, 1234) == 70u);
+    CHECK(says(b.hud("out"), "Wolf (out)"));
+    sneak(b, 1, true);  // and sneaking ends a hunt
+    b.seconds(2);
+    CHECK(ordered(b, 1234) != 70u);
+    b.r.fake.settings["beastmaster.sneak_quiet"] = "false";
+    b.seconds(2);
+    CHECK(ordered(b, 1234) == 70u);
+}
+
+TEST_CASE("quiet: the owner's strike, a hit on them, or Attack ends it; it comes back 10 s after the last hit") {
+    for (const int how : {0, 1, 2}) {
+        CAPTURE(how);
+        BeastRig b;
+        wolf_at(b, 0, 3);
+        armed(b, 1234);
+        b.reply("beastmaster.mode aggressive");
+        sneak(b, 1, true);
+        b.seconds(2);
+        creature(b, 70, 0, 10, kSkeletonFoe);
+        b.seconds(1);
+        REQUIRE(ordered(b, 1234) != 70u);
+        if (how == 0) deliver(b.r.fake, "HitEvent", hit(1, 70, -5));
+        if (how == 1) deliver(b.r.fake, "HitEvent", hit(70, 1, -5));
+        if (how == 2) {
+            b.look(1, 0, 10.5, 0, 0);
+            b.reply("beastmaster.attack");
+        }
+        b.seconds(2);
+        CHECK(ordered(b, 1234) == 70u);
+        CHECK(says(b.hud("out"), "Wolf (out)"));
+        b.seconds(12);
+        CHECK(says(b.hud("out"), "Wolf (quiet)"));
+    }
+}
+
+TEST_CASE("quiet: sneaking is read with what the running action sets and clears; another player's sneaking changes nothing") {
+    BeastRig b;
+    wolf_at(b, 0, 3);
+    sneak(b, 2, true);
+    b.seconds(2);
+    CHECK(says(b.hud("out"), "Wolf (out)"));
+    sneak(b, 1, true);
+    auto& a = live_of<ecs::Actor>(b, 1);
+    a.currentState |= 1ull << 63;  // the highest bit is no trouble
+    b.seconds(2);
+    CHECK(says(b.hud("out"), "Wolf (quiet)"));
+    auto& run = live_of<ecs::Actor>(b, 1).currentAction.playbackContext;
+    run.unsetStateMask = 1ull << 21;
+    b.seconds(2);
+    CHECK(says(b.hud("out"), "Wolf (quiet)"));  // nothing runs
+    std::memset(&live_of<ecs::Actor>(b, 1).currentAction.playbackContext.state, 1, 1);
+    b.seconds(2);
+    CHECK(says(b.hud("out"), "Wolf (out)"));
+}
+
+// ---- 1.34.0: a treat shortens the rest (care.lua) ----
+TEST_CASE("care: a treat halves the rest left of a fallen beast, twice a fall; the count is kept, and the tip says so") {
+    CareRig b;
+    write(b.data, "b 0x00000000000000aa wolf 400 0 Wolf\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    auto left = [&b] {
+        std::smatch m;
+        const std::string s = b.saved();
+        REQUIRE_MESSAGE(std::regex_search(s, m, std::regex("b 0x00000000000000aa wolf ([0-9]+) ")), s);
+        return std::stoi(m[1]);
+    };
+    b.reply("beastmaster.treat Wolf");
+    b.paid(kLeanMeat, 1);
+    CHECK(b.noted("Wolf liked that: it rests only 3:"));
+    CHECK(left() <= 200);
+    CHECK(left() >= 190);
+    CHECK(says(b.saved(), "rt 0x00000000000000aa 1 Wolf"));
+    const std::string s = b.saved();
+    write(b.data, s);
+    b.r.fake.session = 3;
+    fire_load(1);  // loaded again: one is left
+    b.seconds(1);
+    b.reply("beastmaster.treat Wolf");
+    b.paid(kLeanMeat, 1);
+    CHECK(left() <= 100);
+    const size_t takes = b.r.fake.takes.size();
+    CHECK(says(b.reply("beastmaster.treat Wolf"), "Wolf had 2 treats since it fell: let it rest now."));
+    CHECK(b.r.fake.takes.size() == takes);  // and nothing is taken for it
+    b.seconds(105);
+    CHECK_FALSE(says(b.saved(), "rt "));
+}
+
+TEST_CASE("care: the bag without a treat leaves the rest as it is") {
+    CareRig b;
+    write(b.data, "b 0x00000000000000aa wolf 400 0 Wolf\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    b.reply("beastmaster.treat Wolf");
+    b.paid(kLeanMeat, 1, false);
+    CHECK_FALSE(says(b.saved(), "rt "));
+    CHECK_FALSE(b.noted("it rests only"));
+}
