@@ -7464,8 +7464,8 @@ TEST_CASE("own mode: a beast fights its own way whatever the others' mode, until
     fire_load(1);
     b.seconds(1);
     CHECK(b.reply("beastmaster.mode Fang") == "Fang fights as the others (defending). Its own mode: passive, assist, defending or aggressive.");
-    CHECK(b.reply("beastmaster.mode Fang Passive") == "Fang is passive: it ignores fights and follows you (Attack still sends it).");
-    CHECK(b.reply("beastmaster.mode Fang") == "Fang is passive: it ignores fights and follows you (Attack still sends it).");
+    CHECK(b.reply("beastmaster.mode Fang Passive") == "Fang is passive: it ignores fights, takes half the damage and follows you (Attack still sends it).");
+    CHECK(b.reply("beastmaster.mode Fang") == "Fang is passive: it ignores fights, takes half the damage and follows you (Attack still sends it).");
     CHECK(says(b.reply("beastmaster.mode Old Passive"), "Old Passive fights as the others"));  // no order in its name
     CHECK(says(b.reply("beastmaster.mode Fang sleepy"), "passive, assist, defending or aggressive"));
     CHECK(says(b.reply("beastmaster.mode Nobody passive"), "passive, assist, defending or aggressive"));
@@ -11368,6 +11368,23 @@ TEST_CASE("care: armour takes hits until it is worn through, a repair costs by t
     b.reply("beastmaster.repair Wolf");  // a fifth worn: 2 of 6
     b.paid(kBones, 2);
     CHECK(b.hit(75) == 0);  // no health left: armour gives nothing back
+}
+
+TEST_CASE("care: a passive beast ducks away: it takes half of each hit, its armour the rest; in the other modes and from a killing blow, no help") {
+    CareRig b;
+    b.wolf();
+    CHECK(b.hit(20) == 80);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    CHECK(says(b.reply("beastmaster.mode Wolf passive"), "takes half the damage"));
+    CHECK(b.hit(20) == 90);
+    CHECK(b.hit(90) == 0);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    b.reply("beastmaster.armour bone Wolf");
+    b.paid(kBones, 20);
+    CHECK(b.hit(20) == 100);  // 10 of its armour's 25
+    CHECK(b.hit(40) == 95);   // half, then the last 15
+    b.reply("beastmaster.mode Wolf defending");
+    CHECK(b.hit(20) == 75);
 }
 
 TEST_CASE("care: armour rests while Guard holds a beast's health, and Second Wind's last health point is not armour's") {

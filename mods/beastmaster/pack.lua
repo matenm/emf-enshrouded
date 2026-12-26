@@ -45,6 +45,7 @@ local PLAYER_SIDE = { [7] = true, [8] = true, [PLAYER_ALLY] = true }  -- Player,
 -- The factions aggressive beasts go after: Fogger, Vukah, Scavenger, WildBeast, Skeleton, Cyclops, Drak, Ancients (never
 -- wildlife or farm animals: goats and hares, a player's animals)
 local HOSTILE = { [2] = true, [3] = true, [4] = true, [6] = true, [10] = true, [13] = true, [14] = true, [15] = true }
+local DUCK = 0.5        -- the share of a hit a passive beast does not take
 local SENT_S = 20       -- a passive beast that Attack sent at a creature fights it this long
 local RECALL_S = 3      -- a beast that dropped a chase fights nothing this long while it comes back
 local HEAL_AFTER_S = 5  -- a beast heals between fights: this long after its last hit to or from it,
@@ -100,7 +101,10 @@ function M.new(env)
 		tell = env.tell,
 		owner = function(world, account) return p:owner(world, account) end,
 		strike = function(world, e, id, target, amount) p:strike(world, e, id, target, amount) end,
-		absorb = env.absorb,
+		absorb = function(world, id, e, change)
+			change = p:duck(world, id, e, change)
+			if env.absorb then env.absorb(world, id, e, change) end
+		end,
 	})
 	p.abilities = abilities.new({
 		show = env.show,
@@ -934,6 +938,22 @@ function P:hunt(world, account, owner)
 	local foe = nearest_foe(world, ox, oy, oz, range, function(id) return self:spared(world, id, now) end,
 		ox and self.env.census and self.env.census:creatures(world, ox, oz, range))
 	if foe then self:attack(world, account, foe, true, "aggressive") end
+end
+
+-- A hit took `change` from beast entity `id` (entry `e`): a passive one does not fight back, so it ducks away and part of
+-- the hit comes back (not when Attack sent it, on Guard, or from a killing blow). Returns what is left of the hit.
+function P:duck(world, id, e, change)
+	local post = self.posts[e.beast]
+	if change >= 0 or not self.env.mode or self.env.mode(e.account, e.beast) ~= "passive" or self.env.now(world) < (self.sent[id] or 0)
+		or post and post.kind == "guard" then
+		return change
+	end
+	local cur, max = emf.health(world, id)
+	if not cur or not max or cur <= 1 then return change end  -- dead, or held up by Second Wind
+	local back = math.min(math.floor(-change * DUCK), max - cur)
+	if back < 1 then return change end
+	emf.attribute_add(world, id, "health", back)
+	return change + back
 end
 
 -- Every order of `account`'s beasts ends (their mode changed: passive ones stop at once).

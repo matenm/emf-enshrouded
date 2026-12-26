@@ -176,8 +176,9 @@ world and came back. While you build next to it, it steps aside like the others 
 A mode says how your beasts fight. **Mode** on the wheel or `/beastmaster mode <mode>` sets it for all of them.
 
 - **Defending** (at the start): they fight what attacks you or them, and what you send them at with Attack.
-- **Passive:** they ignore fights and keep following you. Attack still sends them at a creature, for 20 seconds or until it
-  falls or they drop the chase; then they are calm again. Good for weakening an animal you want to tame.
+- **Passive:** they ignore fights and keep following you. As they do not bite back, they take only half the damage. Attack
+  still sends them at a creature, for 20 seconds or until it falls or they drop the chase; then they are calm again. Good
+  for weakening an animal you want to tame.
 - **Assist:** they hold back, and draw no monsters, until you hit something. Then they all go for it, and for the next thing
   you hit. A beast that is bitten defends itself. Good for sneaking, and for one foe at a time.
 - **Aggressive:** they also go after hostile creatures within 25 m of you. Never wildlife, farm animals, bosses or players.
