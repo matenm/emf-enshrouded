@@ -14290,6 +14290,32 @@ TEST_CASE("whistle net: the server whistles for the player who sent it, whatever
     CHECK(said == 1u);
 }
 
+// ---- 1.36.0: the texts in the player's language (words.lua) ----
+TEST_CASE("words: the whistle answers in the game's language where languages/ has it; a broken file leaves the mod running") {
+    BeastRig b({{"call_cooldown_s", "0"}});  // the fake's game is German
+    std::string file, first, second;
+    SUBCASE("German") {
+        file = "en: No beast of yours is out: call one first.\nto: Kein Tier.\n"
+               "en: You whistle: {names} come to you.\none: {names} kommt.\nmany: {names} kommen.\n";
+        first = "Kein Tier.";
+        second = "Wolf kommt.";
+    }
+    SUBCASE("broken") {
+        file = "en: No beast of yours is out: call one first.\nto: {what}\n\xff\xfe{}%\nto\n";
+        first = "No beast of yours is out: call one first.";
+        second = "You whistle: Wolf comes to you.";
+    }
+    std::filesystem::create_directories(std::filesystem::path(b.folder) / "languages");
+    write(b.folder + L"\\languages\\de.txt", file);
+    CHECK(b.reply("beastmaster.whistle") == first);
+    CHECK(b.reply("beastmaster.whistle", 2, 0xBB) == "No beast of yours is out: call one first.");  // not known: English
+    b.seconds(3);
+    b.reply("beastmaster.give wolf");
+    out_at(b, "Wolf", 1234, 0, 5);
+    CHECK(b.reply("beastmaster.whistle") == second);
+    CHECK(b.host->status(b.id) == "running");
+}
+
 // ---- 1.34.0: sneaking together (quiet.lua) ----
 namespace {
 void sneak(BeastRig& b, uint32_t p, bool on) { component<ecs::Actor>(b.r.fake, p).currentState = on ? 1ull << 21 : 0; }
