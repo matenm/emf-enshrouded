@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "keyBindings": {
+    "orders": {
+      "key": "None",
+      "additionalKeys": { "controller": "Pad:LB+Back" },
+      "description": "Orders page (what the beast wheel offers)",
+      "help": "Choose with the D-pad and A. What you look at when you open it is what a choice is for.",
+      "does": { "command": "beastmaster orders", "commandTarget": "server" }
+    },
+    "whistle": {
+      "key": "None",
+      "additionalKeys": { "controller": "None" },
+      "description": "Whistle: your beasts come to you",
+      "does": { "command": "beastmaster whistle", "commandTarget": "server" }
+    },
+    "ride": {
+      "key": "None",
+      "additionalKeys": { "controller": "None" },
+      "description": "Ride the beast beside you, or get off",
+      "does": { "command": "beastmaster ride", "commandTarget": "server" }
+    }
+  }
+}

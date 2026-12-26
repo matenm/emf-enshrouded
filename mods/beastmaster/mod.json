@@ -72,6 +72,7 @@
   ],
   "settings": [
     {"key": "wheel_key", "type": "keybind", "default": "F3", "label": "Beast wheel (hold)", "live": true, "shared": true, "group": "Controls"},
+    {"key": "orders_key", "type": "keybind", "default": "PageDown", "label": "Orders page (the wheel as a list)", "live": true, "shared": true, "group": "Controls", "help": "The wheel's choices in a list that a controller, the arrow keys or the mouse can use. Only a keyboard key fits here; the manual tells how to give it a controller button."},
     {"key": "stable_key", "type": "keybind", "default": "E", "label": "Beasts window (at a stable without the E prompt)", "live": true, "shared": true, "group": "Controls"},
     {"key": "ride_key", "type": "keybind", "default": "End", "label": "Ride the beast beside you, or get off", "live": true, "shared": true, "group": "Controls"},
     {"key": "whistle_key", "type": "keybind", "default": "NumpadMultiply", "label": "Whistle: your beasts come to you", "live": true, "shared": true, "group": "Controls", "help": "Those that follow you stop fighting and come to your side. Those on Stay or Guard keep their spots. It is on the wheel too."},

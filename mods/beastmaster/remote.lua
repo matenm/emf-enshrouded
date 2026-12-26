@@ -4,7 +4,7 @@
 -- message from it is checked here as the chat commands are checked.
 -- M.new(env) where env has: now(world), log(text), present() (account -> player entity, the players in the world;
 -- nil before the first check), loaded() (the world's data is here), make_window(screen) (a beasts_window drawn on
--- `screen`), stable_key(world, player) (a stable without the game's prompt is under that player's crosshair: their
+-- `screen`), make_orders(screen) (an Orders page, orders.lua, the same way), stable_key(world, player) (a stable without the game's prompt is under that player's crosshair: their
 -- stable key opens the window there), report(world, player, list) (the stables their game shows), wheel_items(world,
 -- player) -> labels, entries (that player's wheel), wheel_tree(world, player) -> entries, what each path does (the same with rings), run(world, player, account, entry) -> text (a wheel pick done),
 -- at_stable(world) (such a window opened), tell(world, player, text), line(world, account) -> head, parts (beast_line.lua).
@@ -27,8 +27,9 @@ function M.new(env)
 	-- n, seq: the last window's and wheel's numbers (they count up, kept over resets); closing: account -> {player, n,
 	-- tries}, a window to close on that player's game (its update did not go); pending: account -> {player, list}, the
 	-- last stables report that came before the world's data (taken once it is here); looks: account -> true, their game
-	-- draws windows in the game's look (kept over resets, as pending is)
-	local r = setmetatable({ env = env, n = 0, seq = 0, closing = {}, pending = {}, looks = {} }, R)
+	-- draws windows in the game's look; pages: account -> true, their game knows the Orders page (both kept over resets,
+	-- as pending is)
+	local r = setmetatable({ env = env, n = 0, seq = 0, closing = {}, pending = {}, looks = {}, pages = {} }, R)
 	r:reset()
 	return r
 end
@@ -92,7 +93,7 @@ local function screen(player, n, look)
 	local s = { wants_model = look or nil }
 	local function win(def, open)
 		local msg = { t = "win", n = n, open = open, title = def.title, width = def.width, place = def.place, rows = def.rows,
-			model = def.model }
+			model = def.model, page = def.page }
 		if not wire.fits(msg) then shorten(msg) end
 		if msg.model and not wire.fits(msg) then msg.model = nil end  -- too much for one message: the plain window
 		return msg
@@ -102,6 +103,9 @@ local function screen(player, n, look)
 	end
 	function s.update(world, def)
 		return wire.send_to(world, player, win(def, nil))
+	end
+	function s.close(world)
+		return wire.send_to(world, player, { t = "close", n = n })
 	end
 	function s.picture(sp)
 		return sp and { portrait = sp.id } or nil
@@ -113,12 +117,22 @@ end
 -- Opens the Beasts window on `player`'s game (a new one: one opened before is replaced there), on beast `name`'s tab
 -- when given. False when the world's data is not here, the player has no account, or the message did not go.
 function R:open_window(world, player, name)
+	return self:open_with(world, player, self.env.make_window, name)
+end
+
+-- The Orders page on `player`'s game, as the Beasts window above; false too when that game does not know the page.
+function R:open_orders(world, player)
+	local account = world:account(player)
+	return account ~= nil and self.pages[account] == true and self:open_with(world, player, self.env.make_orders)
+end
+
+function R:open_with(world, player, make, name)
 	if not self.env.loaded() then return false end
 	local account = world:account(player)
 	if not account then return false end
 	self.n = self.n + 1
 	local n = self.n
-	local w = self.env.make_window(screen(player, n, self.looks[account]))
+	local w = make(screen(player, n, self.looks[account]))
 	if not w:show(world, player, name) then return false end
 	self.windows[account] = { w = w, n = n, player = player }
 	self.closing[account] = nil  -- the new one replaces it there
@@ -213,6 +227,13 @@ function on.open(self, world, player, account, msg)
 	if self.env.stable_key(world, player) and self:open_window(world, player) then self.env.at_stable(world) end
 end
 
+-- The Orders key on the player's game: the page, for what they look at now.
+function on.orders(self, world, player, account, msg)
+	self.pages[account] = true
+	self.looks[account] = msg.look == true or nil
+	self:open_orders(world, player)
+end
+
 -- The ride key on the player's game: they climb on the beast beside them, or get off.
 function on.ride(self, world, player, account, msg)
 	if not self.env.loaded() then return end
@@ -272,6 +293,7 @@ end
 function on.stables(self, world, player, account, msg)
 	if type(msg.list) ~= "table" then return "bad" end
 	self.looks[account] = msg.look == true or nil
+	self.pages[account] = msg.orders == true or nil
 	if not self.env.loaded() then
 		self.pending[account] = { player = player, list = msg.list }
 		return

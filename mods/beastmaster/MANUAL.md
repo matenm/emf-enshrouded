@@ -12,7 +12,8 @@ beast wheel (hold **F3**). A word like `/beastmaster call` is typed in the chat,
   [Following you](#following-you) - [Orders](#orders) - [Modes](#modes) - [Monsters and your beasts](#monsters-and-your-beasts)
 - **Growing stronger:** [Strength and healing](#strength-and-healing) - [Loyalty](#loyalty) - [Talents](#talents) -
   [Nature and quirks](#nature-and-quirks) - [Abilities](#abilities) - [Treats and armour](#treats-and-armour)
-- **What you see:** [The wheel](#the-wheel) - [The Beasts window](#the-beasts-window) - [Messages and the beast line](#messages-and-the-beast-line) -
+- **What you see:** [The wheel](#the-wheel) - [Playing with a controller](#playing-with-a-controller) -
+  [The Beasts window](#the-beasts-window) - [Messages and the beast line](#messages-and-the-beast-line) -
   [Inspect](#inspect) - [Track](#track) - [Markers](#markers) - [Journal and milestones](#journal-and-milestones)
 - **At home:** [Active slots and the stable](#active-slots-and-the-stable) - [The Large Stable](#the-large-stable) -
   [The Training Grounds](#the-training-grounds) - [The Breeding Den](#the-breeding-den)
@@ -396,6 +397,30 @@ through the modes, one entry gives the next order (Stay, then Guard here, then F
 
 **With Necromancer installed too,** F3 and F2 open one "Summons" wheel with "Beasts: ..." and "Undead: ..." items. Turn
 **One wheel with Necromancer's undead** off to keep Beastmaster's own wheel.
+
+## Playing with a controller
+
+The wheel follows the mouse only. The **Orders page** has the same choices as a list: move with the D-pad or the left stick,
+**A** chooses, **B** closes. It works with the arrow keys and the mouse too.
+
+- **What it is for** is what you looked at when you opened it: a creature to attack, tame, feed or inspect, a beast of yours, the
+  ground for **Go there**. The page names the creature.
+- **The most useful choice comes first:** Attack with a beast out, Tame for a weak animal, Ride or Stay for the beast you look at,
+  Call when none is out.
+- **It closes** after a choice. Inspect and the modes leave it open and show the answer.
+
+**Open it with a button.** Key settings of a mod like this one take a keyboard key only (Page Down for this page). So either:
+
+- switch on **Beastmaster Controller**, the small extra mod in the same download: **LB + Back** opens the page. In Kiln's menu
+  under **Keys**, in the Controller column, you can choose another button, and one for the whistle and for riding. The server you
+  play on needs Kiln too; or
+- let Steam's controller layout for the game press **Page Down** with a button of your choice. Whistle, Ride and Inspect have
+  keys for that too.
+
+`/beastmaster orders` in the chat opens the page as well. Closed three times without a choice, it then stays shut for a minute
+for the chat and the extra mod when you play on someone else's game; the key always opens it.
+
+Stables, the beasts at home and the other buildings use the game's own prompt, so your usual button works there.
 
 ## The Beasts window
 
@@ -834,6 +859,7 @@ means within 10 m of one.
 | `/beastmaster call <name, number or all>` | call a beast; `all`: as many as you have free slots |
 | `/beastmaster dismiss [name, number or all]` | send that beast home; nothing or `all`: every beast that is out |
 | `/beastmaster whistle` | your beasts come to your side at once and stop fighting; those on Stay or Guard keep their spots |
+| `/beastmaster orders` | opens the Orders page: the wheel's choices as a list, for a controller, the arrow keys or the mouse |
 | `/beastmaster attack` | your beasts attack the creature you look at, else the nearest monster where you look, else what hit you last |
 | `/beastmaster mode [name or number] [passive, assist, defending, aggressive or pack]` | how your beasts fight, or only the one you name; `pack`, after a name: as the others again; without a mode, how they fight now |
 | `/beastmaster stay [name or number]` | the beast you look at, or the one named, else every beast out, stays where it is |
@@ -897,6 +923,7 @@ keys, they are the world's: on a server, the server's.
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | Beast wheel (hold) (`wheel_key`) | F3 | a key | any key the game does not use (B is its backpack key) |
+| Orders page (the wheel as a list) (`orders_key`) | PageDown | a key | a keyboard key only; for a controller see [Playing with a controller](#playing-with-a-controller) |
 | Beasts window (at a stable without the E prompt) (`stable_key`) | E | a key | opens the window only at a stable without the game's prompt, under your crosshair within 4 m; elsewhere E does what the game does |
 | Ride the beast beside you, or get off (`ride_key`) | End | a key | as Ride on the wheel; for players who joined too |
 | Whistle: your beasts come to you (`whistle_key`) | NumpadMultiply | a key | as Whistle on the wheel; for players who joined too |

@@ -3,9 +3,14 @@
 -- `max_ray` metres from the ray, the closest to it (near ties: the nearer one along the ray).
 local M = {}
 local FIX = 4294967296.0  -- 1 m in the game's fixed-point positions
+local MAX_RAY = 1.5       -- m: this close to the ray is under the crosshair
 local BODY = 0.5          -- a creature's point: its position plus half a metre
 
+local held = nil  -- the look that counts now for its player (M.with): {player, ray, ids, off = {id -> metres from the ray},
+                  -- along = {id -> metres along it}}
+
 function M.ray(world, player)
+	if held and held.player == player then return held.ray end
 	local input = world:get("PlayerInput", player)
 	if not input then return nil end
 	local cam = input.fromClient.camera
@@ -19,10 +24,49 @@ function M.ray(world, player)
 		dx = fx / len, dy = fy / len, dz = fz / len }
 end
 
--- Where the player's crosshair meets level ground at height `y`: x, z, or nil when that is nowhere within `range` m of
--- them (they look up, or too far off).
-function M.level(world, player, y, range)
+-- How far the point (x, y, z) is from `ray`, and how far along it (0 or less: behind the camera).
+local function from_ray(ray, x, y, z)
+	local vx, vy, vz = x - ray.ox, y - ray.oy, z - ray.oz
+	local t = vx * ray.dx + vy * ray.dy + vz * ray.dz
+	local ex, ey, ez = vx - ray.dx * t, vy - ray.dy * t, vz - ray.dz * t
+	return math.sqrt(ex * ex + ey * ey + ez * ez), t
+end
+
+-- What `player` looks at now, for M.with: their camera's ray and the creatures of `ids` under the crosshair, within
+-- `range` m. Nil when their camera is not known.
+function M.remember(world, player, range, ids)
 	local ray = M.ray(world, player)
+	local px, py, pz = world:position(player)
+	if not ray or not px then return nil end
+	local look = { player = player, ray = ray, ids = {}, off = {}, along = {} }
+	for _, id in ipairs(ids) do
+		local x, y, z = world:position(id)
+		if x and id ~= player and math.sqrt((x - px) ^ 2 + (y + BODY - py) ^ 2 + (z - pz) ^ 2) <= range then
+			local off, along = from_ray(ray, x, y + BODY, z)
+			if along > 0 and off <= MAX_RAY then
+				look.ids[#look.ids + 1] = id
+				look.off[id], look.along[id] = off, along
+			end
+		end
+	end
+	return look
+end
+
+-- fn(), with `look` (M.remember) as what its player looks at: M.ray is the camera of then, and M.pick finds what was
+-- under the crosshair then, wherever it went since (still within the range asked for). Nil: as they look now.
+function M.with(look, fn)
+	local before = held
+	held = look
+	local ok, res = pcall(fn)
+	held = before
+	if not ok then error(res, 0) end
+	return res
+end
+
+-- Where the player's crosshair meets level ground at height `y`: x, z, or nil when that is nowhere within `range` m of
+-- them (they look up, or too far off). `ray` (optional): the one to follow (M.ray's), else where they look now.
+function M.level(world, player, y, range, ray)
+	ray = ray or M.ray(world, player)
 	local px, _, pz = world:position(player)
 	if not ray or not px or ray.dy > -0.01 then return nil end
 	local t = (y - ray.oy) / ray.dy
@@ -38,23 +82,20 @@ function M.pick(world, player, range, filter, max_ray, ids)
 	if not ray then return nil end
 	local px, py, pz = world:position(player)
 	if not px then return nil end
-	max_ray = max_ray or 1.5
+	max_ray = max_ray or MAX_RAY
+	local look = held and held.player == player and held or nil
 	local best, best_perp, best_t
-	for _, id in ipairs(ids or world:entities()) do
+	for _, id in ipairs(look and look.ids or ids or world:entities()) do
 		if id ~= player then
 			local x, y, z = world:position(id)
 			if x then
 				y = y + BODY
 				if math.sqrt((x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2) <= range then
-					local vx, vy, vz = x - ray.ox, y - ray.oy, z - ray.oz
-					local t = vx * ray.dx + vy * ray.dy + vz * ray.dz
-					if t > 0 then
-						local ex, ey, ez = vx - ray.dx * t, vy - ray.dy * t, vz - ray.dz * t
-						local perp = math.sqrt(ex * ex + ey * ey + ez * ez)
-						if perp <= max_ray and filter(id) then
-							if not best or perp < best_perp - 0.25 or (math.abs(perp - best_perp) <= 0.25 and t < best_t) then
-								best, best_perp, best_t = id, perp, t
-							end
+					local perp, t
+					if look then perp, t = look.off[id], look.along[id] else perp, t = from_ray(ray, x, y, z) end
+					if t > 0 and perp <= max_ray and filter(id) then
+						if not best or perp < best_perp - 0.25 or (math.abs(perp - best_perp) <= 0.25 and t < best_t) then
+							best, best_perp, best_t = id, perp, t
 						end
 					end
 				end
