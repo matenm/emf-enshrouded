@@ -14769,3 +14769,33 @@ TEST_CASE("left: a beast at home that went to its owner, out of the stable's rea
     for (uint32_t id : {1234u, 1235u, 1236u}) CHECK(destroyed(b, id));
     CHECK(b.r.fake.spawns.size() == 6);
 }
+
+TEST_CASE("live here: while the game looks whether there is room, a beast given away or sent back does not get the place") {
+    for (const bool gift : {true, false}) {
+        CAPTURE(gift);
+        BeastRig b;
+        in_base(b);
+        for (int i = 0; i <= 5; ++i) {
+            place(b.r.fake, 1, i, 10, 5);
+            b.seconds(1);
+        }
+        if (!gift) {
+            b.r.fake.path_ok = false;
+            REQUIRE(says(live_at(b, 20, 5, "Fang"), "lives here now"));
+            b.r.fake.path_ok = true;
+            for (int i = 0; i <= 5; ++i) {
+                place(b.r.fake, 1, i, 10, 5);
+                b.seconds(1);
+            }
+        }
+        place(b.r.fake, 2, 6, 10, 5);
+        if (gift) REQUIRE(says(b.reply("beastmaster.gift Fang"), "You offer Fang"));
+        b.r.fake.paths.clear();
+        REQUIRE(b.reply("beastmaster.live Fang") == "You look whether there is room.");
+        if (gift) b.reply("beastmaster.accept", 2, 0xBB);
+        else CHECK(b.reply("beastmaster.live Fang stable") == "Fang lives in the stable again.");
+        b.seconds(8);
+        CHECK_FALSE(says(b.saved(), "lh "));
+        CHECK_FALSE(b.noted("Fang lives here now."));
+    }
+}

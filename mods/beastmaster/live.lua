@@ -145,9 +145,17 @@ function L:try(world, player, account, b)
 	return b.name .. " lives here now" .. (away and (b.out and ": it comes when " .. away or ": it comes when it leaves " .. away) or "") .. "."
 end
 
+-- Whoever waits for an answer about a place for `b` gets none.
+function L:forget(b)
+	for account, a in pairs(self.asked) do
+		if a.beast == b then self.asked[account] = nil end
+	end
+end
+
 -- `b` lives in the stable again: the text to show.
 function L:back(b)
 	if not b.place then return b.name .. " has no place of its own." end
+	self:forget(b)
 	b.place = nil
 	self.env.save()
 	return b.name .. " lives in the stable again."
@@ -222,7 +230,9 @@ end
 
 function L:step(world, now)
 	for account, a in pairs(self.asked) do
-		local text = (self.env.present() or {})[account] == a.player and self:give(world, a.player, account, a.beast)
+		local mine = false  -- (it may have been given away or let go since)
+		for _, b in ipairs(self.env.beasts():list(account)) do mine = mine or b == a.beast end
+		local text = mine and (self.env.present() or {})[account] == a.player and self:give(world, a.player, account, a.beast)
 		if text then self.env.tell(world, a.player, text) elseif text == false then self.asked[account] = nil end
 	end
 	if now < self.next_t then return end
