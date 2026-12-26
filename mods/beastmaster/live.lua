@@ -9,7 +9,7 @@
 -- in the stable again.
 -- Kept on the beast (roster.lua's lh lines): beast.place = {x, y, z, yaw (where its owner looked), ax, az (the flame
 -- altar)}. The same table is the home that home.lua shows it at: q, own (the beast) and entity (the mark it guards, as
--- pack.lua's posts have; there only while it is shown).
+-- pack.lua's posts have; there only while it is shown), account.
 -- M.new(env) where env has: setting(key), now(world), beasts() (the roster), altars() (stable.lua's), present(),
 -- tell(world, player, text), missed(account, text), save() (also for a new mark: left.lua), narrow(world, player), on_ground(world, player),
 -- away(b) (where it is instead for now: "the Breeding Den", or nil).
@@ -71,7 +71,10 @@ function L:homes()
 	for _, account in ipairs(roster:accounts()) do
 		for _, b in ipairs(roster:list(account)) do
 			local h = self:home(b)
-			if h and h.ready then out[#out + 1] = h end
+			if h and h.ready then
+				h.account = account
+				out[#out + 1] = h
+			end
 		end
 	end
 	return out

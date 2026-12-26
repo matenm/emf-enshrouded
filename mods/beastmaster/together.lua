@@ -315,7 +315,8 @@ function T:player(world, now, account, player, p, seen, homes)
 	if not x then return end
 	local near = false
 	for _, h in ipairs(homes) do
-		if flat(h.x, h.z, x, z) <= M.FAR_M then near = true break end
+		-- (another player's beast at its own place is no home of theirs)
+		if (not h.own or h.account == account) and flat(h.x, h.z, x, z) <= M.FAR_M then near = true break end
 	end
 	if not near then
 		p.left, p.met = p.left or now, nil

@@ -14815,3 +14815,22 @@ TEST_CASE("live here: the beasts of a base that is gone are named in one message
     CHECK_FALSE(b.noted("The base Tusk"));
     CHECK_FALSE(b.noted("The base Fang lived"));
 }
+
+TEST_CASE("together: a while in a friend's base does not count as at home") {
+    BeastRig b;
+    home_save(b, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000bb wolf 0 0 Grey\n"
+                 "lh 0x00000000000000aa 5.00,10.00,5.00,0,0.00,0.00 Fang\n"
+                 "lh 0x00000000000000bb 500.00,10.00,5.00,0,500.00,0.00 Grey\n");
+    flame_altar(b, 900, 0, 0);
+    flame_altar(b, 901, 500, 0);
+    homes_ready(b, 12);
+    b.seconds(40);
+    place(b.r.fake, 1, 495, 10, 20);  // in player 2's base
+    b.seconds(400);
+    homes_ready(b, 6);
+    b.r.fake.moves.clear();
+    place(b.r.fake, 1, 5, 10, 17);
+    b.seconds(4);
+    REQUIRE(b.r.fake.moves.size() == 1);  // Fang comes
+    CHECK(b.r.fake.moves[0].points[0].z > 12);
+}
