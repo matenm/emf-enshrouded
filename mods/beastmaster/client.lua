@@ -4,6 +4,7 @@
 -- server has no render models), and asks for the window when the stable key is pressed near one.
 -- M.new(env) where env has: now(world), log(text), note(text) (a message for the player here).
 local wire = require("wire")
+local rings = require("rings")
 local window_mod = require("beasts_window")
 local game_screen = require("game_screen")
 local stable_mod = require("stable")
@@ -162,7 +163,7 @@ function C:on_wheel_key(world)
 	end
 	local t = self.env.now(world)
 	if self.asked and t - self.asked >= 0 and t - self.asked <= WHEEL_WAIT_S then return end
-	if wire.send({ t = "wheel" }) then self.asked = t end
+	if wire.send({ t = "wheel", rings = rings.here() or nil }) then self.asked = t end
 end
 
 -- Every step of the client world while this game is in someone else's world: the stables its client world shows go to
@@ -315,9 +316,15 @@ end
 -- The wheel's items: the wheel opens while the key that asked for them is still held (a late answer, or one that
 -- came twice, opens none); a pick goes to the server with the label shown.
 function on.wheel(self, world, msg)
-	if type(msg.labels) ~= "table" then return "bad" end
+	local tree, at
+	if msg.tree ~= nil then
+		tree, at = rings.unpack(msg.tree)
+		if not tree then return "bad" end
+	elseif type(msg.labels) ~= "table" then
+		return "bad"
+	end
 	local labels = {}
-	for i = 1, math.min(#msg.labels, 64) do
+	for i = 1, tree and 0 or math.min(#msg.labels, 64) do
 		if type(msg.labels[i]) ~= "string" then return "bad" end
 		labels[i] = msg.labels[i]
 	end
@@ -325,8 +332,15 @@ function on.wheel(self, world, msg)
 	self.asked = nil
 	if not asked or self.env.now(world) - asked > WHEEL_WAIT_S then return end
 	if not emf.key_down("wheel_key") then return end
-	if #labels == 0 then return end
 	local seq = msg.seq
+	if tree then
+		emf.wheel("Beasts", tree, emf.setting("wheel_key"), function(w, choice, path)
+			local p = path and table.concat(path, ",") or choice and tostring(choice)
+			if p and at[p] then wire.send({ t = "pick", seq = seq, path = p, label = at[p] }) end
+		end)
+		return
+	end
+	if #labels == 0 then return end
 	emf.wheel("Beasts", labels, emf.setting("wheel_key"), function(w, choice)
 		if choice and labels[choice] then wire.send({ t = "pick", seq = seq, i = choice, label = labels[choice] }) end
 	end)

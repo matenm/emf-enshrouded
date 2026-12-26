@@ -59,7 +59,8 @@ and Kiln takes Beastmaster's settings from EMF's at its first start.
    - **One beast its own way** (1.34.0): the **Mode** button on its card in the Beasts window, or `/beastmaster mode Fang
      passive`, gives one beast a mode of its own, whatever the others do: a bear that goes at everything, a wolf that
      holds back. The line at the bottom left names it ("Wolf (out, passive)"); clicking on to "as the others", or
-     `/beastmaster mode Fang pack`, ends it. A beast you give away loses it.
+     `/beastmaster mode Fang pack`, ends it. A beast you give away loses it. On a wheel with rings, look at the beast:
+     the **Mode** ring is then that beast's own.
 7. **A beast that falls** rests for 60 seconds, then comes back beside you by itself, free (the line at the bottom left
    and `/beastmaster list` show "rests 0:40, then comes back"). It keeps its active slot meanwhile: **Dismiss** it (the
    wheel shows "Dismiss Wolf (rests 0:40)") to leave it at home and call another. With **A fallen beast comes back by
@@ -493,7 +494,7 @@ each beast does now.
 Beastmaster runs where the world runs (the host, or a dedicated server). A player who joins:
 
 - **with Kiln and Beastmaster switched on in their own game** gets everything the host gets, drawn on their own screen:
-  the Beasts window (E at a stable), the beast wheel (hold F3, their own key), the beast line at the bottom left, and
+  the Beasts window (E at a stable), the beast wheel (hold F3, their own key; with rings where the host has them, 1.34.0), the beast line at the bottom left, and
   the news as notes at the top of the screen. The beast's turning picture is drawn from their own game. The server
   decides everything: their game only shows what the server sends and passes clicks back, so nothing can happen that
   the server did not allow. It needs the same Beastmaster version on both sides (1.15 or newer). Their game shows a

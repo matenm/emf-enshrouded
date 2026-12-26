@@ -6,9 +6,10 @@
 -- nil before the first check), loaded() (the world's data is here), make_window(screen) (a beasts_window drawn on
 -- `screen`), stable_key(world, player) (a stable without the game's prompt is under that player's crosshair: their
 -- stable key opens the window there), report(world, player, list) (the stables their game shows), wheel_items(world,
--- player) -> labels, entries (that player's wheel), run(world, player, account, entry) -> text (a wheel pick done),
+-- player) -> labels, entries (that player's wheel), wheel_tree(world, player) -> entries, what each path does (the same with rings), run(world, player, account, entry) -> text (a wheel pick done),
 -- tell(world, player, text), line(world, account) -> head, parts (beast_line.lua).
 local wire = require("wire")
+local rings = require("rings")
 local beast_line = require("beast_line")
 
 local M = {}
@@ -189,23 +190,42 @@ end
 
 -- The wheel key on the player's game: their wheel's items (as the host's are made, for their account).
 function on.wheel(self, world, player, account, msg)
-	local labels, entries = self.env.wheel_items(world, player)
 	self.seq = self.seq + 1
+	if msg.rings == true then  -- their wheel has rings: the host's ring wheel, when it fits one message
+		local tree, does = self.env.wheel_tree(world, player)
+		local reply = { t = "wheel", seq = self.seq, tree = rings.pack(tree) }
+		if wire.fits(reply) then
+			self.wheels[account] = { seq = self.seq, does = does, player = player }
+			wire.send_to(world, player, reply)
+			return
+		end
+	end
+	local labels, entries = self.env.wheel_items(world, player)
 	self.wheels[account] = { seq = self.seq, labels = labels, entries = entries, player = player }
 	wire.send_to(world, player, { t = "wheel", seq = self.seq, labels = labels })
 end
 
--- A pick on that wheel: item i, as it was shown (the label must be the one sent there); done once.
+-- A pick on that wheel: item i (with rings: `path`, "3" or "3,2"), as it was shown (the label must be the one sent
+-- there); done once.
 function on.pick(self, world, player, account, msg)
 	local i = msg.i
-	if type(msg.seq) ~= "number" or type(i) ~= "number" or i ~= math.floor(i) or type(msg.label) ~= "string" then
+	local path = type(msg.path) == "string" and msg.path or nil
+	if type(msg.seq) ~= "number" or type(msg.label) ~= "string"
+		or not path and (type(i) ~= "number" or i ~= math.floor(i)) then
 		return "bad"
 	end
 	local s = self.wheels[account]
 	if not (s and s.player == player and msg.seq == s.seq) then return end
-	if s.labels[i] == nil or s.labels[i] ~= msg.label then return end
+	local entry
+	if s.does then
+		local d = path and s.does[path]
+		entry = d and d.label == msg.label and d.entry or nil
+	else
+		entry = not path and s.labels[i] == msg.label and s.entries[i] or nil
+	end
+	if not entry then return end
 	self.wheels[account] = nil
-	local text = self.env.run(world, player, account, s.entries[i])
+	local text = self.env.run(world, player, account, entry)
 	if text then self.env.tell(world, player, text) end
 end
 

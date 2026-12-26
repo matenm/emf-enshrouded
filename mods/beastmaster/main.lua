@@ -1309,6 +1309,13 @@ function actions.own_mode(world, account, b, mode)
 	return modes.text(b, beasts:mode(account))
 end
 
+-- The wheel's entry for the beast looked at: `key` = "<mode or pack> <its name>".
+function actions.beast_mode(world, player, account, key)
+	local word, name = key:match("^(%S+) (.+)$")
+	local b = account and beasts:find(account, name)
+	return b and actions.own_mode(world, account, b, modes.IS[word] and word or nil) or NO_BEAST
+end
+
 command("mode", "[name or number] [passive, assist, defending or aggressive]: how your beasts fight, or the one named "
 	.. "(pack: as the others again); no mode: the mode now", function(world, args)
 	local player, account = who(world)
@@ -1651,9 +1658,7 @@ local tree_does = {}    -- with rings: what each entry without sub-entries does,
 local own_does = {}     -- the own wheel's, as they were when it opened
 
 -- A wheel with rings (Lua 1.44 on Kiln 1.0): entries can have sub-entries, shown as a ring outside them.
-local function rings()
-	return emf.wheel_rings ~= nil and emf.wheel_rings() >= 3
-end
+local rings = require("rings").here
 
 -- A pick on the shared wheel: by the label that was shown (the list may have moved since the wheel opened). With
 -- rings `path` says where the pick was: it counts when the entry there still has that label.
@@ -1772,11 +1777,19 @@ local function wheel_tree(world, player)
 	end
 	leaf(tree, "", "Attack", { action = "attack" })
 	if account then
-		local mode = beasts:mode(account)
-		local g, at = group("Mode (" .. mode .. ")")
+		local mode, one = beasts:mode(account), own_beast_aimed(world, player, account)
+		if one and species.is_carrier(one.species) then one = nil end
+		-- looking at a beast of yours: its own mode; else the mode of all
+		local g, at = group(one and string.format("%s's mode (%s)", one.name, one.mode or "as the others") or "Mode (" .. mode .. ")")
+		local now_in = mode
+		if one then
+			now_in = one.mode
+			leaf(g, at, one.mode and "As the others" or "As the others (now)", { action = "beast_mode", key = "pack " .. one.name })
+		end
 		for _, m in ipairs(MODES) do
 			local name = m:gsub("^%l", string.upper)
-			leaf(g, at, m == mode and name .. " (now)" or name, { action = "mode", key = m })
+			leaf(g, at, m == now_in and name .. " (now)" or name,
+				one and { action = "beast_mode", key = m .. " " .. one.name } or { action = "mode", key = m })
 		end
 	end
 	if stables:count() == 0 then
@@ -1902,6 +1915,7 @@ remote = remote_mod.new({
 		return b ~= nil and not stables:prompted(world, b)
 	end,
 	wheel_items = wheel_items,
+	wheel_tree = wheel_tree,
 	line = function(world, account)
 		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:posted(b) end)
 	end,

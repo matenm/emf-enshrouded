@@ -11909,8 +11909,13 @@ namespace {
 void ring_wheel(BeastRig& b) {
     b.edit_main("local wild_mod = require(\"wild\")\n",
                 "emf.wheel_rings = function() return 3 end\n"
-                "emf.wheel_section = function(g, n, t) TREE = t end\n"
-                "emf.wheel = function() return true end\n"
+                "emf.wheel_section = function(g, n, t, fn) TREE = t PICK = function(w, l, p) fn(w, nil, l, p) end end\n"
+                "emf.wheel = function(n, t, k, fn) TREE = t PICK = function(w, l, p) fn(w, nil, p) end return true end\n"
+                "emf.command(\"tree_pick\", \"<label>\", function(w, a)\n"
+                "  local l = table.concat(a, ' ')\n"
+                "  for i, e in ipairs(TREE) do\n"
+                "    if e == l then PICK(w, l, { i }) end\n"
+                "    for j, x in ipairs(type(e) == 'table' and e or {}) do if x == l then PICK(w, l, { i, j }) end end end end)\n"
                 "emf.command(\"tree\", \"test\", function()\n"
                 "  local out = {}\n"
                 "  local function walk(t) for _, e in ipairs(t or {}) do out[#out + 1] = type(e) == 'table' and (e.label or e[1]) or tostring(e)\n"
@@ -11948,4 +11953,79 @@ TEST_CASE("call all: on the ring wheel All is in the Call ring while two or more
     t = b.reply("beastmaster.tree");
     CHECK(says(t, "Call (2 at home)|Boar|Hound"));
     CHECK_FALSE(says(t, "|All"));
+}
+
+TEST_CASE("own mode: looking at a beast of yours, the ring wheel's Mode ring is that beast's; else it is everybody's") {
+    BeastRig b;
+    ring_wheel(b);
+    wolf_out(b);
+    place(b.r.fake, 1234, 0, 10, 5);
+    b.look(1, 0, 10.5, 0, 180);
+    b.seconds(1);
+    press(b, VK_F3);
+    CHECK(says(b.reply("beastmaster.tree"), "|Mode (defending)|Passive|Assist|Defending (now)|Aggressive|"));
+    b.look(1, 0, 10.5, 0, 0);
+    press(b, VK_F3);
+    CHECK(says(b.reply("beastmaster.tree"), "|Wolf's mode (as the others)|As the others (now)|Passive|Assist|Defending|Aggressive|"));
+    b.reply("beastmaster.tree_pick Aggressive");
+    b.seconds(1);
+    CHECK(b.noted("Wolf is aggressive"));
+    press(b, VK_F3);
+    CHECK(says(b.reply("beastmaster.tree"), "|Wolf's mode (aggressive)|As the others|Passive|Assist|Defending|Aggressive (now)|"));
+    b.reply("beastmaster.tree_pick As the others");
+    b.seconds(1);
+    CHECK(b.noted("Wolf fights as the others (defending)."));
+}
+
+TEST_CASE("beastmaster net: a joined player whose wheel has rings gets the ring wheel; a pick in a ring runs on the server, once") {
+    BeastRig b({}, true);
+    ring_wheel(b);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    press_client(b, VK_F3, /*keep=*/true);
+    REQUIRE(sent_up(b).size() == 1u);
+    CHECK(says(sent_up(b)[0], "\"rings\":true"));
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    g_held[VK_F3] = false;
+    const std::string t = b.reply("beastmaster.tree");
+    CAPTURE(t);
+    CHECK(says(t, "Tame|Tame (weakened)|Feed (bait)|Inspect|Track|Attack|Mode (defending)|Passive|"));
+    CHECK(says(t, "Call Grey (wolf)"));
+    CHECK_FALSE(says(t, "Fang"));
+    // not from that wheel, not so labelled, not a path: nothing
+    from_player(b, 2, 0xBB, R"({"t":"pick","seq":1,"path":"3,1","label":"Assist"})");
+    from_player(b, 2, 0xBB, R"({"t":"pick","seq":1,"path":"9,9","label":"Passive"})");
+    from_player(b, 2, 0xBB, R"({"t":"pick","seq":9,"path":"3,1","label":"Passive"})");
+    from_player(b, 2, 0xBB, R"({"t":"pick","seq":1,"path":{"a":1},"label":"Passive"})");
+    from_player(b, 2, 0xBB, R"({"t":"pick","seq":1,"i":3,"label":"Passive"})");
+    CHECK(says(b.reply("beastmaster.mode", 2, 0xBB), "defending"));
+    b.reply("beastmaster.tree_pick Passive");
+    const auto up = sent_up(b);
+    REQUIRE(up.size() >= 1u);
+    CHECK(says(up.back(), "\"path\":\"3,1\""));
+    relay_up(b, 2, 0xBB);
+    CHECK(says(b.reply("beastmaster.mode", 2, 0xBB), "Your beasts are passive"));
+    CHECK(says(b.reply("beastmaster.mode"), "Your beasts are defending"));  // the host's own
+    from_player(b, 2, 0xBB, R"({"t":"pick","seq":1,"path":"3,2","label":"Assist"})");  // used up
+    CHECK(says(b.reply("beastmaster.mode", 2, 0xBB), "Your beasts are passive"));
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+}
+
+TEST_CASE("beastmaster net: a game with rings opens an older server's flat wheel; a ring message that is not one opens nothing") {
+    BeastRig b({}, true);
+    ring_wheel(b);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    press_client(b, VK_F3, /*keep=*/true);
+    for (const char* bad : {R"({"t":"wheel","seq":1,"tree":5})", R"({"t":"wheel","seq":1,"tree":[]})", R"({"t":"wheel","seq":1,"tree":[{"l":5,"r":["A"]}]})",
+                            R"({"t":"wheel","seq":1,"tree":[{"l":"A","r":[["B"]]}]})", R"({"t":"wheel","seq":1,"tree":[{"l":"A"}]})"}) {
+        CAPTURE(std::string(bad));
+        const std::string before = b.reply("beastmaster.tree");  // the host's, in this fake
+        from_server(b, bad);
+        CHECK(b.reply("beastmaster.tree") == before);
+    }
+    from_server(b, R"({"t":"wheel","seq":1,"labels":["Attack","Call Grey"]})");
+    CHECK(b.reply("beastmaster.tree") == "Attack|Call Grey");
+    g_held[VK_F3] = false;
 }
