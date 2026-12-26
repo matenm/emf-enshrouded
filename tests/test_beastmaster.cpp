@@ -10149,6 +10149,22 @@ TEST_CASE("census: in a big world taming finds a beast once a pass saw it, also 
     CHECK(tame.find("Taming") != std::string::npos);
 }
 
+TEST_CASE("census: a creature at a gallop is found near a player also when a pass over the world takes long") {
+    for (int phase = 0; phase < 7; ++phase) {  // a pass is 7 steps here, a second each
+        CAPTURE(phase);
+        BeastRig b;
+        b.look(1, 0, 10.5, 0, 0);
+        b.beast(50, kWolfGraph, 0, 133, kWildBeast, 20, 100);
+        crowd(b, 10000);
+        b.seconds(20 + phase);
+        for (double z = 117; z >= 5; z -= 16) {
+            place(b.r.fake, 50, 0, 10, z);
+            b.seconds(1);
+        }
+        CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    }
+}
+
 TEST_CASE("census: in a small world a creature counts at once, as before") {
     BeastRig b;
     b.look(1, 0, 10.5, 0, 0);
