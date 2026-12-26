@@ -7,7 +7,7 @@ local MAX_RAY = 1.5       -- m: this close to the ray is under the crosshair
 local BODY = 0.5          -- a creature's point: its position plus half a metre
 
 local held = nil  -- the look that counts now for its player (M.with): {player, ray, ids, off = {id -> metres from the ray},
-                  -- along = {id -> metres along it}}
+                  -- along = {id -> metres along it}, born = {id -> its creature's SpawnTime}}
 
 function M.ray(world, player)
 	if held and held.player == player then return held.ray end
@@ -32,20 +32,27 @@ local function from_ray(ray, x, y, z)
 	return math.sqrt(ex * ex + ey * ey + ez * ez), t
 end
 
+-- When the creature on entity `id` came into the world, or nil.
+local function born(world, id)
+	local s = world:get("SpawnTime", id)
+	local t = s and s.spawnTime or 0
+	return t > 0 and t or nil
+end
+
 -- What `player` looks at now, for M.with: their camera's ray and the creatures of `ids` under the crosshair, within
 -- `range` m. Nil when their camera is not known.
 function M.remember(world, player, range, ids)
 	local ray = M.ray(world, player)
 	local px, py, pz = world:position(player)
 	if not ray or not px then return nil end
-	local look = { player = player, ray = ray, ids = {}, off = {}, along = {} }
+	local look = { player = player, ray = ray, ids = {}, off = {}, along = {}, born = {} }
 	for _, id in ipairs(ids) do
 		local x, y, z = world:position(id)
 		if x and id ~= player and math.sqrt((x - px) ^ 2 + (y + BODY - py) ^ 2 + (z - pz) ^ 2) <= range then
 			local off, along = from_ray(ray, x, y + BODY, z)
 			if along > 0 and off <= MAX_RAY then
 				look.ids[#look.ids + 1] = id
-				look.off[id], look.along[id] = off, along
+				look.off[id], look.along[id], look.born[id] = off, along, born(world, id)
 			end
 		end
 	end
@@ -53,7 +60,8 @@ function M.remember(world, player, range, ids)
 end
 
 -- fn(), with `look` (M.remember) as what its player looks at: M.ray is the camera of then, and M.pick finds what was
--- under the crosshair then, wherever it went since (still within the range asked for). Nil: as they look now.
+-- under the crosshair then, wherever it went since (still within the range asked for; not a new creature on its
+-- id, which the game gives out again). Nil: as they look now.
 function M.with(look, fn)
 	local before = held
 	held = look
@@ -86,7 +94,8 @@ function M.pick(world, player, range, filter, max_ray, ids)
 	local look = held and held.player == player and held or nil
 	local best, best_perp, best_t
 	for _, id in ipairs(look and look.ids or ids or world:entities()) do
-		if id ~= player then
+		local other = look and look.born[id] and born(world, id) ~= look.born[id]
+		if id ~= player and not other then
 			local x, y, z = world:position(id)
 			if x then
 				y = y + BODY

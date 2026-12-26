@@ -14758,3 +14758,24 @@ TEST_CASE("orders page: the host's chat word opens it on their own game") {
     REQUIRE(b.r.fake.windows.size() == 1u);
     CHECK(b.r.fake.windows.back().id == "beastmaster.orders");
 }
+
+TEST_CASE("orders page: a new creature on the id of the one looked at is not what a choice is for") {
+    BeastRig b;
+    wolf_out(b);
+    place(b.r.fake, 1234, -2, 10, 0);
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 90, 100);
+    component<ecs::SpawnTime>(b.r.fake, 50).spawnTime.value = kSpawnNs;
+    b.seconds(1);
+    open_page(b);
+    choose(b, "Inspect");
+    CHECK(shows(shown(b), "Wolf: can be tamed."));
+    component<ecs::SpawnTime>(b.r.fake, 50).spawnTime.value = kSpawnNs + 5000000000LL;  // another creature now, behind them
+    place(b.r.fake, 50, 0, 10, -9);
+    choose(b, "Inspect");
+    CHECK(shows(shown(b), "Look at a creature (within 40 m) to inspect it."));
+    choose(b, "Attack");
+    b.seconds(1);
+    CHECK(b.noted("No monster where you look"));
+}
+
