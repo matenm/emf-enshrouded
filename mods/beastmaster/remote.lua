@@ -55,8 +55,8 @@ end
 
 -- Leaves the forecasts (forecast.lua) out of the partners' tooltips in window message `msg`, one after another until it
 -- fits: the rows' first (with a model they are only for a game whose drawing is off), then the card's, each from the
--- last partner on. The partners' own line stays. With a model still too long, the rows' other tooltips go: only a game
--- whose drawing is off would show them.
+-- last partner on. The partners' own line stays. With a model still too long, the rows' other tooltips go, and at last
+-- their partners: only a game whose drawing is off would show them.
 local function shorten(msg)
 	local card = msg.model and msg.model.card
 	for _, l in ipairs({ { msg.rows, "button", "tooltip" }, { card and card.care or {}, "key", "tip" } }) do
@@ -74,6 +74,12 @@ local function shorten(msg)
 					if wire.fits(msg) then return end
 				end
 			end
+		end
+	end
+	for i = card and #msg.rows or 0, 1, -1 do
+		if tostring(msg.rows[i].button):find("^pair%.with%.") then
+			table.remove(msg.rows, i)
+			if wire.fits(msg) then return end
 		end
 	end
 end

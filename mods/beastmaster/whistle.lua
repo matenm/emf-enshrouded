@@ -51,7 +51,8 @@ function M.blow(pack, calm, world, owner, account)
 	local kept = #keep > 0 and names(keep) .. (#keep == 1 and " keeps its spot" or " keep their spots") .. " (Stay or Guard)"
 	if #come == 0 then
 		if kept then return kept .. ": tell " .. (#keep == 1 and "it" or "them") .. " to Follow first." end
-		return ridden and "You are riding " .. ridden .. "." or "Your beasts out cannot come now: they rest."
+		if not ridden then return "Your beasts out cannot come now: they rest." end
+		return env.riding and env.riding(owner) and "You are riding " .. ridden .. "." or "Somebody rides " .. ridden .. " now."
 	end
 	return "You whistle: " .. names(come) .. (#come == 1 and " comes" or " come") .. " to you." .. (kept and " " .. kept .. "." or "")
 end

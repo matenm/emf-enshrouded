@@ -33,7 +33,7 @@ end
 
 -- A new world (or a reload): entity ids from before mean nothing now.
 function F:reset()
-	self.held = {}   -- beast entity -> {floor, old (the game's minimum), sp, near = {account = true}, by, since}
+	self.held = {}   -- beast entity -> {floor, old (the game's minimum), sp, near = {account = true}, by, since, told}
 	self.done = {}   -- beast entity -> true: it had its time, or someone else fights it
 	self.wait = {}   -- account -> no other beast is held for them until then
 	self.next_t = 0
@@ -129,10 +129,11 @@ function F:step(world)
 			if not h.since and cur <= h.floor then
 				h.since = now
 				for account in pairs(h.near) do self.wait[account] = now + M.HOLD_S + M.GAP_S end
-				if h.by and world:position(h.by) then
-					self.env.tell(world, h.by, string.format("The %s is beaten: stop hitting it, %s and choose Tame. For %d s it cannot fall.",
-						species.word(h.sp), self.env.host(h.by) and "hold " .. self.env.setting("wheel_key") or "open the beast wheel", M.HOLD_S))
-				end
+			end
+			if h.since and h.by and not h.told and world:position(h.by) then  -- (the hit can be told of after the health is down)
+				h.told = true
+				self.env.tell(world, h.by, string.format("The %s is beaten: stop hitting it, %s and choose Tame. For %d s it cannot fall.",
+					species.word(h.sp), self.env.host(h.by) and "hold " .. self.env.setting("wheel_key") or "open the beast wheel", M.HOLD_S))
 			end
 			if h.since and now - h.since >= M.HOLD_S and not self.env.taming(id) then
 				self.done[id] = true

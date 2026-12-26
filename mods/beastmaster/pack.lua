@@ -1140,7 +1140,7 @@ function P:lent(beast)
 end
 
 -- Whether a beast on `post` stays there while its owner's others step aside for `why`.
-local function holds_post(post, why) return post ~= nil and (why == "air" or post.lent ~= nil and why == "build") end
+local function holds_post(post, why) return post ~= nil and (why == "air" or post.lent ~= nil) end
 
 -- How far (m) a beast on a post is from its spot now, or nil (on none, or it has no creature now).
 function P:off_post(world, beast)

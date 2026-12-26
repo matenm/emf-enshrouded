@@ -691,7 +691,8 @@ at the start, for each beast by itself.
 - **Riding:** your friend stands beside it and rides as you do, by the same rules. A beast of their own comes first, unless
   they look at yours. You get a note who rides it.
 - **When they get off** within 60 m of you it goes to you. Farther off it waits where it stands. It comes back to you once
-  they are more than 100 m from it, or leave the world.
+  they are more than 100 m from it, or leave the world. Until then it waits, also when your other beasts step aside.
+  A ride ends its Stay or Guard: when they get off beside you it follows you.
 - **Orders:** Stay and Follow for the shared beast they look at, or for the one beside them (within 8 m) when none of their own
   is out, or by name within 40 m. Follow sends it back to you.
 - **It stays yours:** only you call it, send it home, send it at a monster, give it away or change anything about it. Its

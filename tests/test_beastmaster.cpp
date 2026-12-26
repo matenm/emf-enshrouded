@@ -14111,3 +14111,108 @@ TEST_CASE("saving: a step whose later part fails (the host pauses the mod) still
     CHECK(says(b.saved(), "mp 1"));
     CHECK(says(b.saved(), "b 0x00000000000000aa wolf 0 0 Fang"));
 }
+
+// ---- where the features of 1.34 touch each other ----
+namespace {
+void add_third(BeastRig& b, double x) {
+    add_player(b.r.fake, 3, 0xCC, x, 10, 0);
+    add_entity(b.r.fake, 3);
+    building(b.r.fake, 3, true);
+}
+}  // namespace
+
+TEST_CASE("sharing: a beast told to wait for a friend stays when a third player builds near its owner") {
+    ShareRig b;
+    b.left_far();
+    REQUIRE(told(b, 2, "Fang waits here for you"));
+    b.seconds(1);
+    REQUIRE_FALSE(contains(b.r.fake.destroyed, 1234));
+    add_third(b, 5);
+    b.seconds(4);
+    CHECK_FALSE(contains(b.r.fake.destroyed, 1234));
+}
+
+TEST_CASE("sharing: a beast waiting for a friend stays with the owner's beasts sent aside by command") {
+    ShareRig b;
+    b.left_far();
+    b.seconds(1);
+    b.reply("beastmaster.aside");
+    b.seconds(3);
+    CHECK_FALSE(contains(b.r.fake.destroyed, 1234));
+}
+
+TEST_CASE("sharing: a friend gets off far away while a player builds near the owner: told that it waits, it does") {
+    ShareRig b;
+    b.friend_rides();
+    b.put(1234, 300);
+    b.put(2, 301);
+    add_third(b, 5);
+    b.seconds(4);
+    REQUIRE_FALSE(contains(b.r.fake.destroyed, 1234));
+    b.tell("ended");
+    REQUIRE(told(b, 2, "Fang waits here for you"));
+    b.seconds(2);
+    CHECK_FALSE(contains(b.r.fake.destroyed, 1234));
+}
+
+TEST_CASE("sharing: the owner whistles while a friend rides their beast: not told that they ride it") {
+    ShareRig b;
+    b.friend_rides();
+    const std::string said = b.reply("beastmaster.whistle");
+    CHECK_FALSE(says(said, "You are riding"));
+}
+
+TEST_CASE("remote: a joined player's window with the biggest stable the settings allow") {
+    int stored = 0;
+    SUBCASE("12 (the defaults with 4 milestones)") { stored = 12; }
+    SUBCASE("16 (collection_max alone)") { stored = 16; }
+    SUBCASE("24 (16 and 2 places from each of 4 milestones)") { stored = 24; }
+    LookRig b(true, {{"breeding", "1"}, {"natures", "1"}, {"happiness", "1"}, {"armour", "1"}, {"collection_max", "16"},
+                     {"milestone_places", "2"}});
+    b.r.fake.net_peer_version = 1;
+    with_offers(b.r.api);
+    std::string data = "b 0x00000000000000aa wolf 0 0 Fang\na 0x00000000000000aa Fang\n";
+    const std::string bb = " 0x00000000000000bb ";
+    for (int i = 0; i < stored + 4; ++i) {
+        const std::string name = "Bartholomew-the-" + std::to_string(1000 + i);
+        data += "b" + bb + (i % 2 ? "white_wolf" : "stormcrest") + " 0 0 " + name + "\ny" + bb + "100 " + name + "\nn" + bb +
+                (i % 2 ? "stubborn quick_learner,timid 0 " : "skittish night_eyed,glutton 0 ") + name + "\n";
+        if (i < 4) data += "a" + bb + name + "\n";
+    }
+    write(b.data, data + "s 1\n");
+    set_level(b, 2, 30);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    at_stable(b);
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    Fake::Off o = *last_offer(b, 960);
+    take_sent(b, 2);
+    o.cb(kServer, 2, 960, o.user);
+    auto check = [&](const std::string& what) {
+        const auto sent = wins(sent_to(b, 2));
+        CHECK_MESSAGE(sent.size() == 1u, what);
+        if (!sent.empty()) CHECK_MESSAGE(kiln_has(sent.back(), "\"model\":"), what);
+        relay_down(b, 2);
+    };
+    check("list");
+    for (const char* key : {"tab.journal", "tab.guide", "beast.Bartholomew-the-1005", "pair"}) {
+        b.look(std::string("ev click ") + key);
+        relay_up(b, 2, 0xBB);
+        check(key);
+    }
+}
+
+TEST_CASE("first beast: one blow from full health to the minimum, seen before its HitEvent arrives: the player is still told") {
+    BeastRig b(kFirst);
+    first_wolf(b);
+    b.seconds(2);
+    b.r.fake.attrs[{50, EMF_ATTR_HEALTH}] = 5;  // the health is down; the event comes with the next step
+    b.r.fake.tick += 1;
+    b.host->tick(kServer);
+    deliver(b.r.fake, "HitEvent", hit_event(1, 50));
+    b.seconds(5);
+    CHECK(noted(b, "The wolf is beaten"));
+}
