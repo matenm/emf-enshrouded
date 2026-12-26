@@ -9186,6 +9186,26 @@ TEST_CASE("training: a Training Grounds a player near it no longer sees for 30 s
     CHECK(heard);
 }
 
+TEST_CASE("training: a friend who fast travels to a Training Grounds does not end it before their game has told of it") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\ng 0x00000000000000aa 0.5000 300.0,10.0,0.0 Fang\n"
+                  "q 300.0 10.0 0.0 -\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    flame_altar(b, 900, 290, 0);
+    b.seconds(60);
+    place(b.r.fake, 2, 305, 10, 0);
+    b.seconds(38);  // their game tells what it shows 30 s after a fast travel, at its next search (every 5 s)
+    CHECK(says(b.reply("beastmaster.train"), "Fang trains at the Training Grounds at 300, 10, 0"));
+    from_player(b, 2, 0xBB, report_of(kTrainingModel, 300, 10, 0));
+    b.seconds(120);
+    CHECK(says(b.reply("beastmaster.train"), "Fang trains at the Training Grounds at 300, 10, 0"));
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[]})");  // taken down: it ends still
+    b.seconds(65);
+    CHECK(says(b.reply("beastmaster.train"), "None of your beasts is training"));
+}
+
 TEST_CASE("home: a beast in training does not show up in the Large Stable; it shows up at its Training Grounds") {
     BeastRig b;
     three_beasts(b);
@@ -10127,6 +10147,34 @@ TEST_CASE("census: in a big world taming finds a beast once a pass saw it, also 
     const std::string tame = b.reply("beastmaster.tame");
     INFO(tame);
     CHECK(tame.find("Taming") != std::string::npos);
+}
+
+TEST_CASE("census: a creature at a gallop is found near a player also when a pass over the world takes long") {
+    for (int phase = 0; phase < 7; ++phase) {  // a pass is 7 steps here, a second each
+        CAPTURE(phase);
+        BeastRig b;
+        b.look(1, 0, 10.5, 0, 0);
+        b.beast(50, kWolfGraph, 0, 133, kWildBeast, 20, 100);
+        crowd(b, 10000);
+        b.seconds(20 + phase);
+        for (double z = 117; z >= 5; z -= 16) {
+            place(b.r.fake, 50, 0, 10, z);
+            b.seconds(1);
+        }
+        CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    }
+}
+
+TEST_CASE("census: a clock that jumps far ahead does not make a search near a player go over the whole map") {
+    BeastRig b;
+    crowd(b, 10000);
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+    b.seconds(20);
+    b.r.fake.tick += 60u * 60000000u;  // nearly two years
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(250));  // longer: the Lua host pauses the mod
 }
 
 TEST_CASE("census: in a small world a creature counts at once, as before") {

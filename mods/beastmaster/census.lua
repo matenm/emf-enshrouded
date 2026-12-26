@@ -15,8 +15,8 @@
 -- after the next pass at the latest. creatures(world) is the last pass's list: an id in it may name nothing any more,
 -- or another entity (the game gives ids out again), so the caller checks what it reads; a creature that came since
 -- the pass began counts after the next one. creatures(world, x, z, range): only those that can be within `range` metres
--- of (x, z) now (SLACK_M more than that of where the pass saw them; the caller measures); creatures_by(world, points,
--- range): near any of `points` ({x, z} each), each creature once.
+-- of (x, z) now (SLACK_M more than that of where the pass saw them, or FAST_M for each second since; the caller
+-- measures); creatures_by(world, points, range): near any of `points` ({x, z} each), each creature once.
 --   ids(world, since) is a list of every entity copied at time `since` or later (a search of its own, a slice a step:
 -- stable.lua, idle.lua), creatures_since(world, since) the creatures of a pass whose copy is that new; nil while there is
 -- none yet (a second or two in a big world).
@@ -31,6 +31,8 @@ M.EVERY_S = 1   -- seconds: a new pass begins at most this often
 M.PLAYER_MAX = 1023  -- players have the lowest entity ids (world:account knows no higher one)
 M.CELL_M = 64   -- metres: the side of a square of the map
 M.SLACK_M = 40  -- metres a creature may have gone since a pass saw it (two seconds and a half at a gallop)
+M.FAST_M = 16   -- metres a second at a gallop: past SLACK_M when the list is older (a very big world, slow steps)
+M.OLD_S = 30    -- seconds: no list counts as older (a clock that jumps would have every square of the map looked up)
 local FAR = 1e7 -- metres: a position past this is none
 
 function M.new(env)
@@ -164,9 +166,10 @@ function C:player(world, account)
 end
 
 -- The creatures of the squares within range + SLACK_M of (x, z), after those in `out`; `had`: squares not taken again.
-local function around(self, x, z, range, out, had)
+local function around(self, world, x, z, range, out, had)
 	if not (x and z and math.abs(x) < FAR and math.abs(z) < FAR) then return end
-	local r = range + M.SLACK_M
+	local age = self.list_at and math.min(self.env.now(world) - self.list_at, M.OLD_S) or 0
+	local r = range + math.max(M.SLACK_M, age * M.FAST_M)
 	for cx = square(x - r), square(x + r) do
 		local column = self.cells[cx]
 		if column then
@@ -187,7 +190,7 @@ function C:creatures(world, x, z, range)
 	self:fresh(world)
 	if not range then return self.list end
 	local out = table.move(self.nowhere, 1, #self.nowhere, 1, {})
-	around(self, x, z, range, out)
+	around(self, world, x, z, range, out)
 	return out
 end
 
@@ -195,7 +198,7 @@ end
 function C:creatures_by(world, points, range)
 	self:fresh(world)
 	local out, had = table.move(self.nowhere, 1, #self.nowhere, 1, {}), {}
-	for _, p in ipairs(points) do around(self, p[1], p[2], range, out, had) end
+	for _, p in ipairs(points) do around(self, world, p[1], p[2], range, out, had) end
 	return out
 end
 
