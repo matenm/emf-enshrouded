@@ -1,0 +1,77 @@
+"""Beastmaster's texts in other languages: words.lua against words_spec.lua, and tools/beastmaster_texts.py."""
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tools"))
+import beastmaster_texts as bt  # noqa: E402
+
+WORDS = REPO / "mods" / "beastmaster" / "words.lua"
+
+LUA = '''
+-- say("in a comment")
+local function go(say, n)
+	say("Hello.")
+	say("Two " .. "pieces, {a}", { a = f(1, "x") })
+	other.say("not ours") x:say("nor this")
+	if n then return say(name) end
+	return say.n(count(a, b), "{n} beast", "{n} beasts\\nhere", { n = 1 })
+end
+'''
+
+
+@pytest.mark.skipif(not shutil.which("lua"), reason="needs lua 5.4 on PATH")
+def test_words(tmp_path):
+    (tmp_path / "languages").mkdir()
+    out = subprocess.run(["lua", str(REPO / "tests" / "tools" / "words_spec.lua"), str(WORDS), tmp_path.as_posix()],
+                         capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_the_texts_in_a_source():
+    found, unclear = bt.texts_in(LUA)
+    assert [(one, text) for one, text, _ in found] == [
+        (None, "Hello."), (None, "Two pieces, {a}"), ("{n} beast", "{n} beasts\nhere")]
+    assert unclear == [7]
+
+
+def test_add_fills_a_file_and_keeps_what_is_there(tmp_path, capsys):
+    (tmp_path / "a.lua").write_text(LUA, encoding="utf-8")
+    assert bt.main(["pl", "--add"], tmp_path) == 0
+    path = tmp_path / "languages" / "pl.txt"
+    text = path.read_text(encoding="utf-8")
+    assert "# a.lua:8\nen: {n} beast\nen: {n} beasts\\nhere\none:\nfew:\nmany:\n" in text
+    path.write_text(text.replace("en: Hello.\nto:", "en: Hello.\nto: Cześć.") + "\nen: Gone\nto: Nie ma\n", encoding="utf-8")
+    capsys.readouterr()
+    assert bt.main(["pl"], tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "2 missing, 1 no longer in the mod, 0 mistakes" in out and "Hello." not in out
+    assert bt.main(["pl", "--add"], tmp_path) == 0
+    assert "to: Cześć." in path.read_text(encoding="utf-8")
+
+
+def test_mistakes_are_told(tmp_path, capsys):
+    (tmp_path / "languages").mkdir()
+    (tmp_path / "languages" / "de.txt").write_bytes(b"to: x\nen: {a}\nto: {b}\nhm\nen: c\nto: \xff\n")
+    assert bt.main([], tmp_path) == 1
+    out = capsys.readouterr().out
+    for line in ("line 1: no English", "line 3: {b} is not", "line 4: starts with none", "line 6: not UTF-8"):
+        assert line in out
+
+
+def test_the_mod():
+    texts, unclear = bt.mod_texts()
+    assert "Your place is not known yet." in texts and not unclear
+    for path in (bt.MOD / "languages").glob("*.txt"):
+        assert not bt.read_language(path)[1], path.name
+
+
+def test_the_forms_are_those_of_words_lua():
+    form = re.search(r"local FORM = \{(.*?)\n\}", WORDS.read_text(encoding="utf-8"), re.S).group(1)
+    assert set(re.findall(r"\b([a-z]{2}) = always", form)) == bt.NO_ONE
+    assert set(re.findall(r"\b([a-z]{2}) = (?!always)", form)) - {"fr"} == bt.FEW

@@ -1,0 +1,47 @@
+-- How a beast looks in its armour: a kind may have a body of its own for a tier of armour (`armoured` of its entry in
+-- species.lua's lists: { [care.lua's tier] = template GUID }), the same creature on the same animation graph and at the
+-- same size, with the armour on it. A beast that wears that tier is put into the world as that body, a bare one, one
+-- whose armour is broken and one of a kind (or a game) without it as its plain one. The body is chosen at the spawn, so
+-- a beast whose armour changed while it is in the world is spawned anew (pack.lua's P:dress, home.lua's check).
+-- The setting armour_shows turns it off. A body the game does not have (its pack is not installed) is not asked for again
+-- until the next world load.
+local care = require("care")
+
+local M = {}
+
+local absent = {}  -- template GUID -> true: the game has no such body
+
+-- A new world.
+function M.reset() absent = {} end
+
+-- The template beast `b` of species `sp` is spawned from now.
+function M.template(b, sp, setting)
+	local t = sp.armoured and setting("armour_shows") ~= false and not b.young and care.tier(b) and (b.plate or 0) > 0
+		and sp.armoured[b.armour]
+	return t and not absent[t] and t or sp.template
+end
+
+-- Notes that the game has no body `template` of `sp`.
+local function gone(template, sp)
+	absent[template] = true
+	emf.log(string.format("the game has no %s in armour (its pack is not installed): it stays plain until the next world load",
+		sp.name:lower()))
+end
+
+-- Spawns `b` as it looks now, `...` as emf.spawn's after the template; its plain body when the game does not have the
+-- other. `again`: it is in the world already, plain, so nothing is spawned then. Returns the entity id (nil or 0: none)
+-- and the template it was made from.
+function M.spawn(world, b, sp, setting, again, ...)
+	local t = M.template(b, sp, setting)
+	local id = emf.spawn(world, t, ...)
+	if t == sp.template or id and id ~= 0 then return id, t end
+	if again then
+		gone(t, sp)
+		return nil
+	end
+	id = emf.spawn(world, sp.template, ...)
+	if id and id ~= 0 then gone(t, sp) end  -- the place is fine: it is the body that is missing
+	return id, sp.template
+end
+
+return M

@@ -4096,7 +4096,7 @@ TEST_CASE("species_extra: an entry with a field Beastmaster cannot use is skippe
                          bad("t8", ", rare_of = \"wolf\"") + bad("t9", ", ability = \"laser\"") +
                          bad("t10", ", breath = { \"fire\", 1 }") + bad("t11", ", bonus = { runes = 3 }") +
                          bad("t12", ", bait = 5") + entry("t13", "Troll", "troll", kTrollGraph) +
-                         bad("t14", ", helth_mul = 3") + "}\n");
+                         bad("t14", ", helth_mul = 3") + bad("t15", ", armoured = { [4] = \"x\" }") + "}\n");
     auto skipped = [&](int i, const char* id, const std::string& why) {
         const std::string line = "species_extra.lua: entry " + std::to_string(i) + " (" + id + ") skipped: " + why;
         CHECK_MESSAGE(logged(b.r.fake, line) == 1, line);
@@ -4115,6 +4115,7 @@ TEST_CASE("species_extra: an entry with a field Beastmaster cannot use is skippe
     skipped(12, "t11", "bonus must look like { runes = { 3, 5 }, rune2 = 0.1, gear = 0.05, gear_rarity = \"epic\" }");
     skipped(13, "t12", "bait must be text");
     skipped(14, "t13", "template must be a GUID");
+    skipped(16, "t15", "armoured must look like { [1] = \"<GUID>\" } (1 hide, 2 bone, 3 metal)");
     // an unknown field is a typo more often than not: said, but the beast is there
     CHECK(logged(b.r.fake, "species_extra.lua: entry 15 (t14) has a field Beastmaster does not know: helth_mul") == 1);
     CHECK(logged(b.r.fake, "species_extra.lua: 1 beast added (t14)") == 1);
@@ -11753,6 +11754,215 @@ TEST_CASE("care: the card has the mood, the armour and their buttons; Treat pays
     CHECK(kiln_has(b.look("end"), ",release=Release"));
 }
 
+// ---- a beast's armour can be seen (look.lua) ----
+namespace {
+constexpr const char* kWhiteWolf = "856d751b-f604-4237-b14d-06833ad90ea2";
+constexpr const char* kWhiteWolfHide = "3a9be7c7-409e-47db-82d4-f46b337bebd4";
+struct ArmourLook : CareRig {
+    explicit ArmourLook(const std::map<std::string, std::string>& settings = kCare) : CareRig(settings) {}
+    // White Fang, a white wolf in armour `h` ("0 1 1.0000": hide, whole; "" none), is out as 1234, well; a second creature waits.
+    void out(const std::string& h, const std::string& kind = "white_wolf") {
+        write(data, "b 0x00000000000000aa " + kind + " 0 0 Fang\n" + (h.empty() ? "" : "h 0x00000000000000aa " + h + " Fang\n"));
+        r.fake.session = 2;
+        fire_load(1);
+        seconds(1);
+        next_beast(*this, 1234);
+        REQUIRE(reply("beastmaster.call Fang").find("comes") != std::string::npos);
+        well(1234);
+        seconds(1);
+        for (uint32_t id : {1235u, 1236u}) {
+            const uint32_t next = r.fake.next_spawn_id;
+            r.fake.next_spawn_id = id;
+            next_beast(*this, id);
+            r.fake.next_spawn_id = next;
+        }
+    }
+    void well(uint32_t id) {
+        r.fake.attrs[{id, EMF_ATTR_HEALTH}] = 100;
+        r.fake.attrs[{id, EMF_ATTR_MAX_HEALTH}] = 100;
+    }
+    void set(const char* key, const char* value) {
+        r.fake.settings[std::string("beastmaster.") + key] = value;
+        for (auto& [mod, cb] : r.fake.setting_watchers)
+            if (mod == "beastmaster") cb.first(kServer, "beastmaster", key, cb.second);
+    }
+    size_t spawns() { return r.fake.spawns.size(); }
+    bool last(const char* guid) { return spawned_as(r.fake.spawns.back(), guid); }
+};
+}  // namespace
+
+TEST_CASE("armour look: a beast in hide armour comes in its armoured body; bare, broken, another tier or the setting off: plain") {
+    const auto comes_as = [](const std::string& h, const char* guid, std::map<std::string, std::string> settings = kCare) {
+        CAPTURE(h);
+        ArmourLook b(settings);
+        b.out(h);
+        CHECK(b.spawns() == 1u);
+        CHECK(b.last(guid));
+        b.seconds(12);
+        CHECK(b.spawns() == 1u);  // and stays as it is
+        CHECK(b.host->status(b.id) == "running");
+    };
+    comes_as("0 1 1.0000", kWhiteWolfHide);
+    comes_as("0 1 0.0100", kWhiteWolfHide);
+    comes_as("", kWhiteWolf);
+    comes_as("0 1 0.0000", kWhiteWolf);
+    comes_as("0 2 1.0000", kWhiteWolf);
+    auto off = kCare;
+    off["armour_shows"] = "0";
+    comes_as("0 1 1.0000", kWhiteWolf, off);
+    off = kCare;
+    off["armour"] = "0";
+    comes_as("0 1 1.0000", kWhiteWolf, off);
+}
+
+TEST_CASE("armour look: every coloured wolf and every bear has a body in hide in its own coat, and is plain without that pack") {
+    struct Kind {
+        const char *id, *plain, *hide;
+    };
+    for (const Kind& k : std::initializer_list<Kind>{
+             {"black_wolf", "53ae5a6f-8cbc-4294-813c-155894104aec",
+              "83a28572-6c57-5f40-a4fd-c5fb54cbe379"},
+             {"red_wolf", "54f4bc35-24fe-4a9f-8456-98e5d1f60587",
+              "29a98d25-5d07-588b-be45-c971789501bd"},
+             {"frost_wolf", "35abf1cd-df97-4df5-a502-530a81d107dc",
+              "9b30a068-2b2c-5cab-8ec0-60f48b6ebf60"},
+             {"brown_bear", "ebb758bf-64b9-4b77-ad45-931e2dcfa78c",
+              "c041d7b9-8149-53b5-9c9d-70fd21b9e2da"},
+             {"black_bear", "797eac81-cf61-413b-8ae4-81297aac0ae6",
+              "8e6492fd-74f5-5f9e-af20-d6153df6139c"},
+             {"snow_bear", "8027e2cc-db55-4242-9977-a0dcf5fabbb6",
+              "77de76fc-8ddc-5db8-873b-b014efc93e50"},
+             {"cinnamon_bear", "ffa09987-f202-43c0-915c-cbcee5fe02c8",
+              "80d3caad-6cc0-556d-b6d6-bf03c69f85ef"},
+             {"honey_bear", "7773ad89-5e94-4f3e-ad0e-5aa124c91a1a",
+              "addea06b-6401-57b6-ae04-edeb336cce8b"},
+             {"bear", "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02",
+              "8c0222f7-9327-516d-a433-f575ae42164d"}}) {
+        CAPTURE(k.id);
+        for (const bool pack : {true, false}) {
+            ArmourLook b;
+            if (!pack) b.r.fake.missing_templates.insert(guid_bytes(k.hide));
+            b.out("0 1 1.0000", k.id);
+            CHECK(b.last(pack ? k.hide : k.plain));
+            CHECK(b.host->status(b.id) == "running");
+        }
+    }
+}
+
+TEST_CASE("armour look: without the body in the game the beast is plain, asked for once, and never spawned anew") {
+    ArmourLook b;
+    b.r.fake.missing_templates.insert(guid_bytes(kWhiteWolfHide));
+    b.out("0 1 1.0000");
+    CHECK(b.last(kWhiteWolf));
+    b.seconds(20);
+    CHECK(b.spawns() == 1u);
+    ArmourLook c;  // put on while it is out
+    c.r.fake.missing_templates.insert(guid_bytes(kWhiteWolfHide));
+    c.out("");
+    c.seconds(6);
+    c.reply("beastmaster.armour hide Fang");
+    c.paid(kFur, 10);
+    c.seconds(20);
+    CHECK(c.spawns() == 1u);
+    CHECK_FALSE(destroyed(c, 1234));
+}
+
+TEST_CASE("armour look: put on, broken and repaired while the beast is out: it changes on its spot, once, after the fight and healed") {
+    ArmourLook b;
+    b.out("");
+    b.seconds(6);
+    place(b.r.fake, 1234, 2, 10, 3);
+    b.reply("beastmaster.armour hide Fang");
+    b.paid(kFur, 10);
+    b.seconds(1);
+    REQUIRE(b.spawns() == 2u);
+    CHECK(b.last(kWhiteWolfHide));
+    CHECK(b.r.fake.spawns.back().x == doctest::Approx(2));
+    CHECK(b.r.fake.spawns.back().z == doctest::Approx(3));
+    CHECK(std::count(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), 1234u) == 1);
+    CHECK(b.faction(1235) == kPlayerAlly);
+    CHECK(b.reply("beastmaster.list").find("loyalty 1, out") != std::string::npos);
+    b.well(1235);
+    b.seconds(10);
+    CHECK(b.spawns() == 2u);
+    // worn through in a fight: plain, but not in the fight and not while hurt
+    creature(b, 900, 0, 8, kSkeletonFoe);
+    b.r.fake.attrs[{1235, EMF_ATTR_HEALTH}] = 60;
+    auto e = hit_event(900, 1235);
+    const int32_t change = -40;
+    std::memcpy(&e[offsetof(ecs::HitEvent, healthChange)], &change, 4);
+    deliver(b.r.fake, "HitEvent", e);
+    CHECK(b.noted("Fang's armour is broken"));
+    b.seconds(3);
+    CHECK(b.spawns() == 2u);
+    b.r.fake.attrs[{1235, EMF_ATTR_HEALTH}] = 10;
+    b.seconds(4);
+    CHECK(b.spawns() == 2u);  // still healing
+    b.well(1235);
+    b.seconds(2);
+    REQUIRE(b.spawns() == 3u);
+    CHECK(b.last(kWhiteWolf));
+    CHECK(destroyed(b, 1235));
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+}
+
+TEST_CASE("armour look: the setting Show beast armour changes a beast that is out; a refused spawn keeps the one there is") {
+    ArmourLook b;
+    b.out("0 1 1.0000");
+    b.seconds(6);
+    b.r.fake.spawn_fails = true;
+    b.set("armour_shows", "0");
+    b.seconds(2);
+    CHECK_FALSE(destroyed(b, 1234));
+    b.r.fake.spawn_fails = false;
+    b.seconds(1);
+    REQUIRE(b.spawns() == 2u);
+    CHECK(b.last(kWhiteWolf));
+    CHECK(destroyed(b, 1234));
+}
+
+TEST_CASE("armour look: one told to Stay changes on its spot and stays there") {
+    ArmourLook b;
+    b.out("");
+    b.seconds(6);
+    REQUIRE(b.reply("beastmaster.stay").find("stays here") != std::string::npos);
+    b.seconds(1);
+    const size_t before = b.spawns();  // the spot has a mark, a spawn of its own
+    b.reply("beastmaster.armour hide Fang");
+    b.paid(kFur, 10);
+    b.seconds(2);
+    REQUIRE(b.spawns() == before + 1);
+    CHECK(b.last(kWhiteWolfHide));
+    CHECK(destroyed(b, 1234));
+    CHECK(b.reply("beastmaster.list").find("out, stays") != std::string::npos);
+    CHECK(b.guards().back() == std::make_pair(1236u, 1235u));  // the new one guards the same mark
+    b.seconds(8);
+    CHECK(b.spawns() == before + 1);
+}
+
+TEST_CASE("armour look: a beast at home wears it too, and changes there when it is put on") {
+    for (const bool pack : {true, false}) {
+        CAPTURE(pack);
+        ArmourLook b;
+        if (!pack) b.r.fake.missing_templates.insert(guid_bytes(kWhiteWolfHide));
+        home_save(b, "b 0x00000000000000aa white_wolf 0 0 Fang\n");
+        large_stable(b, 950, 10, 0);
+        homes_ready(b, 2);
+        b.seconds(32);
+        REQUIRE(b.spawns() == 1u);
+        CHECK(b.last(kWhiteWolf));
+        b.reply("beastmaster.armour hide Fang");
+        b.paid(kFur, 10);
+        b.seconds(3);
+        REQUIRE(b.spawns() == (pack ? 2u : 1u));
+        CHECK(destroyed(b, 1234) == pack);
+        if (pack) CHECK(b.last(kWhiteWolfHide));
+        b.seconds(20);
+        CHECK(b.spawns() == (pack ? 2u : 1u));
+        REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    }
+}
+
 // --- abilities (1.29.0): what a kind does to a foe by itself -----------------------------------------------------------
 namespace {
 using Dealt = std::tuple<uint32_t, uint32_t, int32_t>;
@@ -12647,6 +12857,35 @@ TEST_CASE("riding: every kind with a saddle but the pack beasts has an attack of
     CAPTURE(s);
     CHECK(s.back() == ':');
     CHECK(std::atoi(s.c_str()) > 12);
+}
+
+TEST_CASE("riding: a beast whose armour changed is not spawned anew under its rider, but once they are off") {
+    RideRig b(kCare);
+    b.r.fake.item_names[kFur] = "Material_T1_Dried_Fur";
+    write(b.data, "b 0x00000000000000aa white_wolf 0 0 Fang\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    next_beast(b, 1234);
+    REQUIRE(b.reply("beastmaster.call Fang").find("comes") != std::string::npos);
+    b.reply("beastmaster.loyalty Fang 3");
+    place(b.r.fake, 1234, 2, 10, 0);
+    b.seconds(1);
+    CHECK(says(b.reply("beastmaster.ride Fang"), "You climb on Fang"));
+    b.rides("answer ok");
+    b.rides("tell 1234 riding");
+    b.reply("beastmaster.armour hide Fang");
+    REQUIRE(b.r.fake.takes.size() == 1u);
+    const EmfItemsRequest t = b.r.fake.takes.back();
+    t.cb(kServer, t.entity, t.item, t.count, t.count, t.user);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = b.r.fake.attrs[{1234, EMF_ATTR_MAX_HEALTH}] = 100;
+    b.seconds(10);
+    CHECK(b.r.fake.spawns.size() == 1u);
+    b.rides("tell 1234 ended Voluntary");
+    next_beast(b, 1235);
+    b.seconds(8);
+    CHECK(b.r.fake.spawns.size() == 2u);
+    CHECK(destroyed(b, 1234));
 }
 
 TEST_CASE("riding: refused too far away, too small, too young a friendship, or not out") {
@@ -14050,6 +14289,32 @@ TEST_CASE("whistle net: the server whistles for the player who sent it, whatever
     for (const auto& m : sent_to(b, 2))
         if (says(m, "You whistle: Grey comes")) ++said;
     CHECK(said == 1u);
+}
+
+// ---- 1.36.0: the texts in the player's language (words.lua) ----
+TEST_CASE("words: the whistle answers in the game's language where languages/ has it; a broken file leaves the mod running") {
+    BeastRig b({{"call_cooldown_s", "0"}});  // the fake's game is German
+    std::string file, first, second;
+    SUBCASE("German") {
+        file = "en: No beast of yours is out: call one first.\nto: Kein Tier.\n"
+               "en: You whistle: {names} come to you.\none: {names} kommt.\nmany: {names} kommen.\n";
+        first = "Kein Tier.";
+        second = "Wolf kommt.";
+    }
+    SUBCASE("broken") {
+        file = "en: No beast of yours is out: call one first.\nto: {what}\n\xff\xfe{}%\nto\n";
+        first = "No beast of yours is out: call one first.";
+        second = "You whistle: Wolf comes to you.";
+    }
+    std::filesystem::create_directories(std::filesystem::path(b.folder) / "languages");
+    write(b.folder + L"\\languages\\de.txt", file);
+    CHECK(b.reply("beastmaster.whistle") == first);
+    CHECK(b.reply("beastmaster.whistle", 2, 0xBB) == "No beast of yours is out: call one first.");  // not known: English
+    b.seconds(3);
+    b.reply("beastmaster.give wolf");
+    out_at(b, "Wolf", 1234, 0, 5);
+    CHECK(b.reply("beastmaster.whistle") == second);
+    CHECK(b.host->status(b.id) == "running");
 }
 
 // ---- 1.34.0: sneaking together (quiet.lua) ----

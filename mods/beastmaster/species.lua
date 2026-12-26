@@ -28,6 +28,7 @@
 --               near first
 --   carrier:    a pack beast (the llama): it carries a bag and never fights, has a slot of its own (one out per player)
 --               and is never wild nor tamed (it has no graph to be known by)
+--   armoured:   { [tier of armour] = template }: its bodies with armour on, on the same graph at the same scale (look.lua)
 -- Baits are settings ("bait_<id>"), read when used.
 local M = {}
 
@@ -60,7 +61,8 @@ M.list = {
 		model = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f01", pack = "the bear pack (emf_beastmaster_bear)", health_mul = 2.5,
 		plural = "bears", family = "brown_bear",
 		graph = SABRE_GRAPH, also = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f05",
-		factions = { [WILDBEAST] = true }, min_scale = BEAR_SCALE },
+		factions = { [WILDBEAST] = true }, min_scale = BEAR_SCALE,
+		armoured = { [1] = "8c0222f7-9327-516d-a433-f575ae42164d" } },
 	-- the beasts pack (tools/models/packs/beastmaster_beasts.json); GUIDs fixed forever
 	{ id = "aurochs", name = "Aurochs", tank = true, scale = 1.3, role_health = 2.0, role_damage = 1.0, template = "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f02",
 		model = "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f01", pack = PACK, health_mul = 3,

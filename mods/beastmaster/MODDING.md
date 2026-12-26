@@ -7,6 +7,7 @@ none of this: see [README.md](README.md) and [MANUAL.md](MANUAL.md).
 - [What other mods can use](#what-other-mods-can-use)
 - [The content packs](#the-content-packs)
 - [Where the numbers are](#where-the-numbers-are)
+- [Translating](#translating)
 - [How it works inside](#how-it-works-inside)
 - [What changed when](#what-changed-when)
 
@@ -59,6 +60,7 @@ More fields, all optional:
 | `breath = { "fire", 1.0, 0.8 }` | a breath (`frost`, `fire`, `poison`) and where its mouth is: metres ahead of its feet and over them |
 | `colour_of = "wolf"` | another coat of that beast: the same page in the journal, and they can breed |
 | `young` | the template of its young one |
+| `armoured = { [1] = "<GUID>" }` | the templates it is spawned from while it wears hide (1), bone (2) or metal (3) armour: the same creature on the same graph and at the same scale, with the armour on it |
 
 Beastmaster checks every entry. One it cannot use is skipped, and the log says which field is wrong; a field it does not know
 (a typing mistake) is named too. The log also lists the beasts added, and says when the file does not load.
@@ -106,13 +108,13 @@ Beastmaster has no functions for other mods to call. What works together with it
 
 ## The content packs
 
-The three packs are EML data patches in Beastmaster's download. Kiln applies them when the game starts. They hold our models
+The four packs are EML data patches in Beastmaster's download. Kiln applies them when the game starts. They hold our models
 and textures, plus instructions that copy and change the game's creatures at load time; no game files are copied into them.
 With a pack, everyone in the world needs it, because it changes the game's data. Each template GUID is fixed for good.
 
 To rebuild one (the sources are not in the repository):
-`python -I tools/models/make_mod.py tools/models/packs/beastmaster_bear.json`, or `beastmaster_beasts.json` or
-`beastmaster_wilds.json`.
+`python -I tools/models/make_mod.py tools/models/packs/beastmaster_bear.json`, or `beastmaster_beasts.json`,
+`beastmaster_wilds.json` or `beastmaster_armour.json`.
 
 ### The bear pack (`emf_beastmaster_bear`)
 
@@ -174,12 +176,47 @@ How its animals come into the world (`replace.lua`, the pools in `species_wilds.
 - The first spawn the game refuses (no pack) turns the replacing off until the next world load, with one line in the log, and
   takes nothing out.
 
+### The armour pack (`emf_beastmaster_armour`)
+
+Ten creatures: the wilds pack's four coloured wolves and five bears, and the bear pack's bear, in hide armour, each the same
+body in the same coat, on the same skeleton, graph and scale, with the armour as a second material. `armoured` in
+`species_wilds.lua` and `species.lua` names their templates. It is a pack of its own so that an armour set is a small
+download. Beastmaster runs without it: the beast comes in its plain body, with one line in the log for each kind. A
+Beastmaster older than 1.36.0 does not use it.
+
 ## Where the numbers are
 
 What is not a setting stands in a table at the top of its file: talents in `talents.lua`, natures and quirks in `nature.lua`,
 abilities in `abilities.lua`, pack tactics in `tactics.lua`, treats and armour in `care.lua`, milestones in `milestones.lua`, deeds and titles in `deeds.lua`, trials in `trials.lua` (the trial of the day in `trial_day.lua`), finds in `finds.lua`, breeding in
 `breeding.lua`, the roles of the beasts in `species.lua` and `species_wilds.lua`. The head of every file says what it does. What
 is kept with the world is described at the top of `roster.lua`.
+
+## Translating
+
+The mod can show its texts in the language the game is set to. It has no translations yet, and only the whistle's answers
+use this so far. A language is one plain text file in the folder `languages` beside `main.lua`, saved as UTF-8: `de.txt`,
+`pl.txt`; for one country's variety `pt_br.txt`, which goes before `pt.txt`.
+
+```
+# a line for yourself
+en: You are riding {name}.
+to: Du reitest auf {name}.
+
+en: You whistle: {names} comes to you.
+en: You whistle: {names} come to you.
+one: Du pfeifst: {names} kommt zu dir.
+many: Du pfeifst: {names} kommen zu dir.
+```
+
+- Leave the `en:` lines as they are; write after `to:`, or after `one:` and `many:` where the English has two forms.
+  Polish, Czech, Russian, Ukrainian and Romanian have `few:` too; Chinese, Japanese and Korean have only `many:`.
+- What stands in `{ }` is filled in by the mod. Put it where your language wants it, and do not translate it. `\n` is a new row.
+- A text that is missing, empty or has a mistake is shown in English; the log names the lines that were not used.
+- `python tools/beastmaster_texts.py de` (in the source repository) lists what is missing, and with `--add` puts it into the
+  file, ready to be filled in.
+- The loader's own fonts have the letters of western and central European languages and Cyrillic. Not among them: `„ “`, long
+  dashes and Romanian's `ș ț`. The tool names such letters: look in the game whether they are drawn.
+- A player who joined a server gets English until their game tells the server its language (it does not yet).
 
 ## How it works inside
 

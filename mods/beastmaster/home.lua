@@ -70,6 +70,7 @@ local idle_mod = require("idle")
 local aside_mod = require("aside")
 local pack_mod = require("pack")
 local breeding = require("breeding")
+local look = require("look")
 
 local M = {}
 local H = {}
@@ -484,7 +485,7 @@ function H:on_died(world, id)
 end
 
 -- Puts beast `b` of `account` (`owner` their player) on spot `spot` of stable `h`; the entry, or nil.
-function H:show(world, b, account, owner, h, spot, now)
+function H:show(world, b, account, owner, h, spot, now, again)
 	local sp = species.by_id(b.species)
 	if not sp then return nil end
 	local x, y, z = spot_at(self.p, h, spot)
@@ -492,13 +493,15 @@ function H:show(world, b, account, owner, h, spot, now)
 		b.alpha)
 	-- a young one has a body of its own where the pack with it is installed; else it is its kind's, smaller
 	local id = b.young and sp.young and emf.spawn(world, sp.young, x, y, z, size)
-	if not id or id == 0 then id = emf.spawn(world, sp.template, x, y, z, size) end
+	local body
+	if not id or id == 0 then id, body = look.spawn(world, b, sp, self.env.setting, again, x, y, z, size) end
 	if not id or id == 0 then
+		if again then return nil end
 		self:refuse(sp, "the game refused the spawn" .. (sp.pack and (" (its pack: " .. sp.pack .. ")") or ""), now)
 		return nil
 	end
 	local e = { id = id, beast = b, account = account, key = self.p.key(h), spot = spot, scene = "stroll",
-		until_s = now + between(FIRST_S), sc = {}, faced = false, spawned = now }
+		until_s = now + between(FIRST_S), sc = {}, faced = false, spawned = now, body = body }
 	self.at[b], self.ids[id] = e, e  -- kept before anything else: an error below leaves no creature nobody tracks
 	local f = get(world, "Faction", id)
 	if f then f.faction = PLAYER_ALLY end
@@ -538,6 +541,13 @@ end
 -- beast_health changed: every beast at home follows at the next step.
 function H:strength_changed()
 	self.restrength = true
+end
+
+-- Whether entry `e`'s beast looks another way now than it was spawned: its armour changed (look.lua). Not while it fights
+-- or is in a scene with another.
+function H:changed(e)
+	local sp = species.by_id(e.beast.species)
+	return e.body ~= nil and sp ~= nil and not (e.foe or e.ordered or e.trip) and look.template(e.beast, sp, self.env.setting) ~= e.body
 end
 
 -- Whether beast `b` may be shown now.
@@ -829,6 +839,15 @@ function H:check(world, now)
 			self:remove(world, e)
 		elseif (w.key ~= e.key or w.spot ~= e.spot) and not self:move(world, e, w, by_key[w.key], now) then
 			self:remove(world, e)
+		end
+	end
+	for _, w in ipairs(want) do  -- one whose armour changed: shown anew, then the creature it had goes
+		local e = self.at[w.beast]
+		if e and self:changed(e) then
+			self.at[w.beast] = nil
+			local new = self:show(world, w.beast, w.account, w.owner, by_key[w.key], w.spot, now, true)
+			if new then self:remove(world, e) end
+			self.at[w.beast] = new or e
 		end
 	end
 	local shown = 0
