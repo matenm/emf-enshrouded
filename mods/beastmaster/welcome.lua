@@ -92,17 +92,17 @@ function W:step(world, now)
 	end
 	for account, player in pairs(present) do
 		self.seen[account] = now
-		if not self.told[account] and self.env.ready(world, player) then
+		local missed = self.env.beasts().missed  -- also news of an absence too short for another welcome
+		if (missed[account] or not self.told[account]) and self.env.ready(world, player) then
 			self.came[account] = self.came[account] or now
 			if now - self.came[account] >= M.WAIT_S then
-				self.told[account] = true
-				local missed = self.env.beasts().missed
 				if missed[account] then
 					self.env.tell(world, player, "While you were away: " .. table.concat(missed[account], " "))
 					missed[account] = nil
 					self.env.save()
 				end
-				local home = self.env.setting("welcome") and self:home(account)
+				local home = not self.told[account] and self.env.setting("welcome") and self:home(account)
+				self.told[account] = true
 				if home then self.env.tell(world, player, "Welcome back. At home: " .. home .. ".") end
 			end
 		end

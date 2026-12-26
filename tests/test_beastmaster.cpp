@@ -7309,6 +7309,29 @@ TEST_CASE("welcome: what happened to a player's beasts while they were away is k
     CHECK(b.saved().find("\nx ") == std::string::npos);
 }
 
+TEST_CASE("welcome: news of a short absence (under a minute) are told on the return, without another welcome") {
+    BeastRig b({{"welcome", "1"}});
+    write(b.data, "b 0x00000000000000bb wolf 0 0 Lone\ng 0x00000000000000bb 0.5000 10.0,10.0,0.0 Lone\nq 10.0 10.0 0.0 -\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    const auto heard = [&](const std::string& what) {
+        int n = 0;
+        for (const auto& [player, text] : b.r.fake.tells) n += player == 2 && text.find(what) != std::string::npos;
+        return n;
+    };
+    b.seconds(60);
+    CHECK(heard("Welcome back. At home: Lone is training.") == 1);
+    remove_entity(b.r.fake, 2);
+    b.seconds(30);
+    CHECK(b.saved().find("x 0x00000000000000bb Lone's Training Grounds is gone") != std::string::npos);
+    add_player(b.r.fake, 2, 0xBB, 30, 10, 0);
+    component<ecs::Level>(b.r.fake, 2).dataStorage[0] = 10;
+    add_entity(b.r.fake, 2);
+    b.seconds(20);
+    CHECK(heard("While you were away: Lone's Training Grounds is gone") == 1);
+    CHECK(heard("Welcome back") == 1);
+}
+
 TEST_CASE("welcome: the last three things missed are kept; a save with them loads and saves the same") {
     BeastRig b;
     std::string text = "s 1\nq 10.0 10.0 0.0 -\n";
