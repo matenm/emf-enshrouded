@@ -339,7 +339,7 @@ function T:step(world)
 			-- waits: it may still come back
 		elseif ch.mode == "defeat" and now >= ch.ends then
 			self:succeed(world, player, ch)
-		elseif ch.mode == "bait" and now - ch.first > self.env.setting("feed_window_s") then
+		elseif ch.mode == "bait" and now - ch.first > self.env.setting("feed_window_s") * (ch.sp.legend and 2 or 1) then
 			self:stop(world, player, What .. " lost interest: feed it faster.")
 		end
 	end

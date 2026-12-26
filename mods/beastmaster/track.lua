@@ -35,8 +35,9 @@ function M.reach(level)
 	return M.REACH_M + M.REACH_LEVEL_M * (level - 1)
 end
 
--- How rare a kind is: a coat or a rare snake 3, a pack's own animal 2, the game's 1.
+-- How rare a kind is: a legend 4, a coat or a rare snake 3, a pack's own animal 2, the game's 1.
 function M.rank(sp)
+	if sp.legend then return 4 end
 	if sp.rare_of or sp.colour_of then return 3 end
 	return (sp.pack or sp.wilds) and 2 or 1
 end

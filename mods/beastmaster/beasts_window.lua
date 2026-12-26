@@ -283,7 +283,7 @@ function W:facts(world, b)
 	local f = loyalty.factor(lvl)
 	local out = {}
 	local level = env.level(world, self.player)
-	local kind = sp and sp.name or tostring(b.species)
+	local kind = sp and (sp.legend and species.word(sp):gsub("^%l", string.upper) or sp.name) or tostring(b.species)
 	out.kind = level > 0 and string.format("%s, level %d", kind, level) or kind
 	if lvl >= loyalty.MAX then
 		out.loyalty = string.format("Loyalty %d (the highest)", lvl)
@@ -461,14 +461,15 @@ end
 -- `key`; `off`: not clickable; `counter`: how full the slots and the stable are) and the selected beast's
 -- card on the right (`card`: `name`, `caption`, `pic`, `fps`, `loyalty` 0..1 to the next loyalty, `lines` of {k, v, tip},
 -- `talents_head`, `talents` of {key, text, off, tip}, `reset_off`), the `actions` ({key, text, off, tip}), the pack
--- beast's button (`pack`: {text, off}) and the `note`. A click sends the key back, as a row's or a button's does.
+-- beast's button (`pack`: {text, off}), the `journal` ({sub, sel, lines = {k, v, tip} while it is open}) and the `note`. A click sends the key back, as a row's or a button's does.
 function W:model(world)
 	local env = self.env
 	local pace = env.setting("loyalty_pace")
 	local list = env.beasts():list(self.account)
 	local active = self:active_list()
 	local open = self:open_slots(world)
-	local sel = self:selection()
+	local paged = self.tab == "journal"
+	local sel = not paged and self:selection() or nil
 	local m = { title = "Beasts", note = self.note, rows = {}, actions = self:actions(sel) }
 	local rows = m.rows
 	local function pic(b)
@@ -506,6 +507,8 @@ function W:model(world)
 	end
 	m.counter = string.format("Active %d/%d, stable %d/%d", #active, open, #stored, env.setting("collection_max"))
 	for _, b in ipairs(stored) do rows[#rows + 1] = beast_row("beast." .. b.name, b) end
+	local had = env.beasts():kinds(self.account)
+	m.journal = { sub = journal.short(had), sel = paged or nil, lines = paged and journal.lines(had) or nil }
 	if #list == 0 then m.empty = "No beasts yet: tame one (beat it down, or feed it its bait)." end
 	if sel then
 		local f = self:facts(world, sel)

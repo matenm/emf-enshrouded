@@ -74,9 +74,9 @@ local function now(world)
 	return world:tick() / 60
 end
 
--- What a message about a new beast ends with when it is the first of its kind its owner has.
-local function news(account, b)
-	return journal.news(beasts:kinds(account), b.first)
+-- `text`, a message about the new beast `b`, and the journal's news when it is the first of its kind its owner has.
+local function news(text, account, b)
+	return journal.news(text, beasts:kinds(account), b.first)
 end
 
 -- the players and creatures of the server world, found a slice of entities per step (census.lua)
@@ -766,7 +766,7 @@ taming = tame_mod.new({
 		end
 		if character then said = said:gsub("%.$", "") .. ". It is " .. character .. "." end
 		save()
-		tell(world, player, said .. news(account, b))
+		tell(world, player, news(said, account, b))
 	end,
 })
 
@@ -798,7 +798,7 @@ function actions.feed(world, player)
 end
 
 function actions.call(world, player, account, key)
-	if account and key == "all" then return pack:call_all(world, player, account) end
+	if account and tostring(key):lower() == "all" then return pack:call_all(world, player, account) end
 	local b = account and beasts:find(account, key)
 	if not b then return "No such beast (/beastmaster list shows yours)." end
 	local busy = breeding:busy_text(b)
@@ -1463,7 +1463,7 @@ function actions.accept(world, player, account)
 	beasts:hand_over(o.from, account, b)
 	save()
 	tell(world, o.giver, was .. " has a new owner: they accepted.")
-	return string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it") .. news(account, b)
+	return news(string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it"), account, b)
 end
 
 command("gift", "<name or number>: offer a beast to the player beside you (they type /beastmaster accept)", function(world, args)
@@ -2215,6 +2215,11 @@ emf.command("spawn", "<species>: a wild beast 5 m in front of you, to try taming
 		return
 	end
 	if s.wilds then replace:adopt(id, s) end  -- known only by the list of the animals put into the world
+	if s.legend then
+		emf.reply(string.format("%s (entity %d) in front of you: only food wins it over (beastmaster.feed, %d times)", s.name, id,
+			taming:feeds(s)))
+		return
+	end
 	emf.reply(string.format("a wild %s (entity %d) in front of you: beat it under 25 %% health, then Tame (hold F3)",
 		s.name, id))
 end)

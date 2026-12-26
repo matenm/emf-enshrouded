@@ -16,7 +16,7 @@ local function all()
 		if not sp.carrier then
 			local id = breeding.family(sp.id)
 			if not by[id] then
-				by[id] = { id = id, name = species.by_id(id).name, kinds = {} }
+				by[id] = { id = id, name = (species.by_id(id) or sp).name, kinds = {} }
 				families[#families + 1] = by[id]
 			end
 			local kinds = by[id].kinds
@@ -41,10 +41,10 @@ local function count(had)
 	return n, total
 end
 
--- " New in your journal: 7 of 50 kinds (/beastmaster journal)." when `new`, else "".
-function M.news(had, new)
-	if not new then return "" end
-	return string.format(" New in your journal: %d of %d kinds (/beastmaster journal).", count(had))
+-- `text`, and when `new`: " New in your journal: 7 of 50 kinds (/beastmaster journal).", as a sentence of its own.
+function M.news(text, had, new)
+	if not new then return text end
+	return text .. (text:find("%.$") and "" or ".") .. string.format(" New in your journal: %d of %d kinds (/beastmaster journal).", count(had))
 end
 
 -- The whole journal of a player who has had `had` (kind -> true).
@@ -80,6 +80,20 @@ function M.rows(had)
 			#names > 0 and ": " .. table.concat(names, ", ") or ""), tooltip = coats(f, had) }
 	end
 	return rows
+end
+
+-- For the window in the game's look: a line for each family ({k, v, tip}).
+function M.lines(had)
+	local lines = {}
+	for i, f in ipairs((all())) do
+		lines[i] = { k = f.name, v = string.format("%d/%d", #had_of(f, had), #f.kinds), tip = coats(f, had) }
+	end
+	return lines
+end
+
+-- "7 of 50 kinds".
+function M.short(had)
+	return string.format("%d of %d kinds", count(had))
 end
 
 -- The page of the family that a kind called `word` (its name or id, any case) belongs to.

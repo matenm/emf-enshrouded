@@ -63,6 +63,7 @@ function R:reset()
 	self.next_walk = nil
 	self.first = true
 	self.off = false
+	self.no_legends = false
 end
 
 local function get(world, component, id)
@@ -215,7 +216,7 @@ end
 -- The legend that comes in place of `entry` for a roll `r` of the `p` that an animal of ours comes at, or nil: the last
 -- wild_legend_pct of the rolls (the first are the alphas'), and never one that is out in the wild now.
 local function legend_roll(self, world, k, r, p)
-	if not k.legends or r < p * (1 - math.max(0, self.env.setting("wild_legend_pct") or 0) / 100) then return nil end
+	if not k.legends or self.no_legends or r >= p or r < p * (1 - math.max(0, self.env.setting("wild_legend_pct") or 0) / 100) then return nil end
 	local free = {}
 	for _, l in ipairs(k.legends) do
 		local out = false
@@ -226,12 +227,19 @@ local function legend_roll(self, world, k, r, p)
 end
 
 -- Puts `entry` (a kinds pool entry; `coat`: a colour version; `alpha`: as an alpha) into the world in place of game creature `id`.
+-- `legend`: a kinds legends entry that comes instead; the ordinary one when the pack is older than the legends.
 function R:swap(world, id, entry, coat, alpha, legend)
+	local plain = legend and { entry, coat, alpha }
 	if legend then entry, coat, alpha = legend, true, nil end
 	local x, y, z = world:position(id)
 	if not x then return nil end
 	local size = alpha and { ScaleComponent = { uniformScale = entry.scale * species.ALPHA } } or nil
 	local new = emf.spawn(world, entry.template, x, y, z, size, { yaw = yaw_of(world, id) })
+	if (not new or new == 0) and plain then
+		self.no_legends = true
+		emf.log("the legends are off until the next world load: this wilds pack has no " .. entry.name .. " (update emf_beastmaster_wilds)")
+		return self:swap(world, id, plain[1], plain[2], plain[3])
+	end
 	if not new or new == 0 then
 		self.off = true
 		emf.log("our animals in the wild are off until the next world load: the game has no " .. entry.name ..

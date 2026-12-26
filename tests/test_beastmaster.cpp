@@ -9169,6 +9169,64 @@ TEST_CASE("wilds: an animal of ours asked for before the game has placed it stay
     CHECK(b.reply("beastmaster.ours 7002") == "unknown");
 }
 
+TEST_CASE("legend: six baits, up to 20 s apart in all, win one over; what it says then") {
+    RollRig b({{"natures", "0"}});
+    b.r.fake.item_names[0x501] = "Food_T1_raw_bad_meat_LeanMeat";
+    walked(b);
+    const std::string said = b.reply("beastmaster.spawn stormcrest");
+    CAPTURE(said);
+    CHECK(said.find("in front of you: only food wins it over (beastmaster.feed, 6 times)") != std::string::npos);
+    b.beast(1234, kWolfGraph, 0, 5, kWildBeast, 100, 100);
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 1.23f;
+    b.look(1, 0, 10.5, 0, 0);
+    for (int i = 0; i < 6; ++i) {
+        b.reply("beastmaster.feed");
+        REQUIRE(b.r.fake.takes.size() == static_cast<size_t>(i + 1));
+        const EmfItemsRequest t = b.r.fake.takes.back();
+        t.cb(kServer, t.entity, t.item, t.count, 1, t.user);
+        b.seconds(3);
+    }
+    CHECK(b.faction(1234) == kPlayerAlly);
+    CHECK(b.noted("You won over Stormcrest, a legendary wolf. New in your journal: 1 of "));
+}
+
+TEST_CASE("legend: a wilds pack without the legends: the ordinary animal comes, and the others keep coming") {
+    RollRig b({{"wild_legend_pct", "100"}});
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "local spawn = emf.spawn\n"
+                "emf.spawn = function(w, t, ...) if t == \"1fd9169d-3877-4526-9144-9a0e97260dbc\" then return 0 end return spawn(w, t, ...) end\n");
+    walked(b);
+    b.roll(0.10);
+    game_wolf(b, 50, 0, -40);
+    b.seconds(12);
+    REQUIRE(b.r.fake.spawns.size() == 1);
+    CHECK(guid_text(b.r.fake.spawns[0].guid) == kFoxTemplate);
+    game_wolf(b, 51, 0, -45);
+    b.seconds(12);
+    CHECK(b.r.fake.spawns.size() == 2);
+}
+
+TEST_CASE("legend: wild_swap's plain roll gives an ordinary animal; a beast tracks a legend before any coat") {
+    RollRig b;
+    walked(b);
+    game_wolf(b, 50, 0, -40);
+    b.reply("beastmaster.wild_swap 50");
+    REQUIRE(b.r.fake.spawns.size() == 1);
+    CHECK(guid_text(b.r.fake.spawns[0].guid) != "1fd9169d-3877-4526-9144-9a0e97260dbc");
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "emf.command(\"rank\", \"test\", function(w, a) emf.reply(tostring(require(\"track\").rank(species.by_id(a[1])))) end)\n");
+    CHECK(b.reply("beastmaster.rank white_wolf") == "3");
+    CHECK(b.reply("beastmaster.rank stormcrest") == "4");
+}
+
+TEST_CASE("journal: an added kind whose family names an unknown one is a family of its own, not an error") {
+    BeastRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+                "species.list[#species.list + 1] = { id = \"odd\", name = \"Odd one\", family = \"nobody\" }\n");
+    CHECK(b.reply("beastmaster.journal").find("Not yet: ") != std::string::npos);
+    CHECK(b.reply("beastmaster.journal").find("Odd one") != std::string::npos);
+}
+
 TEST_CASE("legend: called and looked at, a tamed one is named once") {
     BeastRig b;
     b.reply("beastmaster.give stormcrest");
@@ -10016,7 +10074,7 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     CHECK(b.r.fake.windows.empty());  // not the plain window
     std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "n 1|stable|game|server|Active 1/2, stable 2/8|rows active.1=Fang!Active,-=Empty slot~!Active,-=Locked slot~,beast.Tusk=Tusk,beast.Rex=Rex|"));
+    CHECK(kiln_has(s, "n 1|stable|game|server|Active 1/2, stable 2/8|rows active.1=Fang!Active,-=Empty slot~!Active,-=Locked slot~,beast.Tusk=Tusk,beast.Rex=Rex,tab.journal=Journal|"));
     CHECK(kiln_has(s, "|detail H=Beasts,-=Select a beast in the list.|actions make_active=Make active~,"));
     b.look("ev click beast.Tusk");
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
@@ -10029,6 +10087,23 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     s = b.look("end");
     CAPTURE(s);
     CHECK(kiln_has(s, "reset_talents=Reset talents~,S=Name,name=Tusk|actions make_active=Make active,"));
+}
+
+TEST_CASE("game look: the journal is a row of the list; its page has a line for each family") {
+    LookRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    CHECK(kiln_has(b.look(), "beast.Rex=Rex,tab.journal=Journal|"));
+    b.look("ev click tab.journal");
+    std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "tab.journal=Journal*|"));
+    CHECK(kiln_has(s, "|detail H=Journal,-=Wolf,-=Boar,"));
+    CHECK(!kiln_has(s, "Talents"));
+    CHECK(kiln_has(s, "actions make_active=Make active~,"));
+    b.look("ev click beast.Tusk");
+    CHECK(kiln_has(b.look(), "|detail H=Tusk,"));
 }
 
 TEST_CASE("game look: the name box renames the selected beast; closed lets E open it again") {

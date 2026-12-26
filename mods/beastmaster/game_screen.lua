@@ -23,13 +23,20 @@ function M.def(m, image)
 	end
 	if m.empty then def.rows[#def.rows + 1] = { text = m.empty, dim = true } end
 	if m.pack then def.rows[#def.rows + 1] = button("pack", "Pack beast: " .. m.pack.text, m.pack.off) end
+	if m.journal then
+		def.rows[#def.rows + 1] = { row = "tab.journal", text = "Journal", subtitle = m.journal.sub, selected = m.journal.sel }
+	end
 	local d = def.detail
 	local c = m.card
 	-- The answer to the last click stands right under the heading: the card scrolls, and at its end nobody would see it.
 	local function note()
 		if m.note and m.note ~= "" then d[#d + 1] = { text = m.note } end
 	end
-	if c then
+	if m.journal and m.journal.sel then
+		d[#d + 1] = { heading = "Journal", subtitle = m.journal.sub }
+		note()
+		for _, l in ipairs(m.journal.lines) do d[#d + 1] = { text = l.k, trailing = l.v, tooltip = l.tip } end
+	elseif c then
 		d[#d + 1] = { heading = c.name, subtitle = c.caption, icon = c.pic and image(c.pic) or nil, fps = c.fps }
 		note()
 		d[#d + 1] = { bar = "", value = c.loyalty }
