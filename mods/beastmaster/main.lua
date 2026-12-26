@@ -718,6 +718,7 @@ local window_env = {
 	part = function(world, account, b) return stable_do.part(world, b) end,
 	can_train = function() return #training:grounds() > 0 end,
 	pack = function(world, player, account) return actions.pack(world, player, account) end,
+	harness = function(world, player) return bag:harness(world, player) end,
 	train = function(world, account, player, b) return actions.train(world, player, account, b.name) end,
 	untrain = function(world, account, b) return actions.untrain(world, nil, account, b.name) end,
 	rename = function(world, account, b, name)
@@ -963,7 +964,7 @@ end
 -- when the core refused the take (no answer comes); else its answer comes later, as a line.
 local WILDS = "the wilds pack (\"Beastmaster: wilds\" in the launcher)"
 local NO_PACK_BEAST = "You have no pack beast: craft a Llama Harness, a Camel Saddle or a Mule Harness at the Workbench (" ..
-	WILDS .. ")."
+	WILDS .. "), then call it in the Beasts window or with /beastmaster pack."
 local BAG_BUSY = "Your bag could not be checked just now; try again."
 local function harness_try(world, player, account, i)
 	local carriers = {}
@@ -998,8 +999,9 @@ local function harness_try(world, player, account, i)
 			return
 		end
 		save()
-		tell(w, player, string.format("You put the %s on a %s: %s carries your things (/beastmaster pack calls it).",
-			sp.harness_word, sp.name:lower(), b.name))
+		local said = pack:call(w, player, account, b)
+		tell(w, player, string.format("You put the %s on a %s. %s%s", sp.harness_word, sp.name:lower(), said,
+			b.out and "" or " Call it in the Beasts window or with /beastmaster pack."))
 	end)
 	return called, called and queued
 end
@@ -1018,7 +1020,7 @@ function actions.pack(world, player, account)
 			"Harness at the Workbench."
 	end
 	if not queued then return BAG_BUSY end
-	return "You look in your bag for a harness or a saddle."
+	return "You look in your bag for a harness or a saddle.", true  -- true: the answer comes later, as a message
 end
 
 function actions.dismiss(world, player, account, key)
@@ -1352,6 +1354,7 @@ function actions.track(world, player, account, kind)
 			out[#out + 1] = { id = id, beast = o.beast }
 		end
 	end
+	if not species.fighter_in(beasts:list(account)) then return "Tame a beast first: it does the tracking." end
 	return tracking:start(world, player, account, out, kind)
 end
 
@@ -1476,7 +1479,7 @@ end)
 command("pack", ": call your pack beast (llama, camel or mule), or dismiss it when it is with you; with none, a "
 	.. "Llama Harness, Camel Saddle or Mule Harness from your bag makes one", function(world, args)
 	local player, account = who(world)
-	emf.reply(actions.pack(world, player, account))
+	emf.reply((actions.pack(world, player, account)))
 end)
 
 command("dismiss", "[name, number or all]: send a beast home; nothing or all: every beast that is out", function(world, args)
@@ -1910,6 +1913,8 @@ end
 local function wheel_items(world, player)
 	local account = player and world:account(player)
 	local labels, entries = {}, {}
+	local list = account and beasts:list(account) or {}
+	local fights = species.fighter_in(list)  -- without a beast that does, Attack and Mode are not there
 	local function add(label, entry)
 		labels[#labels + 1] = label
 		entries[#entries + 1] = entry
@@ -1917,25 +1922,24 @@ local function wheel_items(world, player)
 	-- short labels: a name of at most 20 characters, a detail in brackets of at most 13 (the wheel's slices are narrow)
 	add("Tame (weakened)", { action = "tame" })
 	add("Feed (bait)", { action = "feed" })
-	add("Attack", { action = "attack" })
+	if fights then add("Attack", { action = "attack" }) end
 	-- on the first page (8 items)
 	local ride = actions.ride_label(world, player, account)
 	if ride then add(ride, { action = "ride" }) end
 	add("Inspect", { action = "inspect" })
 	add("Track", { action = "track" })
-	if account then add("Mode: " .. beasts:mode(account):gsub("^%l", string.upper), { action = "mode" }) end
+	if fights then add("Mode: " .. beasts:mode(account):gsub("^%l", string.upper), { action = "mode" }) end
 	if stables:count() == 0 or not beasts:stabled() then
 		add(stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
 	end
 	if account and pack:aside_by_command(account) then add("Come back", { action = "come_back" }) end
-	local list = account and beasts:list(account) or {}
 	-- one entry for the orders: the next of Stay, Guard here and Follow, by what the first beast out does now
 	for _, b in ipairs(list) do
 		if b.out and not pack:is_aside(account) then
 			local post = pack:posted(b)
-			if post == "stay" then
+			if post == "stay" and species.fighter_in(list, true) then  -- a pack beast does not guard
 				add("Guard here", { action = "order", key = "guard" })
-			elseif post == "guard" then
+			elseif post then
 				add("Follow", { action = "order", key = "follow" })
 			else
 				add("Stay", { action = "order", key = "stay" })
@@ -1987,6 +1991,8 @@ local MODES = roster.MODES
 local function wheel_tree(world, player)
 	local account = player and world:account(player)
 	local tree, does = {}, {}
+	local list = account and beasts:list(account) or {}
+	local fights = species.fighter_in(list)  -- without a beast that does, Attack and Mode are not there
 	local function leaf(list, at, label, entry)
 		list[#list + 1] = label
 		does[at .. #list] = { entry = entry, label = label }
@@ -2003,8 +2009,8 @@ local function wheel_tree(world, player)
 		leaf(g, at, "Inspect", { action = "inspect" })
 		leaf(g, at, "Track", { action = "track" })
 	end
-	leaf(tree, "", "Attack", { action = "attack" })
-	if account then
+	if fights then
+		leaf(tree, "", "Attack", { action = "attack" })
 		local mode, one = beasts:mode(account), own_beast_aimed(world, player, account)
 		if one and species.is_carrier(one.species) then one = nil end
 		-- looking at a beast of yours: its own mode; else the mode of all
@@ -2025,7 +2031,6 @@ local function wheel_tree(world, player)
 		leaf(tree, "", stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
 	end
 	if account and pack:aside_by_command(account) then leaf(tree, "", "Come back", { action = "come_back" }) end
-	local list = account and beasts:list(account) or {}
 	local function rests(b)
 		return b.rest > 0 and string.format(" (rests %d:%02d)", math.floor(b.rest / 60), math.floor(b.rest % 60)) or nil
 	end
@@ -2049,7 +2054,7 @@ local function wheel_tree(world, player)
 	if #out > 0 and not pack:is_aside(account) then
 		local g, at = group("Orders")
 		leaf(g, at, "Stay", { action = "order", key = "stay" })
-		leaf(g, at, "Guard here", { action = "order", key = "guard" })
+		if species.fighter_in(out) then leaf(g, at, "Guard here", { action = "order", key = "guard" }) end
 		leaf(g, at, "Go there", { action = "go" })
 		leaf(g, at, "Follow", { action = "order", key = "follow" })
 		leaf(g, at, "Whistle", { action = "whistle" })

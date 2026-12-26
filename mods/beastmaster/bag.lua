@@ -6,6 +6,8 @@
 -- M.new(env) where env has: now(world), tell(world, player, text), save(), and (set once the pack exists)
 -- owns(id, account): `id` is still that account's pack beast out in the world; players(world) (optional, census.lua's:
 -- account -> player entity; without it every entity of the world is looked at).
+local species = require("species")
+
 local M = {}
 local B = {}
 B.__index = B
@@ -16,6 +18,7 @@ local REFUSED_WAIT_S = 30 -- a refused offer is tried again after this long
 local PUT_WAIT_S = 30     -- a new llama's inventory may take this long to be set up; then its items wait for the next call
 local GUARD_M = 8         -- another player this near: the bag is not offered (the game's chest screen opens for anyone)
 local GUARD_EVERY_S = 1   -- how often who stands near is looked at
+local ASK_AGAIN_S = 60    -- a harness the game did not know is looked up again after this long (a lookup reads its whole item list)
 
 function M.new(env)
 	return setmetatable({
@@ -23,12 +26,39 @@ function M.new(env)
 		stacks = {},    -- account -> { {item, count, level, rarity}, ... } as kept with the world
 		left = {},      -- account -> gear that fitted nowhere: into the next pack beast (its bag now does not hold it)
 		live = {},      -- llama entity -> { account, owner, spawned_at, asked, waiting, restored, offered, ... }
+		harnesses = {}, -- harness -> its item's id, as far as the game knows it
 		no_chest = false,  -- an older EMF Lua: no bag (said once in the log)
 	}, B)
 end
 
 function B:reset()
 	self.stacks, self.left, self.live = {}, {}, {}
+	self.ask_after = nil
+end
+
+-- The kind of pack beast `player` carries the harness or saddle of (the first in species.lua's order, as
+-- /beastmaster pack takes them), or nil.
+function B:harness(world, player)
+	local t = self.env.now(world)
+	local ask = not self.ask_after or t >= self.ask_after
+	if ask then self.ask_after = t + ASK_AGAIN_S end
+	local kinds = {}
+	for _, sp in ipairs(species.list) do
+		if sp.carrier and sp.harness then
+			if ask and not self.harnesses[sp.harness] then
+				local ok, id = pcall(emf.item, sp.harness)
+				self.harnesses[sp.harness] = ok and id or nil
+			end
+			if self.harnesses[sp.harness] then kinds[#kinds + 1] = sp end
+		end
+	end
+	if #kinds == 0 then return nil end
+	local has = {}
+	for _, st in ipairs(M.read(world, player) or {}) do has[st.item] = true end
+	for _, sp in ipairs(kinds) do
+		if has[self.harnesses[sp.harness]] then return sp end
+	end
+	return nil
 end
 
 -- All that is kept for `account`, what fitted nowhere too, as one list.
