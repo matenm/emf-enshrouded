@@ -2,7 +2,7 @@
 -- what the server's Beastmaster sends (notes, the Beasts window) and decides nothing itself: a click goes back to the
 -- server, which acts and sends the window again. It also tells the server which stables its client world shows (the
 -- server has no render models), and asks for the window when the stable key is pressed near one.
--- M.new(env) where env has: now(world), log(text), note(text) (a message for the player here).
+-- M.new(env) where env has: now(world), log(text), note(text, news) (a message for the player here; news can wait).
 local wire = require("wire")
 local rings = require("rings")
 local window_mod = require("beasts_window")
@@ -17,9 +17,10 @@ local OPEN_WAIT_S = 5   -- s: a window the server opens shows this long after a 
 local OPEN_AT_STABLE_M = 10  -- m: or while this game's player is this close to a stable it shows (the game's prompt,
                              -- by any key or a controller) ...
 local REOPEN_S = 3           -- s: ... but not this soon after a window closed here
-local NOT_SHOWN = "The server's Beasts window was not shown here: open it at a stable (E, or your stable key)."
+local NOT_SHOWN = "The Beasts window could not open just now: press E at a stable to open it."
 local JUMP_M = 100      -- m: moved this far between two searches (fast travel): the world streams in again, wait again
-local NO_SERVER_WHEEL = "The server's Beastmaster does not answer (it needs 1.15 or newer): type /beastmaster in the chat."
+local NO_SERVER_WHEEL = "No Beastmaster answers on this server: your beasts wait in your own world. (An old version answers to " ..
+	"/beastmaster in the chat.)"
 local ORDERS_WAIT_S = 3     -- s: the server's answer to the Orders key takes at most this long
 local ORDERS_UNASKED = 3    -- this many Orders pages the server opened with no key press here (the chat command, a controller's
                             -- button) can be closed without a choice in a row; then none for ORDERS_REST_S
@@ -305,7 +306,7 @@ end
 -- Each handler answers "bad" when the message's fields are not what its kind has (logged once per kind).
 function on.note(self, world, msg)
 	if type(msg.text) ~= "string" then return "bad" end
-	self.env.note(msg.text)
+	self.env.note(msg.text, msg.news == true)
 end
 
 -- Window n from the server: drawn again when it is open here (one that cannot be drawn again goes), opened when the

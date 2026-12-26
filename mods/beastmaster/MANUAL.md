@@ -144,7 +144,7 @@ They all get up and follow you the moment you are 2 m from where you stood, a fi
 send a beast, or you start building. They start again after another 10 seconds of standing still, and 10 seconds after the
 last hit of a fight. Each player's beasts watch only that player. In a narrow place you came through (a door, or a corridor
 under 2 m wide) a beast does not lie down or stay. The settings **Beasts pass the time while you stand still** and
-**After you stand still for** change this.
+**They start when you stood still for** change this.
 
 ## Orders
 
@@ -166,7 +166,7 @@ the order is for every beast that is out.
   the spot, whatever your mode. It drops one that leads it more than twice that far away.
 - **Go there** (`/beastmaster go`): your beasts walk to the ground you look at, up to 30 m away, and guard that spot. On
   the wheel only when it has rings.
-- **Follow:** it comes along again. Calling it or sending it home ends its order too.
+- **Follow:** it comes along again. Calling or dismissing it ends its order too.
 
 A beast on Stay or Guard keeps its active slot, and Attack and the aggressive mode leave it on its spot. It goes home by
 itself when you are more than 100 m from the spot. It is back beside you, following, after it fell or after you left the
@@ -459,9 +459,10 @@ the stable's chat commands instead.
 - **The beast's card:** the beast, slowly turning; its kind, level, loyalty and the kills to the next; what everything
   together makes of its health, damage and speed; what it draws in a fight; where it is; ability,
   [pack tactics](#pack-tactics), nature, quirks, origin, parents, mood and armour; and its talents with a **+** each.
-- **Buttons on the card:** Make active (into a free slot, so it can be called), Store (out of its slot; a beast that is out
-  goes home), Release, Train or Back, Pair or Part, Retrain, Treat, armour and Repair, Reset talents, what it brings from
-  home, its own Mode, and Shared. Point at a button to read what it does.
+- **Buttons on the card,** the daily ones first: Treat and Repair, its own Mode, what it brings from home, Shared, Pair or
+  End pair, better armour than it wears, Retrain and Reset talents. Under the card: Make active (into a free slot, so it can
+  be called), Store (out of its slot; a beast that is out goes home), Train or End training, and Release. What cannot be
+  undone asks for a second click. Point at a button to read what it does.
 - **Journal:** every kind you have had, and your [milestones](#journal-and-milestones).
 - **Guide:** how everything works in short lines, with the numbers of your settings. In the chat: `/beastmaster guide` names
   the topics, `/beastmaster guide tame` tells one.
@@ -489,7 +490,8 @@ The line also says who is happy. When a beast leaves you for another reason, a m
 brings it back.
 
 **Messages** show in a box over that line for 5 to 14 seconds, by their length. The setting **Messages** moves them to one
-line at the top of the screen.
+line at the top of the screen. Answers and what happens now come at once. News that can wait (the list below, finds, young
+ones, milestones) comes one long message at a time, each when the one before was read.
 
 - **How things stand at home:** about 10 seconds after you come into the world one message says which finds wait, which
   pairs and young ones there are and how many hours they need, and who is training. `/beastmaster news` says it any time.
@@ -635,7 +637,7 @@ they always go inside.
 ## The Training Grounds
 
 A round wooden platform with a training dummy. Open the Beasts window at it, select a beast and choose **Train**, or type
-`/beastmaster train <name>`. **Back** or `/beastmaster untrain <name>` brings it back.
+`/beastmaster train <name>`. **End training** or `/beastmaster untrain <name>` brings it back.
 
 - The beast must be at home, and you within 50 m of a Training Grounds with room.
 - It earns **loyalty** by the game's clock: 3 points a game day. That counts while you are in the world, also when you are
@@ -658,7 +660,7 @@ Or type `/beastmaster pair Rex with Luna` within 50 m of the Den.
 - **Who:** two beasts of one family (a wolf and a white wolf, not a wolf and a fox), both at loyalty 5 or more and at home.
   It costs 3 treats for each. There is no male or female.
 - **When:** the young one is born after a game day (24 game hours) with you in the world, wherever you are. The pair stays
-  at the Den until then and cannot be called. **Part** ends the pair, and the treats are gone.
+  at the Den until then and cannot be called. **End pair** (click twice) ends it, and the treats are gone.
 - **Room:** a Den holds one pair and two young ones, all players together.
 - **It needs a place** in your stable like any other beast. With none free it waits.
 - **After it** the parents rest from pairing for three game days, less with milestones.
@@ -746,9 +748,9 @@ at the start, for each beast by itself.
   A ride ends its Stay or Guard: when they get off beside you it follows you.
 - **Orders:** Stay and Follow for the shared beast they look at, or for the one beside them (within 8 m) when none of their own
   is out, or by name within 40 m. Follow sends it back to you.
-- **It stays yours:** only you call it, send it home, send it at a monster, give it away or change anything about it. Its
+- **It stays yours:** only you call it, dismiss it, send it at a monster, give it away or change anything about it. Its
   kills count as yours, also when a friend rides it. A pack beast can be shared too: its bag still opens only for you.
-- To have it back at once, send it home and call it. When you leave the world it leaves with you, also from under a friend.
+- To have it back at once, dismiss it and call it. When you leave the world it leaves with you, also from under a friend.
 
 **Give a beast away.** `/beastmaster gift <name or number>` offers it to the player beside you (within 8 m). It is theirs, with
 its loyalty, talents and quirks, when they type `/beastmaster accept` within a minute and have room. You cannot give away a
@@ -894,7 +896,7 @@ means within 10 m of one.
 | `/beastmaster follow [name or number]` | it follows you again |
 | `/beastmaster aside` | your beasts leave for now, or come back |
 | `/beastmaster ride [name or number]` | ride a beast that is out, within 6 m; again: get off |
-| `/beastmaster pack` | call your pack beast, or send it home; with none, a harness or saddle from your bag makes one |
+| `/beastmaster pack` | call your pack beast, or dismiss it; with none, a harness or saddle from your bag makes one |
 | `/beastmaster share <name or number> [on or off]` | other players may ride that beast and tell it to stay or follow; `off`: only you |
 | `/beastmaster gift <name or number>` | offer a beast to the player beside you (within 8 m) |
 | `/beastmaster accept` | take the beast a player beside you offers, within a minute |
@@ -970,23 +972,23 @@ keys, they are the world's: on a server, the server's.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| Beasts come back from (m) (`leash_m`) | 60 | 15 to 100 | after 3 seconds that far away; also how near you a friend may leave a shared beast without it waiting there |
-| At once from (m) (`leash_far_m`) | 120 | 30 to 300 |  |
-| Beasts drop a chase at (m) (`chase_m`) | 45 | 10 to 100 | they turn from the fight and run back |
-| A beast on Guard goes at foes within (m) of its spot (`guard_m`) | 15 | 5 to 30 |  |
+| Beasts run back to you from (m) (`leash_m`) | 60 | 15 to 100 | after 3 seconds that far away; also how near you a friend may leave a shared beast without it waiting there |
+| Beasts are put beside you from (m) (`leash_far_m`) | 120 | 30 to 300 |  |
+| Beasts give up a chase at (m) (`chase_m`) | 45 | 10 to 100 | they turn from the fight and run back |
+| A beast on Guard attacks enemies within (m) of its spot (`guard_m`) | 15 | 5 to 30 |  |
 | A beast on Stay or Guard goes home when you are (m) away (`post_far_m`) | 100 | 40 to 200 | also when a shared beast that waits comes back to you |
 | Beasts step aside while someone builds next to them (`make_room`) | on | on, off | off: they stay when you, or a player within 10 m, build |
 | Beasts go out of your way (`out_of_way`) | on | on, off | also keeps them from lying down in a narrow way you came through |
 | Beasts take fall damage (`fall_damage`) | off | on, off | off: a beast that jumps after you off a cliff lands unhurt |
 | Beasts pass the time while you stand still (`idle`) | on | on, off | off: they keep following you while you stand still |
-| After you stand still for (s) (`idle_s`) | 10 | 5 to 60 |  |
+| They start when you stood still for (s) (`idle_s`) | 10 | 5 to 60 |  |
 | Beasts can track (find animals to tame) (`track`) | on | on, off | off: no Track |
 
 ### Fighting
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
-| Aggressive beasts go at foes within (m) (`aggro_m`) | 25 | 5 to 40 |  |
+| Aggressive beasts attack enemies within (m) (`aggro_m`) | 25 | 5 to 40 |  |
 | Beast health (% of their kind's) (`beast_health`) | 150 | 100 to 300 | on top of role, loyalty and talents; also for the beasts at home, at once |
 | Beast damage (% of their kind's) (`beast_damage`) | 125 | 50 to 300 | the same for the damage they deal |
 | Loyalty grows (x the normal pace) (`loyalty_pace`) | 1 | 0.25 to 4 | 2: half the kills for each loyalty |
@@ -1055,11 +1057,11 @@ keys, they are the world's: on a server, the server's.
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | Rare wild bears, aurochs and snakes (needs their content pack) (`wild_bears`) | on | on, off | needs the bear pack or the beasts pack |
-| A wild pack beast about every (minutes) (`wild_bear_minutes`) | 30 | 5 to 120 |  |
-| Our animals in place of the game's wild creatures (%; needs the wilds pack) (`wild_replace_pct`) | 15 | 0 to 50 | 0: none |
+| One of them comes about every (minutes) (`wild_bear_minutes`) | 30 | 5 to 120 |  |
+| Beastmaster's animals in place of the game's wild ones (%; needs the wilds pack) (`wild_replace_pct`) | 15 | 0 to 50 | 0: none |
 | Rare colour versions of them (%) (`wild_coat_pct`) | 4 | 0 to 20 | needs the wilds pack |
-| Alphas among our wild animals (%): bigger, tougher, a good quirk (`wild_alpha_pct`) | 10 | 0 to 100 | needs the wilds pack; of the animals and colour versions above that are beasts |
-| Legends among our wild animals (%): rare, named, won over with food (`wild_legend_pct`) | 3 | 0 to 100 | needs the wilds pack 1.4.0 or newer; 0: none |
+| Alphas among them (%): bigger, tougher, a good quirk (`wild_alpha_pct`) | 10 | 0 to 100 | needs the wilds pack; of the animals and colour versions above that are beasts |
+| Legends among them (%): rare, named, won over with food (`wild_legend_pct`) | 3 | 0 to 100 | needs the wilds pack 1.4.0 or newer; 0: none |
 | Rare colours are stronger (% health and damage) (`wild_coat_strength`) | 125 | 100 to 200 |  |
 
 ### Monsters
@@ -1079,7 +1081,7 @@ keys, they are the world's: on a server, the server's.
 |---|---|---|---|
 | Messages (`notes_at`) | `box` | box, top | `box`: over the beasts' line at the bottom left, wrapped, for 5 to 14 seconds; `top`: one line at the top of the screen for a few seconds |
 | Tips for new players (`tips`) | on | on, off | three short notes, each told once to a player in a world, and one for the host about what is not installed |
-| How things stand at home, when you come into the world (`welcome`) | on | on, off | one message about 10 seconds after you came; none when there is nothing to say. What happened to your beasts while you were away is told either way |
+| Tell how things stand at home when you come into the world (`welcome`) | on | on, off | one message about 10 seconds after you came; none when there is nothing to say. What happened to your beasts while you were away is told either way |
 | Show effects for bleeding, poison and a beast's joy (`effects`) | on | on, off | the game's own effects: blood and poison at each hit of a wound, and a glow on a beast you tame, treat or pet for its point, and at a new loyalty |
 | Markers over your beasts (and on the map) (`beast_markers`) | off | on, off | each player can choose: `/beastmaster markers` |
 | Stables on the map (and nearby in the world) (`stable_markers`) | off | on, off | each player can choose: `/beastmaster stable_markers` |

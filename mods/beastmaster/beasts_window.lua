@@ -241,21 +241,22 @@ function W:actions(sel)
 	out[#out + 1] = { key = "make_active", text = "Make active", off = not (sel and not sel.active) or busy ~= nil,
 		tip = busy or sel and not sel.active and self.env.team_hint and self.env.team_hint(self.account, sel) or nil }
 	out[#out + 1] = { key = "store", text = "Store", off = not (sel and sel.active) }
-	out[#out + 1] = { key = "release", text = "Release", off = not sel, tip = "Let the beast go for good (click twice)" }
 	if self.env.can_train and self.env.can_train() then
 		if sel and sel.training then
-			out[#out + 1] = { key = "untrain", text = "Back", off = false, tip = "It stops training and comes back to the stable" }
+			out[#out + 1] = { key = "untrain", text = "End training", off = false, tip = "It stops training and comes back to the stable" }
 		else
 			out[#out + 1] = { key = "train", text = "Train", off = not sel or sel.out == true or busy ~= nil,  -- four buttons on a line: short words
 				tip = "It trains at the nearest Training Grounds and earns loyalty by the game's clock" }
 		end
 	end
+	out[#out + 1] = { key = "release", text = "Release", off = not sel, tip = "Let the beast go for good (click twice)" }  -- last: for good
 	return out
 end
 
 function W:action_rows(rows, sel)
-	for i, a in ipairs(self:actions(sel)) do
-		rows[#rows + 1] = { button = a.key, text = a.text, same_line = i > 1 and true or nil, disabled = a.off, tooltip = a.tip }
+	local all = self:actions(sel)
+	for i, a in ipairs(all) do  -- four are too wide for one line: Release has its own then
+		rows[#rows + 1] = { button = a.key, text = a.text, same_line = i > 1 and (i < 4 or nil) or nil, disabled = a.off, tooltip = a.tip }
 	end
 	if self.note then rows[#rows + 1] = { text = self.note } end
 end
@@ -270,7 +271,7 @@ function W:pair_buttons(b)
 	local env = self.env
 	if species.is_carrier(b.species) or b.young then return {} end
 	if env.part and env.den_of(b) then  -- also with breeding off: what has begun can end
-		return { { key = "part", text = "Part", line = PAIR_LINE, tip = "Ends the pair: the treats are gone (click twice)" } }
+		return { { key = "part", text = "End pair", line = PAIR_LINE, tip = "Ends the pair: the treats are gone (click twice)" } }
 	end
 	if not (env.can_breed and env.can_breed()) then return {} end
 	local why = env.pair_refused(b)
@@ -312,7 +313,7 @@ function W:facts(world, b)
 	else
 		local kills = loyalty.points_for(lvl + 1, pace) - (b.points or 0)
 		out.loyalty = string.format("Loyalty %d: %d kill%s to loyalty %d", lvl, kills, kills == 1 and "" or "s", lvl + 1)
-		out.loyalty_tip = "A kill is a hostile creature it hit that dies within 30 s"
+		out.loyalty_tip = "A kill counts when an enemy it hit dies within 30 s"
 	end
 	local health, damage = pack_mod.strength(env.setting)
 	out.strength = string.format("Health x%.2f, damage x%.2f, speed x%.2f", role_health * f * talents.health(b) * nature.health(b) * care.health(b) * health,
@@ -344,11 +345,15 @@ function W:facts(world, b)
 	out.ability = abilities.text(b, lvl)
 	out.teams = env.teams and env.teams(world, self.account, b) or {}
 	out.mood, out.armour = care.mood_text(b), care.armour_text(b)
-	out.care = env.care and care.buttons(b, env.treat_food(b), env.milestones and env.milestones:sum(self.account, "treats") * 60) or {}
-	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
-	out.care[#out.care + 1] = env.job_button and env.job_button(b)
+	-- the buttons: what is used every day first, what is rare last
+	local care_for = env.care and care.buttons(b, env.treat_food(b), env.milestones and env.milestones:sum(self.account, "treats") * 60) or {}
+	out.care = {}
+	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line == 1 and x or nil end  -- Treat, Repair
 	out.care[#out.care + 1] = env.mode_button and env.mode_button(self.account, b)
+	out.care[#out.care + 1] = env.job_button and env.job_button(b)
 	out.care[#out.care + 1] = env.share_button and env.share_button(b)
+	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
+	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line ~= 1 and x or nil end  -- new armour
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
 	out.talents = {}
 	local left = talents.left(b, pace)
@@ -463,7 +468,7 @@ function W:rows(world)
 		if species.is_carrier(b.species) then
 			rows[#rows + 1] = { heading = "Pack beast" }
 			rows[#rows + 1] = { text = string.format("%s (%s)", b.name, env.state(b, self.account)) }
-			rows[#rows + 1] = { button = "pack", text = b.out and "Send home" or "Call", same_line = true,
+			rows[#rows + 1] = { button = "pack", text = b.out and "Dismiss" or "Call", same_line = true,
 				disabled = env.pack == nil }
 			break
 		end
@@ -529,7 +534,7 @@ function W:model(world)
 	for _, b in ipairs(list) do
 		if species.is_carrier(b.species) then
 			rows[#rows + 1] = { title = b.name, sub = species.word(b.species), badge = "Pack beast", trail = env.state(b, self.account), pic = pic(b), off = true }
-			m.pack = { text = b.out and "Send home" or "Call", off = env.pack == nil }
+			m.pack = { text = b.out and "Dismiss" or "Call", off = env.pack == nil }
 			break
 		end
 	end
@@ -715,7 +720,7 @@ function W:part(world, b)
 		return
 	end
 	self.confirm = { name = b.name, at = now, part = true }
-	self.note = string.format("Click Part again within %d s: the pair ends, its treats are gone.", CONFIRM_S)
+	self.note = string.format("Click End pair again within %d s: the pair ends, its treats are gone.", CONFIRM_S)
 end
 
 -- The buttons of W:pair_buttons.

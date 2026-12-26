@@ -316,7 +316,7 @@ end
 function B:busy_text(b)
 	if b.young then return string.format("%s is young: it is grown in %s.", b.name, hours_text(b.young)) end
 	local p, other = self:pair_of(b)
-	if p then return string.format("%s is paired with %s at the Breeding Den: part them first.", b.name, other.name) end
+	if p then return string.format("%s is paired with %s at the Breeding Den: end the pair first.", b.name, other.name) end
 	return nil
 end
 
@@ -327,12 +327,12 @@ function B:refused(b)
 	if busy then return busy end
 	local pace = self.env.setting("loyalty_pace")
 	if loyalty.level(b.points, pace) < M.MIN_LOYALTY then
-		return string.format("%s needs loyalty %d or more.", b.name, M.MIN_LOYALTY)
+		return string.format("%s needs loyalty %d or more: fight together, or train it.", b.name, M.MIN_LOYALTY)
 	end
 	if b.tired then return string.format("%s rests from pairing: again in %s.", b.name, hours_text(b.tired)) end
-	if b.out then return b.name .. " is out: send it home first." end
-	if b.training then return b.name .. " is training: bring it back first." end
-	if (b.rest or 0) > 0 then return b.name .. " rests after its fall." end
+	if b.out then return b.name .. " is out: dismiss it first." end
+	if b.training then return b.name .. " is training: end its training first." end
+	if (b.rest or 0) > 0 then return b.name .. " rests after its fall: wait until it is well." end
 	return nil
 end
 
@@ -379,11 +379,11 @@ function B:why_not(world, player, account, a, b)
 	local x, y, z = world:position(player)
 	if not x then return "Your place is not known yet." end
 	local free, near = self.known:nearest(x, y, z, M.NEAR_M, function(k) return self:den_free(k) end)
-	if not near then return string.format("No Breeding Den within %d m of you.", M.NEAR_M) end
+	if not near then return string.format("No Breeding Den within %d m of you: go to one first.", M.NEAR_M) end
 	if not free then
 		return "The Breeding Den at " .. known_mod.where(near) .. " is taken: its pair or its young ones need it now."
 	end
-	if not self.env.place_free(world, account, player) then return "Your stable is full: the young one needs a place." end
+	if not self.env.place_free(world, account, player) then return "Your stable is full, and the young one needs a place: release a beast first." end
 	return nil, free
 end
 
@@ -451,7 +451,7 @@ function B:birth(world, player, p, i)
 		if not sp then
 			if not p.told then
 				p.told = true
-				env.tell(world, player, string.format("%s and %s's young one waits: this game does not know their kind.", p.a.name, p.b.name))
+				env.tell(world, player, string.format("%s and %s's young one waits: the pack with their kind is not switched on.", p.a.name, p.b.name), true)
 			end
 			return nil
 		end
@@ -496,7 +496,7 @@ function B:pass(world, hours, now)
 					local pace = env.setting("loyalty_pace")
 					b.points = math.max(b.points or 0, loyalty.points_for(M.GROWN_LOYALTY, pace))
 					env.save()
-					env.tell(world, player, string.format("%s is grown: loyalty %d.", b.name, loyalty.level(b.points, pace)))
+					env.tell(world, player, string.format("%s is grown: loyalty %d.", b.name, loyalty.level(b.points, pace)), true)
 				end
 				if M.size(b, whole) ~= size then env.changed(world, b) end
 			end
@@ -519,7 +519,7 @@ function B:pass(world, hours, now)
 					if self:birth(world, player, p, i) then self.dirty_at = nil end
 				elseif not p.told then
 					p.told = true
-					env.tell(world, player, string.format("%s and %s's young one waits: your stable is full.", p.a.name, p.b.name))
+					env.tell(world, player, string.format("%s and %s's young one waits: your stable is full. Release a beast to make room.", p.a.name, p.b.name), true)
 				end
 			end
 		end

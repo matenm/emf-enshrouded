@@ -20,17 +20,17 @@ M.NEAR_M = 30
 M.MOST = 0.15
 M.LIST = {
 	{ id = "canine", name = "Pack hunt", who = "wolves, hounds, foxes, hyenas and jackals", up = 0.10, secs = 5,
-		text = "a foe that one of them bites takes %d %% more from the others for %d s" },
+		text = "an enemy that one of them bites takes %d %% more from the others for %d s" },
 	{ id = "hoof", name = "Side by side", who = "boars and aurochs", less = 0.10, near_m = 8,
 		text = "each takes %d %% less damage while another is within %d m of it" },
 	{ id = "cat", name = "Pounce", who = "sabretooths, panthers, lynxes and lions", up = 0.15, secs = 6,
-		text = "a foe that goes for another of your beasts takes %d %% more from a cat for %d s from its first bite" },
+		text = "an enemy that goes for another of your beasts takes %d %% more from a cat for %d s from its first bite" },
 	{ id = "bear", name = "Shared rage", who = "bears", up = 0.10, secs = 5,
 		text = "when one is hit, the others hit %d %% harder for %d s" },
 	{ id = "snake", name = "Slow poison", who = "snakes and rats", longer = 2, text = "their poison lasts %d s longer" },
 }
 M.HOLD = { id = "hold", name = "Hold and bite", who = "a boar, aurochs or bear, and any other fighter", up = 0.05, secs = 5,
-	text = "a foe your boar, aurochs or bear bites takes %d %% more from your beasts that are none of these for %d s" }
+	text = "an enemy your boar, aurochs or bear bites takes %d %% more from your beasts that are none of these for %d s" }
 local AGAIN_S = 10  -- s: a cat that did not bite the foe this long pounces on it anew
 local LINE = 40     -- letters: a line of the card holds about this many
 

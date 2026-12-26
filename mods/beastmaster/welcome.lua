@@ -81,6 +81,9 @@ function W:news(account)
 	return home and "At home: " .. home .. "." or "All is quiet at home."
 end
 
+-- Whether `account` was welcomed (or had nothing to hear): other news of the world's start come after it.
+function W:greeted(account) return self.told[account] == true end
+
 function W:step(world, now)
 	if now < self.next_t then return end
 	self.next_t = now + 1

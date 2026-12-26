@@ -245,8 +245,8 @@ function T:tame(world, player)
 	local pct = self.env.setting("tame_health_pct")
 	if not max or max <= 0 or cur * 100 > max * pct then
 		local bait = bait_of(self, sp)
-		if not bait then return string.format("The %s is too strong: bring it under %d %% health.", species.word(sp), pct) end
-		return string.format("The %s is too strong: bring it under %d %% health, or feed it: choose Feed with %s in "
+		if not bait then return string.format("The %s is too strong: beat it below %d %% health.", species.word(sp), pct) end
+		return string.format("The %s is too strong: beat it below %d %% health, or feed it: choose Feed with %s in "
 			.. "your bag.", species.word(sp), pct, food_word(bait))
 	end
 	local secs = self.env.setting("tame_channel_s")
@@ -269,13 +269,13 @@ end
 -- beastmaster.feed: one bait into the beast in front of the player. Returns the reply text.
 function T:feed(world, player)
 	local id = self:target(world, player, false)
-	if not id then return "There is no beast to feed near you." end
+	if not id then return "There is no beast to feed near you: look at one and go closer." end
 	local sp = M.species_of(world, id)
 	local other = holder(self, id)
 	if other and other ~= player then return "Someone else is taming " .. species.the(sp) .. "." end
 	local bait = bait_of(self, sp)
 	if not bait then
-		return string.format("The %s takes no bait: bring it under %d %% health to tame it.", species.word(sp),
+		return string.format("The %s takes no bait: beat it below %d %% health to tame it.", species.word(sp),
 			self.env.setting("tame_health_pct"))
 	end
 	local now = self.env.now(world)
@@ -310,7 +310,7 @@ function T:feed(world, player)
 		end
 		return string.format("The game has no item named %s: check the setting bait_%s.", tostring(bait), sp.bait_like or sp.id)
 	end
-	if not ok then return "Feeding did not work just now; try again." end
+	if not ok then return "Feeding did not work just now: try again." end
 	return string.format("You offer %s some %s.", species.the(sp), food_word(bait))
 end
 

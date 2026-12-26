@@ -89,8 +89,9 @@ function M.buttons(b, food, more)
 			out[#out + 1] = { key = "repair", text = "Repair", line = 1, off = price == 0,
 				tip = price == 0 and "Its armour is whole" or string.format("Costs %d %s", price, has.word) }
 		end
-		for i, t in ipairs(M.TIERS) do
-			out[#out + 1] = { key = "armour." .. i, text = t.name, line = 2, off = i <= (b.armour or 0),
+		for i = (b.armour or 0) + 1, #M.TIERS do  -- only better armour than it wears
+			local t = M.TIERS[i]
+			out[#out + 1] = { key = "armour." .. i, text = (out[#out] and out[#out].line == 2 and "" or "Armour: ") .. t.name, line = 2,
 				tip = string.format("%s armour, for %d %s: takes hits up to %d %% of its health, then needs a repair", t.name, t.price, t.word,
 					pct(t.share)) }
 		end
@@ -222,7 +223,7 @@ function C:absorb(world, id, e, change)
 	if b.plate * pool < 1 then
 		b.plate = 0
 		local owner = self.env.owner(world, e.account)
-		if owner then self.env.tell(world, owner, string.format("%s's armour is broken: Repair it on its card.", b.name)) end
+		if owner then self.env.tell(world, owner, string.format("%s's armour is broken: repair it on its card at a stable.", b.name)) end
 	end
 	self.dirty = true
 end
