@@ -697,7 +697,7 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
   hours. Your best time is kept: `/beastmaster trial` shows it. Winning all three is a [milestone](#journal-and-milestones).
 - **Lost:** all the beasts that began it have fallen or gone home, you fall, you stay more than 40 m away, or the time is up.
   A fallen beast rests as always; nothing else is lost.
-- The animals are only there for the trial: beaten ones are gone at once, with no loot and no experience, and none can be
+- The animals are only there for the trial: beaten ones are gone at once, with a burst of blood (unless the setting **Show effects** is off), no loot and no experience, and none can be
   tamed.
 - They need open, level ground 14 m from the platform. With roofs, water or steep slopes all round there is no trial; build
   the Training Grounds nearer the edge of your base. They come from the side away from the flame altar, and one that runs more than 25 m from
@@ -1144,7 +1144,7 @@ keys, they are the world's: on a server, the server's.
 | Messages (`notes_at`) | `box` | box, top | `box`: over the beasts' line at the bottom left, wrapped, for 5 to 14 seconds; `top`: one line at the top of the screen for a few seconds |
 | Tips for new players (`tips`) | on | on, off | three short notes, each told once to a player in a world, and one for the host about what is not installed |
 | Tell how things stand at home when you come into the world (`welcome`) | on | on, off | one message about 10 seconds after you came; none when there is nothing to say. What happened to your beasts while you were away is told either way |
-| Show effects for bleeding, poison and a beast's joy (`effects`) | on | on, off | the game's own effects: blood and poison at each hit of a wound, and a glow on a beast you tame, treat or pet for its point, and at a new loyalty |
+| Show effects for bleeding, poison and a beast's joy (`effects`) | on | on, off | the game's own effects: blood and poison at each hit of a wound, blood where a trial's animal is beaten, and a glow on a beast you tame, treat or pet for its point, and at a new loyalty |
 | Markers over your beasts (and on the map) (`beast_markers`) | off | on, off | each player can choose: `/beastmaster markers` |
 | Stables on the map (and nearby in the world) (`stable_markers`) | off | on, off | each player can choose: `/beastmaster stable_markers` |
 

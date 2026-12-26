@@ -373,6 +373,7 @@ training.trials = require("trials").new({
 	end,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	spawned = function(world, id, mul) spawned(world, id, nil, mul) end,
+	show = show,
 })
 
 -- the pairs and the young ones at a Breeding Den (the beasts pack's), and them shown there

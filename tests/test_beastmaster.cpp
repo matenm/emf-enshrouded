@@ -15827,6 +15827,36 @@ TEST_CASE("trial: an animal that is gone though nobody hit it comes again, once"
     CHECK(b.noted("Wave 1 is beaten."));
 }
 
+TEST_CASE("trial: a beaten animal goes with an effect; one taken away at the end of the trial does not") {
+    const char* kBlood = "155a3096-7dbf-429c-b909-4f6096f7e1ec";
+    const auto bursts = [&](TrialRig& b) {
+        return std::count_if(b.r.fake.spawns.begin(), b.r.fake.spawns.end(), [&](const Fake::Spawn& s) { return spawned_as(s, kBlood); });
+    };
+    TrialRig b;
+    b.r.fake.settings["beastmaster.effects"] = "1";
+    b.begin();
+    REQUIRE(b.foes().size() == 2);
+    const uint32_t foe = b.foes()[0];
+    place(b.r.fake, foe, 12, 10, 3);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, foe));
+    b.r.fake.attrs[{foe, EMF_ATTR_HEALTH}] = 1;
+    b.play(1);
+    CHECK(destroyed(b, foe));
+    REQUIRE(bursts(b) == 1);
+    CHECK(b.r.fake.spawns.back().x == doctest::Approx(12));
+    CHECK(b.r.fake.spawns.back().z == doctest::Approx(3));
+    b.reply("beastmaster.trial stop");
+    b.play(1);
+    CHECK(b.foes().empty());
+    CHECK(bursts(b) == 1);
+
+    TrialRig off;
+    off.r.fake.settings["beastmaster.effects"] = "0";
+    off.begin();
+    off.beat();
+    CHECK(bursts(off) == 0);
+}
+
 // ---- 1.35.0: live here (live.lua) and the scenes among the beasts at home (together.lua) ----
 namespace {
 const std::string kPostMarkGuid = "6d71f70d-602c-4d55-9de2-73e5b84133b5";

@@ -21,7 +21,8 @@
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), save(), log(text), beasts() (the roster),
 -- present() (account -> player entity), grounds() (training.lua's known.lua), ids() (the beasts out: entity id -> {account,
 -- beast}), send(world, account, target) (their beasts without an order go for it), gain(world, account, beast) (a loyalty
--- point), level(world, player), altars() ({x, z} each), spawned(world, id, health multiplier).
+-- point), level(world, player), altars() ({x, z} each), spawned(world, id, health multiplier),
+-- show(world, what, id) (effects.lua's: a beaten foe goes with one).
 local species = require("species")
 local loyalty = require("loyalty")
 local clock_mod = require("game_clock")
@@ -625,6 +626,7 @@ function T:step(world, now)
 	for id, f in pairs(self.foes) do
 		local done, gone = beaten(world, id, f, now)
 		if done then
+			if not gone then self.env.show(world, "beaten", id) end
 			remove(self, world, id, f, now)
 			if gone and not f.fought and not f.again then again[#again + 1] = f end
 		end
