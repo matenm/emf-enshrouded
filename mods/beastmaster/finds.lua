@@ -3,7 +3,8 @@
 -- Only while their owner is in the world, and once a Large Stable was seen in it. The owner's pet of a beast there hands
 -- over what all of theirs at home found (home.lua's env.collect), and so does /beastmaster finds there (theirs may have
 -- no room in it, or be pack beasts, which do not live there), into the inventory; what does not fit drops at their feet. A find is one item of its kind's
--- list (by the food its kind is tamed with), EACH of it and one more from a happy beast (care.lua).
+-- list (by the food its kind is tamed with), EACH of it and one more from a happy beast (care.lua). Its owner may send
+-- it for another list (b.job, one of M.JOBS; kept in the roster's z lines): one less a find.
 -- Kept with the world in the roster's o lines: "o <account> <finds> <name>".
 -- M.new(env) where env has: setting(key), beasts() (the roster), homes() (the Large Stables), present() (account ->
 -- player entity, nil before the first check), at_home(beast) (it may find something), bait(species),
@@ -29,6 +30,17 @@ M.LISTS = {
 		"Food_T1_raw_mushroom_Mushroom_brown" },
 }
 M.OTHERS = { "Material_T1_Twigs", "Material_T1_Resin", "Material_T1_Wood_Logs" }  -- the grazers and pack beasts
+M.JOBS = {
+	{ id = "hunt", things = "meat and hides", list = HUNTED },
+	{ id = "forage", things = "berries and honey", list = M.LISTS.Food_T1_raw_fruit_Red_Berries },
+	{ id = "gather", things = "wood and resin", list = M.OTHERS },
+}
+
+function M.job(id)
+	for _, j in ipairs(M.JOBS) do
+		if j.id == id then return j end
+	end
+end
 
 function M.new(env)
 	return setmetatable({ env = env, told = {}, next_t = 0, items = {} }, F)
@@ -92,6 +104,62 @@ local function waiting(self, account)
 	return n
 end
 
+-- What beast `b` brings, and what its kind is best at: two of M.JOBS.
+function F:job(b)
+	local sp = species.by_id(b.species)
+	local list, own = sp and M.LISTS[self.env.bait(sp)] or M.OTHERS, nil
+	for _, j in ipairs(M.JOBS) do
+		if j.list == list then own = j end
+	end
+	return M.job(b.job) or own, own
+end
+
+-- Why beast `b` brings nothing that could be chosen, or nil.
+function F:no_job(b)
+	if not self.env.setting("home_finds") then return "Beasts at home find nothing (the setting is off)." end
+	if b.young then return b.name .. " is young: it brings something once it is grown." end
+end
+
+-- Sends beast `b` for job `id` (nil: the one after its job now): what to tell its owner.
+function F:send(b, id)
+	local why = self:no_job(b)
+	if why then return why end
+	local job, own = self:job(b)
+	if id then
+		job = M.job(id)
+	else
+		for i, j in ipairs(M.JOBS) do
+			if j == job then job = M.JOBS[i % #M.JOBS + 1] break end
+		end
+	end
+	b.job = job ~= own and job.id or nil
+	self.env.save()
+	return string.format(job == own and "%s brings %s now, what it is best at."
+		or "%s brings %s now: one less a find than what it is best at (%s).", b.name, job.things, own.id)
+end
+
+-- /beastmaster job <beast>
+function F:job_text(b)
+	local why = self:no_job(b)
+	if why then return why end
+	local job, own = self:job(b)
+	local others = {}
+	for _, j in ipairs(M.JOBS) do
+		if j ~= job then others[#others + 1] = j.id end
+	end
+	return string.format("%s brings %s%s. Others: %s.", b.name, job.things,
+		job == own and ", its own choice" or " (best at: " .. own.id .. ")", table.concat(others, ", "))
+end
+
+-- The button on its card (beasts_window.lua), or nil.
+function F:button(b)
+	if self:no_job(b) then return nil end
+	local job, own = self:job(b)
+	return { key = "job", text = "Brings " .. job.things, line = 9,
+		tip = "At home, for you to pick up at the Large Stable. Click for something else; " ..
+			(job == own and "this is what it is best at" or "it is best at " .. own.things .. ", and brings one less of this") }
+end
+
 -- How many of `account`'s beasts have finds for it; without `all`, 0 when it was told so since dawn.
 function F:count(account, all)
 	if not self.env.setting("home_finds") or (self.told[account] and not all) then return 0 end
@@ -104,15 +172,15 @@ function F:collect(world, player, account)
 	local order, count = {}, {}
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if (b.found or 0) > 0 and self.env.at_home(b) then
-			local sp = species.by_id(b.species)
+			local job, own = self:job(b)
 			local list = {}
-			for _, name in ipairs(sp and M.LISTS[self.env.bait(sp)] or M.OTHERS) do
+			for _, name in ipairs(job.list) do
 				if self:item(name) then list[#list + 1] = name end
 			end
 			for _ = 1, #list > 0 and b.found or 0 do
 				local name = list[math.random(#list)]
 				if not count[name] then order[#order + 1] = name end
-				count[name] = (count[name] or 0) + M.EACH + (care.is_happy(b) and 1 or 0)
+				count[name] = (count[name] or 0) + M.EACH + (care.is_happy(b) and 1 or 0) - (job == own and 0 or 1)
 			end
 			b.found = nil
 		end

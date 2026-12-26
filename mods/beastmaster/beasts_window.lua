@@ -323,6 +323,7 @@ function W:facts(world, b)
 	out.mood, out.armour = care.mood_text(b), care.armour_text(b)
 	out.care = env.care and care.buttons(b, env.treat_food(b)) or {}
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
+	out.care[#out.care + 1] = env.job_button and env.job_button(b)
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
 	out.talents = {}
 	local left = talents.left(b, pace)
@@ -749,6 +750,9 @@ function W:on_event(world, ev)
 	elseif sel and self.env.care and (key == "treat" or key == "repair" or key:match("^armour%.%d$")) then
 		self.confirm = nil
 		self.note = self.env.care(world, self.account, self.player, sel, key)
+	elseif sel and key == "job" and self.env.next_job then
+		self.confirm = nil
+		self.note = self.env.next_job(sel)
 	elseif sel and self.env.pair and (key == "pair" or key:match("^pair%.")) then
 		self:pair_click(world, sel, key)
 	elseif sel and key == "part" and self.env.part and self.env.den_of(sel) and not sel.young then

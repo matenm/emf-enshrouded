@@ -8,6 +8,8 @@
 --   g <account> <fraction> <x,y,z> <name>  (a beast in training at the Training Grounds at x,y,z, with the fraction of
 --                                           a loyalty point it has earned there: training.lua)
 --   o <account> <finds> <name>  (what it found at home and nobody took yet: finds.lua)
+--   z <account> <hunt|forage|gather> <name>  (what it brings when that is not its kind's own: finds.lua)
+--   x <account> <text>  (something they missed while away: welcome.lua)
 --   l <account> <name>  (it was an alpha in the wild: replace.lua)
 --   n <account> <nature> <quirks,...|-> <retrained> <name>  (its nature, quirks and when it was retrained: nature.lua)
 --   h <account> <happy s> <armour tier> <share left> <name>  (treats and armour: care.lua)
@@ -29,6 +31,7 @@ local R = {}
 R.__index = R
 
 M.MODES = { "passive", "assist", "defending", "aggressive" }
+local JOB = { hunt = true, forage = true, gather = true }  -- finds.lua's
 local MODE = { passive = true, assist = true, defending = true, aggressive = true }
 
 function M.new()
@@ -198,6 +201,7 @@ function R:serialize()
 			if b.family_tree then
 				lines[#lines + 1] = string.format("f %s %s %s", account, breeding.format_tree(b.family_tree), b.name)
 			end
+			if b.job then lines[#lines + 1] = string.format("z %s %s %s", account, b.job, b.name) end
 			if b.origin then lines[#lines + 1] = string.format("p %s %s %s %s", account, b.origin.how, b.origin.by, b.name) end
 			if b.training then
 				lines[#lines + 1] = string.format("g %s %.4f %s %s", account, b.trained or 0, b.training, b.name)
@@ -242,7 +246,7 @@ function M.parse(text)
 	local trains = {}  -- g lines, the same
 	local natures = {}  -- n lines, the same
 	local cared = {}    -- h lines, the same
-	local bred = {}     -- w, j, f and p lines, the same: {account, name, field = value}
+	local bred = {}     -- w, j, f, p and z lines, the same: {account, name, field = value}
 	for line in (text or ""):gmatch("[^\r\n]+") do
 		local y_account, points, y_name = line:match("^y (%S+) (%d+) (.+)$")
 		if y_account then loyal[#loyal + 1] = { y_account, tonumber(points), y_name } end
@@ -280,6 +284,8 @@ function M.parse(text)
 		if tree then bred[#bred + 1] = { f_account, f_name, family_tree = tree } end
 		local p_account, p_how, p_by, p_name = line:match("^p (%S+) ([tb]) (%S+) (.+)$")
 		if p_account then bred[#bred + 1] = { p_account, p_name, origin = { how = p_how, by = p_by } } end
+		local z_account, z_job, z_name = line:match("^z (%S+) (%l+) (.+)$")
+		if z_account and JOB[z_job] then bred[#bred + 1] = { z_account, z_name, job = z_job } end
 		if line == "s 1" then r.has_stable = true end
 		local i_account, i_told = line:match("^i (%S+) (%l+)$")
 		if i_account then r.tips[i_account] = i_told end  -- the tips told (tips.lua)
@@ -344,7 +350,7 @@ function M.parse(text)
 	for _, x in ipairs(bred) do
 		for _, b in ipairs(r.by[x[1]] or {}) do
 			if b.name == x[2] then
-				for _, field in ipairs({ "young", "den", "tired", "family_tree", "origin" }) do b[field] = x[field] or b[field] end
+				for _, field in ipairs({ "young", "den", "tired", "family_tree", "origin", "job" }) do b[field] = x[field] or b[field] end
 			end
 		end
 	end

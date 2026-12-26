@@ -7271,6 +7271,58 @@ TEST_CASE("finds: a mushroom is found as Brown Mushrooms, not the game's Mushroo
     CHECK(b.reply("beastmaster.finds").find("Brown Mushrooms") != std::string::npos);
 }
 
+TEST_CASE("jobs: a beast at home brings its own kind's things, or for one less a find what its owner asks for; kept with the world") {
+    BeastRig b({{"home_beasts", "0"}});
+    find_items(b);
+    b.r.fake.item_names[0x504] = "Material_T1_Resin";
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa wolf 0 0 Old Hunt\nb 0x00000000000000aa packllama 0 0 Llama\n"
+                  "b 0x00000000000000aa wolf 0 0 Pip\nw 0x00000000000000aa 30.00 - Pip\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    large_stable(b, 950, 10, 0, 0);
+    b.seconds(32);
+    CHECK(b.reply("beastmaster.job Fang") == "Fang brings meat and hides, its own choice. Others: forage, gather.");
+    CHECK(b.reply("beastmaster.job Fang gather") == "Fang brings wood and resin now: one less a find than what it is best at (hunt).");
+    CHECK(b.saved().find("z 0x00000000000000aa gather Fang") != std::string::npos);
+    CHECK(b.reply("beastmaster.job Fang swim").find("hunt, forage or gather") != std::string::npos);
+    CHECK(b.reply("beastmaster.job Old Hunt").find("Old Hunt brings meat and hides") == 0);  // no order in its name
+    CHECK(b.reply("beastmaster.job Llama") == "Llama brings wood and resin, its own choice. Others: hunt, forage.");
+    CHECK(b.reply("beastmaster.job Pip gather") == "Pip is young: it brings something once it is grown.");
+    b.r.fake.session = 3;  // over a reload
+    fire_load(1);
+    b.seconds(32);
+    CHECK(b.reply("beastmaster.job Fang").find("Fang brings wood and resin") == 0);
+    next_dawn(b);
+    CHECK(b.reply("beastmaster.finds").find("found") != std::string::npos);
+    CHECK(put_of(b, 0x504) == 3u);  // Fang: one less than the Llama's 2
+    CHECK(put_of(b, 0x501) == 2u);  // Old Hunt: its own
+    CHECK(b.reply("beastmaster.job Fang hunt") == "Fang brings meat and hides now, what it is best at.");
+    CHECK(b.saved().find("\nz ") == std::string::npos);
+}
+
+TEST_CASE("jobs: the button on a beast's card goes round the three; none with the setting off") {
+    BeastRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(shows(shown(b), "Brings meat and hides"));
+    click(b, "job");
+    CHECK(shows(shown(b), "Brings berries and honey"));
+    CHECK(shows(shown(b), "Fang brings berries and honey now: one less a find"));
+    click(b, "job");
+    CHECK(shows(shown(b), "Brings wood and resin"));
+    click(b, "job");
+    CHECK(shows(shown(b), "Brings meat and hides"));
+    BeastRig c({{"home_finds", "0"}});
+    three_beasts(c);
+    at_stable(c);
+    press(c, kE);
+    click(c, "beast.Fang");
+    CHECK_FALSE(shows(shown(c), "Brings "));
+    CHECK(c.reply("beastmaster.job Fang gather") == "Beasts at home find nothing (the setting is off).");
+}
+
 TEST_CASE("welcome: some seconds after a player came they hear how things stand at home, once; with nothing to say, nothing") {
     BeastRig b({{"welcome", "1"}});
     write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa boar 0 0 Tusk\n"
@@ -10249,7 +10301,7 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     CAPTURE(s);
     CHECK(kiln_has(s, "n 2|"));
     CHECK(kiln_has(s, "beast.Tusk=Tusk*"));
-    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,S=Talents,"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,job=Brings meat and hides,S=Talents,"));
     CHECK(kiln_has(s, "S=Talents,-=Strength 0/5,talent.strength=+~>,-=Toughness 0/5,"));
     s = b.look("end");
     CAPTURE(s);
@@ -10603,7 +10655,7 @@ TEST_CASE("nature: the window in the game's look has the nature, the quirks and 
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     const std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,retrain=Retrain~,S=Talents,"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,retrain=Retrain~,job=Brings meat and hides,S=Talents,"));
 }
 
 // ---- treats, happiness and armour (care.lua) ----
@@ -10817,7 +10869,7 @@ TEST_CASE("care: the card has the mood, the armour and their buttons; Treat pays
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "-=Mood,-=Armour,treat=Treat,armour.1=Hide,armour.2=Bone>,armour.3=Metal>,S=Talents,"));
+    CHECK(kiln_has(s, "-=Mood,-=Armour,treat=Treat,armour.1=Hide,armour.2=Bone>,armour.3=Metal>,job=Brings meat and hides,S=Talents,"));
     b.look("ev click treat");
     REQUIRE(b.r.fake.takes.size() == 1u);
     const EmfItemsRequest t = b.r.fake.takes.back();

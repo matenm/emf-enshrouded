@@ -121,7 +121,8 @@ earns a loyalty point from your first pet of each game day (a day starts at each
 pet that day only makes it happy). **They find things for you** (1.31.0, setting `home_finds`): at each dawn up to
 four of your beasts at home find something, and each keeps up to three finds until you pet one of your beasts there; that
 pet hands you everything they found (so does `/beastmaster finds` near the stable, when none of yours has room in it). Meat eaters bring meat, fur or bones, berry eaters berries, honey or mushrooms, the
-others twigs, resin or wood: two of a thing per find, three from a happy beast. A note tells you when something waits. They start no fight, but they defend
+others twigs, resin or wood: two of a thing per find, three from a happy beast. **You choose what each brings** (1.33.0): the
+button on its card, or `/beastmaster job <beast> hunt`, `forage` or `gather`; away from what its kind is best at it brings one less a find. A note tells you when something waits. They start no fight, but they defend
 their stable (1.30.0): when a monster hits one of them, or a player within 20 m of the stable, they go at it, then at the
 next one within 25 m, until none is left or 20 s pass without a hit. You get no loyalty from it. When a boss
 or a player hits, or with the setting `home_guards` off, they go inside out of sight instead and come back 30 s after the
@@ -537,6 +538,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
 | `/beastmaster finds` | near a Large Stable: take what your beasts at home found (1.31.0) |
+| `/beastmaster job <name or number> [hunt, forage or gather]` | what your beast brings when it is at home (1.33.0): meat and hides, berries and honey, or wood and resin; no word: what it brings now |
 | `/beastmaster news` | how things stand at home (1.33.0): finds that wait, young ones and pairs with their hours, who is training |
 | `/beastmaster gift <name or number>`, `/beastmaster accept` | offer a beast to the player beside you (within 8 m); it is theirs, with its loyalty, talents and quirks, when they type `/beastmaster accept` within a minute and have room. Not a pack beast, nor one that rests, trains or is at a Breeding Den (1.31.0) |
 | `/beastmaster release <name or number>` | within 10 m of a stable: let a beast go for good (the same command again within 10 s) |

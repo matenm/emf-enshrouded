@@ -638,6 +638,8 @@ local window_env = {
 	retrain_refused = stable_do.retrain_refused,
 	care = function(world, account, player, b, key) return stable_do.care(world, player, account, b, key) end,
 	treat_food = function(b) return stable_do.treat_food(b) end,
+	job_button = function(b) return finds:button(b) end,
+	next_job = function(b) return finds:send(b) end,
 	can_breed = function() return setting("breeding") ~= false and #breeding:dens() > 0 end,
 	busy = function(b) return breeding:busy_text(b) end,
 	den_of = function(b) return breeding:den_of(b) end,
@@ -1488,6 +1490,21 @@ end)
 command("finds", ": take what your beasts at home found (at a Large Stable)", function(world, args)
 	local player, account = who(world)
 	emf.reply(account and finds:ask(world, player, account) or "Your account is not known yet.")
+end)
+
+command("job", "<name or number> [hunt, forage or gather]: what your beast brings when it is at home", function(world, args)
+	local _, account = who(world)
+	local b, job = account and beasts:find(account, table.concat(args, " ")), nil  -- a name may end in "Hunt"
+	if not b and account and #args > 1 then
+		job = finds_mod.job(args[#args]:lower())
+		b = job and beasts:find(account, table.concat(args, " ", 1, #args - 1))
+	end
+	if not b and account and #args > 1 and not job and beasts:find(account, table.concat(args, " ", 1, #args - 1)) then
+		emf.reply("A beast can hunt, forage or gather: " .. args[#args] .. " is none of them.")
+		return
+	end
+	emf.reply(not account and "Your account is not known yet." or not b and NO_BEAST
+		or job and finds:send(b, job.id) or finds:job_text(b))
 end)
 
 command("news", ": how things stand at home: finds, young ones, training", function(world, args)
