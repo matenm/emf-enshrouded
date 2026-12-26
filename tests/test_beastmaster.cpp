@@ -14216,3 +14216,481 @@ TEST_CASE("first beast: one blow from full health to the minimum, seen before it
     b.seconds(5);
     CHECK(noted(b, "The wolf is beaten"));
 }
+
+// ---- 1.35.0: live here (live.lua) and the scenes among the beasts at home (together.lua) ----
+namespace {
+const std::string kPostMarkGuid = "6d71f70d-602c-4d55-9de2-73e5b84133b5";
+std::vector<Fake::Spawn> beasts_shown(BeastRig& b) {  // the spawns that are no mark
+    std::vector<Fake::Spawn> out;
+    for (const auto& s : b.r.fake.spawns)
+        if (!spawned_as(s, kPostMarkGuid.c_str())) out.push_back(s);
+    return out;
+}
+// The moves asked of `id`, as places in r.fake.moves.
+std::vector<size_t> walks_of(BeastRig& b, uint32_t id) {
+    std::vector<size_t> out;
+    for (size_t i = 0; i < b.r.fake.moves.size(); ++i)
+        if (b.r.fake.moves[i].o.enemy == id) out.push_back(i);
+    return out;
+}
+// The last move of `id` ends (`status`) with it at (x, z).
+void walked(BeastRig& b, uint32_t id, double x, double z, uint32_t status = EMF_MOVE_ARRIVED) {
+    const auto w = walks_of(b, id);
+    REQUIRE_FALSE(w.empty());
+    place(b.r.fake, id, x, 10, z);
+    const auto m = b.r.fake.moves[w.back()];
+    m.cb(kServer, static_cast<uint32_t>(w.back() + 1), status, m.user);
+    b.seconds(1);
+}
+// Player 1 stands at (x, z) in the base of the flame altar 900 (0, 0), looks along +x and says `what`.
+std::string live_at(BeastRig& b, double x, double z, const std::string& what) {
+    place(b.r.fake, 1, x, 10, z);
+    b.look(1, x, 11.5, z, 90);
+    return b.reply("beastmaster.live " + what);
+}
+// three_beasts in a base without a stable, its flame altar found.
+void in_base(BeastRig& b) {
+    three_beasts(b);
+    flame_altar(b, 900, 0, 0);
+    homes_ready(b, 8);
+    b.seconds(32);
+}
+const std::string kFangAt = "lh 0x00000000000000aa 5.00,10.00,5.00,90,0.00,0.00 Fang";
+}  // namespace
+
+TEST_CASE("live here: a beast at home lives where its owner stood, without a stable too; it is kept with the world") {
+    BeastRig b;
+    in_base(b);
+    CHECK(b.r.fake.spawns.empty());
+    CHECK(says(b.reply("beastmaster.live"), "None of your beasts has a place of its own"));
+    CHECK(live_at(b, 5, 5, "Fang") == "Fang lives here now.");
+    CHECK(says(b.saved(), kFangAt));
+    b.seconds(2);
+    REQUIRE(beasts_shown(b).size() == 1);
+    CHECK(spawned_as(beasts_shown(b)[0], kWolfTemplate));
+    CHECK(beasts_shown(b)[0].x == doctest::Approx(5));
+    CHECK(beasts_shown(b)[0].z == doctest::Approx(5));
+    const auto g = b.guards();  // it keeps to a mark there
+    CHECK(std::count(g.begin(), g.end(), std::make_pair(1234u, 1235u)) >= 1);
+    b.seconds(3);
+    CHECK(std::abs(last_yaw(b, 1234) - 90) <= 20.5);
+    CHECK(says(b.reply("beastmaster.live"), "Fang has its place at 5, 10, 5"));
+    CHECK(says(b.reply("beastmaster.home"), "Fang: at its own place at 5, 10, 5"));
+    CHECK(b.r.fake.spawns.size() == 2);
+    b.r.fake.session = 3;  // the world is loaded again
+    b.r.fake.spawns.clear();
+    homes_ready(b, 4);
+    fire_load(1);
+    b.seconds(32);
+    REQUIRE(beasts_shown(b).size() == 1);
+    CHECK(beasts_shown(b)[0].x == doctest::Approx(5));
+    CHECK(says(b.reply("beastmaster.live"), "Fang has its place at 5, 10, 5"));
+}
+
+TEST_CASE("live here: with a Large Stable the others live there and it does not; it takes no room there; stable sends it back, on foot") {
+    BeastRig b;
+    three_beasts(b);
+    large_stable(b, 950, 10, 0);
+    homes_ready(b, 12);
+    b.seconds(32);
+    REQUIRE(beasts_shown(b).size() == 3);
+    CHECK(live_at(b, 5, 12, "1") == "Fang lives here now.");
+    b.seconds(1);
+    CHECK(b.r.fake.destroyed.empty());  // it walks there
+    REQUIRE(walks_of(b, 1234).size() == 1);
+    walked(b, 1234, 5, 12.5);
+    CHECK(says(b.reply("beastmaster.home"), "Fang: at its own place at 5, 10, 12"));
+    CHECK(says(b.reply("beastmaster.home"), "Tusk: in the Large Stable"));
+    CHECK(b.reply("beastmaster.live Fang stable") == "Fang lives in the stable again.");
+    CHECK_FALSE(says(b.saved(), "lh "));
+    b.seconds(1);
+    REQUIRE(walks_of(b, 1234).size() == 2);
+    walked(b, 1234, 8.25, 0.95);
+    CHECK(says(b.reply("beastmaster.home"), "Fang: in the Large Stable"));
+    CHECK_FALSE(destroyed(b, 1234));
+    CHECK(destroyed(b, 1237));  // its mark
+    CHECK(b.reply("beastmaster.live Fang stable") == "Fang has no place of its own.");
+}
+
+TEST_CASE("live here: only in a base, on the ground, a step from another's place, and never a pack beast") {
+    BeastRig b;
+    in_base(b);
+    b.r.fake.path_ok = false;  // no way is narrow
+    CHECK(says(live_at(b, 200, 0, "Fang"), "Stand in your base"));
+    moving_as(b.r.fake, 1, 4);  // gliding
+    place(b.r.fake, 1, 5, 40, 5);
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.live Fang"), "Stand on the ground"));
+    moving_as(b.r.fake, 1, 0);
+    place(b.r.fake, 1, 5, 10, 5);
+    b.seconds(3);
+    CHECK(b.reply("beastmaster.live Fang") == "Fang lives here now.");
+    CHECK(live_at(b, 5.5, 5, "Tusk") == "Fang lives here: go a step aside.");
+    CHECK(live_at(b, 7, 5, "Tusk") == "Tusk lives here now.");
+    CHECK(says(b.reply("beastmaster.live Nobody"), "No such beast"));
+    b.reply("beastmaster.give packllama");
+    CHECK(says(live_at(b, 15, 5, "Pack Llama"), "a pack beast has no place at home"));
+    b.r.fake.settings["beastmaster.home_beasts"] = "false";
+    CHECK(says(live_at(b, 15, 5, "Rex"), "the setting is off"));
+}
+
+TEST_CASE("live here: not in a door: the game is asked about the way there, and the answer comes as a message") {
+    for (const bool narrow : {true, false}) {
+        CAPTURE(narrow);
+        BeastRig b;
+        in_base(b);
+        for (int i = 0; i <= 5; ++i) {
+            place(b.r.fake, 1, i, 10, 5);
+            b.seconds(1);
+        }
+        b.r.fake.paths.clear();
+        CHECK(b.reply("beastmaster.live Fang") == "You look whether there is room.");
+        REQUIRE(b.r.fake.paths.size() == 1u);
+        EmfPathResult res{};
+        res.size = sizeof res;
+        res.status = narrow ? EMF_PATH_NO_PATH : EMF_PATH_FOUND;
+        res.reaches = narrow ? 0 : 1;
+        res.length = 2;
+        EmfPathPoint pts[2] = {};
+        res.count = narrow ? 0 : 2;
+        b.r.fake.paths[0].cb(kServer, 1, &res, pts, b.r.fake.paths[0].user);
+        b.seconds(1);
+        CHECK(b.noted(narrow ? "It would block the way here" : "Fang lives here now."));
+        CHECK(says(b.saved(), "lh ") != narrow);
+    }
+}
+
+TEST_CASE("live here: it rests round its spot; one that strolled off walks back first, and is put there when it cannot") {
+    RollRig b;
+    b.roll(0.0);
+    in_base(b);
+    live_at(b, 5, 5, "Fang");
+    b.r.fake.path_ok = false;
+    b.seconds(2);
+    place(b.r.fake, 1, 20, 10, 5);
+    place(b.r.fake, 1234, 6, 10, 6);  // near it
+    b.seconds(6);
+    CHECK(asleep(b, 1234));
+    CHECK(b.r.fake.moves.empty());
+    b.seconds(40);
+    REQUIRE(awake(b, 1234));
+    place(b.r.fake, 1234, 9, 10, 5);  // 4 m off when its stroll ends
+    b.seconds(16);
+    CHECK_FALSE(asleep(b, 1234));
+    REQUIRE(walks_of(b, 1234).size() == 1);
+    CHECK((b.r.fake.moves[0].o.flags & EMF_MOVE_PEACEFUL_ALL) != 0);
+    CHECK(b.r.fake.moves[0].points[0].x == doctest::Approx(2));  // it stops about 3 m short of its point
+    SUBCASE("it gets there") {
+        walked(b, 1234, 5.3, 5);
+        CHECK(moves_to(b, 1234, 5, 5) == 0);
+    }
+    SUBCASE("it is stuck") {
+        walked(b, 1234, 9, 5, EMF_MOVE_STUCK);
+        CHECK(moves_to(b, 1234, 5, 5) >= 1);
+        place(b.r.fake, 1234, 5, 10, 5);
+    }
+    b.seconds(2);
+    CHECK(asleep(b, 1234));
+    CHECK(walks_of(b, 1234).size() == 1);
+}
+
+TEST_CASE("live here: it guards its place as the beasts of a Large Stable guard theirs") {
+    BeastRig b;
+    in_base(b);
+    live_at(b, 5, 5, "Fang");
+    b.seconds(2);
+    creature(b, 70, 9, 9, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(70, 1));
+    b.seconds(1);
+    REQUIRE(orders_of(b, 1234).size() == 1);
+    CHECK(orders_of(b, 1234)[0].target == 70u);
+    CHECK(b.noted("Your beasts at home defend your base."));
+    b.r.fake.attrs[{70, EMF_ATTR_HEALTH}] = 0;
+    b.seconds(1);
+    CHECK(b.guards().back() == std::make_pair(1234u, 1235u));
+}
+
+TEST_CASE("live here: the place is let go when a player stands where its flame altar was and none is near for 90 s; from afar it stays") {
+    BeastRig b;
+    in_base(b);
+    b.r.fake.path_ok = false;
+    CHECK(live_at(b, 40, 0, "Fang") == "Fang lives here now.");
+    b.seconds(2);
+    remove_entity(b.r.fake, 900);
+    place(b.r.fake, 1, 300, 10, 0);  // away: the world there is not loaded
+    place(b.r.fake, 2, 400, 10, 0);
+    b.seconds(300);
+    CHECK(says(b.saved(), "lh "));
+    place(b.r.fake, 1, 40, 10, 0);  // at the place, 40 m from where the altar stood
+    b.seconds(130);
+    CHECK(says(b.saved(), "lh "));
+    place(b.r.fake, 1, 10, 10, 0);
+    b.seconds(60);
+    CHECK(says(b.saved(), "lh "));
+    SUBCASE("gone") {
+        b.seconds(40);
+        CHECK_FALSE(says(b.saved(), "lh "));
+        CHECK(b.noted("The base Fang lived in is gone: it lives in the stable again."));
+        CHECK(destroyed(b, 1234));
+    }
+    SUBCASE("another one is built near") {
+        flame_altar(b, 901, 60, 0);
+        b.seconds(120);
+        CHECK(says(b.saved(), "lh "));
+    }
+}
+
+TEST_CASE("live here: a joined player gives a beast its place by chat and from the wheel; it is only theirs") {
+    BeastRig b({}, true);
+    ring_wheel(b);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    flame_altar(b, 900, 0, 0);
+    homes_ready(b, 8);
+    b.seconds(32);
+    place(b.r.fake, 2, 20, 10, 5);
+    CHECK(says(b.reply("beastmaster.live Fang", 2, 0xBB), "No such beast"));
+    CHECK(b.reply("beastmaster.live Tusk", 2, 0xBB) == "Tusk lives here now.");
+    CHECK(says(b.saved(), "lh 0x00000000000000bb 20.00,10.00,5.00,"));
+    place(b.r.fake, 2, 25, 10, 5);
+    take_sent(b, 0);
+    take_sent(b, 2);
+    press_client(b, VK_F3, /*keep=*/true);
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    g_held[VK_F3] = false;
+    CHECK(says(b.reply("beastmaster.tree"), "|Live here|Grey lives here|Tusk lives here"));
+    b.reply("beastmaster.tree_pick Grey lives here");
+    relay_up(b, 2, 0xBB);
+    CHECK(says(b.saved(), "lh 0x00000000000000bb 25.00,10.00,5.00,"));
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+}
+
+TEST_CASE("live here: Live here is on the ring wheel only in a base; the card of one with a place has the way back") {
+    BeastRig b;
+    ring_wheel(b);
+    in_base(b);
+    press(b, VK_F3);
+    CHECK(says(b.reply("beastmaster.tree"), "|Live here|Fang lives here|Tusk lives here|Rex lives here"));
+    b.reply("beastmaster.tree_pick Tusk lives here");
+    b.seconds(1);
+    CHECK(b.noted("Tusk lives here now."));
+    place(b.r.fake, 1, 200, 10, 0);
+    b.seconds(1);
+    press(b, VK_F3);
+    CHECK_FALSE(says(b.reply("beastmaster.tree"), "Live here"));
+    place(b.r.fake, 1, 0, 10, 0);
+    at_stable(b);
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(row_at(shown(b), "live") < 0);
+    click(b, "tab.stable");
+    click(b, "beast.Tusk");
+    CHECK(text_at(shown(b), "live") == "Back to the stable");
+    click(b, "live");
+    CHECK(shows(shown(b), "Tusk lives in the stable again."));
+    CHECK_FALSE(says(b.saved(), "lh "));
+}
+
+TEST_CASE("live here: lines that are none are skipped, a gift leaves its place, and one out or training comes to it later") {
+    BeastRig b;
+    const std::string fang = "b 0x00000000000000aa wolf 0 0 Fang\n";
+    for (const char* bad : {"5,10,5,90,0", "5,10,x,90,0,0", "5,10,5,90,0,0,1", "1e9,10,5,90,0,0", "99999999,10,5,90,0,0", "5,10,5,90,0,", "nan,1,1,1,1,1"}) {
+        CAPTURE(bad);
+        home_save(b, fang + "lh 0x00000000000000aa " + bad + " Fang\n");
+        CHECK(says(b.reply("beastmaster.live"), "None of your beasts"));
+        ++b.r.fake.session;
+    }
+    home_save(b, fang + "a 0x00000000000000aa Fang\nlh 0x00000000000000aa 5.00,10.00,5.00,90,0.00,0.00 Fang\n");
+    CHECK(says(b.reply("beastmaster.live"), "Fang has its place at 5, 10, 5"));
+    flame_altar(b, 900, 0, 0);
+    b.seconds(32);
+    next_beast(b, b.r.fake.next_spawn_id);
+    const std::string called = b.reply("beastmaster.call Fang");
+    CAPTURE(called);
+    CHECK(live_at(b, 12, 5, "Fang") == "Fang lives here now: it comes when you send it home.");
+    CHECK(says(b.reply("beastmaster.list"), "out"));
+    b.reply("beastmaster.dismiss Fang");
+    place(b.r.fake, 2, 13, 10, 5);
+    REQUIRE(says(b.reply("beastmaster.gift Fang"), "You offer Fang"));
+    b.reply("beastmaster.accept", 2, 0xBB);
+    CHECK_FALSE(says(b.saved(), "lh "));
+}
+
+TEST_CASE("together: an owner who was away for 5 min or more is met by their beasts, which go home when they walk on") {
+    for (const int away : {400, 100}) {
+        CAPTURE(away);
+        BeastRig b;
+        home_three(b);
+        place(b.r.fake, 1, 200, 10, 0);
+        b.seconds(away);
+        homes_ready(b, 6);
+        b.r.fake.moves.clear();
+        place(b.r.fake, 1, 10, 10, 11);  // 10 m before the stable
+        b.seconds(4);
+        const uint32_t first = 1237;
+        if (away < 300) {
+            CHECK(b.r.fake.moves.empty());
+            continue;
+        }
+        REQUIRE(b.r.fake.moves.size() == 3);
+        for (uint32_t id = first; id < first + 3; ++id) REQUIRE(walks_of(b, id).size() == 1);
+        walked(b, first, 10, 8);
+        CHECK(asleep(b, first));
+        CHECK(std::abs(last_yaw(b, first)) < 1.0);  // it looks at them
+        CHECK(says(b.reply("beastmaster.home"), "Fang: in the Large Stable at 10, 10, 0, with you"));
+        b.seconds(3);
+        CHECK(asleep(b, first));
+        place(b.r.fake, 1, 10, 10, 14);
+        b.seconds(1);
+        CHECK(awake(b, first));
+        for (uint32_t i = 0; i < 3; ++i) {
+            if (i > 0) walked(b, first + i, 10, 7);  // they come too late: their owner went on
+            CHECK(walks_of(b, first + i).size() == 2);
+            walked(b, first + i, b.r.fake.spawns[3 + i].x, b.r.fake.spawns[3 + i].z);
+        }
+        CHECK_FALSE(says(b.reply("beastmaster.home"), "Fang: in the Large Stable at 10, 10, 0, with you"));
+    }
+}
+
+TEST_CASE("together: a pet keeps one that came to its owner; a hit there ends the scene at once") {
+    BeastRig b;
+    with_offers(b.r.api);
+    home_three(b);
+    place(b.r.fake, 1, 200, 10, 0);
+    b.seconds(400);
+    homes_ready(b, 6);
+    place(b.r.fake, 1, 10, 10, 11);
+    b.seconds(4);
+    const uint32_t first = 1237;
+    walked(b, first, 10, 8);
+    pet(b, 1, first);
+    b.seconds(17);  // past the 15 s
+    CHECK(asleep(b, first));
+    creature(b, 70, 14, 6, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(70, 1));
+    b.seconds(1);
+    CHECK(awake(b, first));
+    CHECK(orders_of(b, first).size() == 1);
+}
+
+TEST_CASE("together: the nearest beast that is up greets a player who comes near, whoever's it is, once in 3 min") {
+    BeastRig b;
+    home_three(b);
+    place(b.r.fake, 2, 10, 10, 6);  // player 2, 5 m before the stable's beasts
+    b.seconds(1);
+    REQUIRE(b.r.fake.moves.size() == 1);
+    const uint32_t id = b.r.fake.moves[0].o.enemy;
+    walked(b, id, 10, 3);
+    CHECK(std::abs(last_yaw(b, id)) < 1.0);
+    CHECK(awake(b, id));
+    CHECK(says(b.reply("beastmaster.home"), "greeting somebody"));
+    b.seconds(7);
+    CHECK_FALSE(says(b.reply("beastmaster.home"), "greeting somebody"));
+    const size_t n = b.r.fake.moves.size();
+    place(b.r.fake, 2, 40, 10, 6);
+    b.seconds(5);
+    place(b.r.fake, 2, 10, 10, 6);
+    b.seconds(5);
+    CHECK(b.r.fake.moves.size() == n);
+}
+
+TEST_CASE("together: with the setting off nobody greets, comes or lies beside another") {
+    BeastRig b({{"home_scenes", "false"}});
+    home_three(b);
+    place(b.r.fake, 2, 10, 10, 6);
+    b.seconds(3);
+    place(b.r.fake, 1, 200, 10, 0);
+    b.seconds(400);
+    homes_ready(b, 6);
+    place(b.r.fake, 1, 10, 10, 11);
+    b.seconds(4);
+    CHECK(b.r.fake.moves.empty());
+}
+
+TEST_CASE("together: one that came to a player in a narrow way goes home at once") {
+    BeastRig b;
+    home_three(b);
+    for (int i = 0; i <= 4; ++i) {
+        place(b.r.fake, 1, 10, 10, 10 - i);
+        b.seconds(1);
+    }
+    b.seconds(1);
+    REQUIRE(b.r.fake.moves.size() == 1);
+    const uint32_t id = b.r.fake.moves[0].o.enemy;
+    b.r.fake.paths.clear();
+    walked(b, id, 10, 7);
+    CAPTURE(b.reply("beastmaster.home"));
+    REQUIRE(b.r.fake.paths.size() == 1);
+    EmfPathResult res{};
+    res.size = sizeof res;
+    res.status = EMF_PATH_NO_PATH;
+    b.r.fake.paths[0].cb(kServer, 1, &res, nullptr, b.r.fake.paths[0].user);
+    b.seconds(2);
+    CHECK(walks_of(b, id).size() == 2);
+    CHECK(says(b.reply("beastmaster.home"), "on its way back"));
+}
+
+TEST_CASE("together: two of one family have spots side by side in a Large Stable, rest there facing one way and get up together") {
+    RollRig b;
+    b.roll(0.0);
+    home_save(b, "b 0x00000000000000aa wolf 0 0 A\nb 0x00000000000000aa boar 0 0 B\nb 0x00000000000000aa white_wolf 0 0 C\n");
+    large_stable(b, 950, 10, 0);
+    homes_ready(b, 3);
+    b.seconds(32);
+    const auto s = b.r.fake.spawns;
+    REQUIRE(s.size() == 3);
+    CHECK(std::abs(s[0].x - s[2].x) < 1.3);  // A and C, though B is between them in the list
+    CHECK(std::abs(s[0].x - s[1].x) > 2);
+    b.seconds(7);
+    CHECK(asleep(b, 1234));
+    CHECK(asleep(b, 1236));
+    CHECK(last_yaw(b, 1234) == doctest::Approx(last_yaw(b, 1236)));
+}
+
+TEST_CASE("together: one with its own place goes to rest beside one of its family that rests near") {
+    RollRig b;
+    b.roll(0.0);
+    home_save(b, "b 0x00000000000000aa wolf 0 0 A\nb 0x00000000000000aa wolf 0 0 B\n"
+                 "lh 0x00000000000000aa 5.00,10.00,5.00,0,0.00,0.00 A\n");
+    b.r.fake.path_ok = false;
+    flame_altar(b, 900, 0, 0);
+    homes_ready(b, 8);
+    place(b.r.fake, 1, 20, 10, 20);
+    b.seconds(42);
+    REQUIRE(asleep(b, 1234));
+    REQUIRE(live_at(b, 8, 5, "B") == "B lives here now.");
+    place(b.r.fake, 1, 20, 10, 20);
+    b.seconds(9);
+    const uint32_t other = 1236;
+    REQUIRE(walks_of(b, other).size() == 1);
+    walked(b, other, 6.6, 5);
+    CHECK(asleep(b, other));
+    CHECK(says(b.reply("beastmaster.home"), "B: at its own place at 8, 10, 5, lying beside another"));
+    bool up = false;
+    for (int i = 0; i < 60 && !up; ++i) {
+        b.seconds(1);
+        up = !says(b.reply("beastmaster.home"), "lying beside another");
+    }
+    CHECK(up);
+}
+
+TEST_CASE("together: a parent at home stays by the Breeding Den while its young one lives there") {
+    BreedRig b(std::string("w ") + kAcc + " 40.00 20.0,10.0,0.0 Pip\nd 20.0 10.0 0.0 -\nf " + kAcc + " wolf:Rex,wolf:Gone Pip\n");
+    den(b, 970, 20, 0);
+    large_stable(b, 950, 10, 0);
+    homes_ready(b, 9);
+    for (int i = 0; i < 90 && b.r.fake.moves.empty(); ++i) b.seconds(1);
+    REQUIRE_FALSE(b.r.fake.moves.empty());
+    const uint32_t rex = b.r.fake.moves[0].o.enemy;
+    for (const auto& m : b.r.fake.moves) CHECK(m.o.enemy == rex);  // Luna is no parent of it
+    const auto& p = b.r.fake.moves[0].points[0];
+    CHECK(p.x > 19);
+    walked(b, rex, 19.3, 3.6);
+    CHECK(says(b.reply("beastmaster.home"), "Rex: in the Large Stable at 10, 10, 0, with its young one"));
+    CHECK(asleep(b, rex));
+    CHECK(moves_to(b, rex, b.r.fake.spawns[0].x, b.r.fake.spawns[0].z) == 0);
+    b.seconds(130);  // it strolls by the Den, and lies down there again
+    CHECK(walks_of(b, rex).size() >= 2);
+    CHECK(says(b.reply("beastmaster.home"), "with its young one"));
+}

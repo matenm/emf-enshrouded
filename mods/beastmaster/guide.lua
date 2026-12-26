@@ -40,6 +40,7 @@ function M.topics(setting, host)
 	topic("stable", "Stable", {
 		"Press E at a Stable for this window: choose who is active.",
 		"In a Large Stable the beasts at home walk about and can be petted.",
+		"Or give one its own place in your base: stand there and choose Live here on the wheel.",
 	})
 	if setting("happiness") or setting("armour") then
 		local lines = {}

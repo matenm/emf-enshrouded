@@ -79,6 +79,7 @@ local SCAN_PER_STEP = 250  -- entities looked at per step while a world is searc
 local RESCAN_S = 30        -- s between two searches of the server world (flame altars)
 local CLIENT_RESCAN_S = 5  -- s between two searches of the host's client world (the beds' render models)
 local BASE_M = 80          -- m: a built stable is within this of a flame altar (horizontally)
+M.BASE_M = BASE_M
 local SAME_M = 1           -- m: two places within this are one
 local MARK_REACH_M = 8     -- m: mark and unmark reach this far
 local MARK_NEAR_M = 3      -- m: mark without camera data takes the nearest prop this close

@@ -26,6 +26,11 @@
 --   the last such hit. It has the health it has when called (its role, loyalty and talents: env.on_spawn) and is healed
 --   to full every second; one that dies anyway is removed and shows up again after RESPAWN_S. Its owner loses nothing:
 --   the collection is not touched.
+--   A beast with a place of its own (live.lua; 1.35.0) lives there instead, alone: that place is a home like a Large
+--   Stable (h.own: the beast), whose key is its table. It strolls round it, rests within LIVE_M of it where it is (not in a
+--   narrow way its owner came through: env.narrow), and walks back when its stroll ended farther off.
+--   Two of one family get spots side by side in a Large Stable. The scenes among the beasts are together.lua's
+--   (home.together). One that gets another home within MOVE_M walks there.
 --   They leave the world when they are called (leave, before the call's spawn), sent away or released, their owner is
 --   away or left, the setting home_beasts is off, the stable is gone, or (with the setting make_room) a player builds
 --   within BUILD_M of it (the game blocks building next to creatures); back GRACE_S after the building stops.
@@ -47,6 +52,7 @@
 -- env.show(world, what, id) (optional, effects.lua's): a pet that earns a point is seen.
 -- env.elsewhere(b) (optional): it lives at another place now (the Breeding Den's). env.grown(b) (optional): a young
 -- one's part of its grown size.
+-- env.live (optional, live.lua's): the places of their own. env.narrow(world, id, player) (optional; nil: asked again).
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
 -- Training Grounds). env.others(id) (optional): an entity another place module shows (its sweep leaves it alone).
 -- env.creatures(world, x, z, range), env.creatures_by(world, points, range) and env.creatures_ready() (optional,
@@ -61,6 +67,7 @@ local loyalty = require("loyalty")
 local idle_mod = require("idle")
 local aside_mod = require("aside")
 local pack_mod = require("pack")
+local breeding = require("breeding")
 
 local M = {}
 local H = {}
@@ -74,6 +81,8 @@ local SPOTS = { { x = -1.75, z = 0.95 }, { x = -0.6, z = 0.95 }, { x = 0.6, z = 
 local FLOOR = { x0 = -2.3, x1 = 2.45, z0 = 0.2, z1 = 2.25 }  -- where they rest on its plank floor (frame metres; it begins
 -- at z -1.4, but a bear lying nearer the back wall than this sticks through it)
 local SPAWN_Y = 0.5          -- m above the stable's place: a beast is spawned just above the floor (0.31 m high)
+local LIVE_M = 2.5           -- a beast with a place of its own rests within this of it
+local MOVE_M = 40
 local ROAM_M, AWAY_S = 6, 3  -- a beast this far from the stable's middle for this long is put back on its spot
 local FIRST_S = { 5, 12 }    -- s: the first stroll
 local CALM_S = 5  -- s after a fight, or after the game woke it, before a beast may rest: one put to sleep in the middle of a
@@ -116,6 +125,9 @@ function H:reset()
 	self.clock = nil     -- the game's time (ns) minus env.now (s) x 10^9, once known
 	self.next_check = 0
 	self.alarm = {}      -- a guarded place's key -> {foe, until_s}
+	self.fight_told = {} -- account -> when they last heard that their beasts at home fight
+	self.homes, self.by_key = {}, {}  -- the homes as of the last check, and by their keys
+	if self.together then self.together:reset() end
 	self.swept = false
 	self.day = 0         -- game days begun while the world runs (a dawn passed)
 	self.last_hour = nil -- the game's clock at the last check
@@ -137,11 +149,22 @@ M.LARGE_STABLE = {
 	spawn_y = SPAWN_Y,
 	roam_m = ROAM_M,
 	guards = true,
-	places = function(env) return env.homes() end,
+	side_by_side = true,
+	places = function(env)
+		local homes = env.live and env.live:homes() or {}
+		for _, h in ipairs(env.homes()) do homes[#homes + 1] = h end
+		return homes
+	end,
+	after_check = function(home, world)
+		if not home.env.live then return end
+		local shown = {}
+		for _, e in pairs(home.at) do shown[e.key] = true end
+		home.env.live:tidy(world, shown)
+	end,
 	on = function(env) return env.setting("home_beasts") end,
 	belongs = function(b) return not b.out and not b.training end,  -- one in training is at its Training Grounds
 	fits = function() return true end,
-	key = key_of,
+	key = function(h) return h.own and h or key_of(h) end,
 }
 
 local function dist(h, x, y, z)
@@ -182,13 +205,17 @@ function M.local_of(h, x, z)
 	return lx, lz
 end
 
+local function kin(a, b) return breeding.family(a.species) == breeding.family(b.species) end
+
 -- The world place of spot `i` of place `h` (place kind `p`).
 local function spot_at(p, h, i)
+	if h.own then return h.x, h.y + p.spawn_y, h.z end
 	return M.at(h, p.spots[i].x, p.spots[i].z, p.spawn_y)
 end
 
 -- Whether (x, z) is on place `h`'s floor.
 local function on_floor(p, h, x, z)
+	if h.own then return (x - h.x) ^ 2 + (z - h.z) ^ 2 <= LIVE_M * LIVE_M end
 	return p.floor(M.local_of(h, x, z))
 end
 
@@ -241,33 +268,36 @@ function H:game_now(world, plus_ns)
 	return math.floor(self.env.now(world) * NS + self.clock + plus_ns + 0.5)
 end
 
-local function guard(world, id, h)
+function H:guard(world, id, h)
+	if h.own then self.env.live:mark(world, h) end
 	if h.entity then emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = h.entity }) end
 end
 
 -- Turns entry `e`'s beast where it stands to face out of stable `h`'s open side: true when the game took it. One the
 -- game took but did not carry out (its answer: failed) counts as not faced: the upkeep asks again, FACE_TRIES in all.
-local function face(world, e, h, p)
+local function face(world, e, h, p, straight)
 	local x, y, z = world:position(e.id)
 	if not (x and emf.teleport) then return false end
 	e.tries = (e.tries or 0) + 1
-	local yaw = p and p.yaw and p.yaw(h, e) or yaw_out(h)
+	local yaw = straight or p and p.yaw and p.yaw(h, e) or yaw_out(h)
+	e.yaw = yaw
 	return emf.teleport(world, e.id, x, y, z, { yaw = yaw }, function(moved)
 		if not moved then e.faced = false end
 	end) == true
 end
 
--- Puts entry `e`'s beast back on its spot of stable `h`, facing out.
-function H:put_back(world, e, h, now)
+-- Puts entry `e`'s beast back on its spot of stable `h`, facing out (`straight`, optional: this way).
+function H:put_back(world, e, h, now, straight)
 	local x, y, z = spot_at(self.p, h, e.spot)
-	local yaw = self.p.yaw and self.p.yaw(h, e) or yaw_out(h)
+	local yaw = straight or self.p.yaw and self.p.yaw(h, e) or yaw_out(h)
 	if emf.teleport then emf.teleport(world, e.id, x, y, z, { ground = true, yaw = yaw }) end
 	e.moved, e.far = now, nil
-	e.faced = true
+	e.faced, e.yaw = true, yaw
 end
 
 -- Entry `e`'s beast leaves the world (when it is still ours; an id the game gave out again is left alone).
 function H:remove(world, e)
+	if e.trip then self.together:stop(e) end
 	if still(world, e) and ours(world, e.id) then emf.destroy(world, e.id) end
 	self.at[e.beast], self.ids[e.id] = nil, nil
 end
@@ -319,7 +349,7 @@ function H:on_hit(world, source, target)
 	if not get(world, "PlayerState", target) or get(world, "PlayerState", source) then return end
 	local px, py, pz = world:position(target)
 	if not px then return end
-	for _, h in ipairs(self.p.places(self.env)) do
+	for _, h in ipairs(self.homes) do
 		if dist(h, px, py, pz) <= BUILD_M then
 			attacked(self.p.key(h))
 		end
@@ -351,8 +381,12 @@ function H:defend(world, now, by_key)
 						if not a.told then
 							a.told = true
 							local owner = self.env.tell and (self.env.present() or {})[e.account]
-							if owner then self.env.tell(world, owner, "Your beasts at home defend the stable.") end
+							if owner and now - (self.fight_told[e.account] or -math.huge) >= ALARM_S then  -- once for all homes
+								self.fight_told[e.account] = now
+								self.env.tell(world, owner, "Your beasts at home defend " .. (h.own and "your base." or "the stable."))
+							end
 						end
+						if e.trip then self.together:stop(e) end
 						if e.sc.held then idle_mod.wake(world, e.id, e.sc) end
 						e.ordered, e.foe, e.order_at = id, foe, now + ORDER_EVERY_S
 					end
@@ -368,7 +402,7 @@ function H:stand_down(world, e, h, now)
 	if e.ordered and emf.enemy_order_cancel then emf.enemy_order_cancel(e.ordered) end
 	e.ordered, e.foe = nil, nil
 	e.scene, e.until_s, e.calm_at = "stroll", now + between(FIRST_S), now + CALM_S
-	guard(world, e.id, h or {})
+	if h then self:guard(world, e.id, h) end
 end
 
 -- `player` pressed E at the Pet prompt on `entity`: the beast turns to them and settles for PET_S; its owner's first pet
@@ -380,6 +414,7 @@ function H:pet(world, player, entity)
 	local b = e.beast
 	local px, _, pz = world:position(player)
 	local x, y, z = world:position(e.id)
+	if e.trip then self.together:petted(world, e, player, now, PET_S) end
 	local walks = walking(world, e.id)  -- on another mod's move: not turned or settled
 	if not walks and px and x and emf.teleport and (px - x) ^ 2 + (pz - z) ^ 2 > 0.01 then
 		emf.teleport(world, e.id, x, y, z, { yaw = math.deg(math.atan(px - x, pz - z)) })
@@ -451,7 +486,7 @@ function H:show(world, b, account, owner, h, spot, now)
 	local scaling = get(world, "DynamicEnemyScaling", id)
 	if scaling then scaling.nextUpdateTime = 0 end
 	self:health(world, e)
-	guard(world, id, h)
+	self:guard(world, id, h)
 	return e
 end
 
@@ -519,16 +554,11 @@ function H:assign(world, homes, present, now)
 	local by_key = {}
 	for _, h in ipairs(homes) do by_key[self.p.key(h)] = h end
 	local room = self.p.room(self.env)
-	local taken, want, placed = {}, {}, {}
-	local function take(k, i)
+	local want, placed, new, live = {}, {}, {}, self.env.live
+	local taken, count = {}, {}  -- key -> spot -> the beast on it; key -> how many it has
+	local function take(k, i, b)
 		taken[k] = taken[k] or {}
-		taken[k][i] = true
-	end
-	local function free(k)
-		for i = 1, room do
-			if not (taken[k] and taken[k][i]) then return i end
-		end
-		return nil
+		taken[k][i] = b
 	end
 	local accounts = {}
 	for account in pairs(present) do accounts[#accounts + 1] = account end
@@ -540,9 +570,11 @@ function H:assign(world, homes, present, now)
 		for _, b in ipairs(beasts:list(account)) do
 			local e = self.at[b]
 			local h = e and by_key[e.key]
-			if h and ox and self:allowed(b, now) and self.p.fits(b, e.key) and now >= (self.busy[e.key] or 0)
+			if h and ox and (not live or h.own == (b.place and b)) and self:allowed(b, now) and self.p.fits(b, e.key)
+				and now >= (self.busy[e.key] or 0)
 				and dist(h, ox, oy, oz) <= LEAVE_M and e.spot <= room and not (taken[e.key] and taken[e.key][e.spot]) then
-				take(e.key, e.spot)
+				take(e.key, e.spot, b)
+				count[e.key] = (count[e.key] or 0) + 1
 				placed[b] = { beast = b, account = account, owner = owner, key = e.key, spot = e.spot }
 			end
 		end
@@ -553,24 +585,53 @@ function H:assign(world, homes, present, now)
 		for _, b in ipairs(beasts:list(account)) do
 			if not placed[b] and ox and self:allowed(b, now) then
 				local best, best_d
-				for _, h in ipairs(homes) do
-					local k = self.p.key(h)
-					local d = dist(h, ox, oy, oz)
-					if d <= HOME_M and self.p.fits(b, k) and now >= (self.busy[k] or 0) and free(k)
-						and (not best_d or d < best_d) then
-						best, best_d = k, d
+				local own = live and live:home(b)
+				for _, h in ipairs(own and { own } or homes) do
+					if (own or not h.own) and h.ready ~= false then
+						local k = self.p.key(h)
+						local d = dist(h, ox, oy, oz)
+						if d <= HOME_M and self.p.fits(b, k) and now >= (self.busy[k] or 0) and (count[k] or 0) < room
+							and (not best_d or d < best_d) then
+							best, best_d = k, d
+						end
 					end
 				end
 				if best then
-					local i = free(best)
-					take(best, i)
-					placed[b] = { beast = b, account = account, owner = owner, key = best, spot = i }
+					count[best] = (count[best] or 0) + 1
+					placed[b] = { beast = b, account = account, owner = owner, key = best }
+					new[#new + 1] = placed[b]
 				end
 			end
 			if placed[b] then want[#want + 1] = placed[b] end
 		end
 	end
+	for i, w in ipairs(new) do  -- their spots: each beside one of its family when it can, those of a family in turn
+		local function seat(v)
+			v.spot = self:free_spot(taken[v.key] or {}, room, v.beast)
+			take(v.key, v.spot, v.beast)
+		end
+		if not w.spot then seat(w) end
+		for j = self.p.side_by_side and i + 1 or #new + 1, #new do
+			local v = new[j]
+			if not v.spot and v.key == w.key and kin(v.beast, w.beast) then seat(v) end
+		end
+	end
 	return want, by_key
+end
+
+-- The spot for beast `b` among `taken` (spot -> the beast on it) of a place with `room` spots: beside one of its family,
+-- else the first free one.
+function H:free_spot(taken, room, b)
+	local first
+	for i = 1, room do
+		if not taken[i] then
+			first = first or i
+			for _, j in ipairs(self.p.side_by_side and { i - 1, i + 1 } or {}) do
+				if taken[j] and kin(taken[j], b) then return i end
+			end
+		end
+	end
+	return first
 end
 
 -- The upkeep of entry `e` in stable `h` (every second): gone, the clock, health, facing, roaming off, the scenes.
@@ -590,7 +651,8 @@ function H:upkeep(world, e, h, now)
 	self:level(world, e.id, self.env.present()[e.account])
 	if e.foe then return end  -- it defends the stable
 	if max and cur < max then emf.attribute_add(world, e.id, "health", max - cur) end
-	if walking(world, e.id) then
+	if walking(world, e.id) and not (e.trip and e.trip.state == "walk") then
+		if e.trip then self.together:stop(e) end
 		-- another mod walks it somewhere (as pack.lua leaves a beast out alone): it gets up and is not put back, turned or
 		-- told to guard the stable meanwhile; EMF gives it back to the stable after, and one left far is put back then
 		if e.sc.held then idle_mod.wake(world, e.id, e.sc) end
@@ -605,6 +667,7 @@ function H:upkeep(world, e, h, now)
 			e.offered = emf.offer(world, e.id, PET, function(w, player, entity) self:pet(w, player, entity) end) == true
 		end
 	end
+	if self.together and self.together:upkeep(world, e, h, now) then return end
 	local x, _, z = world:position(e.id)
 	if dist(h, x, h.y, z) >= self.p.roam_m then
 		e.far = e.far or now
@@ -617,19 +680,39 @@ function H:upkeep(world, e, h, now)
 		local ai = get(world, "DynamicEnemy01BehaviorState", e.id)
 		if ai and ai.state ~= idle_mod.SLEEP then  -- the game's AI woke it
 			idle_mod.wake(world, e.id, e.sc)
-			guard(world, e.id, h)
+			self:guard(world, e.id, h)
 			e.scene, e.until_s, e.calm_at = "stroll", now + between(FIRST_S), now + CALM_S
 		end
 	end
 	if self.night and e.scene == "stroll" and not e.no_hold and now >= (e.calm_at or 0) then e.until_s = math.min(e.until_s, now) end
 	if now < e.until_s then return end
 	if e.scene == "stroll" then
+		if self.together and self.together:rest(world, e, h, now) then return end
+		local narrow = false
+		if h.own and self.env.narrow and not e.walked then
+			narrow = self.env.narrow(world, e.id, (self.env.present() or {})[e.account])
+		end
+		if narrow == nil then return end
 		e.sc.turned = true
 		local lease, check = self:game_now(world, LEASE_S * NS), self:game_now(world, CHECK_AHEAD_NS)
 		if not (lease and check) then return end  -- the game's time is not known yet: it strolls on
-		if not on_floor(self.p, h, x, z) then self:put_back(world, e, h, now) else face(world, e, h) end
+		local mate = self.together and self.together:neighbour(e)
+		local on = on_floor(self.p, h, x, z) and not narrow
+		if not on and h.own and not e.walked and self.together and self.together:go_home(world, e, h, now, true) then
+			e.walked = true
+			return
+		end
+		e.walked = nil
+		if mate then  -- side by side, both on their spots
+			self:put_back(world, e, h, now, mate.sc.held and mate.yaw or nil)
+		elseif not on then
+			self:put_back(world, e, h, now)
+		else
+			face(world, e, h)
+		end
 		if idle_mod.hold(world, e.id, e.sc, now, lease, check) then
 			e.scene, e.until_s = "rest", now + between(REST_S)
+			if mate and mate.sc.held and not mate.trip then e.until_s = math.max(mate.until_s, now + FIRST_S[2]) end  -- they get up together
 		else
 			e.no_hold = true
 			e.until_s = now + between(STROLL_S)  -- the Sleep state cannot hold it: it strolls on
@@ -638,7 +721,7 @@ function H:upkeep(world, e, h, now)
 		e.until_s = now + between(REST_S)  -- it sleeps on until the morning
 	else
 		idle_mod.wake(world, e.id, e.sc)
-		guard(world, e.id, h)
+		self:guard(world, e.id, h)
 		e.scene, e.until_s = "stroll", now + between(STROLL_S)
 	end
 end
@@ -660,6 +743,17 @@ function H:clock_step(world)
 	self.night = h >= NIGHT_FROM or h < DAWN
 end
 
+-- Entry `e` gets another home (`w`: its key and spot, `h` the home) and walks there: false when it cannot.
+function H:move(world, e, w, h, now)
+	local x, y, z = world:position(e.id)
+	if not (self.together and x and not e.foe) or dist(h, x, y, z) > MOVE_M then return false end
+	local key, spot = e.key, e.spot
+	e.key, e.spot = w.key, w.spot
+	if self.together:go_home(world, e, h, now) then return true end
+	e.key, e.spot = key, spot
+	return false
+end
+
 -- Every second: the stables being built at, who is shown where, then each one's upkeep.
 function H:check(world, now)
 	self:clock_step(world)
@@ -671,6 +765,10 @@ function H:check(world, now)
 		end
 	end
 	local homes = self.p.on(self.env) and self.p.places(self.env) or {}
+	self.homes = homes
+	for k, due in pairs(self.busy) do
+		if now >= due then self.busy[k] = nil end
+	end
 	local present = self.env.present() or {}
 	if not self.swept and #homes > 0 and not (self.env.creatures_ready and not self.env.creatures_ready()) then
 		self.swept = true
@@ -695,15 +793,21 @@ function H:check(world, now)
 		end
 	end
 	local want, by_key = self:assign(world, homes, present, now)
+	self.by_key = by_key
 	local wanted = {}
 	for _, w in ipairs(want) do wanted[w.beast] = w end
 	for b, e in pairs(self.at) do
 		local w = wanted[b]
-		if not w or w.key ~= e.key or w.spot ~= e.spot then self:remove(world, e) end
+		if not w then
+			self:remove(world, e)
+		elseif (w.key ~= e.key or w.spot ~= e.spot) and not self:move(world, e, w, by_key[w.key], now) then
+			self:remove(world, e)
+		end
 	end
 	for _, w in ipairs(want) do
 		if not self.at[w.beast] then self:show(world, w.beast, w.account, w.owner, by_key[w.key], w.spot, now) end
 	end
+	if self.together then self.together:step(world, now, homes) end
 	for _, e in pairs(self.at) do
 		if e.spawned < now then self:upkeep(world, e, by_key[e.key], now) end
 	end
@@ -742,13 +846,13 @@ function H:text(world, account)
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		local e = self.at[b]
 		if e then
-			local x, y, z = e.key:match("^([^%s,]+)[%s,]([^%s,]+)[%s,]([^%s,]+)$")
-			x, y, z = tonumber(x), tonumber(y), tonumber(z)
+			local h = self.by_key[e.key]
+			local x, y, z = h.x, h.y, h.z
 			local bx, by, bz = world:position(e.id)
 			local far = bx and string.format(", %.1f m from its middle", dist({ x = x, y = y, z = z }, bx, by, bz)) or ""
-			local words = self.p.words and self.p.words(e)
+			local words = self.together and self.together.words(e) or self.p.words and self.p.words(e)
 				or (e.foe and "defending it" or e.scene == "rest" and (self.night and "sleeping" or "resting") or "strolling")
-			lines[#lines + 1] = string.format("%s: in the %s at %d, %d, %d, %s%s", b.name, self.p.name,
+			lines[#lines + 1] = string.format("%s: %s at %d, %d, %d, %s%s", b.name, h.own and "at its own place" or "in the " .. self.p.name,
 				math.floor(x + 0.5), math.floor(y + 0.5), math.floor(z + 0.5), words, far)
 		end
 	end
@@ -765,8 +869,12 @@ M.between = between
 
 -- Entry `e`'s beast guards place `h` (the game's roaming near it).
 function H:guard_place(world, e, h)
-	guard(world, e.id, h)
+	self:guard(world, e.id, h)
 end
+
+-- Entry `e`'s spot of home `h`; whether (x, z) is where a beast may rest there.
+function H:spot(h, e) return spot_at(self.p, h, e.spot) end
+function H:on_floor(h, x, z) return on_floor(self.p, h, x, z) end
 
 -- Entry `e`'s beast is held in the game's Sleep state (lies down, or stands still): true when held; false while the
 -- game's time is not known yet or the state cannot hold it.

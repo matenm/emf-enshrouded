@@ -19,6 +19,7 @@
 --   p <account> <t|b> <account> <name>    (tamed or bred, and by whom: a gift keeps it)
 --   fm <account> <mode> <name>             (its own way of fighting: modes.lua)
 --   sh <account> <name>                   (its owner lets other players ride it: sharing.lua)
+--   lh <account> <x,y,z,yaw,x,z> <name>    (its own place in the base, which way it faces, the flame altar: live.lua)
 --   rt <account> <treats> <name>           (the treats it had since it fell, while it rests: care.lua)
 --   u <account> <kind,...>                (the kinds of beast they have had: journal.lua)
 -- account is world:account's text ("0x" + 16 hex digits); the name is last and may hold spaces. A player without an m
@@ -150,7 +151,7 @@ function R:hand_over(from, to, beast)
 		local tail = " " .. n
 		name = cut(base, 20 - #tail) .. tail
 	end
-	beast.name, beast.active, beast.mode, beast.shared = name, nil, nil, nil
+	beast.name, beast.active, beast.mode, beast.shared, beast.place = name, nil, nil, nil, nil
 	beast.first = self:met(to, beast.species)
 	list[#list + 1] = beast
 	self.by[to] = list
@@ -207,6 +208,10 @@ function R:serialize()
 			end
 			if b.mode then lines[#lines + 1] = string.format("fm %s %s %s", account, b.mode, b.name) end
 			if b.shared then lines[#lines + 1] = string.format("sh %s %s", account, b.name) end
+			local at = b.place
+			if at then
+				lines[#lines + 1] = string.format("lh %s %.2f,%.2f,%.2f,%.0f,%.2f,%.2f %s", account, at.x, at.y, at.z, at.yaw, at.ax, at.az, b.name)
+			end
 			if b.rest > 0 and (b.eased or 0) > 0 then lines[#lines + 1] = string.format("rt %s %d %s", account, b.eased, b.name) end
 			if b.job then lines[#lines + 1] = string.format("z %s %s %s", account, b.job, b.name) end
 			if b.origin then lines[#lines + 1] = string.format("p %s %s %s %s", account, b.origin.how, b.origin.by, b.name) end
@@ -242,6 +247,17 @@ end
 -- (Beastmaster 1.1's panther was a small sabretooth)
 local RETIRED = { panther = "sabretooth" }
 
+-- The place in an lh line's field, or nil when it is not one.
+local function place_of(field)
+	local n = {}
+	for word in (field .. ","):gmatch("([^,]*),") do
+		local v = word:match("^%-?%d+%.?%d*$") and tonumber(word)
+		if not v or math.abs(v) > 1e6 then return nil end
+		n[#n + 1] = v
+	end
+	return #n == 6 and { x = n[1], y = n[2], z = n[3], yaw = n[4], ax = n[5], az = n[6] } or nil
+end
+
 function M.parse(text)
 	local r = M.new()
 	local loyal = {}  -- y lines, applied once every beast is read
@@ -253,7 +269,7 @@ function M.parse(text)
 	local trains = {}  -- g lines, the same
 	local natures = {}  -- n lines, the same
 	local cared = {}    -- h lines, the same
-	local bred = {}     -- w, j, f, p, z, fm and sh lines, the same: {account, name, field = value}
+	local bred = {}     -- w, j, f, p, z, fm, sh and lh lines, the same: {account, name, field = value}
 	for line in (text or ""):gmatch("[^\r\n]+") do
 		local y_account, points, y_name = line:match("^y (%S+) (%d+) (.+)$")
 		if y_account then loyal[#loyal + 1] = { y_account, tonumber(points), y_name } end
@@ -297,6 +313,9 @@ function M.parse(text)
 		if o_account and modes.IS[o_mode] then bred[#bred + 1] = { o_account, o_name, mode = o_mode } end
 		local e_account, e_name = line:match("^sh (%S+) (.+)$")
 		if e_account then bred[#bred + 1] = { e_account, e_name, shared = true } end
+		local h_account, h_at, h_name = line:match("^lh (%S+) (%S+) (.+)$")
+		local place = h_account and place_of(h_at)
+		if place then bred[#bred + 1] = { h_account, h_name, place = place } end
 		local r_account, e_treats, r_name = line:match("^rt (%S+) (%d) (.+)$")
 		if r_account then bred[#bred + 1] = { r_account, r_name, eased = tonumber(e_treats) } end
 		if line == "s 1" then r.has_stable = true end
@@ -363,7 +382,7 @@ function M.parse(text)
 	for _, x in ipairs(bred) do
 		for _, b in ipairs(r.by[x[1]] or {}) do
 			if b.name == x[2] then
-				for _, field in ipairs({ "young", "den", "tired", "family_tree", "origin", "job", "mode", "shared", "eased" }) do b[field] = x[field] or b[field] end
+				for _, field in ipairs({ "young", "den", "tired", "family_tree", "origin", "job", "mode", "shared", "eased", "place" }) do b[field] = x[field] or b[field] end
 			end
 		end
 	end

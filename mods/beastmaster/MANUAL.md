@@ -384,6 +384,7 @@ it. Tame, Attack and Mode are always there, the others only when they can be use
 | **Ride** or **Get off** | with a beast out that can carry you, or a shared one beside you |
 | **Orders** | Stay, Guard here, Go there, Follow, Whistle |
 | **Call** | every beast you can call, and All |
+| **Live here** | in your base: every beast at home; the one you pick lives where you stand |
 | **Dismiss** | every beast that is out, and All |
 
 With one beast to call or to dismiss there is no ring, only "Call Wolf". A beast that rests shows its time left.
@@ -580,6 +581,28 @@ they go at it, then at the next one within 25 m, until none is left or 20 second
 it. When a boss or a player hits, they go inside instead and come back 30 seconds after the last hit. Between fights they heal
 every second. One that falls is back a minute later, and you lose nothing. With **Beasts at home defend the Large Stable** off
 they always go inside.
+
+**A place of its own.** Stand where a beast shall live, by the fire, at the gate or in the yard, and type
+`/beastmaster live <beast>`, or pick **Live here** on the wheel. It lives there from then on, whenever it is at home.
+
+- The place must be in your base, within 80 m of a flame altar, on the ground, a step away from another beast's place, and not
+  in a door or another narrow way.
+- It works without a Large Stable, and does not take one of its 4 spots.
+- It strolls round the place, rests there, can be petted, and defends the base there as in the stable. It keeps its place when
+  the world is loaded again.
+- `/beastmaster live <beast> stable`, or **Back to the stable** on its card, ends it. `/beastmaster live` alone lists the places.
+- When the flame altar is taken down and no other is within 80 m, the beast goes back to the stable a minute and a half later.
+- Finds still wait at a Large Stable. A pack beast cannot have a place, and a beast you give away leaves its place.
+
+**They keep each other company, and you.**
+
+- When you were away for 5 minutes or more, up to four of your beasts come to you as you come home, and stay for a quarter of a
+  minute.
+- One that is up greets a player who comes near, yours or a friend, at most once in 3 minutes.
+- Two of one family rest side by side.
+- A parent rests by the Breeding Den while its young one lives there, when the Den is within 25 m of its home.
+- They go home when you walk on, and never wait in a door.
+- The setting **Beasts at home greet you and keep each other company** turns all of this off.
 
 ## The Training Grounds
 
@@ -858,6 +881,7 @@ means within 10 m of one.
 | `/beastmaster armour <hide, bone or metal> <name or number>` | armour for materials from your bag |
 | `/beastmaster repair <name or number>` | makes its armour whole |
 | `/beastmaster news` | how things stand at home: finds that wait, pairs, young ones, who is training |
+| `/beastmaster live [name or number] [stable]` | that beast lives where you stand in your base; `stable`: it goes back to the stable; no name: the list of places |
 | `/beastmaster finds` | within 30 m of a Large Stable: take what your beasts at home found |
 | `/beastmaster job <name or number> [hunt, forage or gather]` | what your beast brings when it is at home; without a word, what it brings now |
 | `/beastmaster train [name or number]` | send a beast that is at home to the nearest Training Grounds with room; no name: where your beasts train |
@@ -963,6 +987,7 @@ keys, they are the world's: on a server, the server's.
 | Beasts at home live in a Large Stable (the beasts pack's) (`home_beasts`) | on | on, off | off: the Large Stable stays empty, like the Stable |
 | Beasts at home find things for you (`home_finds`) | on | on, off | needs a Large Stable |
 | Beasts at home defend the Large Stable (`home_guards`) | on | on, off | off: they go inside when a monster comes |
+| Beasts at home greet you and keep each other company (`home_scenes`) | on | on, off | off: they only stroll and rest |
 
 ### Beast care
 

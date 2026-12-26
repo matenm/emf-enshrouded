@@ -71,6 +71,7 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
 
 - **[Active slots](MANUAL.md#active-slots-and-the-stable):** you start with one beast out at a time, and get more at level 10, 20
   and 30.
+- **[Live here](MANUAL.md#the-large-stable):** give a beast its own place in your base, by the fire or at the gate.
 - **[Finds](MANUAL.md#the-large-stable):** beasts in a Large Stable bring you meat, berries or wood each morning you are in the
   world. Pet one to get it all.
 - **[Breeding](MANUAL.md#the-breeding-den):** a young one takes after its parents. You see the chances before you pair them, and

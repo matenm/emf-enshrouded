@@ -15,6 +15,7 @@ local slots = require("slots")
 local stable_mod = require("stable")
 local home_mod = require("home")
 local finds_mod = require("finds")
+local live_mod = require("live")
 local tips_mod = require("tips")
 local welcome_mod = require("welcome")
 local notes_mod = require("notes")
@@ -226,7 +227,7 @@ local finds = finds_mod.new({ setting = setting, tell = tell, save = function() 
 	end,
 	shown = function(account)
 		for _, e in pairs(home.at) do
-			if e.account == account then return true end
+			if e.account == account and not e.key.own then return true end  -- (one at its own place may be out of reach)
 		end
 		return false
 	end,
@@ -271,7 +272,21 @@ milestones = milestones_mod.new({ setting = setting, now = now, tell = tell, sav
 })
 local function missed(account, text) welcome:missed(account, text) end
 
+-- the beasts with a place of their own in the base
+stable_do.live = live_mod.new({ setting = setting, now = now, tell = tell, missed = missed, save = function() save() end,
+	beasts = function() return beasts end,
+	altars = function() return stables.altars end,
+	present = function() return pack.present end,
+	narrow = function(world, player) return pack.sidestep:narrow(world, player, player) end,
+	on_ground = function(world, player) return not pack.aside:in_air(player, now(world)) end,
+	away = function(b)
+		return breeding:den_of(b) and "the Breeding Den" or b.training and "the Training Grounds" or nil
+	end,
+})
+
 home = home_mod.new({
+	live = stable_do.live,
+	narrow = function(world, id, player) return pack.sidestep:narrow(world, id, player) end,
 	show = show,
 	dawn = function() finds:dawn() end,
 	collect = function(world, player, account) return finds:collect(world, player, account) end,
@@ -291,6 +306,14 @@ home = home_mod.new({
 	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
 })
+
+-- the scenes among them
+home.together = require("together").new({ setting = setting, show = show,
+	present = function() return pack.present end,
+	narrow = function(world, id, player) return pack.sidestep:narrow(world, id, player) end,
+	young = function() return denned.at end,
+	den = function(key) return denned.by_key[key] end,
+}, home)
 
 -- the beasts in training at a Training Grounds (1.21, the beasts pack's)
 training = training_mod.new({
@@ -455,6 +478,7 @@ emf.on_world_data(function(world, text)
 	markers:reset()
 	tracking:reset()
 	home:reset()
+	stable_do.live:reset()
 	finds:reset()
 	tips:reset()
 	welcome:reset()
@@ -696,6 +720,8 @@ local window_env = {
 	mode_button = function(account, b) return modes.button(b, beasts:mode(account)) end,
 	next_mode = function(world, account, b) return actions.own_mode(world, account, b, modes.next(b.mode)) end,
 	share_button = sharing_mod.button,
+	live_button = live_mod.button,
+	live_back = function(b) return stable_do.live:back(b) end,
 	share = function(world, account, b, on) return sharing:set(world, account, b, on) end,
 	can_breed = function() return setting("breeding") ~= false and #breeding:dens() > 0 end,
 	busy = function(b) return breeding:busy_text(b) end,
@@ -1715,6 +1741,16 @@ command("gift", "<name or number>: offer a beast to the player beside you (they 
 	emf.reply(actions.give(world, player, account, table.concat(args, " ")))
 end)
 
+-- ---- live here (1.35.0) ----
+function actions.live(world, player, account, words)
+	return stable_do.live:order(world, player, account, words)
+end
+command("live", "[name or number] [stable]: that beast has its home where you stand in your base; stable: it lives in the "
+	.. "stable again; no name: which of yours have a place of their own", function(world, args)
+	local player, account = who(world)
+	emf.reply(actions.live(world, player, account, table.concat(args, " ")) or "You look whether there is room.")
+end)
+
 command("finds", ": take what your beasts at home found (at a Large Stable)", function(world, args)
 	local player, account = who(world)
 	emf.reply(account and finds:ask(world, player, account) or "Your account is not known yet.")
@@ -2054,6 +2090,11 @@ local function wheel_tree(world, player)
 		for _, b in ipairs(home) do leaf(g, at, named(b), { action = "call", key = b.name }) end
 		if #pack:ready(world, player, account) > 1 then leaf(g, at, "All", { action = "call", key = "all" }) end
 	end
+	local settle = #tree < 7 and stable_do.live:choices(world, player, account) or {}  -- (Dismiss is the eighth)
+	if #settle > 0 then
+		local g, at = group("Live here")
+		for _, b in ipairs(settle) do leaf(g, at, b.name .. " lives here", { action = "live", key = b.name }) end
+	end
 	if #out == 1 then
 		leaf(tree, "", "Dismiss " .. out[1].name .. (rests(out[1]) or ""), { action = "dismiss", key = out[1].name })
 	elseif #out > 1 then
@@ -2273,6 +2314,7 @@ function saving.world_step(world)
 	run("tracking", tracking.step, tracking, world, pack.present)
 	run("markers", markers.step, markers, world, pack.present, pack.ids, stables.stables, tracking.scents)
 	run("care", looks_after.step, looks_after, world)
+	run("live", stable_do.live.step, stable_do.live, world, now(world))
 	run("home", home.step, home, world)
 	run("finds", finds.step, finds, world, now(world))
 	run("tips", tips.step, tips, world, now(world))
