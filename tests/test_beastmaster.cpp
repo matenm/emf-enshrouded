@@ -11605,6 +11605,158 @@ TEST_CASE("breeding: what is inherited: kinds half and half, 1 in 12 a bred coat
     CHECK(std::abs(brave - 50) <= 2);
 }
 
+TEST_CASE("forecast: the chances told are what births come to: kinds, natures and quirks of many simulated ones") {
+    BeastRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n",
+        "emf.command('forecasttest', '', function()\n"
+        "  local br, forecast = require('breeding'), require('forecast')\n"
+        "  math.randomseed(11)\n"
+        "  local function beast(kind, nat, ...) return { species = kind, nature = nat, quirks = { ... } } end\n"
+        "  local twos = {\n"
+        "    { beast('white_wolf', 'fierce', 'brave', 'lazy'), beast('black_wolf', 'calm', 'timid', 'hunter') },\n"
+        "    { beast('stormcrest', 'swift', 'brave', 'hunter'), beast('white_wolf', 'swift', 'brave', 'hunter') },\n"
+        "    { beast('lion', 'loyal', 'quick_learner', 'glutton'), beast('lioness', 'sturdy', 'lazy', 'hardy') },\n"
+        "    { beast('frost_wolf', 'curious'), beast('wolf', nil, 'night_eyed') },\n"
+        "    { beast('silver_lion'), beast('sunmane') },\n"
+        "    { beast('boar', 'calm', 'timid', 'glutton'), beast('boar', 'calm') },\n"
+        "  }\n"
+        "  local n, off, bad = 20000, 0, ''\n"
+        "  for i, two in ipairs(twos) do\n"
+        "    local f = forecast.of(two[1], two[2])\n"
+        "    local seen = { kinds = {}, natures = {}, quirks = {} }\n"
+        "    local none = 0\n"
+        "    local function count(what, id) seen[what][id] = (seen[what][id] or 0) + 1 / n end\n"
+        "    for _ = 1, n do\n"
+        "      local y = br.inherit(two[1], two[2])\n"
+        "      count('kinds', y.species) count('natures', y.nature)\n"
+        "      for _, q in ipairs(y.quirks) do count('quirks', q) end\n"
+        "      if #y.quirks == 0 then none = none + 1 / n end\n"
+        "    end\n"
+        "    for what, by in pairs(seen) do\n"
+        "      local sum = 0\n"
+        "      for id in pairs(by) do if not f[what][id] then bad = bad .. i .. ' not told: ' .. id .. '; ' end end\n"
+        "      for id, p in pairs(f[what]) do\n"
+        "        sum = sum + p\n"
+        "        off = math.max(off, math.abs(p - (by[id] or 0)))\n"
+        "        if not by[id] then bad = bad .. i .. ' never born: ' .. id .. '; ' end\n"
+        "      end\n"
+        "      if what ~= 'quirks' and math.abs(sum - 1) > 1e-9 then bad = bad .. i .. ' ' .. what .. ' sum ' .. sum .. '; ' end\n"
+        "    end\n"
+        "    off = math.max(off, math.abs(none - f.no_quirk))\n"
+        "  end\n"
+        "  emf.reply(string.format('%s, bad %s', off < 0.015 and 'near' or 'off by ' .. off, bad == '' and 'none' or bad))\n"
+        "end)\n"
+        "emf.command('longesttip', '', function()\n"
+        "  local br, forecast, list = require('breeding'), require('forecast'), require('species').list\n"
+        "  local longest = 0\n"
+        "  for _, x in ipairs(list) do for _, y in ipairs(list) do\n"
+        "    if not x.carrier and br.family(x.id) == br.family(y.id) then\n"
+        "      longest = math.max(longest, #forecast.tip({ species = x.id, nature = 'stubborn', quirks = { 'quick_learner', 'night_eyed' } },\n"
+        "        { species = y.id, nature = 'skittish', quirks = { 'glutton', 'timid' } }))\n"
+        "    end\n"
+        "  end end\n"
+        "  emf.reply(tostring(longest))\n"
+        "end)\n");
+    CHECK(b.reply("beastmaster.forecasttest") == "near, bad none");
+    const int longest = std::atoi(b.reply("beastmaster.longesttip").c_str());
+    CHECK(longest > 200);
+    CHECK(longest <= 400);  // a tooltip is 512 bytes at most, the partner's own line stands before it
+}
+
+TEST_CASE("forecast: /beastmaster pair ... odds tells what a young one can be, takes nothing, and says why not now") {
+    BreedRig b(std::string("b ") + kAcc + " white_wolf 0 0 Snow\nb " + kAcc + " stormcrest 0 0 Storm\nb " + kAcc +
+               " wolf 0 0 Lucky Odds\ny " + kAcc + " 100 Snow\ny " + kAcc + " 100 Lucky Odds\nn " + kAcc +
+               " calm lazy 0 Snow\nn " + kAcc + " fierce - 0 Lucky Odds\nn " + kAcc + " fierce - 0 Storm\n", {{"natures", "1"}});
+    std::string s = b.reply("beastmaster.pair Rex with Luna the Grey odds");  // no Den needed to ask
+    CAPTURE(s);
+    CHECK(says(s, "A young one of Rex and Luna the Grey can be:"));
+    CHECK(says(s, "Kind: Wolf 100 %"));
+    CHECK(says(s, "Nature: Fierce 73 %, another 27 %"));
+    CHECK(says(s, "Quirks: Brave 75 %, Hunter 75 %, none 6 %"));
+    CHECK_FALSE(says(s, "Not now"));
+    s = b.reply("beastmaster.pair Rex Snow ODDS");
+    CHECK(says(s, "Kind: Wolf 44 %, White wolf 44 %, another coat 5 % (Black wolf, Red wolf)"));
+    CHECK(says(s, "Only born, never met in the wild: Frost wolf 8 %"));
+    CHECK(says(s, "Nature: Fierce 38 %, Calm 38 %, another 23 %"));
+    s = b.reply("beastmaster.pair Storm with Snow odds");
+    CHECK(says(s, "A legend is never born: from Stormcrest it is a wolf."));
+    CHECK(says(s, "Not now: Storm needs loyalty 5 or more."));
+    s = b.reply("beastmaster.pair Storm with Lucky Odds odds");
+    CHECK(says(s, "Quirks: none (its parents have none)"));
+    CHECK(says(b.reply("beastmaster.pair Rex with Tusk odds"), "not of one family"));
+    CHECK(says(b.reply("beastmaster.pair Rex with Rex odds"), "It takes two beasts"));
+    CHECK(says(b.reply("beastmaster.pair Rex with odds"), "Say which two"));
+    CHECK(says(b.reply("beastmaster.pair Rex with Lucky Odds"), "No Breeding Den in this world yet"));  // its name, no question
+    CHECK(b.r.fake.takes.empty());
+}
+
+TEST_CASE("forecast: with natures off it tells the kinds alone") {
+    BreedRig b("", {{"natures", "0"}});
+    const std::string s = b.reply("beastmaster.pair Rex with Luna the Grey odds");
+    CHECK(says(s, "Kind: Wolf 100 %"));
+    CHECK_FALSE(says(s, "Nature:"));
+    CHECK_FALSE(says(s, "Quirks:"));
+}
+
+TEST_CASE("forecast: the window's partners tell it when pointed at") {
+    BreedRig b("", {{"natures", "1"}});
+    at_stable(b);
+    press(b, kE);
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    click(b, "beast.Rex");
+    click(b, "pair");
+    CHECK(shows(shown(b), "Pick a partner for Rex: point at one to see what their young one can be."));
+    const int i = row_at(shown(b), "pair.with.Luna the Grey");
+    REQUIRE(i != -1);
+    const std::string tip = shown(b).tips[static_cast<size_t>(i)];
+    CAPTURE(tip);
+    CHECK(tip.rfind("Luna the Grey, wolf, loyalty 5 (Fierce, Brave and Hunter)\nTheir young one can be:\nKind: Wolf 100 %\n", 0) == 0);
+    CHECK(says(tip, "Quirks: Brave 75 %, Hunter 75 %, none 6 %"));
+}
+
+TEST_CASE("forecast: a joined player gets it as far as one message has room; a full stable of partners keeps the window whole") {
+    int beasts = 0;
+    SUBCASE("a full stable") { beasts = 16; }
+    SUBCASE("eight") { beasts = 8; }
+    LookRig b(true, {{"breeding", "1"}, {"natures", "1"}, {"happiness", "1"}, {"armour", "1"}, {"collection_max", "16"}});
+    b.r.fake.net_peer_version = 1;
+    with_offers(b.r.api);
+    std::string data = "b 0x00000000000000aa wolf 0 0 Fang\na 0x00000000000000aa Fang\n";
+    const std::string bb = " 0x00000000000000bb ";
+    for (int i = 0; i < beasts; ++i) {
+        const std::string name = "Bartholomew-the-" + std::to_string(1000 + i);
+        data += "b" + bb + (i % 2 ? "white_wolf" : "stormcrest") + " 0 0 " + name + "\ny" + bb + "100 " + name + "\nn" + bb +
+                (i % 2 ? "stubborn quick_learner,timid 0 " : "skittish night_eyed,glutton 0 ") + name + "\n";
+    }
+    write(b.data, data + "s 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    at_stable(b);
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    Fake::Off o = *last_offer(b, 960);
+    o.cb(kServer, 2, 960, o.user);
+    relay_down(b, 2);
+    b.look("ev click beast.Bartholomew-the-1000");
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    b.look("ev click pair");
+    relay_up(b, 2, 0xBB);
+    const auto sent = wins(sent_to(b, 2));
+    REQUIRE(sent.size() == 1u);
+    CHECK(sent[0].size() <= 16384u);
+    CHECK(kiln_has(sent[0], "\"model\":"));
+    CHECK(kiln_has(sent[0], "pair.with.Bartholomew-the-" + std::to_string(999 + beasts)));
+    if (beasts == 8) {  // all seven partners' on the card
+        size_t told = 0;
+        for (size_t at = 0; (at = sent[0].find("Their young one can be:", at)) != std::string::npos; ++at) ++told;
+        CHECK(told >= 7u);
+    }
+}
+
 // ---- riding (1.31): Beastmaster Rides, a C# mod on Kiln, seats the player; the rules are here ----
 namespace {
 // Beastmaster with a stand-in for Kiln's bridge: ride.begin and ride.end calls are kept, answered by `rides answer`, and
