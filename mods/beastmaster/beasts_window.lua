@@ -24,6 +24,7 @@ local care = require("care")
 local roster = require("roster")
 local breeding = require("breeding")
 local journal = require("journal")
+local guide = require("guide")
 local cut = require("text").cut
 local abilities = require("abilities")
 local slots = require("slots")
@@ -176,7 +177,7 @@ function W:reset()
 	self.open = false
 	self.account, self.player = nil, nil
 	self.selected = nil  -- the selected beast's name
-	self.tab = "stable"  -- "stable", "beast" (the selected beast's) or "journal"
+	self.tab = "stable"  -- "stable", "beast" (the selected beast's), "journal" or "guide"
 	self.confirm = nil   -- {name, at}: Release clicked once
 	self.pairing = nil   -- the beast whose partner is being picked (its name)
 	self.note = nil      -- the line under the buttons: what the last click did
@@ -207,6 +208,10 @@ function W:places()
 	return self.env.milestones and self.env.milestones:places(self.account) or self.env.setting("collection_max")
 end
 
+function W:guide_topics()
+	return guide.topics(self.env.setting, self.env.host and self.env.host(self.player))
+end
+
 function W:journal_lines(had)
 	local lines = self.env.milestones and self.env.milestones:lines(self.account) or {}
 	for _, l in ipairs(journal.lines(had)) do lines[#lines + 1] = l end
@@ -224,6 +229,7 @@ local function tabs(rows, sel, open)
 		rows[#rows + 1] = { button = "tab.beast", text = sel.name, same_line = true, selected = open == "beast" }
 	end
 	rows[#rows + 1] = { button = "tab.journal", text = "Journal", same_line = true, selected = open == "journal" }
+	rows[#rows + 1] = { button = "tab.guide", text = "Guide", same_line = true, selected = open == "guide" }
 	rows[#rows + 1] = { separator = true }
 end
 
@@ -413,6 +419,10 @@ function W:rows(world)
 		for _, row in ipairs(journal.rows(env.beasts():kinds(self.account))) do rows[#rows + 1] = row end
 		return rows
 	end
+	if tab == "guide" then
+		for _, row in ipairs(guide.rows(self:guide_topics())) do rows[#rows + 1] = row end
+		return rows
+	end
 	if tab == "beast" then return self:beast_rows(world, rows, sel) end
 	rows[#rows + 1] = { heading = string.format("Active %d/%d", #active, open) }
 	local shown = 0
@@ -484,8 +494,8 @@ function W:model(world)
 	local list = env.beasts():list(self.account)
 	local active = self:active_list()
 	local open = self:open_slots(world)
-	local paged = self.tab == "journal"
-	local sel = not paged and self:selection() or nil
+	local paged, guided = self.tab == "journal", self.tab == "guide"
+	local sel = not (paged or guided) and self:selection() or nil
 	local m = { title = "Beasts", note = self.note, rows = {}, actions = self:actions(sel) }
 	local rows = m.rows
 	local function pic(b)
@@ -525,6 +535,7 @@ function W:model(world)
 	for _, b in ipairs(stored) do rows[#rows + 1] = beast_row("beast." .. b.name, b) end
 	local had = env.beasts():kinds(self.account)
 	m.journal = { sub = journal.short(had), sel = paged or nil, lines = paged and self:journal_lines(had) or nil }
+	m.guide = { sel = guided or nil, lines = guided and guide.lines(self:guide_topics()) or nil }
 	if #list == 0 then m.empty = "No beasts yet: tame one (beat it down, or feed it its bait)." end
 	if sel then
 		local f = self:facts(world, sel)
@@ -741,6 +752,8 @@ function W:on_event(world, ev)
 		self.tab, self.confirm = "stable", nil
 	elseif key == "tab.journal" then
 		self.tab, self.confirm = "journal", nil
+	elseif key == "tab.guide" then
+		self.tab, self.confirm = "guide", nil
 	elseif key == "tab.beast" then
 		if sel then self.tab, self.confirm = "beast", nil end
 	elseif slot then

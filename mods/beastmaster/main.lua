@@ -637,6 +637,7 @@ local window_env = {
 	setting = setting,
 	now = now,
 	milestones = milestones,
+	host = function(player) return player == emf.local_player() end,
 	beasts = function() return beasts end,
 	level = level_of,
 	state = function(b, account) return state_text(b, pack:is_aside(account)) end,
@@ -753,6 +754,13 @@ command("list", ": your beasts", function(world, args)
 	if pack:aside_by_command(account) then
 		lines[#lines + 1] = "They stepped aside: Come back on the wheel or /beastmaster aside brings them back."
 	end
+	reply_lines(lines)
+end)
+
+command("guide", "[topic]: how it works, in short", function(world, args)
+	local topics = require("guide").topics(setting, (who(world)) == emf.local_player())
+	local lines = {}
+	for l in require("guide").text(topics, args[1]):gmatch("[^\n]+") do lines[#lines + 1] = l end
 	reply_lines(lines)
 end)
 

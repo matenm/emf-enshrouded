@@ -531,6 +531,12 @@ world's stables show on the map and, within 200 m, in the world. Both are **off*
 - Players who joined need Kiln on their own game (it draws the markers there); Beastmaster on their game is not needed.
 - The markers hide while a menu or the map shows its own screen, and while EMF's console is open.
 
+## The Guide (1.34.0)
+
+The **Guide** tab of the Beasts window tells how everything works in short lines, with your own settings' numbers: taming,
+calling, fighting, loyalty, the stable, care, training, breeding, riding. In the chat: `/beastmaster guide` names the
+topics, `/beastmaster guide tame` tells one.
+
 ## Journal and milestones
 
 The **Journal** (its tab in the Beasts window, or `/beastmaster journal`) counts every kind of beast you have had, each coat

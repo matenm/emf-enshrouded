@@ -10534,7 +10534,7 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     CHECK(b.r.fake.windows.empty());  // not the plain window
     std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "n 1|stable|game|server|Active 1/2, stable 2/8|rows active.1=Fang!Active,-=Empty slot~!Active,-=Locked slot~,beast.Tusk=Tusk,beast.Rex=Rex,tab.journal=Journal|"));
+    CHECK(kiln_has(s, "n 1|stable|game|server|Active 1/2, stable 2/8|rows active.1=Fang!Active,-=Empty slot~!Active,-=Locked slot~,beast.Tusk=Tusk,beast.Rex=Rex,tab.journal=Journal,tab.guide=Guide|"));
     CHECK(kiln_has(s, "|detail H=Beasts,-=Select a beast in the list.|actions make_active=Make active~,"));
     b.look("ev click beast.Tusk");
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
@@ -10554,11 +10554,11 @@ TEST_CASE("game look: the journal is a row of the list; its page has a line for 
     three_beasts(b);
     at_stable(b);
     press(b, kE);
-    CHECK(kiln_has(b.look(), "beast.Rex=Rex,tab.journal=Journal|"));
+    CHECK(kiln_has(b.look(), "beast.Rex=Rex,tab.journal=Journal,tab.guide=Guide|"));
     b.look("ev click tab.journal");
     std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "tab.journal=Journal*|"));
+    CHECK(kiln_has(s, "tab.journal=Journal*,tab.guide=Guide|"));
     CHECK(kiln_has(s, "|detail H=Journal,S=Milestones,-=Beast Friend,-=Alpha Tamer,"));
     CHECK(kiln_has(s, "-=Beastmaster,S=Kinds,-=Wolf,-=Boar,"));
     CHECK(!kiln_has(s, "Talents"));
@@ -12440,4 +12440,42 @@ TEST_CASE("review: in the chat a long answer comes in at most 10 lines, with not
     }
     const std::string t = b.reply("beastmaster.list", 2, 0xBB);
     for (int i = 1; i <= 14; ++i) CHECK(says(t, "Fang" + std::to_string(i) + "x"));
+}
+
+TEST_CASE("guide: the Beasts window has a Guide tab with this game's own numbers; a part that is off is not in it") {
+    BeastRig b({{"tame_health_pct", "40"}, {"feed_count", "1"}, {"breeding", "0"}});
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    click(b, "tab.guide");
+    CHECK(shows(shown(b), "below 40 % health"));
+    CHECK(shows(shown(b), "Hold F3 and choose Tame."));
+    CHECK(shows(shown(b), "choose Feed once"));
+    CHECK_FALSE(shows(shown(b), "Breeding Den"));
+    click(b, "tab.stable");
+    CHECK_FALSE(shows(shown(b), "Hold F3 and choose Tame."));
+}
+
+TEST_CASE("guide: in the game look it is a row of the list with a page of its own") {
+    LookRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    b.look("ev click tab.guide");
+    const std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "tab.journal=Journal,tab.guide=Guide*|"));
+    CHECK(kiln_has(s, "|detail H=Guide,S=Tame,-=Beat a wild beast"));
+    b.look("ev click beast.Tusk");
+    CHECK(kiln_has(b.look(), "|detail H=Tusk,"));
+}
+
+TEST_CASE("guide: /beastmaster guide names its topics, and tells one; a joined player reads no key of the host's") {
+    BeastRig b;
+    CHECK(says(b.reply("beastmaster.guide"), "one of: tame, call, fight, loyalty, stable"));
+    CHECK(says(b.reply("beastmaster.guide tame"), "Hold F3"));
+    const std::string t = b.reply("beastmaster.guide tame", 2, 0xBB);
+    CHECK(says(t, "Open the beast wheel and choose Tame."));
+    CHECK_FALSE(says(t, "F3"));
+    CHECK(says(b.reply("beastmaster.guide xyz"), "No such topic."));
 }

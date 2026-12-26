@@ -26,16 +26,18 @@ function M.def(m, image)
 	if m.journal then
 		def.rows[#def.rows + 1] = { row = "tab.journal", text = "Journal", subtitle = m.journal.sub, selected = m.journal.sel }
 	end
+	if m.guide then def.rows[#def.rows + 1] = { row = "tab.guide", text = "Guide", subtitle = "How it works", selected = m.guide.sel } end
 	local d = def.detail
 	local c = m.card
 	-- The answer to the last click stands right under the heading: the card scrolls, and at its end nobody would see it.
 	local function note()
 		if m.note and m.note ~= "" then d[#d + 1] = { text = m.note } end
 	end
-	if m.journal and m.journal.sel then
-		d[#d + 1] = { heading = "Journal", subtitle = m.journal.sub }
+	local page = m.journal and m.journal.sel and { "Journal", m.journal } or m.guide and m.guide.sel and { "Guide", m.guide }
+	if page then
+		d[#d + 1] = { heading = page[1], subtitle = page[2].sub }
 		note()
-		for _, l in ipairs(m.journal.lines) do
+		for _, l in ipairs(page[2].lines) do
 			d[#d + 1] = { text = l.k, trailing = l.v, tooltip = l.tip, separator = l.head and true or nil }
 		end
 	elseif c then
