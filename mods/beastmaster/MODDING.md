@@ -7,6 +7,7 @@ none of this: see [README.md](README.md) and [MANUAL.md](MANUAL.md).
 - [What other mods can use](#what-other-mods-can-use)
 - [The content packs](#the-content-packs)
 - [Where the numbers are](#where-the-numbers-are)
+- [Translating](#translating)
 - [How it works inside](#how-it-works-inside)
 - [What changed when](#what-changed-when)
 
@@ -180,6 +181,33 @@ What is not a setting stands in a table at the top of its file: talents in `tale
 abilities in `abilities.lua`, pack tactics in `tactics.lua`, treats and armour in `care.lua`, milestones in `milestones.lua`, trials in `trials.lua`, finds in `finds.lua`, breeding in
 `breeding.lua`, the roles of the beasts in `species.lua` and `species_wilds.lua`. The head of every file says what it does. What
 is kept with the world is described at the top of `roster.lua`.
+
+## Translating
+
+The mod can show its texts in the language the game is set to. It has no translations yet, and only the whistle's answers
+use this so far. A language is one plain text file in the folder `languages` beside `main.lua`, saved as UTF-8: `de.txt`,
+`pl.txt`; for one country's variety `pt_br.txt`, which goes before `pt.txt`.
+
+```
+# a line for yourself
+en: You are riding {name}.
+to: Du reitest auf {name}.
+
+en: You whistle: {names} comes to you.
+en: You whistle: {names} come to you.
+one: Du pfeifst: {names} kommt zu dir.
+many: Du pfeifst: {names} kommen zu dir.
+```
+
+- Leave the `en:` lines as they are; write after `to:`, or after `one:` and `many:` where the English has two forms.
+  Polish, Czech, Russian, Ukrainian and Romanian have `few:` too; Chinese, Japanese and Korean have only `many:`.
+- What stands in `{ }` is filled in by the mod. Put it where your language wants it, and do not translate it. `\n` is a new row.
+- A text that is missing, empty or has a mistake is shown in English; the log names the lines that were not used.
+- `python tools/beastmaster_texts.py de` (in the source repository) lists what is missing, and with `--add` puts it into the
+  file, ready to be filled in.
+- The loader's own fonts have the letters of western and central European languages and Cyrillic. Not among them: `„ “`, long
+  dashes and Romanian's `ș ț`. The tool names such letters: look in the game whether they are drawn.
+- A player who joined a server gets English until their game tells the server its language (it does not yet).
 
 ## How it works inside
 

@@ -1,0 +1,128 @@
+-- The texts in the player's language. The English text stays where it is used and is its own key; languages/<code>.txt
+-- (languages/de.txt, or pt_br.txt before pt.txt) has the translations, and what it lacks or has wrong is shown in
+-- English: nothing in such a file can raise an error.
+--   local say = words.of(player, account)
+--   say("{name} rests.", { name = b.name })
+--   say.n(#list, "{names} comes.", "{names} come.", { names = names })   (one, many; {n} is the count)
+-- The name `say` and the texts written out in the call are what tools/beastmaster_texts.py finds them by.
+-- MODDING.md ("Translating") has the file's form.
+local M = { told = {} }  -- told: account -> the language that player's game gave (M.heard)
+
+-- Which of "one", "few" and "many" goes with a count, by language; the others say "one" for 1 only, as English does.
+local function slavic(n)
+	local d, h = n % 10, n % 100
+	return d >= 2 and d <= 4 and (h < 12 or h > 14) and "few" or "many"
+end
+local function east(n) return n % 10 == 1 and n % 100 ~= 11 and "one" or slavic(n) end
+local function always() return "many" end
+local FORM = {
+	pl = function(n) return n == 1 and "one" or slavic(n) end,
+	ru = east, uk = east,
+	cs = function(n) return n == 1 and "one" or n >= 2 and n <= 4 and "few" or "many" end,
+	ro = function(n) return n == 1 and "one" or (n == 0 or n % 100 >= 1 and n % 100 <= 19) and "few" or "many" end,
+	fr = function(n) return n < 2 and "one" or "many" end,
+	ja = always, ko = always, zh = always, th = always, vi = always, id = always, ms = always,
+}
+local function english(n) return n == 1 and "one" or "many" end
+
+local SAME = { nb = "no" }  -- the game's nb_no and no_no read one file
+
+-- `text` with `values` in its {places}; a place without a value stays as it is.
+local function fill(text, values)
+	if not values then return text end
+	return (text:gsub("{(%w+)}", function(k)
+		local v = values[k]
+		return v ~= nil and tostring(v) or nil
+	end))
+end
+
+-- Why `text` cannot stand for the English `key`, or nil.
+local function wrong(text, key)
+	if not utf8.len(text) then return "not UTF-8" end
+	for place in text:gmatch("{(%w+)}") do
+		if not key:find("{" .. place .. "}", 1, true) then return "{" .. place .. "} is not in the English text" end
+	end
+end
+
+-- The translations in `content`, a language file's text: English text -> { one, few, many } (a text without a count has
+-- only "many"); and a list of what was left out.
+function M.parse(content)
+	local out, bad = {}, {}
+	local key, number = nil, 0
+	for line in (content:gsub("^\xEF\xBB\xBF", "") .. "\n"):gmatch("(.-)\r?\n") do
+		number = number + 1
+		local tag, text = line:match("^%s*(%a+)%s*:%s*(.-)%s*$")
+		text = text and text:gsub("\\n", "\n")
+		if tag == "en" then
+			key = text
+		elseif tag == "to" or tag == "one" or tag == "few" or tag == "many" then
+			local why = not key and "no English text before it" or wrong(text, key)
+			if why then
+				bad[#bad + 1] = string.format("line %d: %s", number, why)
+			elseif text ~= "" then
+				out[key] = out[key] or {}
+				out[key][tag == "to" and "many" or tag] = text
+			end
+		elseif line:find("%S") and not line:find("^%s*#") then
+			bad[#bad + 1] = string.format("line %d: starts with none of en: to: one: few: many: #", number)
+		end
+	end
+	return out, bad
+end
+
+-- Adds languages/<name>.txt to `texts`.
+local function read(name, texts)
+	local ok, err = pcall(function()
+		local f = io.open(emf.dir .. "/languages/" .. name .. ".txt", "rb")
+		if not f then return end
+		local content = f:read("a")
+		f:close()
+		local found, bad = M.parse(content or "")
+		for k, v in pairs(found) do texts[k] = v end
+		if #bad > 0 then
+			emf.log(string.format("languages/%s.txt: %d lines not used: %s", name, #bad, table.concat(bad, "; ", 1, math.min(#bad, 5))))
+		end
+	end)
+	if not ok then emf.log("languages/" .. name .. ".txt could not be read: " .. tostring(err)) end
+end
+
+local speakers = {}  -- language code -> its say
+
+-- The say of a language ("de_de"; nil or one without a file: English).
+function M.speaker(code)
+	code = type(code) == "string" and #code <= 8 and code:match("^%l%l_%w+$") or "en_us"
+	if speakers[code] then return speakers[code] end
+	local first, texts = code:sub(1, 2), {}
+	first = SAME[first] or first
+	if first ~= "en" then
+		read(first, texts)
+		read(code, texts)
+	end
+	local form = FORM[first] or english
+	local say = setmetatable({
+		n = function(n, one, many, values)
+			local t = { n = n }
+			for k, v in pairs(values or {}) do t[k] = v end
+			local own = texts[many]
+			return fill(own and (own[form(n)] or own.many) or n == 1 and one or many, t)
+		end,
+	}, { __call = function(_, text, values)
+		return fill(texts[text] and texts[text].many or text, values)
+	end })
+	speakers[code] = say
+	return say
+end
+
+-- The language of `account`'s game, as that game says it (from a message: anything can be in it).
+function M.heard(account, code)
+	M.told[account] = type(code) == "string" and #code <= 8 and code:match("^%l%l_%w+$") or nil
+end
+
+-- The say for `player` (entity) of `account`: the game's own language for the player at this game, what their game said
+-- for one who joined; English until that is known.
+function M.of(player, account)
+	local here = player and player ~= 0 and player == emf.local_player() and emf.language
+	return M.speaker(here and emf.language() or account and M.told[account])
+end
+
+return M
