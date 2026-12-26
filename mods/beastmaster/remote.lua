@@ -53,6 +53,22 @@ function R:note(world, player, text)
 	return self:is_remote(world, player) and wire.send_to(world, player, { t = "note", text = text })
 end
 
+-- Leaves the forecasts (forecast.lua) out of the partners' tooltips in window message `msg`, one after another until it
+-- fits: the rows' first (with a model they are only for a game whose drawing is off), then the card's, each from the
+-- last partner on. The partners' own line stays.
+local function shorten(msg)
+	local card = msg.model and msg.model.card
+	for _, l in ipairs({ { msg.rows, "button", "tooltip" }, { card and card.care or {}, "key", "tip" } }) do
+		local list, key, tip = l[1], l[2], l[3]
+		for i = #list, 1, -1 do
+			if tostring(list[i][key]):find("^pair%.with%.") then
+				list[i][tip] = list[i][tip]:match("^[^\n]*")
+				if wire.fits(msg) then return end
+			end
+		end
+	end
+end
+
 -- The screen of window `n` on `player`'s game: messages. Its pictures go by name (beastmaster.<species id>): each game
 -- draws its own (a picture handle is this game's only).
 -- With `look` (that game draws windows in the game's look and said so in its stables report) the window's model goes
@@ -62,6 +78,7 @@ local function screen(player, n, look)
 	local function win(def, open)
 		local msg = { t = "win", n = n, open = open, title = def.title, width = def.width, place = def.place, rows = def.rows,
 			model = def.model }
+		if not wire.fits(msg) then shorten(msg) end
 		if msg.model and not wire.fits(msg) then msg.model = nil end  -- too much for one message: the plain window
 		return msg
 	end

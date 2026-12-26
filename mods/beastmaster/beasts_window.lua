@@ -23,6 +23,7 @@ local nature = require("nature")
 local care = require("care")
 local roster = require("roster")
 local breeding = require("breeding")
+local forecast = require("forecast")
 local journal = require("journal")
 local guide = require("guide")
 local cut = require("text").cut
@@ -283,7 +284,8 @@ function W:pair_buttons(b)
 		out[i] = { key = "pair.with." .. x.name, text = cut(x.name, 12),
 			line = PAIR_LINE + math.floor((i - 1) / PARTNERS_A_LINE),
 			tip = string.format("%s, %s, loyalty %d%s", x.name, species.word(x.species), self:loyalty_of(x),
-				nature.words(x) and " (" .. nature.words(x) .. ")" or "") }
+				nature.words(x) and " (" .. nature.words(x) .. ")" or "") ..
+				"\n" .. forecast.tip(b, x) }
 	end
 	out[#out + 1] = { key = "pair.cancel", text = "Cancel", line = PAIR_LINE + math.ceil(#partners / PARTNERS_A_LINE) }
 	return out
@@ -717,7 +719,7 @@ function W:pair_click(world, sel, key)
 	self.note = nil
 	if key == "pair" then
 		self.pairing = sel.name
-		self.note = "Pick a partner for " .. sel.name .. "."
+		self.note = "Pick a partner for " .. sel.name .. ": point at one to see what their young one can be."
 	elseif key == "pair.cancel" then
 		self.pairing = nil
 	else

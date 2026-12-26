@@ -228,6 +228,13 @@ beasts can have a young one. E at it opens the Beasts window: select a beast, cl
 - **Coats that are only born:** when the parents wear two different coats, 1 birth in 12 has one that no wild animal has:
   Frost wolf, Shadow fox, Honey bear, Smoke panther, Gold lynx, Ink hyena, Copper jackal, Silver lion and lioness (the
   wilds pack 1.2.0). They are as strong as the other coats. A lion and a lioness are one family.
+- **You see it before (1.34.0):** after a click on Pair, point at a partner: its tooltip tells the kinds and coats their
+  young one can have, its nature and its quirks, each with its chance, and whether a coat that is only born can come.
+  `/beastmaster pair Rex with Luna odds` tells the same anywhere, without a Den and before they are ready, and why they
+  cannot pair now. The chances are counted from the rules the birth itself uses. Nothing is paid for asking.
+  In the window of a player who joined, with very many partners, the last ones may show no forecast: ask with `odds`.
+- **Breeding for something:** two parents of one nature pass it on 73 times in 100 (**Retrain** gives a parent another
+  one), a quirk both have comes along 3 times in 4, and a legend's young one has its family's plain coat.
 - **It grows** at the Den for two game days: half size at first, then bigger in steps. You can pet it and give it treats,
   not call it. Grown, it starts at loyalty 2 and is a beast like the others.
   With the wilds pack 1.2.0 foxes, wolves, bears, big cats, lynxes, hyenas, jackals and lions have a cub's body until
@@ -581,8 +588,6 @@ it (group Milestones). With fewer places than beasts nothing is lost: the stable
 
 ## Commands
 
-All of these work from the game's chat for every player (`/beastmaster <word>`), and in the console
-(`beastmaster.<word>`). Without a word, `/beastmaster` lists them.
 
 | Command | What |
 |---|---|
@@ -607,6 +612,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster retrain <name or number>` | within 10 m of a stable, typed twice: another nature for one loyalty, once a day |
 | `/beastmaster rename <name or number> <new name>` | rename a beast (1-20 characters, not a name your collection has) |
 | `/beastmaster pair <name> with <name>` | pair two beasts at a Breeding Den within 50 m; no names: your pairs and young ones |
+| `/beastmaster pair <name> with <name> odds` | only tells what their young one can be, with the chances (1.34.0) |
 | `/beastmaster part <name or number>` | end the pair a beast is in (its treats are gone) |
 | `/beastmaster train <name or number>` | send a beast that is not out to the nearest Training Grounds with room; no name: where your beasts train |
 | `/beastmaster untrain <name or number>` | bring a beast in training back to the stable |

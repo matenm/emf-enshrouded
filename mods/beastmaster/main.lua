@@ -22,6 +22,7 @@ local effects_mod = require("effects")
 local training_mod = require("training")
 local grounds_mod = require("grounds")
 local breeding_mod = require("breeding")
+local forecast = require("forecast")
 local journal = require("journal")
 local milestones_mod = require("milestones")
 local window_mod = require("beasts_window")
@@ -731,6 +732,12 @@ local function reply_lines(lines)
 	for _, l in ipairs(out) do emf.reply(l) end
 end
 
+local function reply_text(text)
+	local lines = {}
+	for l in text:gmatch("[^\n]+") do lines[#lines + 1] = l end
+	reply_lines(lines)
+end
+
 command("list", ": your beasts", function(world, args)
 	local _, account = who(world)
 	local list = account and beasts:list(account) or {}
@@ -759,19 +766,15 @@ end)
 
 command("guide", "[topic]: how it works, in short", function(world, args)
 	local topics = require("guide").topics(setting, (who(world)) == emf.local_player())
-	local lines = {}
-	for l in require("guide").text(topics, args[1]):gmatch("[^\n]+") do lines[#lines + 1] = l end
-	reply_lines(lines)
+	reply_text(require("guide").text(topics, args[1]))
 end)
 
 command("journal", "[kind or milestones]: the kinds of beast you have had; with a kind (journal wolf), all its coats", function(world, args)
 	local _, account = who(world)
 	if not account then emf.reply("Your account is not known yet.") return end
 	local had, word = beasts:kinds(account), table.concat(args, " ")
-	local text, lines = word == "" and journal.text(had, milestones:text(account))
-		or word:lower() == "milestones" and milestones:page(account) or journal.page(had, word), {}
-	for l in text:gmatch("[^\n]+") do lines[#lines + 1] = l end
-	reply_lines(lines)
+	reply_text(word == "" and journal.text(had, milestones:text(account))
+		or word:lower() == "milestones" and milestones:page(account) or journal.page(had, word))
 end)
 
 emf.command("species", "<animation graph guid> <faction number> [scale]: which beast a creature is (for modders)",
@@ -1280,7 +1283,7 @@ command("untrain", "<name or number>: bring a beast in training back to the stab
 end)
 
 command("pair", "<name or number> with <name or number>: pair two beasts of one family at a Breeding Den (3 treats each); "
-	.. "nothing: your pairs and young ones", function(world, args)
+	.. "odds at its end: only tells what their young one can be; nothing: your pairs and young ones", function(world, args)
 	local player, account = who(world)
 	if not account then
 		emf.reply("Your account is not known yet.")
@@ -1290,11 +1293,13 @@ command("pair", "<name or number> with <name or number>: pair two beasts of one 
 		emf.reply(breeding:text(account))
 		return
 	end
-	local first, second = table.concat(args, " "):match("^(.-) [Ww][Ii][Tt][Hh] (.+)$")
-	if not first and #args == 2 then first, second = args[1], args[2] end
-	local a, b = beasts:find(account, first), beasts:find(account, second)
+	local a, b, odds = forecast.asked(table.concat(args, " "), function(name) return beasts:find(account, name) end)
 	if not (a and b) then
 		emf.reply("Say which two: /beastmaster pair Rex with Luna (/beastmaster list shows yours).")
+		return
+	end
+	if odds then
+		reply_text(forecast.text(a, b, function(x) return breeding:refused(x) end))
 		return
 	end
 	emf.reply(breeding:pair(world, player, account, a, b) or "You look for treats in your bag.")

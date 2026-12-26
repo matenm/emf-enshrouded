@@ -4,7 +4,8 @@
 --   collection (with no free place it waits until there is one) and its parents rest from pairing for REST_H game hours.
 --   A Den holds one pair, all players together, and YOUNG_ROOM young ones; the pair stays there, and cannot be called,
 --   until the birth or until it is parted (the treats are gone).
---   What it inherits (M.inherit): its kind is one parent's, half and half, or 1 time in 20 another coat of the family;
+--   What it inherits (M.inherit; forecast.lua tells the chances before): its kind is one parent's, half and half,
+--   or 1 time in 20 another coat of the family;
 --   of parents in two different coats, 1 time in 12 a coat that is only born (species_wilds.lua's `bred`);
 --   its nature a parent's 7 times in 10, else rolled; each quirk of its parents 1 time in 2, at most two, a good one
 --   before a bad one about the same thing.
@@ -57,51 +58,78 @@ local function clamp_hours(v, default)
 	return math.max(1, tonumber(v) or default)
 end
 
--- What a young one of `a` and `b` gets: {species, nature, quirks}. `random`: 0 to under 1.
-function M.inherit(a, b, random)
-	random = random or math.random
-	local out = {}
-	out.species = random() < 0.5 and a.species or b.species
+-- The rules below draw with `roll`: chance(p) -> true that often, one_of(list) -> one of it, each as likely. A birth
+-- draws by luck (M.inherit); forecast.lua runs the same rules through every way the draws can fall, so what a player is
+-- told before is what happens.
+local function luck(random)
+	return {
+		chance = function(p) return random() < p end,
+		one_of = function(list) return list[math.floor(random() * #list) + 1] end,
+	}
+end
+
+-- The coats of their family neither `a` nor `b` has, from a content pack one of them comes from (that pack is
+-- installed); `bred`: those that are only born, else those that are not.
+function M.other_coats(a, b, bred)
+	local packs = {}
+	for _, p in ipairs({ a, b }) do
+		local sp = species.by_id(p.species)
+		if sp and sp.pack then packs[sp.pack] = true end
+	end
+	local others = {}
+	for _, sp in ipairs(species.list) do
+		if M.family(sp.id) == M.family(a.species) and sp.id ~= a.species and sp.id ~= b.species
+			and (sp.bred or false) == (bred or false) and not sp.legend and (not sp.pack or packs[sp.pack]) then
+			others[#others + 1] = sp.id
+		end
+	end
+	return others
+end
+
+-- The kind a parent of kind `id` passes on: its own; a legend, never born, its family's plain one.
+function M.passes_on(id)
+	local sp = species.by_id(id)
+	return sp and sp.legend and sp.colour_of or id
+end
+
+function M.inherit_kind(a, b, roll)
+	local id = roll.chance(0.5) and a.species or b.species
 	local sa, sb = species.by_id(a.species), species.by_id(b.species)
 	-- parents in two coats: now and then one that is only born, never met in the wild
-	local bred = a.species ~= b.species and ((sa and sa.colour_of) or (sb and sb.colour_of)) and random() < M.BRED_COAT
-	if bred or random() < M.OTHER_COAT then
-		-- a coat neither has, from a content pack a parent comes from (that pack is installed)
-		local packs = {}
-		for _, p in ipairs({ a, b }) do
-			local sp = species.by_id(p.species)
-			if sp and sp.pack then packs[sp.pack] = true end
-		end
-		local others = {}
-		for _, sp in ipairs(species.list) do
-			if M.family(sp.id) == M.family(a.species) and sp.id ~= a.species and sp.id ~= b.species
-				and (sp.bred or false) == (bred or false) and not sp.legend and (not sp.pack or packs[sp.pack]) then
-				others[#others + 1] = sp.id
-			end
-		end
-		if #others > 0 then out.species = others[math.floor(random() * #others) + 1] end
+	local bred = a.species ~= b.species and ((sa and sa.colour_of) or (sb and sb.colour_of)) and roll.chance(M.BRED_COAT)
+	if bred or roll.chance(M.OTHER_COAT) then
+		local others = M.other_coats(a, b, bred)
+		if #others > 0 then id = roll.one_of(others) end
 	end
-	local legend = species.by_id(out.species)
-	if legend and legend.legend then out.species = legend.colour_of end  -- a legend is never born
-	local rolled = { species = out.species }
-	nature.roll(rolled, random)
-	out.nature = rolled.nature
-	if random() < M.PARENT_NATURE then
-		out.nature = (random() < 0.5 and a.nature or b.nature) or a.nature or b.nature or rolled.nature
+	return M.passes_on(id)
+end
+
+function M.inherit_nature(a, b, roll)
+	if (a.nature or b.nature) and roll.chance(M.PARENT_NATURE) then
+		return roll.chance(0.5) and a.nature or b.nature or a.nature
 	end
+	return roll.one_of(nature.NATURES).id
+end
+
+function M.inherit_quirks(a, b, roll)
 	local got, about = {}, {}
 	for _, good in ipairs({ true, false }) do
 		for _, p in ipairs({ a, b }) do
 			for _, id in ipairs(p.quirks or {}) do
 				local q = nature.find_quirk(id)
-				if q and (not q.bad) == good and #got < 2 and not about[q.about] and random() < 0.5 then
+				if q and (not q.bad) == good and #got < 2 and not about[q.about] and roll.chance(0.5) then
 					got[#got + 1], about[q.about] = q.id, true
 				end
 			end
 		end
 	end
-	out.quirks = got
-	return out
+	return got
+end
+
+-- What a young one of `a` and `b` gets: {species, nature, quirks}. `random`: 0 to under 1.
+function M.inherit(a, b, random)
+	local roll = luck(random or math.random)
+	return { species = M.inherit_kind(a, b, roll), nature = M.inherit_nature(a, b, roll), quirks = M.inherit_quirks(a, b, roll) }
 end
 
 -- ---- the family tree ----
