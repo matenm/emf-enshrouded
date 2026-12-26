@@ -11112,6 +11112,28 @@ TEST_CASE("ability: a species_extra.lua entry's own breath is what its beast bre
     CHECK(guid_text(b.r.fake.spawns[0].guid) == kFireFx);
 }
 
+TEST_CASE("ability: a species_extra.lua beast has the ability of the beast it is like, also on a graph of its own") {
+    BeastRig b({{"abilities", "1"}});
+    const auto like = [](const char* id, const char* what, const std::string& more) {
+        return "\t{ id = \"" + std::string(id) + "\", name = \"" + id + "\", template = \"" + kTrollTemplate + "\", like = \"" + what + "\"" + more + " },\n";
+    };
+    const std::string own = ", graph = \"" + std::string(kOgreGraph) + "\"";
+    extra_species(b, "return {\n" + like("w", "wolf", own) + like("f", "frost_wolf", "") + like("ff", "f", own) +
+                         like("t", "sabretooth", own + ", tank = true") + like("bb", "bear", own) +
+                         like("r", "wolf", own + ", ability = \"rend\", tank = true") + like("rr", "r", "") +
+                         like("p", "r", ", breath = { \"poison\", 1, 1 }") + "}\n");
+    const std::pair<const char*, const char*> want[] = {{"w", "Hamstring"}, {"f", "Frost Breath"}, {"ff", "Frost Breath"},
+        {"t", "Sunder"}, {"bb", "Sunder"}, {"r", "Rend"}, {"rr", "Rend"}, {"p", "Poison Breath"}};
+    for (const auto& w : want) b.reply(std::string("beastmaster.give ") + w.first);
+    REQUIRE(b.reply("beastmaster.as #1 open") == "Opened the Beasts window.");
+    for (const auto& [id, name] : want) {
+        CAPTURE(id);
+        click(b, "tab.stable");
+        click(b, "beast." + std::string(id));
+        CHECK(shows(shown(b), std::string("Ability: ") + name));
+    }
+}
+
 TEST_CASE("ability: a breath works without its effect, and a killed foe ends its own share only") {
     AbilityRig b("crimson_snake");
     creature(b, 71, 2, 10, kSkeletonFoe);

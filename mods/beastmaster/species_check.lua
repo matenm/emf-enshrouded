@@ -58,7 +58,7 @@ local function sorted_keys(t)
 end
 
 -- What `like` takes over: how the kind plays. What tells a wild one apart goes along only with its graph.
-local PLAYS = { "role_health", "role_damage", "health_mul", "tank", "sleeps", "stays", "small", "ability", "bait" }
+local PLAYS = { "role_health", "role_damage", "health_mul", "tank", "sleeps", "stays", "small", "bait" }
 local KNOWN_BY = { "also", "factions", "min_scale", "max_scale" }
 
 -- Fills `s` from the beast its `like` names. Returns why not, or nil and a warning (or nil).
@@ -71,6 +71,7 @@ local function fill(s, by_id)
 	for _, key in ipairs(PLAYS) do
 		if s[key] == nil then s[key] = from[key] end
 	end
+	s.ability_like = from.id  -- abilities.lua: unless the entry has an ability or a breath of its own
 	if s.bait == nil then s.bait_like = from.bait_like or from.id end  -- the other's bait is a setting
 	if s.graph ~= nil then return nil end
 	s.graph = from.graph
@@ -99,7 +100,7 @@ function M.entry(s, by_id)
 	for _, key in ipairs(sorted_keys(s)) do
 		local rule = FIELDS[key]
 		if rule and not rule[1](s[key]) then return key .. " " .. rule[2] end
-		if not rule and key ~= "bait_like" and key ~= "unseen" then
+		if not rule and key ~= "bait_like" and key ~= "ability_like" and key ~= "unseen" then
 			said[#said + 1] = "has a field Beastmaster does not know: " .. key
 		end
 	end

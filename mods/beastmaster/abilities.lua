@@ -59,16 +59,29 @@ local OWN_S = 1  -- s: a hit dealt here comes back as an event within this
 M.on = true  -- the setting `abilities` (main.lua)
 function M.follow(setting) M.on = setting("abilities") ~= false end
 
--- A kind's breath: the list above, or its entry's own (species_extra.lua).
-local function breath(sp) return sp and (BREATH[sp.id] or sp.breath) end
+-- A kind's breath: the list above, or its entry's own or that of the beast it is `like` (species_extra.lua).
+local function breath(sp)
+	return sp and (BREATH[sp.id] or sp.breath or sp.ability_like and breath(species.by_id(sp.ability_like)))
+end
+
+local function key_of(sp)
+	if sp.ability then return sp.ability end
+	local like = sp.ability_like and not sp.breath and species.by_id(sp.ability_like)
+	local key
+	if like then
+		key = key_of(like)
+		if like.tank or like.ability then return key end
+	else
+		key = breath(sp) and breath(sp)[1] or BY_ID[sp.rare_of or sp.id] or (sp.graph and BY_GRAPH[sp.graph])
+	end
+	return key == "rend" and sp.tank and "sunder" or key
+end
 
 -- The ability of a kind (a species id), or nil.
 function M.of(id)
 	local sp = species.by_id(id)
 	if not sp or species.is_carrier(id) then return nil end
-	local key = sp.ability or (breath(sp) and breath(sp)[1]) or BY_ID[sp.rare_of or sp.id] or (sp.graph and BY_GRAPH[sp.graph])
-	if key == "rend" and not sp.ability and sp.tank then key = "sunder" end
-	return M.LIST[key]
+	return M.LIST[key_of(sp)]
 end
 
 -- "Hamstring (the enemy is slowed, 6 s)" for its card, before that "Hamstring, from loyalty 2", or nil.
