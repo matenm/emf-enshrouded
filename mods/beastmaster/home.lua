@@ -56,7 +56,7 @@
 -- env.live (optional, live.lua's): the places of their own. env.narrow(world, id, player) (optional; nil: asked again).
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
 -- Training Grounds). env.others(id) (optional): an entity another place module shows (its sweep leaves it alone).
--- env.creatures(world, x, z, range), env.creatures_by(world, points, range) and env.creatures_ready() (optional,
+-- env.creatures_by(world, points, range) and env.creatures_ready() (optional,
 -- census.lua's): the creatures its guards and its sweep look at, the sweep once a
 -- pass over the world is done (without them every entity of the world, at once). The place has: name, log, room(env),
 -- spots (frame metres {x, z}), floor(lx, lz), spawn_y, roam_m, places(env)
@@ -93,6 +93,7 @@ local REST_S = { 40, 90 }    -- s: a rest
 local JITTER = 20            -- degrees: a beast faces out of the open side give or take this
 local FACE_TRIES = 3         -- a turn to face out that the game did not carry out is asked this often in all
 local RESPAWN_S = 60
+local AT_ONCE = 4         -- so many show up in one check at most: more spawns in one step are a jolt
 local RETRY_S = 300
 local BUILD_M, GRACE_S = 20, 5
 local GUARD_M = 25    -- m around a stable in which its beasts go at monsters after a hit there
@@ -357,8 +358,25 @@ function H:on_hit(world, source, target)
 	end
 end
 
+-- The monsters near the places under attack, looked for once for all of them: {id, x, y, z} each.
+function H:foes(world, by_key)
+	local at, out = {}, {}
+	for key in pairs(self.alarm) do
+		local h = by_key[key]
+		if h then at[#at + 1] = { h.x, h.z } end
+	end
+	for _, id in ipairs(self.env.creatures_by and self.env.creatures_by(world, at, GUARD_M) or world:entities()) do
+		if pack_mod.hostile(world, id) and not pack_mod.boss(world, id) then
+			local x, y, z = world:position(id)
+			if x then out[#out + 1] = { id = id, x = x, y = y, z = z } end
+		end
+	end
+	return out
+end
+
 -- The beasts of the places under attack go at the monster; a fight that is over ends (once a second, after the upkeep).
 function H:defend(world, now, by_key)
+	local near
 	for key, a in pairs(self.alarm) do
 		local h = by_key[key]
 		local foe = nil
@@ -367,8 +385,12 @@ function H:defend(world, now, by_key)
 			if x and dist(h, x, y, z) <= GUARD_M + BUILD_M and pack_mod.hostile(world, a.foe) then
 				foe = a.foe
 			else
-				foe = pack_mod.nearest_foe(world, h.x, h.y, h.z, GUARD_M, nil,
-					self.env.creatures and self.env.creatures(world, h.x, h.z, GUARD_M))
+				near = near or self:foes(world, by_key)
+				local best = GUARD_M
+				for _, f in ipairs(near) do
+					local d = dist(h, f.x, f.y, f.z)
+					if d <= best and (d < best or not foe) then foe, best = f.id, d end
+				end
 			end
 		end
 		if foe then a.foe = foe else self.alarm[key] = nil end
@@ -806,8 +828,12 @@ function H:check(world, now)
 			self:remove(world, e)
 		end
 	end
+	local shown = 0
 	for _, w in ipairs(want) do
-		if not self.at[w.beast] then self:show(world, w.beast, w.account, w.owner, by_key[w.key], w.spot, now) end
+		if not self.at[w.beast] and shown < AT_ONCE then
+			shown = shown + 1
+			self:show(world, w.beast, w.account, w.owner, by_key[w.key], w.spot, now)
+		end
 	end
 	if self.together then self.together:step(world, now, homes) end
 	for _, e in pairs(self.at) do

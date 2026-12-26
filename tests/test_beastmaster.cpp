@@ -14872,3 +14872,50 @@ TEST_CASE("live here: the ring has room for those without a place when twelve ot
     CHECK(says(tree, "W12x lives here"));
     CHECK(says(tree, "W13x lives here"));
 }
+
+// Four players in one base, 32 beasts at home: 20 at places of their own, 12 in three Large Stables.
+TEST_CASE("speed: a base with four players and 32 beasts at home, 20 of them at places of their own") {
+    BusyWorld b(21000, 2200, 800);
+    stable_prop(b, 951, 30, 10, 10, kLargeOwnStableModel);
+    stable_prop(b, 952, 30, 10, -10, kLargeOwnStableModel);
+    place(b.r.fake, 4, 20, 10, 0);
+    std::string save;
+    const char* kinds[] = {"wolf", "boar", "hound", "sabretooth"};
+    int n = 0;
+    for (const char* a : {"0x00000000000000aa", "0x00000000000000bb", "0x00000000000000cc", "0x00000000000000dd"})
+        for (int i = 0; i < 8; ++i) {
+            const std::string name = "H" + std::to_string(i) + "of" + std::string(a + 16);
+            save += std::string("b ") + a + " " + kinds[i % 4] + " 0 0 " + name + "\n";
+            if (i < 5) {
+                char at[64];
+                std::snprintf(at, sizeof at, "%.2f,10.00,%.2f,0,0.00,0.00", 5.0 + 4 * (n % 5), -20.0 + 4 * (n / 5));
+                save += std::string("lh ") + a + " " + at + " " + name + "\n";
+                ++n;
+            }
+        }
+    write(b.data, save + "s 1\n");
+    b.r.fake.session = 3;
+    fire_load(1);
+    b.play(2);
+    b.ready(400);
+    const bool show = std::getenv("BM_STEP_COST") != nullptr;
+    StepCount count(*b.host, b.id);
+    b.play(2400, &count);
+    std::string text = b.reply("beastmaster.home") + "\n" + b.reply("beastmaster.home", 4, 0xDD) + count.text("the base at rest");
+    if (show) std::printf("%s", text.c_str());
+    INFO(text);
+    CHECK(count.worst.calls < 6500);
+    CHECK(count.parts["home"].worst.calls < 1500);
+    CHECK(count.worst.lua < 270000);
+    CHECK(count.average(&StepCost::calls) < 1700);
+    count.clear();
+    place(b.r.fake, BusyWorld::kHitters, 12, 10, -12);  // two monsters come into the base
+    place(b.r.fake, BusyWorld::kHitters + 1, 14, 10, -12);
+    b.play(600, &count);
+    text = count.text("monsters in the base");
+    if (show) std::printf("%s", text.c_str());
+    INFO(text);
+    CHECK(count.worst.calls < 6500);
+    CHECK(count.parts["home"].worst.calls < 1500);
+    CHECK(count.worst.lua < 270000);
+}
