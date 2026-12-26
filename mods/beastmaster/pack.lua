@@ -26,6 +26,7 @@ local nature = require("nature")
 local care = require("care")
 local fight_mod = require("fight")
 local abilities = require("abilities")
+local tactics_mod = require("tactics")
 local threat_mod = require("threat")
 local idle_mod = require("idle")
 local sidestep_mod = require("sidestep")
@@ -95,14 +96,26 @@ function M.new(env)
 		boss = function(world, id) return M.boss(world, id) end,
 		creatures_by = env.census and function(world, points, range) return env.census:creatures_by(world, points, range) end or nil,
 	})
+	p.tactics = tactics_mod.new({
+		now = env.now,
+		setting = env.setting,
+		ids = function() return p.ids end,
+		owner = function(world, account) return p:owner(world, account) end,
+		list = function(account) return env.beasts():list(account) end,
+	})
 	p.fight = fight_mod.new({
 		now = env.now,
 		tell = env.tell,
 		owner = function(world, account) return p:owner(world, account) end,
 		strike = function(world, e, id, target, amount) p:strike(world, e, id, target, amount) end,
-		absorb = env.absorb,
+		absorb = function(world, id, e, change)
+			change = p.tactics:soften(world, id, e, change)
+			if env.absorb then env.absorb(world, id, e, change) end
+		end,
 	})
 	p.abilities = abilities.new({
+		bite = function(world, id, target, e) return p.tactics:bite(world, id, target, e) end,
+		longer = function(world, id, e) return p.tactics:longer(world, id, e) end,
 		show = env.show,
 		now = env.now,
 		level = function(b) return loyalty.level(b.points, env.setting("loyalty_pace")) end,
@@ -212,6 +225,7 @@ function P:reset()
 	self.limits:reset()
 	self.fight:reset()
 	self.abilities:reset()
+	self.tactics:reset()
 	self.threat:reset()
 	self.idle:reset()
 end
@@ -985,6 +999,7 @@ function P:on_hit(world, source, target, change)
 	if self.ids[target] then
 		self.fought[target] = now
 		self.hurt[target] = now
+		if (change or 0) < 0 then self.tactics:was_hit(world, self.ids[target].beast) end
 		self.sidestep:stop(target)
 		local post = self.posts[self.ids[target].beast]
 		if post and post.sc then idle_mod.wake(world, target, post.sc) end  -- one told to Stay gets up at once
@@ -1058,6 +1073,7 @@ function P:on_died(id, world)
 		end
 	end
 	self.threat:forget(id)
+	self.tactics:forget(id)
 	self.idle:forget(id)
 	self.sent[id], self.recall[id], self.base[id], self.fought[id], self.orders[id] = nil, nil, nil, nil, nil
 	self.hunts[id] = nil
@@ -1445,6 +1461,7 @@ function P:step(world)
 	end
 	perf.run("pack: fight", self.fight.step, self.fight, world, self.ids)
 	perf.run("pack: abilities", self.abilities.step, self.abilities, world, self.ids)
+	perf.run("pack: tactics", self.tactics.step, self.tactics, world)
 	perf.run("pack: threat", self.threat.step, self.threat, world)
 	perf.run("pack: idle", self.idle.step, self.idle, world, self.present or {})
 	if perf.run("pack: aside watch", self.aside.watch, self.aside, world, now) then self.next_check = now end  -- someone started building: step aside now

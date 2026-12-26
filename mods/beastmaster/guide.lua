@@ -33,6 +33,7 @@ function M.topics(setting, host)
 		"Look at one of your beasts: Stay, Guard here and Follow are its own.",
 		"Mode on its card gives one beast a mode of its own.",
 	})
+	if setting("tactics") then topic("teams", "Teams", require("tactics").guide()) end
 	topic("loyalty", "Loyalty", {
 		"It grows with every foe a beast helps to beat.",
 		"Each new level gives a talent point: spend it on the beast's card.",

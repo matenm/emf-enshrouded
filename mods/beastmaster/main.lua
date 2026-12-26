@@ -563,7 +563,8 @@ function stable_do.make_active(world, account, player, b)
 	if active_count(account) >= (open_slots(world, player) or 1) then return "No free active slot: store a beast first." end
 	b.active = true
 	save()
-	return b.name .. " is active."
+	local hint = pack.tactics:hint(account, b)
+	return b.name .. " is active." .. (hint and " Out together: " .. hint .. "." or "")
 end
 
 function stable_do.store(world, account, b)
@@ -681,6 +682,8 @@ local window_env = {
 	level = level_of,
 	state = function(b, account) return state_text(b, pack:is_aside(account)) end,
 	mode = function(account, beast) return beasts:mode(account, beast) end,
+	teams = function(world, account, b) return pack.tactics:lines(world, account, b) end,
+	team_hint = function(account, b) return pack.tactics:hint(account, b) end,
 	wind_left = function(world, b) return pack.fight:wind_left(world, b) end,
 	make_active = stable_do.make_active,
 	store = stable_do.store,
@@ -799,6 +802,7 @@ command("list", ": your beasts", function(world, args)
 			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
 			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or "") .. (b.shared and ", shared" or ""))
 	end
+	for _, l in ipairs(pack.tactics:working(world, account)) do lines[#lines + 1] = l end
 	if pack:aside_by_command(account) then
 		lines[#lines + 1] = "They stepped aside: Come back on the wheel or /beastmaster aside brings them back."
 	end
@@ -1785,13 +1789,14 @@ stable_command("retrain", "<name or number>: a new nature for one loyalty, once 
 
 -- Talents: listed anywhere; spent and reset at a stable (the Beasts window's beast tab does the same for the host).
 -- The list is one reply a line (a reply holds at most 1023 bytes).
-local function reply_talents(b)
+local function reply_talents(world, account, b)
 	local lines = { string.format("%s's talents: %s", b.name, talents.summary(b, setting("loyalty_pace"))) }
 	for _, t in ipairs(talents.LIST) do lines[#lines + 1] = talents.row_text(b, t) end
 	if nature.text(b) then lines[#lines + 1] = nature.text(b) end
 	for _, q in ipairs(nature.quirk_texts(b)) do lines[#lines + 1] = q end
 	if care.mood_text(b) then lines[#lines + 1] = care.mood_text(b) end
 	if care.armour_text(b) then lines[#lines + 1] = "Armour: " .. care.armour_text(b) end
+	for _, l in ipairs(pack.tactics:lines(world, account, b)) do lines[#lines + 1] = l.text end
 	reply_lines(lines)
 end
 
@@ -1814,7 +1819,7 @@ command("talents", "<name or number> [reset]: a beast's talents; reset (at a sta
 			return
 		end
 		if not reset then
-			reply_talents(b)
+			reply_talents(world, account, b)
 			return
 		end
 		emf.reply(away_from_stable(world, player, true) or stable_do.reset_talents(world, account, b))

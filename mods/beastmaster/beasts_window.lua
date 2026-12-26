@@ -238,7 +238,8 @@ end
 function W:actions(sel)
 	local out = {}
 	local busy = sel and self.env.busy and self.env.busy(sel)  -- young, or paired
-	out[#out + 1] = { key = "make_active", text = "Make active", off = not (sel and not sel.active) or busy ~= nil, tip = busy }
+	out[#out + 1] = { key = "make_active", text = "Make active", off = not (sel and not sel.active) or busy ~= nil,
+		tip = busy or sel and not sel.active and self.env.team_hint and self.env.team_hint(self.account, sel) or nil }
 	out[#out + 1] = { key = "store", text = "Store", off = not (sel and sel.active) }
 	out[#out + 1] = { key = "release", text = "Release", off = not sel, tip = "Let the beast go for good (click twice)" }
 	if self.env.can_train and self.env.can_train() then
@@ -341,6 +342,7 @@ function W:facts(world, b)
 				or string.format("A new nature; it goes back to loyalty %d (click twice)", lvl - 1) }
 	end
 	out.ability = abilities.text(b, lvl)
+	out.teams = env.teams and env.teams(world, self.account, b) or {}
 	out.mood, out.armour = care.mood_text(b), care.armour_text(b)
 	out.care = env.care and care.buttons(b, env.treat_food(b), env.milestones and env.milestones:sum(self.account, "treats") * 60) or {}
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
@@ -379,6 +381,7 @@ function W:beast_rows(world, rows, b)
 	rows[#rows + 1] = { text = f.threat, tooltip = f.threat_tip }
 	rows[#rows + 1] = { text = f.state }
 	if f.ability then rows[#rows + 1] = { text = "Ability: " .. f.ability, tooltip = "It works by itself when the beast bites, then rests " .. abilities.REST_S .. " s" } end
+	for _, t in ipairs(f.teams) do rows[#rows + 1] = { text = t.text, tooltip = t.tip } end
 	if f.nature then
 		rows[#rows + 1] = { text = f.nature, tooltip = "Its nature" }
 		if f.retrain then
@@ -553,6 +556,7 @@ function W:model(world)
 				{ k = "Monsters", v = f.threat, tip = f.threat_tip }, { k = "State", v = f.state } },
 			talents_head = f.talents_head, talents = {}, reset_off = f.reset_off }
 		if f.ability then card.lines[#card.lines + 1] = { k = "Ability", v = f.ability } end
+		for _, t in ipairs(f.teams) do card.lines[#card.lines + 1] = { k = "Team", v = t.text, tip = t.tip } end
 		if f.nature then card.lines[#card.lines + 1] = { k = "Nature", v = f.nature } end
 		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = "Quirk", v = q } end
 		if f.origin then card.lines[#card.lines + 1] = { k = "Origin", v = f.origin } end

@@ -44,6 +44,7 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
 - **[Modes](MANUAL.md#modes):** passive, assist, defending or aggressive, for all your beasts or for one of them. While you sneak
   they start no fight.
 - **[Whistle](MANUAL.md#following-you)** (NumpadMultiply, or on the wheel): your beasts stop fighting and come to your side.
+- **[Pack tactics](MANUAL.md#pack-tactics):** two wolves, two cats or a boar with a wolf do more together than alone.
 - **[Monsters](MANUAL.md#monsters-and-your-beasts)** split between you and your beasts. Boars, aurochs and bears draw the most.
 
 **A beast of your own**

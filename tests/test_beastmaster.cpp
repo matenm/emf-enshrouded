@@ -33,6 +33,7 @@ std::map<std::string, std::string> no_natures(std::map<std::string, std::string>
     settings.emplace("happiness", "false");  // treats and armour the same
     settings.emplace("armour", "false");
     settings.emplace("abilities", "false");  // and the kinds' abilities
+    settings.emplace("tactics", "false");    // and what beasts do together
     return settings;
 }
 
@@ -10164,7 +10165,7 @@ struct BusyWorld : BeastRig {
 
     BusyWorld(uint32_t props, uint32_t animals, uint32_t foes)
         : BeastRig({{"tips", "true"}, {"welcome", "true"}, {"happiness", "true"}, {"armour", "true"}, {"abilities", "true"},
-                    {"effects", "true"}, {"natures", "true"}, {"notes_at", "box"}, {"collection_max", "16"},
+                    {"tactics", "true"}, {"effects", "true"}, {"natures", "true"}, {"notes_at", "box"}, {"collection_max", "16"},
                     {"beast_markers", "true"}, {"stable_markers", "true"}},
                    true) {
         Fake& f = r.fake;
@@ -14167,8 +14168,8 @@ TEST_CASE("remote: a joined player's window with the biggest stable the settings
     SUBCASE("12 (the defaults with 4 milestones)") { stored = 12; }
     SUBCASE("16 (collection_max alone)") { stored = 16; }
     SUBCASE("24 (16 and 2 places from each of 4 milestones)") { stored = 24; }
-    LookRig b(true, {{"breeding", "1"}, {"natures", "1"}, {"happiness", "1"}, {"armour", "1"}, {"collection_max", "16"},
-                     {"milestone_places", "2"}});
+    LookRig b(true, {{"breeding", "1"}, {"natures", "1"}, {"happiness", "1"}, {"armour", "1"}, {"abilities", "1"}, {"tactics", "1"},
+                     {"collection_max", "16"}, {"milestone_places", "2"}});
     b.r.fake.net_peer_version = 1;
     with_offers(b.r.api);
     std::string data = "b 0x00000000000000aa wolf 0 0 Fang\na 0x00000000000000aa Fang\n";
@@ -14215,4 +14216,252 @@ TEST_CASE("first beast: one blow from full health to the minimum, seen before it
     deliver(b.r.fake, "HitEvent", hit_event(1, 50));
     b.seconds(5);
     CHECK(noted(b, "The wolf is beaten"));
+}
+
+// --- pack tactics (1.35.0): what beasts out together do for each other --------------------------------------------------
+namespace {
+// Beasts of these kinds (B1, B2 ...), all out beside player 1 as entities 1234, 1235 ...; foe 70 with 1000 health.
+struct TeamRig : BeastRig {
+    explicit TeamRig(const std::vector<std::string>& kinds, const char* abilities = "0", const char* tactics = "1", int points = 0,
+                     const std::string& more = "", const char* armour = "0")
+        : BeastRig({{"tactics", tactics}, {"abilities", abilities}, {"armour", armour}, {"call_cooldown_s", "0"},
+                    {"call_mana_pct", "0"}, {"threat", "0"}, {"idle", "0"}}) {
+        set_level(*this, 1, 30);
+        std::string data;
+        for (size_t i = 0; i < kinds.size(); ++i) {
+            const std::string name = "B" + std::to_string(i + 1);
+            data += "b 0x00000000000000aa " + kinds[i] + " 0 0 " + name + "\ny 0x00000000000000aa " + std::to_string(points) + " " + name + "\n";
+        }
+        write(this->data, data + more);
+        r.fake.session = 2;
+        fire_load(1);
+        seconds(1);
+        for (size_t i = 0; i < kinds.size(); ++i) {
+            next_beast(*this, 1234 + static_cast<uint32_t>(i));
+            const std::string said = reply("beastmaster.call B" + std::to_string(i + 1));
+            REQUIRE_MESSAGE(said.find("comes") != std::string::npos, said);
+            put(1234 + static_cast<uint32_t>(i), 1.0 + static_cast<double>(i));
+        }
+        creature(*this, 70, 0, 6, kSkeletonFoe);
+        r.fake.attrs[{70, EMF_ATTR_HEALTH}] = r.fake.attrs[{70, EMF_ATTR_MAX_HEALTH}] = 1000;
+        component<ecs::SelectedTargets>(r.fake, 70);
+        seconds(1);
+        r.fake.damages.clear();
+        r.fake.attr_adds.clear();
+    }
+    void put(uint32_t e, double x) { place(r.fake, e, x, 10, 0); }
+    // What a hit adds: the extra damage dealt for it (0: none). Its events come back.
+    int bite(uint32_t from, int32_t damage = 100, uint32_t foe = 70) {
+        r.fake.damages.clear();
+        deliver(r.fake, "HitEvent", hit(from, foe, -damage));
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+        int sum = 0;
+        const auto dealt = r.fake.damages;
+        for (const auto& [a, b, amount] : dealt) {
+            CHECK(a == from);
+            CHECK(b == foe);
+            sum += amount;
+        }
+        CHECK(dealt.size() <= 1u);
+        for (const auto& [a, b, amount] : dealt) deliver(r.fake, "HitEvent", hit(a, b, -amount));
+        CHECK(r.fake.damages.size() == dealt.size());  // the extra hit adds nothing itself
+        return sum;
+    }
+    // Health a hit on `to` gave back.
+    int back(uint32_t to, int32_t damage = 50) {
+        r.fake.attrs[{to, EMF_ATTR_MAX_HEALTH}] = 200;
+        r.fake.attrs[{to, EMF_ATTR_HEALTH}] = 100;
+        r.fake.attr_adds.clear();
+        deliver(r.fake, "HitEvent", hit(70, to, -damage));
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+        int sum = 0;
+        for (const auto& [e, a, d] : r.fake.attr_adds)
+            if (e == to && a == EMF_ATTR_HEALTH) sum += d;
+        return sum;
+    }
+};
+}  // namespace
+
+TEST_CASE("tactics: Pack hunt: a foe a wolf bit takes 10 % more from a fox for 5 s, not from the wolf itself; a third adds nothing") {
+    TeamRig b({"wolf", "fox", "hyena"});
+    CHECK(b.bite(1234) == 0);
+    CHECK(b.bite(1234) == 0);
+    CHECK(b.bite(1235) == 10);
+    CHECK(b.bite(1236) == 10);
+    CHECK(b.bite(1234) == 10);
+    b.seconds(6);
+    CHECK(b.bite(1234) == 0);
+}
+
+TEST_CASE("tactics: one beast alone, another kin, one far from its owner, and the setting off: nothing") {
+    TeamRig alone({"wolf"});
+    alone.bite(1234);
+    CHECK(alone.bite(1234) == 0);
+    TeamRig mixed({"wolf", "sabretooth"});
+    mixed.bite(1234);
+    CHECK(mixed.bite(1235) == 0);
+    TeamRig away({"wolf", "wolf"});
+    away.bite(1234);
+    away.put(1234, 40);
+    CHECK(away.bite(1235) == 0);
+    away.put(1234, 2);
+    CHECK(away.bite(1235) == 10);
+    TeamRig off({"wolf", "wolf", "boar"}, "0", "0");
+    off.bite(1234);
+    off.bite(1236);
+    CHECK(off.bite(1235) == 0);
+    CHECK_FALSE(says(off.reply("beastmaster.list"), "Pack hunt"));
+    CHECK_FALSE(says(off.reply("beastmaster.talents B1"), "Pack hunt"));
+    CHECK_FALSE(says(off.reply("beastmaster.guide"), "teams"));
+    off.r.fake.settings["beastmaster.tactics"] = "1";  // live
+    off.bite(1236);
+    off.bite(1234);
+    CHECK(off.bite(1235) == 15);
+}
+
+TEST_CASE("tactics: a rare coat has its animal's tactic, no more") {
+    TeamRig b({"stormcrest", "white_wolf"});
+    b.bite(1234);
+    CHECK(b.bite(1235) == 10);
+    CHECK(b.bite(1234) == 10);
+}
+
+TEST_CASE("tactics: another player's wolf is no company") {
+    TeamRig b({"wolf"}, "0", "1", 0, "b 0x00000000000000bb wolf 0 0 Grey\n");
+    next_beast(b, 1235);
+    REQUIRE(says(b.reply("beastmaster.call Grey", 2, 0xBB), "comes"));
+    b.put(1235, 2);
+    b.put(2, 3);
+    b.seconds(1);
+    b.bite(1235);
+    CHECK(b.bite(1234) == 0);
+}
+
+TEST_CASE("tactics: Side by side: a boar beside an aurochs takes 10 % less, not farther than 8 m; other beasts take all of it") {
+    TeamRig b({"boar", "aurochs", "wolf"});
+    CHECK(b.back(1234) == 5);
+    CHECK(b.back(1235) == 5);
+    CHECK(b.back(1236) == 0);
+    b.put(1235, 15);
+    CHECK(b.back(1234) == 0);
+    b.put(1235, 2);
+    b.r.fake.attr_adds.clear();
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;  // a blow that killed it gives nothing back
+    deliver(b.r.fake, "HitEvent", hit(70, 1234, -50));
+    CHECK_FALSE(b.added(1234, EMF_ATTR_HEALTH, 5));
+}
+
+TEST_CASE("tactics: Side by side and armour together never give back more than the hit") {
+    TeamRig b({"boar", "boar"}, "0", "1", 0, "h 0x00000000000000aa 0 3 1.0000 B1\n", "1");
+    CHECK(b.back(1235, 50) == 5);
+    CHECK(b.back(1234, 50) == 50);
+}
+
+TEST_CASE("tactics: Pounce: a cat hits a foe that goes for another beast 15 % harder for 6 s from its first bite, once in a fight") {
+    TeamRig b({"sabretooth", "lynx"});
+    CHECK(b.bite(1234) == 0);  // it goes for nobody
+    game_picks(b, 70, 1234);
+    CHECK(b.bite(1234) == 0);  // for the cat itself
+    CHECK(b.bite(1235) == 15);
+    b.seconds(3);
+    CHECK(b.bite(1235) == 15);
+    b.seconds(4);
+    CHECK(b.bite(1235) == 0);
+    b.seconds(8);
+    CHECK(b.bite(1235) == 0);  // still the same fight
+    b.seconds(11);
+    CHECK(b.bite(1235) == 15);
+}
+
+TEST_CASE("tactics: Shared rage: when a bear is hit the other hits 10 % harder for 5 s") {
+    TeamRig b({"bear", "black_bear"});
+    CHECK(b.bite(1234) == 0);
+    b.back(1235);
+    CHECK(b.bite(1235) == 0);
+    CHECK(b.bite(1234) == 10);
+    b.seconds(6);
+    CHECK(b.bite(1234) == 0);
+}
+
+TEST_CASE("tactics: Slow poison: two snakes' poison lasts 2 s longer, with the same hits; one's does not") {
+    for (const auto& [kinds, hits] : {std::pair{std::vector<std::string>{"snake", "rat"}, 8u}, std::pair{std::vector<std::string>{"snake", "wolf"}, 6u}}) {
+        TeamRig b(kinds, "1", "1", 100);
+        deliver(b.r.fake, "HitEvent", hit(1234, 70, -50));
+        b.seconds(12);
+        CHECK(b.r.fake.damages.size() == hits);
+        for (const auto& d : b.r.fake.damages) CHECK(d == Dealt{1234, 70, 5});
+    }
+}
+
+TEST_CASE("tactics: Hold and bite: a foe a tank bit takes 5 % more from the others; with Pounce or Pack hunt at most 15 %") {
+    TeamRig b({"boar", "wolf", "wolf"});
+    CHECK(b.bite(1235) == 0);
+    CHECK(b.bite(1234) == 0);  // the tank itself gets none
+    CHECK(b.bite(1235) == 5);
+    CHECK(b.bite(1236) == 15);
+    TeamRig cats({"boar", "lion", "lion"});
+    game_picks(cats, 70, 1234);
+    cats.bite(1234);
+    CHECK(cats.bite(1235) == 15);
+}
+
+TEST_CASE("tactics: the extra comes in one hit with Sunder's") {
+    TeamRig b({"bear", "wolf"}, "1", "1", 100);
+    b.bite(1234);
+    CHECK(b.bite(1235) == 25);
+}
+
+TEST_CASE("tactics: a foe's id given out again after its death is a new foe") {
+    TeamRig b({"wolf", "wolf"});
+    b.bite(1234);
+    deliver(b.r.fake, "EntityDiedEvent", died_event(70));
+    CHECK(b.bite(1235) == 0);
+}
+
+TEST_CASE("tactics: /beastmaster list and talents say who helps whom") {
+    TeamRig b({"wolf", "fox", "boar"});
+    const std::string s = b.reply("beastmaster.list");
+    CAPTURE(s);
+    CHECK(says(s, "Pack hunt: B1, B2"));
+    CHECK(says(s, "Hold and bite: B1, B2, B3"));
+    CHECK(says(b.reply("beastmaster.talents B1"), "Pack hunt: with B2"));
+    b.put(1235, 60);
+    CHECK_FALSE(says(b.reply("beastmaster.list"), "Pack hunt"));
+    CHECK(says(b.reply("beastmaster.talents B1"), "Pack hunt: when out with B2"));
+    CHECK(says(b.reply("beastmaster.talents B3"), "Side by side: needs another of its kind"));
+    CHECK(says(b.reply("beastmaster.guide teams"), "takes 10 % more from the others for 5 s"));
+}
+
+TEST_CASE("tactics: the card says it, and Make active says with whom") {
+    BeastRig b({{"tactics", "1"}});
+    three_beasts(b);  // Fang a wolf, active; Tusk a boar and Rex a hound, stored
+    at_stable(b);
+    press(b, kE);
+    click(b, "beast.Rex");
+    click(b, "tab.beast");
+    CHECK(shows(shown(b), "Pack hunt: when out with Fang"));
+    click(b, "tab.stable");
+    click(b, "make_active");
+    CHECK(shows(shown(b), "Rex is active. Out together: Pack hunt with Fang."));
+}
+
+TEST_CASE("tactics: every line on the card holds at most 40 letters, with the longest names too") {
+    BeastRig b({{"tactics", "1"}});
+    const std::string a = " 0x00000000000000aa ";
+    write(b.data, "b" + a + "boar 0 0 Bartholomew-the-1000\nb" + a + "boar 0 0 Bartholomew-the-1001\nb" + a +
+                      "aurochs 0 0 Bartholomew-the-1002\nb" + a + "wolf 0 0 Bartholomew-the-1003\na" + a +
+                      "Bartholomew-the-1001\na" + a + "Bartholomew-the-1002\na" + a + "Bartholomew-the-1003\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    std::istringstream in(b.reply("beastmaster.talents 1"));
+    int n = 0;
+    for (std::string l; std::getline(in, l);) {
+        if (!says(l, "Side by side:") && !says(l, "Hold and bite:")) continue;
+        CAPTURE(l);
+        CHECK(l.size() <= 40);
+        CHECK(says(l, "Barth"));
+        ++n;
+    }
+    CHECK(n == 2);
 }

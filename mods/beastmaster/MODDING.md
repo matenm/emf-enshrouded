@@ -30,7 +30,7 @@ return {
 Each entry needs `id`, `name`, `template` and `graph`. The id is saved with every such beast: letters, digits, `_` and `-`
 only, and never change it later. A name has at most 20 characters; a longer one is cut.
 
-**`like`** saves most of the rest: the beast plays like the one it names (role, health, tank, sleeping, ability and bait),
+**`like`** saves most of the rest: the beast plays like the one it names (role, health, tank, sleeping, ability, pack tactic and bait),
 and runs its graph unless the entry has one. Whatever the entry gives itself counts first.
 
 ```lua
@@ -177,7 +177,7 @@ How its animals come into the world (`replace.lua`, the pools in `species_wilds.
 ## Where the numbers are
 
 What is not a setting stands in a table at the top of its file: talents in `talents.lua`, natures and quirks in `nature.lua`,
-abilities in `abilities.lua`, treats and armour in `care.lua`, milestones in `milestones.lua`, finds in `finds.lua`, breeding in
+abilities in `abilities.lua`, pack tactics in `tactics.lua`, treats and armour in `care.lua`, milestones in `milestones.lua`, finds in `finds.lua`, breeding in
 `breeding.lua`, the roles of the beasts in `species.lua` and `species_wilds.lua`. The head of every file says what it does. What
 is kept with the world is described at the top of `roster.lua`.
 

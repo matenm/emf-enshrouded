@@ -12,7 +12,9 @@
 -- A.new(env) where env has: now(world), level(beast) (its loyalty), boss(world, id), strike(world, e, id, target, amount)
 -- (a hit from beast entity `id` of entry `e`, as fight.lua's), and for the breaths hostile(world, id) and optionally
 -- show(world, what, id) (effects.lua's: each hit of a wound is seen, its `tick`) and
--- creatures(world, x, z, range) (census.lua's; without it a breath reaches the bitten foe only).
+-- creatures(world, x, z, range) (census.lua's; without it a breath reaches the bitten foe only), bite(world, id, target, e)
+-- (the share a bite deals more by pack tactics, tactics.lua; it is dealt here with Sunder's) and longer(world, id, e) (s:
+-- its poison lasts longer).
 local species = require("species")
 
 local M = {}
@@ -162,13 +164,14 @@ end
 
 -- A hit of beast entity `source` (entry `e`) on `target`. `credited`: its owner has the killing blow already.
 function A:on_hit(world, source, target, change, e, credited)
-	if not M.on or change >= 0 or source == target then return end
+	if change >= 0 or source == target then return end
 	if self:is_own(source, target, change) or credited or not foe(world, target) then return end
 	local now = self.env.now(world)
-	if now < (self.sundered[target] or 0) then
-		local more = math.floor(-change * M.LIST.sunder.more + 0.5)
-		if more > 0 then self:deal(world, e, source, target, more) end
-	end
+	local up = self.env.bite and self.env.bite(world, source, target, e) or 0
+	if M.on and now < (self.sundered[target] or 0) then up = up + M.LIST.sunder.more end
+	local more = math.floor(-change * up + 0.5)
+	if more > 0 then self:deal(world, e, source, target, more) end
+	if not M.on then return end
 	local a = M.of(e.beast.species)
 	if not a or now < (self.rest[e.beast] or 0) or self.env.level(e.beast) < M.FROM_LOYALTY then return end
 	if a.no_boss and self.env.boss(world, target) then return end
@@ -177,8 +180,9 @@ function A:on_hit(world, source, target, change, e, credited)
 		if not emf.apply_buff(world, target, a.type, { seconds = a.secs, source = source }) then return end
 		for i = 2, #ids do emf.apply_buff(world, ids[i], a.type, { seconds = a.secs, source = source }) end
 	elseif a.share then
+		local longer = a.tick == "poison" and self.env.longer and self.env.longer(world, source, e) or 0
 		for _, id in ipairs(ids) do
-			self.wounds[#self.wounds + 1] = { source = source, target = id, left = a.secs, next = now + 1, tick = a.tick,
+			self.wounds[#self.wounds + 1] = { source = source, target = id, left = a.secs + longer, next = now + 1, tick = a.tick,
 				amount = math.max(1, math.floor(-change * a.share / a.secs / #ids + 0.5)) }
 		end
 	else

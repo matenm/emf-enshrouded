@@ -11,7 +11,8 @@ beast wheel (hold **F3**). A word like `/beastmaster call` is typed in the chat,
 - **Your beasts:** [Taming](#taming) - [Calling and sending home](#calling-and-sending-home) -
   [Following you](#following-you) - [Orders](#orders) - [Modes](#modes) - [Monsters and your beasts](#monsters-and-your-beasts)
 - **Growing stronger:** [Strength and healing](#strength-and-healing) - [Loyalty](#loyalty) - [Talents](#talents) -
-  [Nature and quirks](#nature-and-quirks) - [Abilities](#abilities) - [Treats and armour](#treats-and-armour)
+  [Nature and quirks](#nature-and-quirks) - [Abilities](#abilities) -
+  [Pack tactics](#pack-tactics) - [Treats and armour](#treats-and-armour)
 - **What you see:** [The wheel](#the-wheel) - [The Beasts window](#the-beasts-window) - [Messages and the beast line](#messages-and-the-beast-line) -
   [Inspect](#inspect) - [Track](#track) - [Markers](#markers) - [Journal and milestones](#journal-and-milestones)
 - **At home:** [Active slots and the stable](#active-slots-and-the-stable) - [The Large Stable](#the-large-stable) -
@@ -346,6 +347,30 @@ damage:
 Pack beasts have none, and players and their beasts are never hit by one. The setting **Beasts use their kind's ability**
 turns them off.
 
+## Pack tactics
+
+Which beasts you take together matters. Two or more of one group, out within 30 m of you, help each other. It works by
+itself:
+
+| Group | Tactic | What it does |
+|---|---|---|
+| Wolves, hounds, foxes, hyenas, jackals | Pack hunt | a foe that one of them bites takes 10 % more damage from the others for 5 seconds |
+| Boars, aurochs | Side by side | each takes 10 % less damage while another is within 8 m of it |
+| Sabretooths, panthers, lynxes, lions | Pounce | a foe that goes for another of your beasts takes 15 % more from a cat, for 6 seconds from the cat's first bite; again after 10 seconds without a bite |
+| Bears | Shared rage | when one is hit, the others deal 10 % more for 5 seconds |
+| Snakes, rats | Slow poison | their poison (Venom or Poison Breath) lasts 2 seconds longer |
+| A boar, aurochs or bear with any other fighter | Hold and bite | a foe that the boar, aurochs or bear bites takes 5 % more from your other beasts for 5 seconds |
+
+- **No piling up:** a third beast of a group does not raise the numbers, and all tactics together add at most 15 % to a bite.
+  Rare and bred coats and legends count as their animal does. Without company a beast is as strong as ever.
+- **Yours only:** another player's beasts do not count, nor do pack beasts, or a beast that keeps a spot farther than 30 m
+  from you.
+- **Where you see it:** the beast's card says "Pack hunt: with Grey" while they are together and "Pack hunt: when out with
+  Grey" when Grey is active but not beside you. At the stable, point at **Make active** to read what the selected beast would have with your active
+  ones. In the chat: `/beastmaster list` and `/beastmaster talents <name>`.
+
+The setting **Beasts out together help each other** turns them off.
+
 ## Treats and armour
 
 Nothing here ever makes a beast weaker than it is without it. All of it is paid from your bag. Pack beasts take neither.
@@ -406,8 +431,8 @@ the stable's chat commands instead.
 - **Stable:** your active slots (a beast and its loyalty, an empty slot, or the level that opens a locked one), your pack
   beast, and the beasts in the stable. Click a beast to select it.
 - **The beast's card:** the beast, slowly turning; its kind, level, loyalty and the kills to the next; what everything
-  together makes of its health, damage and speed; what it draws in a fight; where it is; ability, nature, quirks, origin,
-  parents, mood and armour; and its talents with a **+** each.
+  together makes of its health, damage and speed; what it draws in a fight; where it is; ability,
+  [pack tactics](#pack-tactics), nature, quirks, origin, parents, mood and armour; and its talents with a **+** each.
 - **Buttons on the card:** Make active (into a free slot, so it can be called), Store (out of its slot; a beast that is out
   goes home), Release, Train or Back, Pair or Part, Retrain, Treat, armour and Repair, Reset talents, what it brings from
   home, its own Mode, and Shared. Point at a button to read what it does.
@@ -826,7 +851,7 @@ means within 10 m of one.
 | Command | What it does |
 |---|---|
 | `/beastmaster guide [topic]` | how it all works, in short: the topics, or one of them (`guide tame`) |
-| `/beastmaster list` | your beasts, their loyalty and where they are |
+| `/beastmaster list` | your beasts, their loyalty and where they are, and the pack tactics at work |
 | `/beastmaster tame` | tame the beast you look at, else the nearest beaten-down one (under 25 % health, within 8 m) |
 | `/beastmaster feed` | feed the beast you look at, else the nearest, its bait: 3 times to tame it; your own beast gets a treat |
 | `/beastmaster inspect` | what the creature you look at is, whether it can be tamed and with what bait |
@@ -851,7 +876,7 @@ means within 10 m of one.
 | `/beastmaster active <name or number>` | at a stable: put a beast into a free active slot, so it can be called |
 | `/beastmaster store <name or number>` | at a stable: put a beast into the stable (one that is out goes home) |
 | `/beastmaster release <name or number>` | at a stable: let a beast go for good (type it again within 10 seconds) |
-| `/beastmaster talents <name or number> [reset]` | a beast's talents and points, nature, quirks, mood and armour; `reset`, at a stable: every point back, free |
+| `/beastmaster talents <name or number> [reset]` | a beast's talents and points, nature, quirks, mood, armour and pack tactics; `reset`, at a stable: every point back, free |
 | `/beastmaster talent <name or number> <talent>` | at a stable: spend a point on strength, toughness, swiftness, second wind, ambush, guard, menace or taunt |
 | `/beastmaster retrain <name or number>` | at a stable, typed twice: another nature for one loyalty, once in 24 hours |
 | `/beastmaster treat <name or number>` | a treat from your bag: it heals and is happy for 30 minutes; after a fall it halves the rest that is left |
@@ -938,6 +963,7 @@ keys, they are the world's: on a server, the server's.
 | Beast damage (% of their kind's) (`beast_damage`) | 125 | 50 to 300 | the same for the damage they deal |
 | Loyalty grows (x the normal pace) (`loyalty_pace`) | 1 | 0.25 to 4 | 2: half the kills for each loyalty |
 | Beasts use their kind's ability (`abilities`) | on | on, off | off: none of it, and it is not shown |
+| Beasts out together help each other (`tactics`) | on | on, off | off: no pack tactics, and they are not shown |
 | You get your beasts' kills (XP and loot) (`xp_credit`) | on | on, off | when a beast leaves a foe at 25 % health or less, you land the killing blow; never on a boss or mini-boss |
 | Beasts leave small critters (rats) alone unless one bites (`spare_critters`) | on | on, off | one that bites you or a beast is a foe for 30 seconds; Attack on one still works |
 | Beasts hold back while you sneak (`sneak_quiet`) | on | on, off | off: they fight as their mode says while you sneak too |
