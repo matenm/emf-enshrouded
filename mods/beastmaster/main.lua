@@ -375,13 +375,14 @@ training.trials = require("trials").new({
 	grounds = function() return training.known end,
 	altars = function() return stables.altars end,
 	ids = function() return pack.ids end,
-	posted = function(b) return pack.posts[b] ~= nil end,
+	posted = function(b) return pack.posts[b] end,
 	level = level_of,
 	send = function(world, account, target)
 		if now(world) >= (pack.heel[account] or 0) then pack:attack(world, account, target, "trial") end
 	end,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	spawned = function(world, id, mul) spawned(world, id, nil, mul) end,
+	show = show,
 })
 
 -- the pairs and the young ones at a Breeding Den (the beasts pack's), and them shown there
@@ -1525,15 +1526,15 @@ command("train", "<name or number>: send a beast to train at the nearest Trainin
 	emf.reply(actions.train(world, player, account, table.concat(args, " ")))
 end)
 
--- Trials (trials.lua). `key`: a level, "stop", or nothing: how they stand.
+-- Trials (trials.lua). `key`: a level, "day", "stop", or nothing: how they stand.
 function actions.trial(world, player, account, key)
 	if not account then return "Your account is not known yet." end
 	if not key or key == "" then return training.trials:text(account) end
 	if tostring(key):lower() == "stop" then return training.trials:stop(world, account) end
 	return training.trials:start(world, player, account, key)
 end
-command("trial", "[1, 2, 3 or stop]: a fight for your beasts out against waves of wild animals, at a Training Grounds; stop ends "
-	.. "it; nothing: the trials and your best times", function(world, args)
+command("trial", "[1, 2, 3, day or stop]: a fight for your beasts out against waves of wild animals, at a Training Grounds; stop ends "
+	.. "it; day: today's; nothing: the trials and your best times", function(world, args)
 	local player, account = who(world)
 	reply_text(actions.trial(world, player, account, args[1]))
 end)

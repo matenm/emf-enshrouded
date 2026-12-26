@@ -15783,7 +15783,8 @@ TEST_CASE("trial: a beast has one reward in 24 game hours, also over a save; the
     CHECK_FALSE(says(b.reply("beastmaster.trial"), "Fang in"));
     CHECK_FALSE(says(b.saved(), "\ntb "));
     b.begin("2");
-    REQUIRE(b.foes().size() == 3);
+    REQUIRE(b.foes().size() == 2);
+    CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == 0);  // as healthy as a wild one
     b.win();
     CHECK(b.noted("Fang: 6 loyalty points. The Champion trial is open now."));
 }
@@ -15791,15 +15792,16 @@ TEST_CASE("trial: a beast has one reward in 24 game hours, also over a save; the
 TEST_CASE("trial: the Champion trial ends with a leader; all three won are a milestone") {
     TrialRig b("tr " + kMine + " 60 70 -\n");
     b.begin("champion");
-    REQUIRE(b.foes().size() == 4);
-    b.beat();
-    b.play(11);
+    REQUIRE(b.foes().size() == 2);
     b.beat();
     b.play(11);
     REQUIRE(b.foes().size() == 3);
+    b.beat();
+    b.play(11);
+    REQUIRE(b.foes().size() == 2);
     const uint32_t boss = b.foes().back();
     CHECK(now_of<ecs::ScaleComponent>(b, boss).uniformScale == doctest::Approx(1.3 * 1.25 * 1.013));  // an aurochs
-    CHECK(now_of<ecs::Health>(b, boss).dataStorage[3] == 155);  // 1.5 x 1.7 times its base of 100
+    CHECK(now_of<ecs::Health>(b, boss).dataStorage[3] == 70);  // 1.7 times its base of 100
     b.win();
     CHECK(b.noted("Fang: 9 loyalty points."));
     b.play(10);
@@ -16059,6 +16061,245 @@ TEST_CASE("trial: the Orders page has the trials as a list of their own; in one 
     b.play(1);
     CHECK(noted(b, "You ended the trial."));
     CHECK(b.foes().empty());
+}
+
+TEST_CASE("trial: who had one lets a player who waits there with beasts go first, for half a minute") {
+    TrialRig b("b 0x00000000000000bb wolf 0 1 Grey\na 0x00000000000000bb Grey\n");
+    const auto stop = [&](uint32_t p, uint64_t a) { return b.reply("beastmaster.trial stop", p, a); };
+    REQUIRE(says(b.reply("beastmaster.trial 1"), "a look at the ground"));
+    place(b.r.fake, 2, 40, 10, 0);
+    stop(1, 0xAA);
+    REQUIRE(says(b.reply("beastmaster.trial 1"), "a look at the ground"));  // the other player is 30 m off: nobody waits
+    place(b.r.fake, 2, 5, 10, 0);
+    b.play(1);
+    stop(1, 0xAA);
+    CHECK(b.reply("beastmaster.trial 1") == "Another player waits here with their beasts: it is their turn for 30 s.");
+    REQUIRE(says(b.reply("beastmaster.trial 1", 2, 0xBB), "trial for Grey"));
+    stop(2, 0xBB);
+    REQUIRE(says(b.reply("beastmaster.trial 1"), "a look at the ground"));  // now it is the first one's turn
+    stop(1, 0xAA);
+    b.play(31);
+    CHECK(says(b.reply("beastmaster.trial 1"), "a look at the ground"));  // they did not want it
+    stop(1, 0xAA);
+    b.reply("beastmaster.dismiss all", 2, 0xBB);
+    b.play(2);
+    CHECK(says(b.reply("beastmaster.trial 1"), "a look at the ground"));  // no beast out: no trial to wait for
+}
+
+TEST_CASE("trial: an animal that is gone though nobody hit it comes again, once") {
+    TrialRig b;
+    b.begin();
+    const auto lose = [&](uint32_t id) {
+        b.r.fake.components.erase({ecs::CurrentTransform::kHash, id});
+        b.r.fake.components.erase({ecs::ScaleComponent::kHash, id});
+        b.play(2);
+    };
+    const auto first = b.r.fake.spawns[1236 - 1234];
+    lose(1236);
+    REQUIRE(b.foes() == std::vector<uint32_t>{1237, 1238});
+    const auto again = b.r.fake.spawns.back();
+    CHECK(std::memcmp(again.guid, first.guid, 16) == 0);
+    CHECK(again.x == doctest::Approx(first.x));
+    CHECK(again.z == doctest::Approx(first.z));
+    CHECK(now_of<ecs::Level>(b, 1238).dataStorage[0] == 10);
+    CHECK(says(b.saved(), "\ntf 1238 "));
+    CHECK_FALSE(says(b.saved(), "\ntf 1236 "));
+    lose(1238);  // a second time: it counts
+    CHECK(b.foes() == std::vector<uint32_t>{1237});
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 1237));
+    lose(1237);  // it was fought: beaten
+    CHECK(b.foes().empty());
+    CHECK(b.noted("Wave 1 is beaten."));
+}
+
+TEST_CASE("trial: a beaten animal goes with an effect; one taken away at the end of the trial does not") {
+    const char* kBlood = "155a3096-7dbf-429c-b909-4f6096f7e1ec";
+    const auto bursts = [&](TrialRig& b) {
+        return std::count_if(b.r.fake.spawns.begin(), b.r.fake.spawns.end(), [&](const Fake::Spawn& s) { return spawned_as(s, kBlood); });
+    };
+    TrialRig b;
+    b.r.fake.settings["beastmaster.effects"] = "1";
+    b.begin();
+    REQUIRE(b.foes().size() == 2);
+    const uint32_t foe = b.foes()[0];
+    place(b.r.fake, foe, 12, 10, 3);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, foe));
+    b.r.fake.attrs[{foe, EMF_ATTR_HEALTH}] = 1;
+    b.play(1);
+    CHECK(destroyed(b, foe));
+    REQUIRE(bursts(b) == 1);
+    CHECK(b.r.fake.spawns.back().x == doctest::Approx(12));
+    CHECK(b.r.fake.spawns.back().z == doctest::Approx(3));
+    b.reply("beastmaster.trial stop");
+    b.play(1);
+    CHECK(b.foes().empty());
+    CHECK(bursts(b) == 1);
+
+    TrialRig off;
+    off.r.fake.settings["beastmaster.effects"] = "0";
+    off.begin();
+    off.beat();
+    CHECK(bursts(off) == 0);
+}
+
+TEST_CASE("trial: with one beast, Novice has one animal a wave") {
+    TrialRig b("tr " + kMine + " 60 - -\n");
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    const auto wave1 = [&](const std::string& level) {
+        REQUIRE(says(b.reply("beastmaster.trial " + level), "trial for Fang:"));
+        b.spawnable(20);
+        for (uint32_t id = b.r.fake.next_spawn_id; id < b.r.fake.next_spawn_id + 20; ++id) component<ecs::Health>(b.r.fake, id);
+        b.grounds_at(10);
+        b.play(7);
+    };
+    wave1("1");
+    REQUIRE(b.foes().size() == 1);
+    b.beat();
+    b.play(12);
+    CHECK(b.noted("Wave 2 of 2"));
+    CHECK(b.foes().size() == 1);
+    b.beat();
+    b.play(1);
+    CHECK(b.noted("Novice trial won"));
+    const auto sizes = [&](const std::string& level) {  // of its waves
+        std::vector<size_t> out;
+        wave1(level);
+        while (!b.foes().empty() && out.size() < 5) {
+            out.push_back(b.foes().size());
+            b.beat();
+            b.play(12);
+        }
+        return out;
+    };
+    CHECK(sizes("2") == std::vector<size_t>{1, 2, 2});
+    CHECK(b.noted("Veteran trial won"));
+    CHECK(sizes("3") == std::vector<size_t>{1, 2, 2});  // the last: one and the leader
+    CHECK(b.noted("Champion trial won"));
+    CHECK(b.noted(" and a huge aurochs"));
+}
+
+// ---- the trial of the day (trial_day.lua) ----
+TEST_CASE("trial of the day: open with Novice won, the same for all, another one each dawn, also over a save") {
+    TrialRig b;
+    CHECK(says(b.reply("beastmaster.trial"), "Today: Wolf pack: only wolves come. Win Novice first."));
+    CHECK(b.reply("beastmaster.trial day") == "Win the Novice trial first.");
+    TrialRig c("tr " + kMine + " 60 70 -\ntr 0x00000000000000bb 60 - -\ntd 7\n");
+    set_daytime(c.r.fake, 5.0);
+    c.play(2);
+    CHECK(says(c.reply("beastmaster.trial"), "day. Today: Giants: half as many, but huge and tough. At your Veteran strength, a third more points."));
+    CHECK(says(c.reply("beastmaster.trial", 2, 0xBB), "Today: Giants: half as many, but huge and tough. At your Novice strength"));
+    press(c, VK_F3);
+    CHECK(index_of(c.r.fake.wheels.back().items, "Trial: Giants (today)") >= 0);
+    set_daytime(c.r.fake, 6.5);
+    c.play(2);
+    CHECK(says(c.reply("beastmaster.trial"), "Today: One alone: "));
+    CHECK(says(c.saved(), "\ntd 8"));
+    set_daytime(c.r.fake, 5.5);  // set back a little: no new day
+    c.play(2);
+    CHECK(says(c.saved(), "\ntd 8"));
+    set_daytime(c.r.fake, 20.0);
+    c.play(2);
+    CHECK(says(c.saved(), "\ntd 9"));  // the dawn it went back over
+    set_daytime(c.r.fake, 7.0);  // slept through
+    c.play(2);
+    CHECK(says(c.saved(), "\ntd 10"));
+}
+
+TEST_CASE("trial of the day: at the strength of the highest trial won, a third more points, one reward a day with the others, no best time") {
+    TrialRig b("tr " + kMine + " 60 - -\n");
+    b.begin("day");
+    CHECK(b.noted("Today's trial, Wolf pack: 2 waves in 3 min."));
+    REQUIRE(b.foes().size() == 2);
+    for (uint32_t id : b.foes()) CHECK(spawned_as(b.r.fake.spawns[id - 1234], "478381c5-585f-4264-b373-dbb1ea596eca"));
+    b.win();
+    CHECK(b.noted("Today's trial, Wolf pack, won in 0:"));
+    CHECK(b.noted("Fang: 4 loyalty points."));
+    CHECK(says(b.saved(), "\ntr " + kMine + " 60 - -"));
+    CHECK(says(b.saved(), "\ntb " + kMine + " 24.00 Fang"));
+    b.begin("1");
+    b.win();
+    CHECK(b.noted("Fang had a reward today."));
+}
+
+TEST_CASE("trial of the day: Giants are half as many, huge and twice as tough; a lone one that was one anyway a little less") {
+    TrialRig b("tr " + kMine + " 60 - -\ntd 1\n");
+    b.begin("today");
+    CHECK(b.noted("Wave 1 of 2: a huge "));
+    REQUIRE(b.foes().size() == 1);
+    CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == 100);  // twice its base of 100
+    CHECK(now_of<ecs::ScaleComponent>(b, b.foes()[0]).uniformScale == doctest::Approx(1.25 * 1.013));
+    b.reply("beastmaster.trial stop");
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    REQUIRE(says(b.reply("beastmaster.trial day"), "for Fang:"));
+    component<ecs::Health>(b.r.fake, b.r.fake.next_spawn_id).dataStorage[2] = 100;
+    b.grounds_at(10);
+    b.play(7);
+    REQUIRE(b.foes().size() == 1);
+    CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == 40);
+}
+
+TEST_CASE("trial of the day: One alone is for one beast; another that bites costs the extra") {
+    TrialRig b("tr " + kMine + " 60 - -\ntd 2\n");
+    CHECK(b.reply("beastmaster.trial day") == "Today one beast fights alone: send the others home or tell them to stay.");
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    const auto begin = [&] {
+        REQUIRE(says(b.reply("beastmaster.trial day"), "for Fang:"));
+        b.spawnable(20);
+        for (uint32_t id = b.r.fake.next_spawn_id; id < b.r.fake.next_spawn_id + 20; ++id) component<ecs::Health>(b.r.fake, id);
+        b.grounds_at(10);
+        b.play(7);
+        REQUIRE(b.foes().size() == 1);
+    };
+    begin();
+    deliver(b.r.fake, "HitEvent", hit_event(1235, b.foes()[0]));  // on Stay it only defends itself
+    CHECK_FALSE(b.noted("no extra"));
+    b.reply("beastmaster.follow Tusk");
+    deliver(b.r.fake, "HitEvent", hit_event(1235, b.foes()[0]));
+    deliver(b.r.fake, "HitEvent", hit_event(1235, b.foes()[0]));
+    CHECK(std::count_if(b.r.fake.notes.begin(), b.r.fake.notes.end(), [](const std::string& n) { return says(n, "Tusk joined in: no extra"); }) == 1);
+    b.win();
+    CHECK(b.noted("Fang: 3 loyalty points."));
+}
+
+TEST_CASE("trial of the day: One alone has one animal a wave, each tougher than the last, and no leader") {
+    TrialRig b("tr " + kMine + " 60 70 80\ntd 2\n");
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    REQUIRE(says(b.reply("beastmaster.trial day"), "for Fang:"));
+    b.spawnable(20);
+    for (uint32_t id = b.r.fake.next_spawn_id; id < b.r.fake.next_spawn_id + 20; ++id) component<ecs::Health>(b.r.fake, id).dataStorage[2] = 100;
+    b.grounds_at(10);
+    b.play(7);
+    for (int more : {20, 30, 40}) {
+        REQUIRE(b.foes().size() == 1);
+        CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == more);  // on top of its base of 100
+        b.beat();
+        b.play(12);
+    }
+    CHECK(b.noted("Today's trial, One alone, won in"));
+}
+
+TEST_CASE("trial of the day: No rest has the next wave at once; Hands off is without the player's own hits") {
+    TrialRig b("tr " + kMine + " 60 - -\ntd 3\n");
+    b.begin("day");
+    b.beat();
+    b.play(1);
+    CHECK(b.noted("The next comes in 2 s."));
+    b.play(3);
+    CHECK(b.noted("Wave 2 of 2"));
+
+    TrialRig c("tr " + kMine + " 60 - -\ntd 5\n");
+    c.begin("day");
+    CHECK_FALSE(c.noted("You may help"));
+    deliver(c.r.fake, "HitEvent", hit_event(2, c.foes()[0]));  // a friend may
+    CHECK_FALSE(c.noted("no extra"));
+    deliver(c.r.fake, "HitEvent", hit_event(1, c.foes()[0]));
+    CHECK(c.noted("You struck: no extra from this trial."));
+    c.win();
+    CHECK(c.noted("Fang: 3 loyalty points."));
 }
 
 // ---- 1.35.0: live here (live.lua) and the scenes among the beasts at home (together.lua) ----

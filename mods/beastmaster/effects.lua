@@ -9,6 +9,7 @@ E.__index = E
 -- What happens -> the template and how far over the creature's feet it is shown (m).
 M.LIST = {
 	bleed = { "155a3096-7dbf-429c-b909-4f6096f7e1ec", 0.7 },   -- VFX_WeaponGem_GemOfBleeding_Debuff_Tick
+	beaten = { "155a3096-7dbf-429c-b909-4f6096f7e1ec", 0.7 },  -- the same, for a trial's animal as it goes
 	poison = { "eee801de-8da6-4e11-b5f7-159205ffb139", 0.7 },  -- VFX_Debuff_Poison_GemPerk_DamageOverTime
 	joy = { "2c411630-8a38-41a3-b3d2-a263609a1bdb", 0.5 },     -- VFX_Resource_Increase_Health
 }

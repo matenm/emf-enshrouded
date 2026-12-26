@@ -3,10 +3,12 @@
 -- many beasts began it. It is won when every wave is beaten; it is lost when the beasts that began it have all fallen or
 -- went home, the player falls, leaves the world or stays FAR_M from the Training Grounds, the time is up, the Training
 -- Grounds is taken down, the player ends it or the setting trials goes off. One at a time at a Training Grounds and for a
--- player. Friends may help; only the beasts that began it earn something.
+-- player; who had the last one there lets another player who is there with beasts out go first, for TURN_S. Friends may
+-- help; only the beasts that began it earn something.
 --   The foes come at spots SPAWN_M round the Training Grounds, where the game's ray from the sky ends within FLAT_M of its
 --   height (no roof, no cliff) and not in water, those farthest from a flame altar first; with fewer than LEAST_SPOTS there is
 --   no trial. One farther than RING_M is put back, one nobody fought for STUCK_S is put beside the platform.
+--   One that is gone though nobody hit it (the game took it away) is put back, once.
 --   A foe never dies: its minimum health is held at FLOOR, and at that it is beaten and taken out of the world. So there is no
 --   body, no loot and no kill for anyone. It cannot be tamed (main.lua: tame_mod.known), and pack.lua gives neither a loyalty
 --   point nor its owner's killing blow for it (env.apart).
@@ -14,25 +16,29 @@
 --   stands, once in REST_H game hours; the player's best time; a milestone for all of them won (milestones.lua).
 --   The game does not save the foes. A reload of the script leaves them in the world: each is kept with the world, and the
 --   next start takes it out while its id still names it (its SpawnTime, its size: MARK, its place).
+--   Each day has a trial of its own besides (trial_day.lua): t.rule. Its reward is one of the same kind, a little bigger; it has
+--   no best time.
 -- Kept with the world: "tr <account> <best s|-> <best s|-> <best s|->", "tb <account> <game hours> <beast>" (it had its
 -- reward), "tf <entity> <SpawnTime|0> <size> <x> <z>" (a foe in the world).
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), save(), log(text), beasts() (the roster),
--- present() (account -> player entity), grounds() (training.lua's known.lua), ids() (the beasts out: entity id -> {account,
--- beast}), send(world, account, target) (their beasts without an order go for it), gain(world, account, beast) (a loyalty
--- point), level(world, player), altars() ({x, z} each), spawned(world, id, health multiplier).
+-- present() (account -> player entity), grounds() (training.lua's known.lua), posted(beast) (its post: {kind = "stay" or
+-- "guard"}, or nil), ids() (the beasts out: entity id -> {account, beast}), send(world, account, target) (their beasts without
+-- an order go for it), gain(world, account, beast) (a loyalty point), level(world, player), altars() ({x, z} each),
+-- spawned(world, id, health multiplier), show(world, what, id) (effects.lua's: a beaten foe goes with one).
 local species = require("species")
 local loyalty = require("loyalty")
 local clock_mod = require("game_clock")
+local day_mod = require("trial_day")
 
 local M = {}
 local T = {}
 T.__index = T
 
--- waves: foes for each beast that began it. health: a foe's, against a wild one of its kind. share: times trial_points.
+-- waves: foes for each beast that began it; alone: foes when one beast did (a wolf falls to two at once). share: times trial_points.
 M.LEVELS = {
-	{ name = "Novice", waves = { 1, 1.5 }, health = 1, limit_s = 180, share = 1 },
-	{ name = "Veteran", waves = { 1.5, 1.5, 2 }, health = 1.25, limit_s = 240, share = 2 },
-	{ name = "Champion", waves = { 2, 2, 1 }, health = 1.5, limit_s = 300, share = 3, leader = true },
+	{ name = "Novice", waves = { 1, 1.5 }, alone = { 1, 1 }, limit_s = 180, share = 1 },
+	{ name = "Veteran", waves = { 1, 1.5, 1.5 }, limit_s = 240, share = 2 },
+	{ name = "Champion", waves = { 1, 1.5, 0.5 }, limit_s = 300, share = 3, leader = true },
 }
 M.KINDS = { { "wolf", 1 }, { "boar", 1 }, { "sabretooth", 10 }, { "snake", 20 }, { "aurochs", 20 } }  -- from this level
 M.LEADERS = { "aurochs", "boar" }  -- the first the game has: LEADER_SIZE and LEADER_HEALTH times its kind's
@@ -52,10 +58,11 @@ local FRESH_S = 5    -- s the game has to set a foe up
 local FLOOR = 1      -- health
 local MARK = 1.013   -- a foe's size against its kind's: no creature of the game or of our packs has it
 local SAVE_S = 300   -- s: the hours to the next reward are saved this often
+local TURN_S = 30    -- s after a trial for another player who waits at that Training Grounds
 local PLAYER_ALLY = 11
 
 function M.new(env)
-	local t = setmetatable({ env = env, clock = clock_mod.new() }, T)
+	local t = setmetatable({ env = env, clock = clock_mod.new(), day = day_mod.new() }, T)
 	t:reset()
 	return t
 end
@@ -63,7 +70,9 @@ end
 -- A new world (or a reload): entity ids from before mean nothing now, but for the lines of `load`.
 function T:reset()
 	self.running = {}  -- Training Grounds' key -> the trial there
-	self.foes = {}     -- entity id -> its foe: {trial, size, x, z (its spot), y, at, stamp, seen, hit_at, order, out_at}
+	self.last = {}     -- Training Grounds' key -> the last trial there: {account, at (when it ended)}
+	self.foes = {}     -- entity id -> its foe: {trial, kind, leader, tough, size, x, z (its spot), y, at, stamp, seen, hit_at, order,
+	                   -- again (it was put back)}
 	self.best = {}     -- account -> level -> seconds
 	self.had = {}      -- beast (its roster entry) -> game hours until it may have a reward again
 	self.left = {}     -- the save's foes: {id, stamp, size, x, z}
@@ -71,12 +80,14 @@ function T:reset()
 	self.next_t = 0
 	self.save_at = nil
 	self.clock:reset()
+	self.day:reset()
 end
 
 function T:load(text)
 	self:reset()
 	local roster = self.env.beasts()
 	for line in (text or ""):gmatch("[^\r\n]+") do
+		self.day:load(line)
 		local account, times = line:match("^tr (%S+) (.+)$")
 		if account then
 			local best, i = {}, 0
@@ -100,7 +111,7 @@ function T:load(text)
 end
 
 function T:serialize()
-	local lines = {}
+	local lines = { self.day:serialize() }
 	for account, best in pairs(self.best) do
 		local times = {}
 		for i = 1, #M.LEVELS do times[i] = best[i] and string.format("%d", best[i]) or "-" end
@@ -160,6 +171,13 @@ local function open(self, account, i)
 	return i == 1 or self.best[account] ~= nil and self.best[account][i - 1] ~= nil
 end
 
+-- The highest trial `account` won, or nil: the strength of their trial of the day.
+local function highest(self, account)
+	for i = #M.LEVELS, 1, -1 do
+		if self.best[account] and self.best[account][i] then return i end
+	end
+end
+
 -- Their trial under way, or nil.
 function T:of(account)
 	for _, t in pairs(self.running) do
@@ -169,13 +187,16 @@ end
 
 -- /beastmaster trial alone.
 function T:text(account)
-	local lines = { "Trials, at a Training Grounds with your beasts out (/beastmaster trial <1-" .. #M.LEVELS .. ">, stop ends one):" }
+	local lines = { "Trials, at a Training Grounds with your beasts out (/beastmaster trial <1-" .. #M.LEVELS .. "> or day, stop ends one):" }
 	for i, l in ipairs(M.LEVELS) do
 		local best = self.best[account] and self.best[account][i]
 		lines[#lines + 1] = string.format("%d. %s: %d waves, %s. %s", i, l.name, #l.waves, minutes(l.limit_s),
 			best and "Won, your best time is " .. clock(best) .. "." or open(self, account, i) and "Open."
 				or "Win " .. M.LEVELS[i - 1].name .. " first.")
 	end
+	local rule, top = self.day:rule(), highest(self, account)
+	lines[#lines + 1] = string.format("day. Today: %s: %s. %s", rule.name, rule.text,
+		top and "At your " .. M.LEVELS[top].name .. " strength, a third more points." or "Win " .. M.LEVELS[1].name .. " first.")
 	local had = {}
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if self.had[b] then had[#had + 1] = string.format("%s in %d h", b.name, math.ceil(self.had[b])) end
@@ -221,6 +242,7 @@ function T:choices(world, player, account)
 	for i, l in ipairs(M.LEVELS) do
 		if open(self, account, i) then out[#out + 1] = { i = i, name = l.name } end
 	end
+	if highest(self, account) then out[#out + 1] = { i = "day", name = self.day:rule().name .. " (today)" } end
 	return out
 end
 
@@ -250,15 +272,29 @@ local function spots_known(self, world, t, now)
 	table.sort(t.spots, function(a, b) return a.altar > b.altar end)
 	for i = #t.spots, math.max(LEAST_SPOTS, math.ceil(#t.spots / 2)) + 1, -1 do t.spots[i] = nil end
 	t.wave_at = now + FIRST_S
-	self.env.tell(world, t.player, string.format("%s trial: %d waves in %s. The first comes in %d s. You may help your beasts.", t.level.name, #t.level.waves,
-		minutes(t.level.limit_s), FIRST_S))
+	self.env.tell(world, t.player, string.format("%s: %d waves in %s. The first comes in %d s.%s", t.name, #t.level.waves,
+		minutes(t.level.limit_s), FIRST_S, t.rule and t.rule.hands_off and "" or " You may help your beasts."))
+end
+
+-- Whether somebody else than `account` waits at Training Grounds `g`: there, with a beast that can go at the animals.
+local function others_wait(self, world, account, g)
+	for other, player in pairs(self.env.present() or {}) do
+		local x, y, z = world:position(player)
+		if other ~= account and x and math.sqrt((x - g.x) ^ 2 + (y - g.y) ^ 2 + (z - g.z) ^ 2) <= M.START_M
+			and not self:of(other) and #(fighters(self, world, other, g)) > 0 then
+			return true
+		end
+	end
+	return false
 end
 
 -- Begins trial `word` for `player`. What it says.
 function T:start(world, player, account, word)
 	if self.env.setting("trials") == false then return "Trials are off on this world." end
-	local i = level_named(word)
-	if not i then return "Trials are 1 to " .. #M.LEVELS .. ": /beastmaster trial shows them." end
+	local today = tostring(word):lower()
+	local rule = (today == "day" or today == "today") and self.day:rule() or nil
+	local i = rule and (highest(self, account) or 2) or level_named(word)
+	if not i then return "Trials are 1 to " .. #M.LEVELS .. " and day: /beastmaster trial shows them." end
 	if self:of(account) then return "Your trial is under way (/beastmaster trial stop ends it)." end
 	if not open(self, account, i) then return "Win the " .. M.LEVELS[i - 1].name .. " trial first." end
 	local key = here(self, world, player)
@@ -269,8 +305,17 @@ function T:start(world, player, account, word)
 	local list, posted = fighters(self, world, account, g)
 	if #list == 0 and posted > 0 then return "Your beasts here are told to stay: tell them to follow you first." end
 	if #list == 0 then return "Call your beasts first: a trial is for the ones that are out beside you." end
+	local last = self.last[key]
+	local wait = last and last.account == account and last.at + TURN_S - self.env.now(world) or 0
+	if wait > 0 and others_wait(self, world, account, g) then
+		return string.format("Another player waits here with their beasts: it is their turn for %d s.", math.ceil(wait))
+	end
+	if rule and rule.alone and #list > 1 then
+		return "Today one beast fights alone: send the others home or tell them to stay."
+	end
 	if not emf.ground_at then return "Trials need a newer mod loader." end
 	local t = { key = key, g = { x = g.x, y = g.y, z = g.z }, account = account, player = player, i = i, level = M.LEVELS[i],
+		rule = rule, name = rule and "Today's trial, " .. rule.name or M.LEVELS[i].name .. " trial",
 		list = list, hit = {}, down = {}, spots = {}, wave = 0, asked = 0, ask_until = self.env.now(world) + ASK_S }
 	self.running[key] = t
 	local turn = math.random() * 2 * math.pi
@@ -286,7 +331,7 @@ function T:start(world, player, account, word)
 		end)
 		if asked then t.asked = t.asked + 1 end
 	end
-	return string.format("%s trial for %s: a look at the ground, then it begins.", t.level.name, names(list))
+	return string.format("%s trial for %s: a look at the ground, then it begins.", rule and "Today's" or t.level.name, names(list))
 end
 
 -- The player ends their trial. What it says.
@@ -321,11 +366,13 @@ local function remove(self, world, id, f, now)
 	if still(world, id, f, now) ~= false then emf.destroy(world, id) end
 end
 
--- One foe of kind `ids` (the first the game has) on `spot`; nil: the game refused them all.
-local function spawn(self, world, t, ids, spot, now, leader)
+-- One foe of kind `ids` (the first the game has) on `spot`: its species and its entity; nil: the game refused them all.
+-- `tough`: its health, against a wild one of its kind.
+local function spawn(self, world, t, ids, spot, now, tough, leader)
+	local rule = not leader and t.rule or {}
 	for _, id in ipairs(ids) do
 		local sp = species.by_id(id)
-		local size = sp and (sp.scale or 1) * MARK * (leader and LEADER_SIZE or 1)
+		local size = sp and (sp.scale or 1) * MARK * (leader and LEADER_SIZE or rule.size or 1)
 		local new = sp and not self.off[id] and emf.spawn(world, sp.template, spot.x, spot.y + 0.5, spot.z,
 			{ ScaleComponent = { uniformScale = size } }, { yaw = math.deg(math.atan(t.g.x - spot.x, t.g.z - spot.z)) })
 		if new and new ~= 0 then
@@ -333,9 +380,11 @@ local function spawn(self, world, t, ids, spot, now, leader)
 			if lvl then lvl.dataStorage[1] = self.env.level(world, t.player) end
 			local scaling = world:get("DynamicEnemyScaling", new)
 			if scaling then scaling.nextUpdateTime = 0 end  -- the game rescales health and damage to the new level
-			self.env.spawned(world, new, t.level.health * (leader and LEADER_HEALTH or 1))
-			self.foes[new] = { trial = t, size = size, x = spot.x, y = spot.y, z = spot.z, at = now, hit_at = now }
-			return sp
+			self.env.spawned(world, new, tough)
+			self.foes[new] = { trial = t, kind = id, leader = leader, tough = tough, size = size,
+				x = spot.x, y = spot.y, z = spot.z,
+				at = now, hit_at = now }
+			return sp, new
 		elseif sp then
 			self.off[id] = true
 			self.env.log("trials: the game refused a " .. species.word(sp) .. "; other animals come until the next world load")
@@ -343,10 +392,10 @@ local function spawn(self, world, t, ids, spot, now, leader)
 	end
 end
 
--- The kinds that come for a player of `level`, in a random order; the wolf last again, which every game has.
-local function kinds(level)
-	local out = {}
-	for _, k in ipairs(M.KINDS) do
+-- The kinds that come for a player of `level` (`only`: these), in a random order; the wolf last again, which every game has.
+local function kinds(level, only)
+	local out = { table.unpack(only or {}) }
+	for _, k in ipairs(only and {} or M.KINDS) do
 		if level >= k[2] then table.insert(out, math.random(#out + 1), k[1]) end
 	end
 	out[#out + 1] = "wolf"
@@ -357,19 +406,24 @@ end
 local function wave(self, world, t, now)
 	t.wave, t.wave_at = t.wave + 1, nil
 	t.began = t.began or now
-	local l = t.level
-	local n = math.min(M.MOST, math.max(1, math.ceil(#t.list * l.waves[t.wave] - 0.01)))
-	local ids, sp = kinds(self.env.level(world, t.player)), nil
-	for i = 1, n do sp = spawn(self, world, t, ids, t.spots[(i - 1) % #t.spots + 1], now) or sp end
-	local leader = l.leader and t.wave == #l.waves
-		and spawn(self, world, t, M.LEADERS, t.spots[n % #t.spots + 1], now, true)
+	local l, rule = t.level, t.rule or {}
+	local waves = #t.list == 1 and l.alone or l.waves
+	local function so_many(part) return math.min(M.MOST, math.max(1, math.ceil(#t.list * waves[t.wave] * part - 0.01))) end
+	local n = rule.alone and 1 or so_many(rule.part or 1)
+	local tough = day_mod.tough(rule, t.wave, t.i, n < so_many(1))
+	local ids, sp = kinds(self.env.level(world, t.player), rule.kinds), nil
+	for i = 1, n do sp = spawn(self, world, t, ids, t.spots[(i - 1) % #t.spots + 1], now, tough) or sp end
+	local leader = l.leader and not rule.alone and t.wave == #l.waves
+		and spawn(self, world, t, M.LEADERS, t.spots[n % #t.spots + 1], now, LEADER_HEALTH, true)
 	if not sp then
 		self:finish(world, t, false, "The trial ends: no animals can come here. Try another Training Grounds.")
 		return
 	end
 	self.env.save()
+	local huge = rule.size and "huge " or ""
 	self.env.tell(world, t.player, string.format("Wave %d of %d: %s%s. %s left.", t.wave, #l.waves,
-		n == 1 and species.a(sp) or n .. " " .. (sp.plural or species.word(sp) .. "s"), leader and " and a huge " .. species.word(leader) or "",
+		n == 1 and (rule.size and "a huge " .. species.word(sp) or species.a(sp)) or n .. " " .. huge .. (sp.plural or species.word(sp) .. "s"),
+		leader and " and a huge " .. species.word(leader) or "",
 		clock(l.limit_s - (now - t.began))))
 end
 
@@ -392,11 +446,11 @@ local function nearest(world, x, z, ids)
 	return best
 end
 
--- Every step: a foe's minimum health; true when it is beaten or gone.
+-- Every step: a foe's minimum health. Whether it is beaten or gone, and whether it is gone.
 local function beaten(world, id, f, now)
 	local ours = still(world, id, f, now)
 	if ours == nil then return false end
-	if not ours or f.dead then return true end
+	if not ours or f.dead then return true, true end
 	local cur = emf.health(world, id)
 	if cur and cur > FLOOR then
 		f.seen = true
@@ -404,7 +458,7 @@ local function beaten(world, id, f, now)
 		if h and h.dataStorage and h.dataStorage[2] ~= FLOOR then h.dataStorage[2] = FLOOR end
 		return false
 	end
-	return f.seen or now - f.at >= FRESH_S
+	return f.seen or now - f.at >= FRESH_S, not cur
 end
 
 -- Once a second: a foe is kept in the ring, full of health until its first hit, and goes at the beasts.
@@ -447,7 +501,17 @@ function T:on_hit(world, source, target)
 	f.hit_at = self.env.now(world)
 	f.fought = f.fought or self.foes[target] ~= nil
 	local e = self.foes[target] and self.env.ids()[source]
-	if e and e.account == f.trial.account then f.trial.hit[e.beast] = true end
+	local t = f.trial
+	local own = e and e.account == t.account and e.beast
+	if own then t.hit[own] = true end
+	if t.rule and not t.spoiled and self.foes[target] then
+		local post = own and self.env.posted(own)
+		local why = day_mod.spoils(t.rule, source == t.player, own and own ~= t.list[1] and not (post and post.kind == "stay") and own)
+		if why then
+			t.spoiled = true
+			self.env.tell(world, t.player, why .. ": no extra from this trial.")
+		end
+	end
 	if f.order and emf.enemy_order_cancel then emf.enemy_order_cancel(f.order) end
 	f.order = nil
 end
@@ -463,6 +527,7 @@ end
 -- The reward of a won trial. What to say of it.
 local function reward(self, world, t)
 	local points = math.floor((tonumber(self.env.setting("trial_points")) or 3) * t.level.share)
+	if t.rule and not t.spoiled then points = points + day_mod.extra(points) end
 	local pace = self.env.setting("loyalty_pace")
 	local earned, waits = {}, {}
 	for _, b in ipairs(points > 0 and t.list or {}) do
@@ -487,6 +552,7 @@ end
 function T:finish(world, t, won, text)
 	local now = self.env.now(world)
 	self.running[t.key] = nil
+	self.last[t.key] = { account = t.account, at = now }
 	for id, f in pairs(self.foes) do
 		if f.trial == t then remove(self, world, id, f, now) end
 	end
@@ -496,9 +562,14 @@ function T:finish(world, t, won, text)
 		if text and player then self.env.tell(world, player, text) end
 		return
 	end
+	local took = math.max(1, math.floor(now - t.began + 0.5))
+	if t.rule then
+		local said, pay = reward(self, world, t)
+		if player then self.env.tell(world, player, string.format("%s, won in %s.%s", t.name, clock(took), said)) end
+		return pay()
+	end
 	local best = self.best[t.account] or {}
 	self.best[t.account] = best
-	local took = math.max(1, math.floor(now - t.began + 0.5))
 	local first, better = best[t.i] == nil, best[t.i] ~= nil and took < best[t.i]
 	if first or better then best[t.i] = took end
 	local said, pay = reward(self, world, t)
@@ -565,8 +636,9 @@ local function step_trial(self, world, t, now)
 	elseif t.wave >= #t.level.waves then
 		self:finish(world, t, true)
 	else
-		t.wave_at = now + PAUSE_S
-		self.env.tell(world, t.player, string.format("Wave %d is beaten. The next comes in %d s.", t.wave, PAUSE_S))
+		local pause = t.rule and t.rule.pause or PAUSE_S
+		t.wave_at = now + pause
+		self.env.tell(world, t.player, string.format("Wave %d is beaten. The next comes in %d s.", t.wave, pause))
 	end
 end
 
@@ -598,13 +670,27 @@ function T:step(world, now)
 		self.left = {}
 		self.env.save()
 	end
+	local again = {}
 	for id, f in pairs(self.foes) do
-		if beaten(world, id, f, now) then remove(self, world, id, f, now) end
+		local done, gone = beaten(world, id, f, now)
+		if done then
+			if not gone then self.env.show(world, "beaten", id) end
+			remove(self, world, id, f, now)
+			if gone and not f.fought and not f.again then again[#again + 1] = f end
+		end
+	end
+	for _, f in ipairs(again) do
+		if self.running[f.trial.key] == f.trial then
+			local _, new = spawn(self, world, f.trial, { f.kind }, f, now, f.tough, f.leader)
+			if new then self.foes[new].again = true end
+			self.env.save()
+		end
 	end
 	if now < self.next_t then return end
 	self.next_t = now + 1
 	for _, t in pairs(self.running) do step_trial(self, world, t, now) end
 	count_hours(self, world, now)
+	if self.day:step(world) then self.env.save() end
 end
 
 return M

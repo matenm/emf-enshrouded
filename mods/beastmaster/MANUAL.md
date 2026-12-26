@@ -693,23 +693,39 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
 
 | Trial | Waves | Animals for each beast | Time | Each beast earns |
 |---|---|---|---|---|
-| 1. Novice | 2 | 1, then 1.5 | 3 min | 3 loyalty points |
-| 2. Veteran | 3 | 1.5, 1.5, then 2; tougher | 4 min | 6 loyalty points |
-| 3. Champion | 3 | 2, 2, then 1 and a huge leader; tougher still | 5 min | 9 loyalty points |
+| 1. Novice | 2 | 1, then 1.5 (with one beast: 1, then 1) | 3 min | 3 loyalty points |
+| 2. Veteran | 3 | 1, 1.5, then 1.5 | 4 min | 6 loyalty points |
+| 3. Champion | 3 | 1, 1.5, then 0.5 and a huge leader with x1.7 health | 5 min | 9 loyalty points |
 
-- Winning one opens the next. A wave has at most 8 animals, besides the leader. Between two waves your beasts have 10 seconds to heal.
+- Winning one opens the next. Part animals count as whole ones: two beasts meet 2, 3 and 3 in Veteran. No wave is empty, and
+  Champion always has its leader. Between two waves your beasts have 10 seconds to heal.
 - Your beasts fight by themselves, whatever their mode. Those on Stay or Guard when it begins keep their spots and are not
   part of it. You and your friends may help. Beasts at home stay out of it, unless one of the animals bites them.
 - **Won:** every wave is beaten. Each beast that began it, bit something and still stands earns its points, once in 24 game
   hours. Your best time is kept: `/beastmaster trial` shows it. Winning all three is a [milestone](#journal-and-milestones).
 - **Lost:** all the beasts that began it have fallen or gone home, you fall, you stay more than 40 m away, or the time is up.
   A fallen beast rests as always; nothing else is lost.
-- The animals are only there for the trial: beaten ones are gone at once, with no loot and no experience, and none can be
+- The animals are only there for the trial: beaten ones are gone at once, with a burst of blood (unless the setting **Show effects** is off), no loot and no experience, and none can be
   tamed.
 - They need open, level ground 14 m from the platform. With roofs, water or steep slopes all round there is no trial; build
   the Training Grounds nearer the edge of your base. They come from the side away from the flame altar, and one that runs more than 25 m from
-  the platform is put back.
-- One trial at a time at a Training Grounds. Beasts in training there are inside until it is over.
+  the platform is put back. So is one that vanished before anything hit it, once.
+- One trial at a time at a Training Grounds. Beasts in training there are inside until it is over. When yours ends while
+  another player stands there with beasts out, it is their turn for 30 seconds.
+
+**The trial of the day.** Once you have won Novice there is one more trial, another one each morning and the same for everybody in
+the world: on the wheel it has "(today)" behind its name, or type `/beastmaster trial day`. It is as strong as the highest trial you
+have won and gives a third more points (at least 1). A beast still has one trial's reward in 24 game hours, whichever trial it was,
+and there is no best time. The days go round in this order:
+
+| Today | What is different |
+|---|---|
+| Wolf pack | only wolves come |
+| Giants | half as many animals (at least one), bigger and with x2 health (x1.4 where only one comes on other days too) |
+| One alone | one beast against one animal a wave, each with more health than the last (up to x1.4 in Champion), no leader: leave the others at home or on Stay. If another beast of yours bites (not one on Stay), there is no extra |
+| No rest | 2 seconds between two waves, not 10 |
+| Boar herd | only boars come |
+| Hands off | you do not strike: if you hit an animal, there is no extra. Friends may help |
 
 The settings **Trials at a Training Grounds** and **A won trial gives** turn them off and change the reward.
 
@@ -980,7 +996,7 @@ means within 10 m of one.
 | `/beastmaster finds` | within 30 m of a Large Stable: take what your beasts at home found |
 | `/beastmaster job <name or number> [hunt, forage or gather]` | what your beast brings when it is at home; without a word, what it brings now |
 | `/beastmaster train [name or number]` | send a beast that is at home to the nearest Training Grounds with room; no name: where your beasts train |
-| `/beastmaster trial [1, 2, 3 or stop]` | begin a [trial](#trials) at the Training Grounds beside you with your beasts out; `stop` ends it; nothing: the trials and your best times |
+| `/beastmaster trial [1, 2, 3, day or stop]` | begin a [trial](#trials) at the Training Grounds beside you with your beasts out; `day`: today's; `stop` ends it; nothing: the trials and your best times |
 | `/beastmaster untrain <name or number>` | bring a beast in training back to the stable |
 | `/beastmaster pair [<name> with <name>] [odds]` | pair two beasts at a Breeding Den within 50 m; `odds`: only tells what their young one can be; no names: your pairs and young ones |
 | `/beastmaster part <name or number>` | end the pair a beast is in (its treats are gone) |
@@ -1152,7 +1168,7 @@ keys, they are the world's: on a server, the server's.
 | Messages (`notes_at`) | `box` | box, top | `box`: over the beasts' line at the bottom left, wrapped, for 5 to 14 seconds; `top`: one line at the top of the screen for a few seconds |
 | Tips for new players (`tips`) | on | on, off | three short notes, each told once to a player in a world, and one for the host about what is not installed |
 | Tell how things stand at home when you come into the world (`welcome`) | on | on, off | one message about 10 seconds after you came; none when there is nothing to say. What happened to your beasts while you were away is told either way |
-| Show effects for bleeding, poison and a beast's joy (`effects`) | on | on, off | the game's own effects: blood and poison at each hit of a wound, and a glow on a beast you tame, treat or pet for its point, and at a new loyalty |
+| Show effects for bleeding, poison and a beast's joy (`effects`) | on | on, off | the game's own effects: blood and poison at each hit of a wound, blood where a trial's animal is beaten, and a glow on a beast you tame, treat or pet for its point, and at a new loyalty |
 | Markers over your beasts (and on the map) (`beast_markers`) | off | on, off | each player can choose: `/beastmaster markers` |
 | Stables on the map (and nearby in the world) (`stable_markers`) | off | on, off | each player can choose: `/beastmaster stable_markers` |
 
