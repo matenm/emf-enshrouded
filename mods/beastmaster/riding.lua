@@ -1,10 +1,11 @@
--- Riding your own beasts: who may ride which, and what the rest of the mod leaves alone meanwhile. Beastmaster Rides, a
+-- Riding your own beasts, and those a friend shares: who may ride which, and what the rest of the mod leaves alone meanwhile. Beastmaster Rides, a
 -- small C# mod for Kiln, holds the rider and steers the beast (emf.libraries is Kiln's bridge to C# mods); without it, or
 -- on a core without the bridge, nobody rides.
 --   "beastmaster-rides:ride.begin" v1 {entity, rider, height, forward, strike} and "ride.end" v1 {entity} answer
 --   {ok, error}; `strike` is the attack the beast makes when its rider presses Jump (a game sequence's GUID);
 --   "beastmaster-rides:ride.changed" v1 tells {entity, rider, state = "riding" | "ended", reason}.
--- M.new(env) where env has: api (emf.libraries or nil), now(world), tell(world, player, text), level(beast) (its loyalty)
+-- M.new(env) where env has: api (emf.libraries or nil), now(world), tell(world, player, text), level(beast) (its loyalty),
+-- and began(world, id, ride), ended(world, id, ride): a friend sat down on a shared beast, or got off (sharing.lua)
 local species = require("species")
 
 local M = {}
@@ -67,18 +68,23 @@ function R:available() return self.token ~= nil and not self.absent end
 -- Whether beast entity `id` is ridden, or about to be.
 function R:has(id) return self.rides[id] ~= nil end
 
--- The ride of player entity `p`: its beast's entity and the ride {rider, beast, riding, at}, or nil.
+-- The player entity on beast entity `id`, or nil.
+function R:rider(id) return self.rides[id] and self.rides[id].rider end
+
+-- The ride of player entity `p`: its beast's entity and the ride {rider, beast, riding, at, lent}, or nil. `lent`: the
+-- rider's account, on a friend's beast.
 function R:of(p)
 	for id, ride in pairs(self.rides) do
 		if ride.rider == p then return id, ride end
 	end
 end
 
--- Why player `p` cannot ride their beast `b` now, or nil. Second: true when only the distance is in the way.
+-- Why player `p` cannot ride beast `b` (theirs, or shared with them) now, or nil. Second: true when only the distance is in the way.
 function R:refusal(world, p, b)
 	if not M.saddle(b.species) then return b.name .. " is too small to ride." end
 	if b.young then return b.name .. " is too young to ride." end
 	if not b.out or not b.entity or not world:position(b.entity) then return b.name .. " is not out: call it first." end
+	if self.rides[b.entity] and self.rides[b.entity].rider ~= p then return "Somebody rides " .. b.name .. " now." end
 	if self.env.level(b) < M.FROM_LOYALTY and not species.is_carrier(b.species) then  -- a pack beast earns no loyalty
 		return string.format("%s does not carry you yet: from loyalty %d on.", b.name, M.FROM_LOYALTY)
 	end
@@ -93,13 +99,13 @@ function R:refusal(world, p, b)
 end
 
 -- Asks for the seat. `before()` runs once it is sure that it is asked. Returns what to tell the player, and whether.
-function R:begin(world, p, b, before)
+function R:begin(world, p, b, before, lent)
 	local why = self:refusal(world, p, b)
 	if why then return why, false end
 	local id = b.entity
 	local height, forward = M.saddle(b.species)
 	local strike = M.strike(b.species)
-	local ride = { rider = p, beast = b, at = self.env.now(world) }
+	local ride = { rider = p, beast = b, at = self.env.now(world), lent = lent }
 	local asked, no = self.env.api.call(world, M.MOD .. ":ride.begin", 1,
 		{ entity = id, rider = p, height = height, forward = forward, strike = strike }, function(w, reply, err)
 			if self.rides[id] ~= ride or not err and type(reply) == "table" and reply.ok then return end
@@ -132,9 +138,11 @@ function R:changed(world, ev)
 	local ride = self.rides[ev.entity]
 	if not ride or ride.rider ~= ev.rider then return end
 	if ev.state == "riding" then
+		if ride.lent and not ride.riding then self.env.began(world, ev.entity, ride) end
 		ride.riding = true
 	elseif ev.state == "ended" then
 		self.rides[ev.entity] = nil
+		if ride.lent and ride.riding then self.env.ended(world, ev.entity, ride) end
 		if not ride.riding and ev.reason ~= "Voluntary" then
 			self.env.tell(world, ride.rider, string.format("You cannot ride %s now: %s.", ride.beast.name,
 				WHY[ev.reason] or "the game refused it (" .. tostring(ev.reason) .. ")"))

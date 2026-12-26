@@ -57,6 +57,7 @@ function M.topics(setting, host)
 	topic("riding", "Riding", {
 		"From loyalty 3 the big beasts carry you: stand beside one and choose Ride.",
 		"Pack beasts carry you at once, and a bag of things.",
+		"Shared on a beast's card: your friends may ride it too.",
 	})
 	topic("journal", "Journal", { "Every kind you have had, and what you can still find." })
 	return out

@@ -37,6 +37,7 @@ local beast_line = require("beast_line")
 local markers_mod = require("markers")
 local track_mod = require("track")
 local riding_mod = require("riding")
+local sharing_mod = require("sharing")
 local perf = require("perf")
 local census_mod = require("census")
 
@@ -175,11 +176,24 @@ local pack = pack_mod.new({
 	end,
 	at_home = function(id) return home:has(id) or trainees:has(id) or denned:has(id) end,
 })
+local sharing  -- the beasts lent to friends (made below)
 riding = riding_mod.new({
+	began = function(world, id, ride) sharing:began(world, id, ride) end,
+	ended = function(world, id, ride) sharing:ended(world, id, ride) end,
 	api = emf.libraries,
 	now = now,
 	tell = tell,
 	level = function(b) return loyalty.level(b.points or 0, setting("loyalty_pace")) end,
+})
+sharing = sharing_mod.new({
+	ids = function() return pack.ids end,
+	pack = function() return pack end,
+	riding = function() return riding end,
+	setting = setting,
+	now = now,
+	tell = tell,
+	creatures = creatures_now,
+	save = save,
 })
 -- the bag follows only the account's pack llama out in the world (a fallen one, or an id taken by something else, not)
 bag.env.owns = function(id, account)
@@ -414,6 +428,7 @@ emf.on_world_data(function(world, text)
 	census:reset()
 	pack:reset()
 	riding:reset()
+	sharing:reset()
 	markers:reset()
 	tracking:reset()
 	home:reset()
@@ -657,6 +672,8 @@ local window_env = {
 	next_job = function(b) return finds:send(b) end,
 	mode_button = function(account, b) return modes.button(b, beasts:mode(account)) end,
 	next_mode = function(world, account, b) return actions.own_mode(world, account, b, modes.next(b.mode)) end,
+	share_button = sharing_mod.button,
+	share = function(world, account, b, on) return sharing:set(world, account, b, on) end,
 	can_breed = function() return setting("breeding") ~= false and #breeding:dens() > 0 end,
 	busy = function(b) return breeding:busy_text(b) end,
 	den_of = function(b) return breeding:den_of(b) end,
@@ -756,7 +773,7 @@ command("list", ": your beasts", function(world, args)
 		local off = pack:off_post(world, b)  -- on Stay or Guard: how far from its spot it is now
 		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, b.name, b.species, loyalty_of(b),
 			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
-			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or ""))
+			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or "") .. (b.shared and ", shared" or ""))
 	end
 	if pack:aside_by_command(account) then
 		lines[#lines + 1] = "They stepped aside: Come back on the wheel or /beastmaster aside brings them back."
@@ -1047,6 +1064,14 @@ local function own_beast_aimed(world, player, account)
 	return id and pack.ids[id].beast or nil
 end
 
+-- The nearest shared beast beside a player who has none of their own out, or nil: their orders are for it.
+local function beside_shared(world, player, account)
+	for _, b in ipairs(beasts:list(account)) do
+		if b.out then return nil end
+	end
+	return sharing:near(world, player, account, sharing_mod.ORDER_M)[1]
+end
+
 -- `key`: "stay", "guard" or "follow", then optionally a beast's name or number ("stay Wolf"). With no name: the beast
 -- the player looks at, else every beast of theirs that is out.
 -- `spot` (optional, for guard): they go there and guard it.
@@ -1057,11 +1082,17 @@ function actions.order(world, player, account, key, spot)
 	if not word then return "An order is stay, guard or follow." end
 	local list = {}
 	local one = nil
+	local friends = word ~= "guard"  -- a beast shared with them stays or follows too (sharing.lua)
 	if name ~= "" then
 		one = beasts:find(account, name)
+		local lent = not one and friends and sharing:named(world, player, account, name)
+		if lent then return sharing:order(world, account, lent, word) end
 		if not one then return "No such beast (/beastmaster list shows yours)." end
 	else
 		one = own_beast_aimed(world, player, account)
+		local lent = not one and friends and (sharing:aimed(world, player, account)
+			or beside_shared(world, player, account))
+		if lent then return sharing:order(world, account, lent, word) end
 	end
 	if one then
 		list[1] = one
@@ -1074,7 +1105,10 @@ function actions.order(world, player, account, key, spot)
 	if word ~= "follow" and pack:is_aside(account) then return "Your beasts are aside: bring them back first." end
 	for i = #list, 1, -1 do  -- the one being ridden goes where its rider steers it
 		if word ~= "follow" and list[i].entity and riding:has(list[i].entity) then
-			if #list == 1 then return "You are riding " .. list[i].name .. ": get off first." end
+			if #list == 1 then
+				return riding:rider(list[i].entity) ~= player and "Somebody rides " .. list[i].name .. " now."
+					or "You are riding " .. list[i].name .. ": get off first."
+			end
 			table.remove(list, i)
 		end
 	end
@@ -1149,44 +1183,67 @@ for _, w in ipairs({ "stay", "guard", "follow" }) do
 end
 
 -- ---- riding (1.31) ----
--- "Get off", "Ride" (with a beast out that can carry its owner), or nil: the wheel's entry.
-function actions.ride_label(player, account)
+-- "Get off", "Ride" (with a beast out that can carry its owner, or a shared one beside them), or nil: the wheel's entry.
+function actions.ride_label(world, player, account)
 	if not player or not riding:available() then return nil end
 	if riding:of(player) then return "Get off" end
 	for _, b in ipairs(account and beasts:list(account) or {}) do
 		if b.out and not b.young and riding_mod.saddle(b.species) then return "Ride" end
 	end
+	return sharing:mount(world, player, account) and "Ride" or nil
 end
 
--- Gets off, or climbs on the beast named, the one looked at, or the nearest one that can carry its owner.
+-- Gets off, or climbs on the beast named, the one looked at, or the nearest one that can carry its owner; their own
+-- before one a friend shares.
 function actions.ride(world, player, account, name)
 	if not account then return "Your account is not known yet." end
 	local off = riding:finish(world, player)
 	if off then return off end
-	local b
+	local b, lent
 	if name and name ~= "" then
 		b = beasts:find(account, name)
+		lent = not b and sharing:named(world, player, account, name)
+		b = b or lent and lent.beast
 		if not b then return "No such beast (/beastmaster list shows yours)." end
 	else
 		b = own_beast_aimed(world, player, account)
+		lent = not b and sharing:aimed(world, player, account)
+		b = b or lent and lent.beast
 		for _, o in ipairs(b and {} or beasts:list(account)) do
 			if not b and not riding:refusal(world, player, o) then b = o end
+		end
+		if not b then
+			lent = sharing:mount(world, player, account)
+			b = lent and lent.beast
 		end
 		if not b then
 			return riding:available() and "No beast of yours that can carry you is near."
 				or "Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln)."
 		end
 	end
+	local of = lent and lent.account or account
 	return (riding:begin(world, player, b, function()
-		pack.idle:stop(world, account)
-		pack:follow(world, player, b)
+		pack.idle:stop(world, of)
+		pack:follow(world, pack:owner(world, of) or player, b)
 		pack:end_order(world, b.entity)
-	end))
+	end, lent and account or nil))
 end
 command("ride", "[name or number]: ride the beast you stand beside (the one you look at, or named); again: get off",
 	function(world, args)
 		local player, account = who(world)
 		emf.reply(actions.ride(world, player, account, table.concat(args, " ")))
+	end)
+
+command("share", "<name or number> [on|off]: other players may ride that beast and tell it to stay or follow; off: only you",
+	function(world, args)
+		local _, account = who(world)
+		local b, on = account and beasts:find(account, table.concat(args, " ")), true  -- a name may end in "off"
+		local word = args[#args] and args[#args]:lower()
+		if not b and account and #args > 1 and (word == "on" or word == "off") then
+			b, on = beasts:find(account, table.concat(args, " ", 1, #args - 1)), word == "on"
+		end
+		emf.reply(b and sharing:set(world, account, b, on)
+			or account and "No such beast (/beastmaster list shows yours)." or "Your account is not known yet.")
 	end)
 
 -- ---- track (1.30): the wild animal your beast smells ----
@@ -1223,7 +1280,11 @@ function actions.inspect(world, player, account)
 	local own = pack.ids[id]
 	if own then
 		local b = own.beast
-		if own.account ~= account then return string.format("Another player's %s.%s", species.word(b.species), health) end
+		if own.account ~= account then
+			local may = b.shared and " It is shared: you may " .. (riding_mod.saddle(b.species) and not b.young and "ride it and " or "")
+				.. "tell it to stay." or ""
+			return string.format("Another player's %s.%s%s", species.word(b.species), may, health)
+		end
 		local post = pack:posted(b)
 		local does = post == "stay" and "stays here" or post == "guard" and "guards this spot" or "follows you"
 		return string.format("%s: your %s, loyalty %d, %s.%s", b.name, species.word(b.species), loyalty_of(b), does, health)
@@ -1755,7 +1816,7 @@ local function wheel_items(world, player)
 	add("Feed (bait)", { action = "feed" })
 	add("Attack", { action = "attack" })
 	-- on the first page (8 items)
-	local ride = actions.ride_label(player, account)
+	local ride = actions.ride_label(world, player, account)
 	if ride then add(ride, { action = "ride" }) end
 	add("Inspect", { action = "inspect" })
 	add("Track", { action = "track" })
@@ -1778,6 +1839,11 @@ local function wheel_items(world, player)
 			end
 			break
 		end
+	end
+	local lent = account and beside_shared(world, player, account)
+	if lent then  -- a friend's beast beside them
+		local posted = pack:posted(lent.beast)
+		add(posted and "Follow" or "Stay", { action = "order", key = posted and "follow" or "stay" })
 	end
 	local out = 0
 	for _, b in ipairs(list) do
@@ -1874,13 +1940,17 @@ local function wheel_tree(world, player)
 		if b.name:lower():find(species.word(b.species), 1, true) == 1 then return b.name end
 		return string.format("%s (%s)", b.name, species.word(b.species))
 	end
-	local ride = actions.ride_label(player, account)
+	local ride = actions.ride_label(world, player, account)
 	if ride and (ride == "Get off" or not pack:is_aside(account)) then leaf(tree, "", ride, { action = "ride" }) end
 	if #out > 0 and not pack:is_aside(account) then
 		local g, at = group("Orders")
 		leaf(g, at, "Stay", { action = "order", key = "stay" })
 		leaf(g, at, "Guard here", { action = "order", key = "guard" })
 		leaf(g, at, "Go there", { action = "go" })
+		leaf(g, at, "Follow", { action = "order", key = "follow" })
+	elseif account and beside_shared(world, player, account) then
+		local g, at = group("Orders")  -- a friend's beast beside them
+		leaf(g, at, "Stay", { action = "order", key = "stay" })
 		leaf(g, at, "Follow", { action = "order", key = "follow" })
 	end
 	if #home == 1 then

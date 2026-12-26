@@ -431,6 +431,20 @@ is in front of it with its own lunge (pack beasts have none), at most every 2.5 
 and does not wander, and your other beasts follow. You are drawn at the beast's size: on a big one you are bigger too.
 Every player who joins needs the Rides mod as well.
 
+**Lend a beast to friends (1.34.0):** `/beastmaster share <beast>`, or the **Shared** button on its card, lets every other
+player in the world ride it and tell it to Stay or to Follow; `share <beast> off` ends that (a friend on it gets off).
+Off at the start, for each beast by itself.
+- **Riding:** your friend stands beside it and uses the ride key, **Ride** on their wheel or `/beastmaster ride [name]`, with
+  the rules you have (loyalty 3, a kind big enough; they need the Rides mod). A beast of their own comes first, unless
+  they look at yours. You get a note who rides it.
+- **When they get off** near you (`leash_m`, 60 m) it goes to you. Farther off it waits for them where it stands, and
+  comes back to you once they are more than `post_far_m` (100 m) from it or leave the world.
+- **Orders:** Stay and Follow for the shared beast they look at, or the one beside them when none of their own is out
+  (within 8 m), or by name within 40 m. Follow sends it back to you.
+- **It stays yours:** only you call it, send it home, send it at a monster, give it away or change anything about it. Its kills
+  count as yours, also when a friend rides it. A pack beast can be lent too: its bag still opens only for you.
+- Send it home and call it to have it back at once. When you leave the world it leaves with you, also from under a friend.
+
 **Inspect (1.25.0):** look at a creature and press Home (`inspect_key`), choose **Inspect** on the wheel (under
 **Tame** when the wheel has rings), or type
 `/beastmaster inspect`: a note says what it is, whether you can tame it, at what health and with what bait, and its
@@ -648,6 +662,7 @@ it (group Milestones). With fewer places than beasts nothing is lost: the stable
 | `/beastmaster follow [name or number]` | it follows you again |
 | `/beastmaster track [kind]` | your beast finds the rarest animal near you that can be tamed (or one of that kind) and it gets a marker |
 | `/beastmaster ride [name or number]` | ride a beast that is out, within 6 m; again: get off |
+| `/beastmaster share <name or number> [on\|off]` | other players may ride that beast and tell it to stay or follow; off: only you (1.34.0) |
 | `/beastmaster inspect` | what the creature you look at is, whether it can be tamed and with what bait |
 | `/beastmaster aside` | your beasts that are out step aside (leave for now), or come back; they do it on their own while someone builds next to them |
 | `/beastmaster pack` | call your pack beast (llama, camel or mule), or send it home when it is with you; with none, a harness or saddle from your bag makes one |
