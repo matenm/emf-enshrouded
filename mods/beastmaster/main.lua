@@ -446,7 +446,10 @@ emf.on_world_data(function(world, text)
 	abilities.follow(setting)
 	looks_after:reset()
 	window:reset()
-	if remote then remote:reset() end
+	if remote then
+		remote:reset()
+		remote.env.orders_page:reset()  -- the host's own
+	end
 	release_asked = {}
 	offered = {}
 	census:reset()
@@ -2175,6 +2178,7 @@ do  -- ---- the Orders page (orders.lua): the wheel's entries as a list, for a c
 	}
 	remote.env.make_orders = function(screen) return orders_mod.new(page_env, screen) end
 	local page = orders_mod.new(page_env)
+	remote.env.orders_page = page
 	command("orders", ": the beast wheel's choices as a list, for a controller, the arrow keys or the mouse", function(world)
 		local player = who(world)
 		if player and player ~= 0 and player == emf.local_player() then

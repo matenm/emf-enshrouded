@@ -6,7 +6,7 @@
 -- What the player looked at when it opened (aim.lua's remember) counts for every choice: the camera stands still while
 -- the page is open, but the creature may walk on. A choice that acts in the world closes the page first; one that only
 -- tells or changes something (Inspect, the modes) leaves it open with the answer in it.
---   M.new(env, screen) -> a page (show, on_event, refresh, open: as a Beasts window, so remote.lua can hold either), where
+--   M.new(env, screen) -> a page (show, on_event, refresh, reset, open: as a Beasts window, so remote.lua can hold either), where
 --   env has: tree(world, player) -> entries, what each path does (wheel_tree); run(world, player, account, entry) ->
 --   text; tell(world, player, text); ready() (the world's data is here); setting(key); creatures(world, player, range)
 --   -> ids; own(id) -> {account, beast} of a beast that is out, or nil; riding(player) -> bool
@@ -180,6 +180,14 @@ function W:show(world, player)
 		if opening == self.opening then self:on_event(w, ev) end
 	end) == true
 	return self.open
+end
+
+-- A new world (or a reload): its entries and what was looked at mean nothing now.
+function W:reset()
+	if self.open then self.screen.close() end
+	self.open = false
+	self.opening = self.opening + 1
+	self.look, self.does, self.list, self.group, self.note = nil, nil, nil, nil, nil
 end
 
 -- The page stays as it opened, as a wheel does.

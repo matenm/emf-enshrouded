@@ -14779,3 +14779,23 @@ TEST_CASE("orders page: a new creature on the id of the one looked at is not wha
     CHECK(b.noted("No monster where you look"));
 }
 
+TEST_CASE("orders page: one left open when another world loads does nothing there, and opens again") {
+    BeastRig b;
+    b.reply("beastmaster.give wolf");
+    open_page(b);
+    const std::string call = key_of(shown(b), "Call Wolf");
+    REQUIRE(call != "<none>");
+    b.r.fake.session = 2;
+    fire_load(1);  // the same world again: the same player, the same beast
+    b.seconds(1);
+    CHECK(b.r.fake.windows_closed == std::vector<std::string>{"beastmaster.orders"});
+    b.spawnable(1);
+    click(b, call);
+    b.seconds(1);
+    CHECK(b.r.fake.spawns.empty());
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    open_page(b);
+    choose(b, "Call Wolf");
+    CHECK(b.r.fake.spawns.size() == 1u);
+}
+
