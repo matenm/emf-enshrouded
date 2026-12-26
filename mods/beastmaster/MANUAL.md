@@ -393,7 +393,8 @@ With one beast to call or to dismiss there is no ring, only "Call Wolf". A beast
 "Call: Wolf".
 
 **A loader without rings** has a flat wheel with pages of 8 entries; the mouse wheel turns the page. There **Mode** steps
-through the modes, one entry gives the next order (Stay, then Guard here, then Follow), and **Call** shows at most 6 beasts.
+through the modes, one entry gives the next order (Stay, then Guard here, then Follow), **Call** shows at most 6 beasts, and in your base the last page
+has "Wolf lives here" for at most 6, those without a place of their own first.
 
 **With Necromancer installed too,** F3 and F2 open one "Summons" wheel with "Beasts: ..." and "Undead: ..." items. Turn
 **One wheel with Necromancer's undead** off to keep Beastmaster's own wheel.

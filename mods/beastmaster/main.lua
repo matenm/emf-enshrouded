@@ -1915,6 +1915,7 @@ emf.command(emf.id, "<word>: " .. table.concat(word_list, ", ") .. WORDS_HELP,
 
 -- ---- the wheel (the host; players who join use the chat commands) ----
 local WHEEL_CALLS = 6
+local WHEEL_LIVES = 6
 local wheel_entries = {}  -- what each wheel item does: {action, key}
 local pending = nil       -- the host's pick, run on the server world's next step
 
@@ -2021,6 +2022,9 @@ local function wheel_items(world, player)
 			end
 			add(label, { action = "call", key = b.name })
 		end
+	end
+	for i, b in ipairs(stable_do.live:choices(world, player, account)) do  -- in their base, on the last page
+		if i <= WHEEL_LIVES then add(b.name .. " lives here", { action = "live", key = b.name }) end
 	end
 	return labels, entries
 end

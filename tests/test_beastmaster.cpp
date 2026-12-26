@@ -14835,6 +14835,27 @@ TEST_CASE("together: a while in a friend's base does not count as at home") {
     CHECK(b.r.fake.moves[0].points[0].z > 12);
 }
 
+TEST_CASE("live here: a wheel without rings has it too, in a base only; those without a place come first") {
+    BeastRig b;
+    in_base(b);
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1u);
+    auto w = b.r.fake.wheels.back();
+    const int at = index_of(w.items, "Tusk lives here");
+    REQUIRE(at >= 0);
+    CHECK(index_of(w.items, "Fang lives here") >= 0);
+    w.cb(kServer, at, w.user);
+    b.seconds(1);
+    CHECK(says(b.saved(), "lh "));
+    place(b.r.fake, 1, 10, 10, 10);
+    press(b, VK_F3);
+    w = b.r.fake.wheels.back();
+    CHECK(index_of(w.items, "Tusk lives here") > index_of(w.items, "Rex lives here"));
+    place(b.r.fake, 1, 200, 10, 0);
+    press(b, VK_F3);
+    CHECK(index_of(b.r.fake.wheels.back().items, "Rex lives here") < 0);
+}
+
 TEST_CASE("live here: the ring has room for those without a place when twelve others have one") {
     BeastRig b({{"collection_max", "20"}});
     ring_wheel(b);
