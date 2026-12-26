@@ -2,6 +2,8 @@
 -- window shows all of it, /beastmaster guide its topics and /beastmaster guide <topic> one of them.
 -- M.topics(setting, host) -> { {id, name, lines} }: `setting(key)`; `host`: the player plays on this game, so the keys in
 -- the settings are theirs (a joined player has keys of their own). A topic whose part is off is left out.
+local slots = require("slots")
+
 local M = {}
 
 local function times(n) return n == 1 and "once" or n .. " times" end
@@ -14,6 +16,8 @@ end
 
 function M.topics(setting, host)
 	local wheel = host and "Hold " .. tostring(setting("wheel_key")) or "Open the beast wheel"
+	local most = 1  -- active slots, by the levels set
+	for i = 2, slots.MAX do most = slots.level_for(i, setting) and i or most end
 	local out = {}
 	local function topic(id, name, lines) out[#out + 1] = { id = id, name = name, lines = lines } end
 	topic("tame", "Tame", {
@@ -23,23 +27,24 @@ function M.topics(setting, host)
 	})
 	topic("call", "Call", {
 		string.format("Call on the wheel: %d %% of your mana, %d s between calls.", setting("call_mana_pct"), setting("call_cooldown_s")),
-		"A higher character level gives more active slots, up to 4.",
+		most > 1 and string.format("A higher character level gives more active slots, up to %d.", most) or "You have one active slot.",
 		setting("rest_s") > 0 and string.format("A beast that falls rests %s. You never lose it.", minutes(setting("rest_s")))
 			or "A beast that falls is never lost.",
 	})
 	topic("fight", "Fight", {
 		"They guard you by themselves. Attack sends them at what you look at, Whistle calls them back.",
 		"Mode: Defending, Passive, Assist (they wait for your first hit), Aggressive.",
-		"Look at one of your beasts: Stay, Guard here and Follow are its own.",
+		"Look at one of your beasts and choose Stay, Guard here or Follow: only that one does it.",
 		"Mode on its card gives one beast a mode of its own.",
 	})
 	if setting("tactics") then topic("teams", "Teams", require("tactics").guide()) end
 	topic("loyalty", "Loyalty", {
-		"It grows with every foe a beast helps to beat.",
+		"It grows with every enemy a beast helps to beat.",
 		"Each new level gives a talent point: spend it on the beast's card.",
 	})
 	topic("stable", "Stable", {
-		"Press E at a Stable for this window: choose who is active.",
+		"Press E at a Stable for the Beasts window: choose who is active.",
+		"Store puts a beast into the stable: then it cannot be called.",
 		"In a Large Stable the beasts at home walk about and can be petted.",
 	})
 	if setting("happiness") or setting("armour") then
@@ -48,15 +53,16 @@ function M.topics(setting, host)
 		if setting("armour") then lines[#lines + 1] = "Armour from hide, bone or metal takes a part of each hit." end
 		topic("care", "Care", lines)
 	end
-	topic("training", "Training", { "Leave a beast at the Training Grounds: it learns while you are away." })
+	topic("training", "Training", { "Train on its card, near a Training Grounds: a beast at home learns while you are out." })
 	if setting("breeding") then
 		topic("breeding", "Breeding", {
-			"Two beasts of one family, at loyalty 5, at a Breeding Den: Pair with.",
+			string.format("Two beasts of one family, at loyalty %d, at home, near a Breeding Den: Pair on a card.",
+				require("breeding").MIN_LOYALTY),
 			string.format("The young one comes after %d game hours and grows for %d.", setting("breeding_hours"), setting("growing_hours")),
 		})
 	end
 	topic("riding", "Riding", {
-		"From loyalty 3 the big beasts carry you: stand beside one and choose Ride.",
+		string.format("From loyalty %d the big beasts carry you: stand beside one and choose Ride.", require("riding").FROM_LOYALTY),
 		"Pack beasts carry you at once, and a bag of things.",
 		"Shared on a beast's card: your friends may ride it too.",
 	})

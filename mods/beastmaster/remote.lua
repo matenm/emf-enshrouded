@@ -48,9 +48,9 @@ function R:is_remote(world, player)
 	return wire.peer(world, player)
 end
 
--- A note on `player`'s screen; false when their game does not take it (they get a chat line instead).
-function R:note(world, player, text)
-	return self:is_remote(world, player) and wire.send_to(world, player, { t = "note", text = text })
+-- A note on `player`'s screen (`news`: it can wait there until the one before it was read); false when their game does not take it (they get a chat line instead).
+function R:note(world, player, text, news)
+	return self:is_remote(world, player) and wire.send_to(world, player, { t = "note", text = text, news = news })
 end
 
 -- Leaves the forecasts (forecast.lua) out of the partners' tooltips in window message `msg`, one after another until it

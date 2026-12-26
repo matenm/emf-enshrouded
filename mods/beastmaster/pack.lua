@@ -243,7 +243,7 @@ end
 local function no_pack(sp)
 	return string.format("%s come with Beastmaster's creature packs (in its download)", sp.plural or (sp.id .. "s"))
 end
-local TAKEN = " is at home: the game took it from you. Call it again."
+local TAKEN = " is at home: it lost its way to you. Call it again."
 local INSTALL = "Install Beastmaster's download with Kiln, leave its creature packs switched on and restart the game."
 
 -- What Attack may send beasts at: a living creature, never a player, an automated player, an ally (a beast) or a farm
@@ -387,13 +387,13 @@ function P:spawn(world, owner, account, beast)
 	else
 		x, y, z = self.beside:spot(world, owner, self:number(account, beast))
 	end
-	if not x then return nil, "your position is not known" end
+	if not x then return nil, "the world is still loading; try again in a moment" end
 	if self.env.leave_home then self.env.leave_home(world, beast) end  -- out of the Large Stable first
 	local size = loyalty.spawn_size(sp, beast.points, self.env.setting("loyalty_pace"), nil, beast.alpha)
 	local id = emf.spawn(world, sp.template, x, y + 0.5, z, size)
 	if not id or id == 0 then
 		if sp.pack then return nil, no_pack(sp), true end
-		return nil, "the game refused the call (see the log)", true
+		return nil, "no beast can stand here; go a few steps and try again", true
 	end
 	local f = world:get("Faction", id)
 	if f then f.faction = PLAYER_ALLY end
@@ -619,7 +619,7 @@ function P:call(world, owner, account, beast)
 	if resting(beast) then
 		return string.format("%s rests for %s, then comes back by itself.", beast.name, mmss(beast.rest))
 	end
-	if beast.out then return beast.name .. " is out already." end
+	if beast.out then return beast.name .. " is out already: Whistle brings it to you." end
 	local busy, busy_why = self.aside:building(world, account, owner, self.env.now(world), self:spots(account))
 	if busy then return waits(busy_why, "call again") end
 	local carrier = species.is_carrier(beast.species)
@@ -1183,7 +1183,7 @@ function P:post(world, account, beast, kind, spot, lent)
 		post.x, post.y, post.z, post.going = spot.x, spot.y, spot.z, self.env.now(world) + GOING_S
 	end
 	local mark = self:mark(world, post)
-	if not mark then return false, "the game refused the spot (see the log)" end
+	if not mark then return false, "no beast can stand there; try a few steps from it" end
 	self.posts[beast] = post
 	self.idle:stop(world, account)
 	self:end_order(world, id)
@@ -1559,7 +1559,7 @@ function P:step(world)
 						self:unpost(world, b)
 						post = nil
 						lost = false
-						if owner then self.env.tell(world, owner, b.name .. " goes home: the game took it from its spot.") end
+						if owner then self.env.tell(world, owner, b.name .. " goes home: it could not stay at its spot. Call it again.") end
 					end
 					if lost and not stranger then
 						self.gone[b.entity] = { account = account, beast = b, until_s = now + GONE_S }
@@ -1571,8 +1571,8 @@ function P:step(world)
 						self.losses[b] = nil
 						lost = false
 						if owner then
-							self.env.tell(world, owner, b.name .. " stays home: the game keeps taking it out of the world. Call it "
-								.. "again somewhere else.")
+							self.env.tell(world, owner, b.name .. " stays home: it cannot stay with you here. Call it again "
+								.. "somewhere else.")
 						end
 					end
 					self.walked[b.entity] = nil
@@ -1612,7 +1612,7 @@ function P:step(world)
 						if not want then
 							self:unpost(world, b)
 							post, want = nil, owner
-							self.env.tell(world, owner, b.name .. " follows you again: the game refused its spot.")
+							self.env.tell(world, owner, b.name .. " follows you again: it cannot stay at that spot.")
 						end
 					end
 					if moving then guard = want end
@@ -1683,7 +1683,7 @@ function P:step(world)
 				elseif refused then  -- a beast of the game's own: tried again every second, said once
 					self.refused[b] = (self.refused[b] or 0) + 1
 					if self.refused[b] == REFUSALS then
-						self.env.tell(world, owner, b.name .. " cannot come to you here: the game refused it. It keeps trying while you walk on.")
+						self.env.tell(world, owner, b.name .. " cannot come to you here. It keeps trying while you walk on.")
 					end
 				end
 			end
@@ -1702,14 +1702,14 @@ function P:step(world)
 				tostring(s.why)))
 		end
 		if stepped and why == "build" and self.aside:first(account, why) then
-			self.env.tell(world, owner, "Your beasts step aside while you build (the game most likely blocks building "
-				.. "next to them). They come back a few seconds after you stop building.")
+			self.env.tell(world, owner, "Your beasts step aside while you build, so they are not in the way. "
+				.. "They come back a few seconds after you stop.")
 		elseif stepped and why == "near" and self.aside:first(account, why) then
-			self.env.tell(world, owner, "Your beasts step aside while a player builds near them (the game most likely "
-				.. "blocks building next to them). They come back a few seconds after that.")
+			self.env.tell(world, owner, "Your beasts step aside while a player builds near them. "
+				.. "They come back a few seconds after that.")
 		elseif stepped and why == "air" and self.aside:first(account, why) then
-			self.env.tell(world, owner, "Your beasts step aside while you are in the air (on the glider, or a long fall): "
-				.. "they cannot follow you there. They come back beside you once you land.")
+			self.env.tell(world, owner, "Your beasts step aside while you are in the air. "
+				.. "They come back beside you once you land.")
 		end
 	end
 end

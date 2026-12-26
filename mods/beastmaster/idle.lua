@@ -553,7 +553,7 @@ local SAYS = { settle = "settles", fire = "sits by the fire", watch = "watches a
 
 -- What `account`'s beasts do now, for beastmaster.idle: "Your beasts idle: Wolf settles (lying down, 25 s), ...".
 function I:text(world, account)
-	if not self.env.setting("idle") then return "Idling is off (the setting idle)." end
+	if not self.env.setting("idle") then return "Idling is off (the setting Beasts pass the time while you stand still)." end
 	local now = self.env.now(world)
 	local p = self.players[account]
 	if not (p and p.idle) then

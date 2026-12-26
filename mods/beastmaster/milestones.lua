@@ -233,8 +233,7 @@ end
 function G:told(account, new)
 	if #new == 1 then
 		local reward = words(new[1].reward, size(self, new[1].reward))
-		return "Milestone reached: " .. new[1].name .. "." .. (reward and " Your reward: " .. reward .. "." or "") ..
-			" (/beastmaster journal milestones)"
+		return "Milestone reached: " .. new[1].name .. "." .. (reward and " Your reward: " .. reward .. "." or "")
 	end
 	local names = {}
 	for i = 1, math.min(M.NAMED, #new) do names[i] = new[i].name end
@@ -242,7 +241,7 @@ function G:told(account, new)
 	local listed = more > 0 and table.concat(names, ", ") .. " and " .. more .. " more"
 		or table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
 	local rewards = self:rewards_text(account)
-	return string.format("What you have done so far reached %d milestones: %s.%s (/beastmaster journal milestones)", #new, listed,
+	return string.format("You reached %d milestones with what you did so far: %s.%s See your Journal.", #new, listed,
 		rewards and " Your rewards: " .. rewards .. "." or "")
 end
 

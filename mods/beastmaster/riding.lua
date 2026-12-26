@@ -90,11 +90,11 @@ end
 -- Why player `p` cannot ride beast `b` (theirs, or shared with them) now, or nil. Second: true when only the distance is in the way.
 function R:refusal(world, p, b)
 	if not M.saddle(b.species) then return b.name .. " is too small to ride." end
-	if b.young then return b.name .. " is too young to ride." end
+	if b.young then return b.name .. " is too young to ride: wait until it is grown." end
 	if not b.out or not b.entity or not world:position(b.entity) then return b.name .. " is not out: call it first." end
 	if self.rides[b.entity] and self.rides[b.entity].rider ~= p then return "Somebody rides " .. b.name .. " now." end
 	if self.env.level(b) < M.FROM_LOYALTY and not species.is_carrier(b.species) then  -- a pack beast earns no loyalty
-		return string.format("%s does not carry you yet: from loyalty %d on.", b.name, M.FROM_LOYALTY)
+		return string.format("%s does not carry you yet: it needs loyalty %d. Fight together, or train it.", b.name, M.FROM_LOYALTY)
 	end
 	if not self:available() then
 		return "Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln)."
@@ -153,7 +153,7 @@ function R:changed(world, ev)
 		if ride.lent and ride.riding then self.env.ended(world, ev.entity, ride) end
 		if not ride.riding and ev.reason ~= "Voluntary" then
 			self.env.tell(world, ride.rider, string.format("You cannot ride %s now: %s.", ride.beast.name,
-				WHY[ev.reason] or "the game refused it (" .. tostring(ev.reason) .. ")"))
+				WHY[ev.reason] or "the game did not let you on; try again (" .. tostring(ev.reason) .. ")"))
 		end
 	end
 end

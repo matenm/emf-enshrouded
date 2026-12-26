@@ -66,11 +66,11 @@ end
 local notes = notes_mod.new({ setting = setting, hud = function(...) emf.hud(...) end, notify = function(t) emf.notify(t) end })
 
 -- A note for a player: on screen for the host and for a player who joined with Beastmaster on their game (a message),
--- else a chat line.
-local function tell(world, player, text)
+-- else a chat line. `news`: it can wait until the message before it was read (notes.lua).
+local function tell(world, player, text, news)
 	if player == emf.local_player() then
-		notes:add(text)
-	elseif not (remote and remote:note(world, player, text)) then
+		notes:add(text, news)
+	elseif not (remote and remote:note(world, player, text, news)) then
 		emf.tell(world, player, text)
 	end
 end
@@ -122,6 +122,7 @@ local breeding  -- the pairs and the young ones at a Breeding Den (made below; s
 local milestones  -- the collectors' goals (made below; save() writes its lines)
 local bag  -- the pack llama's bag (bag.lua, made below)
 local newcomer = {}  -- a new player's first hour: first (first_tame.lua), parts (missing.lua), rules_news (made below)
+function newcomer.tell(world, player, text) tell(world, player, text, true) end  -- news: what can wait
 local saving = {}  -- step: a world step is under way; due: something in it is to be saved (a save writes a file: once a step)
 local function save()
 	if not loaded then return end
@@ -217,7 +218,7 @@ bag.env.owns = function(id, account)
 end
 
 -- what the beasts at home bring
-local finds = finds_mod.new({ setting = setting, tell = tell, save = function() save() end,
+local finds = finds_mod.new({ setting = setting, tell = newcomer.tell, save = function() save() end,
 	beasts = function() return beasts end,
 	homes = function() return stables:homes() end,
 	present = function() return pack.present end,
@@ -233,7 +234,7 @@ local finds = finds_mod.new({ setting = setting, tell = tell, save = function() 
 	bait = function(sp) return taming:bait(sp) end })
 
 -- what a new player is told, once each
-local tips = tips_mod.new({ setting = setting, tell = tell, save = function() save() end,
+local tips = tips_mod.new({ setting = setting, tell = newcomer.tell, save = function() save() end,
 	beasts = function() return beasts end,
 	present = function() return pack.present end,
 	near = function(world, player)
@@ -256,7 +257,7 @@ local tips = tips_mod.new({ setting = setting, tell = tell, save = function() sa
 })
 
 -- what a player hears when they come: what they missed, and how things stand at home
-local welcome = welcome_mod.new({ setting = setting, tell = tell, save = function() save() end,
+local welcome = welcome_mod.new({ setting = setting, tell = newcomer.tell, save = function() save() end,
 	beasts = function() return beasts end,
 	present = function() return pack.present end,
 	ready = function(world, player) return level_of(world, player) > 0 end,
@@ -264,7 +265,7 @@ local welcome = welcome_mod.new({ setting = setting, tell = tell, save = functio
 	finds = function(account, all) return finds:count(account, all) end,
 })
 -- the collectors' goals and their small rewards
-milestones = milestones_mod.new({ setting = setting, now = now, tell = tell, save = function() save() end,
+milestones = milestones_mod.new({ setting = setting, now = now, tell = newcomer.tell, save = function() save() end,
 	beasts = function() return beasts end,
 	present = function() return pack.present end,
 	ready = function(world, player) return level_of(world, player) > 0 end,
@@ -420,9 +421,9 @@ local function tell_natures(world)
 	if not next(natured) then return end
 	for account, player in pairs(players_now(world)) do
 		local n = natured[account]
-		if n then
+		if n and welcome:greeted(account) then
 			natured[account] = nil
-			tell(world, player, (n == 1 and "Your beast has a nature now" or string.format("Your %d beasts have a nature now", n)) ..
+			newcomer.tell(world, player, (n == 1 and "Your beast has a nature now" or string.format("Your %d beasts have a nature now", n)) ..
 				": see it on its card at a stable.")
 		end
 	end
@@ -553,6 +554,13 @@ end
 -- Whether the stable has a place for one more beast (a young one).
 function stable_do.place_free(world, account, player)
 	return #beasts:list(account) < collection_cap(world, player, account, false)
+end
+
+-- No room for one more beast: what to do about it.
+function stable_do.full(account)
+	local max = milestones:places(account)
+	if beasts:stabled() then return string.format("Your stable is full (%d beasts): release one at a stable first.", max) end
+	return string.format("You have %d beasts, the most without a stable: build one for more room.", max)
 end
 
 function stable_do.make_active(world, account, player, b)
@@ -843,8 +851,8 @@ taming = tame_mod.new({
 		local account = world:account(player)
 		local b = account and beasts:add(account, sp.id, sp.name, collection_cap(world, player, account, true))
 		if not b then
-			tell(world, player, (beasts:stabled() and "Your stable is full" or "Your collection is full") .. ": the " ..
-				species.word(sp) .. " follows you until it falls.")
+			tell(world, player, (account and stable_do.full(account) .. " " or "") .. "The " .. species.word(sp) ..
+				" follows you until it falls.")
 			return
 		end
 		b.alpha = alpha or nil
@@ -865,9 +873,7 @@ taming = tame_mod.new({
 			end
 		elseif pack:out_count(account) > open then
 			pack:dismiss(world, account, b)
-			local out = pack:out_count(account)
-			said = string.format("%s. It goes home (%d active slot%s, %d beast%s out).", said, open, open == 1 and "" or "s",
-				out, out == 1 and "" or "s")
+			said = said .. ". It goes home (no free active slot)."
 		end
 		local full = b.out and pack.limits:refused(account, b)
 		if full then
@@ -895,7 +901,7 @@ newcomer.first = require("first_tame").new({
 })
 newcomer.parts = require("missing").new({
 	setting = setting,
-	tell = tell,
+	tell = newcomer.tell,
 	save = function() save() end,
 	present = function() return pack.present end,
 	ready = function(world, player) return level_of(world, player) > 0 end,
@@ -918,7 +924,7 @@ end
 local function collection_full(world, player)
 	local account = world:account(player)
 	if not account or #beasts:list(account) < collection_cap(world, player, account, true) then return nil end
-	return beasts:stabled() and "Your stable is full." or "Your collection is full."
+	return stable_do.full(account)
 end
 
 -- ---- actions (the table is made above the window's env): each returns the text to show ----
@@ -955,7 +961,7 @@ end
 -- order.
 -- Returns called, queued: called false when the game knows no such item (the wilds pack is not installed), queued false
 -- when the core refused the take (no answer comes); else its answer comes later, as a line.
-local WILDS = "the wilds pack (emf_beastmaster_wilds)"
+local WILDS = "the wilds pack (\"Beastmaster: wilds\" in the launcher)"
 local NO_PACK_BEAST = "You have no pack beast: craft a Llama Harness, a Camel Saddle or a Mule Harness at the Workbench (" ..
 	WILDS .. ")."
 local BAG_BUSY = "Your bag could not be checked just now; try again."
@@ -1022,7 +1028,7 @@ function actions.dismiss(world, player, account, key)
 		for _, b in ipairs(beasts:list(account)) do
 			if b.out then said[#said + 1] = pack:dismiss(world, account, b) end
 		end
-		return #said > 0 and table.concat(said, "\n") or "No beast is out."
+		return #said > 0 and table.concat(said, "\n") or "No beast of yours is out."
 	end
 	local b = beasts:find(account, key)
 	if not b then return "No such beast (/beastmaster list shows yours)." end
@@ -1037,8 +1043,8 @@ function actions.train(world, player, account, key)
 	if species.is_carrier(b.species) then return b.name .. " carries your things: it does not train." end
 	local busy = breeding:busy_text(b)
 	if busy then return busy end
-	if b.training then return b.name .. " is training already (/beastmaster untrain brings it back)." end
-	if b.out then return b.name .. " is out: send it home first (/beastmaster dismiss)." end
+	if b.training then return b.name .. " is training already (/beastmaster untrain ends that)." end
+	if b.out then return b.name .. " is out: dismiss it first." end
 	if #training:grounds() == 0 then
 		return "No Training Grounds in this world yet: build one in your base (the beasts pack's, crafted at the Workbench)."
 	end
@@ -1050,7 +1056,7 @@ function actions.train(world, player, account, key)
 			training_mod.SEND_M)
 	end
 	if not free then
-		return string.format("The Training Grounds at %s is full (%d of %d): bring a beast back first, or build another.",
+		return string.format("The Training Grounds at %s is full (%d of %d): end the training of one there first, or build another.",
 			training:where(nearest), training:count(nearest), training:room())
 	end
 	local ok, why = training:send(b, free)
@@ -1115,7 +1121,7 @@ function actions.attack(world, player, account)
 	for _, b in ipairs(beasts:list(account)) do
 		if b.out and pack:posted(b) then return "Your beasts keep their spots (Stay or Guard here): tell them to Follow first." end
 	end
-	return "No beast of yours is out."
+	return "No beast of yours is out: call one first."
 end
 
 -- ---- orders (1.25): Stay, Guard here and Follow, for the beast you look at or for every beast out ----
@@ -1169,8 +1175,8 @@ function actions.order(world, player, account, key, spot)
 			if b.out then list[#list + 1] = b end
 		end
 	end
-	if #list == 0 then return "No beast of yours is out." end
-	if word ~= "follow" and pack:is_aside(account) then return "Your beasts are aside: bring them back first." end
+	if #list == 0 then return "No beast of yours is out: call one first." end
+	if word ~= "follow" and pack:is_aside(account) then return "Your beasts stepped aside: give the order when they are back." end
 	for i = #list, 1, -1 do  -- the one being ridden goes where its rider steers it
 		if word ~= "follow" and list[i].entity and riding:has(list[i].entity) then
 			if #list == 1 then
@@ -1217,7 +1223,7 @@ function actions.go(world, player, account, name)
 	if not account then return "Your account is not known yet." end
 	local out = false
 	for _, b in ipairs(beasts:list(account)) do out = out or b.out end
-	if not out then return "No beast of yours is out." end
+	if not out then return "No beast of yours is out: call one first." end
 	local _, py = world:position(player)
 	local x, z = aim.level(world, player, py or 0, GO_RANGE_M)
 	if not x then return "Look at the ground where they should go (within " .. GO_RANGE_M .. " m)." end
@@ -1391,10 +1397,10 @@ function actions.inspect(world, player, account)
 	end
 	local name = replace:is_alpha(world, id) and "Alpha " .. species.word(sp) or sp.name:gsub("^%l", string.upper)
 	if bait then
-		return string.format("%s: can be tamed. Bring it under %d %% health and Tame it, or Feed it %s (%d times).%s", name,
+		return string.format("%s: can be tamed. Beat it below %d %% health and Tame it, or Feed it %s (%d times).%s", name,
 			pct, care.food_word(bait), setting("feed_count"), health)
 	end
-	return string.format("%s: can be tamed. Bring it under %d %% health and Tame it (it takes no bait).%s", name, pct, health)
+	return string.format("%s: can be tamed. Beat it below %d %% health and Tame it (it takes no bait).%s", name, pct, health)
 end
 
 command("inspect", ": what the creature you look at is, whether it can be tamed and with what bait", function(world, args)
@@ -1410,11 +1416,11 @@ emf.on_key("inspect_key", function(world)
 	tell(world, player, actions.inspect(world, player, world:account(player)))
 end)
 
-command("tame", ": tame the beast you look at (beaten under 25 % health)", function(world, args)
+command("tame", ": tame the beast you look at (beat it down first)", function(world, args)
 	emf.reply(actions.tame(world, who(world)))
 end)
 
-command("feed", ": feed the beast you look at its bait (3 times to tame it)", function(world, args)
+command("feed", ": feed the beast you look at its bait; fed enough, it is yours", function(world, args)
 	emf.reply(actions.feed(world, who(world)))
 end)
 
@@ -1467,7 +1473,7 @@ command("call", "<name, number or all>: call a beast of your collection to your 
 	emf.reply(actions.call(world, player, account, table.concat(args, " ")))
 end)
 
-command("pack", ": call your pack beast (llama, camel or mule), or send it home when it is with you; with none, a "
+command("pack", ": call your pack beast (llama, camel or mule), or dismiss it when it is with you; with none, a "
 	.. "Llama Harness, Camel Saddle or Mule Harness from your bag makes one", function(world, args)
 	local player, account = who(world)
 	emf.reply(actions.pack(world, player, account))
@@ -1668,8 +1674,8 @@ end
 local function kept(b)
 	if species.is_carrier(b.species) then return b.name .. " carries your things: a pack beast cannot be given away." end
 	if b.rest > 0 then return b.name .. " rests: give it away when it is well again." end
-	if b.training then return b.name .. " is training: bring it back first." end
-	if breeding:den_of(b) then return b.name .. " is at a Breeding Den: part the pair first, or wait until it has grown up." end
+	if b.training then return b.name .. " is training: end its training first." end
+	if breeding:den_of(b) then return b.name .. " is at a Breeding Den: end the pair first, or wait until it has grown up." end
 	return nil
 end
 
@@ -1684,7 +1690,7 @@ function actions.give(world, player, account, key)
 		local d = acc ~= account and apart(world, player, p) or math.huge
 		if d <= GIVE_M and (not near_m or d < near_m) then to, near_m, to_account = p, d, acc end
 	end
-	if not to then return string.format("Stand within %d m of the player who shall get %s.", GIVE_M, b.name) end
+	if not to then return string.format("Stand within %d m of the player who should get %s.", GIVE_M, b.name) end
 	offered[to_account] = { from = account, beast = b, at = now(world), giver = player }
 	tell(world, to, string.format("The player beside you offers you %s (%s, loyalty %d): type /beastmaster accept within %d s to take it.",
 		b.name, species.word(b.species), loyalty_of(b), OFFER_S))
@@ -1703,7 +1709,7 @@ function actions.accept(world, player, account)
 		return string.format("Stand within %d m of the player who offers it.", GIVE_M)
 	end
 	if #beasts:list(account) >= collection_cap(world, player, account, false) then
-		return beasts:stabled() and "Your stable is full." or "Your collection is full."
+		return stable_do.full(account)
 	end
 	local was = b.name
 	if b.out then pack:dismiss(world, o.from, b) end
@@ -1762,7 +1768,7 @@ local function care_command(word, help, key_of)
 		emf.reply(stable_do.care(world, player, account, b, key) or "You look in your bag.")
 	end)
 end
-care_command("treat", "<name or number>: give your beast a treat (its kind's bait): it heals and is happy for 30 min or more",
+care_command("treat", "<name or number>: give your beast a treat (its kind's bait): it heals and is happy for a while",
 	function() return "treat", 1 end)
 care_command("repair", "<name or number>: repair your beast's armour", function() return "repair", 1 end)
 care_command("armour", "<hide|bone|metal> <name or number>: armour for your beast, for materials from your bag", function(args)
@@ -1830,7 +1836,7 @@ for _, t in ipairs(talents.LIST) do TALENT_NAMES[#TALENT_NAMES + 1] = t.name end
 local WHICH_TALENT = string.format("A talent is %s or %s: /beastmaster talent <name or number> <talent>",
 	table.concat(TALENT_NAMES, ", ", 1, #TALENT_NAMES - 1), TALENT_NAMES[#TALENT_NAMES])
 
-command("talent", "<name or number> <talent>: spend a talent point (at a stable): strength, toughness, swiftness, second wind, ambush or guard",
+command("talent", "<name or number> <talent>: spend a talent point (at a stable): " .. table.concat(TALENT_NAMES, ", "):lower(),
 	function(world, args)
 		local player, account = who(world)
 		if not account then
@@ -2160,7 +2166,7 @@ remote = remote_mod.new({
 		end
 	end,
 })
-client = client_mod.new({ now = now, log = emf.log, note = function(text) notes:add(text) end })
+client = client_mod.new({ now = now, log = emf.log, note = function(text, news) notes:add(text, news) end })
 if emf.net and emf.net.channel then
 	emf.net.channel(wire.CHANNEL, {
 		version = wire.VERSION,
@@ -2537,8 +2543,8 @@ emf.command("spawn", "<species>: a wild beast 5 m in front of you, to try taming
 			taming:feeds(s)))
 		return
 	end
-	emf.reply(string.format("a wild %s (entity %d) in front of you: beat it under 25 %% health, then Tame (hold F3)",
-		s.name, id))
+	emf.reply(string.format("a wild %s (entity %d) in front of you: beat it below %d %% health, then Tame (hold %s)",
+		s.name, id, setting("tame_health_pct"), setting("wheel_key")))
 end)
 
 -- ---- beastmaster.as: a player's word run as that player from the host's or the server's console (tests on a

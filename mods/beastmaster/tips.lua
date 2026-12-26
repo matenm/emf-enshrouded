@@ -48,7 +48,7 @@ local function pick(self, world, account, player, now, told)
 		else
 			self.out[account] = self.out[account] or now
 			if now - self.out[account] >= M.GAP_S then
-				return "f", string.format("%s follows you and fights for you. Hold %s to call it, send it home or choose how it fights. " ..
+				return "f", string.format("%s follows you and fights for you. Hold %s to call or dismiss it and to choose how it fights. " ..
 					"At a stable you give it talents.", b.name, wheel(self, player))
 			end
 		end

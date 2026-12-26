@@ -45,14 +45,14 @@ function M.def(m, image)
 		note()
 		d[#d + 1] = { bar = "", value = c.loyalty }
 		for _, l in ipairs(c.lines) do d[#d + 1] = { text = l.k, trailing = l.v, tooltip = l.tip } end
-		local line = c.retrain and 1 or nil  -- the card's buttons, side by side in their lines
-		if c.retrain then d[#d + 1] = button("retrain", c.retrain.text, c.retrain.off, c.retrain.tip) end
+		local line  -- the card's buttons, side by side in their lines
 		for _, b in ipairs(c.care or {}) do
 			local row = button(b.key, b.text, b.off, b.tip)
 			row.same_line = b.line == line or nil
 			line = b.line
 			d[#d + 1] = row
 		end
+		if c.retrain then d[#d + 1] = button("retrain", c.retrain.text, c.retrain.off, c.retrain.tip) end  -- rare, and it costs a loyalty
 		d[#d + 1] = { separator = true, text = "Talents", trailing = c.talents_head and (c.talents_head:gsub("^Talents: ", "")) }
 		for _, t in ipairs(c.talents) do
 			d[#d + 1] = { text = t.text, tooltip = t.tip }

@@ -18,7 +18,7 @@ function M.blow(pack, calm, world, owner, account)
 	pack.whistled[account] = now
 	local come, keep, ridden, out = {}, {}, nil, false
 	for _, b in ipairs(env.beasts():list(account)) do out = out or b.out end
-	if not out then return "No beast of yours is out." end
+	if not out then return "No beast of yours is out: call one first." end
 	if pack:is_aside(account) then return pack:back_from_aside(world, account, owner) end
 	local ox, oy, oz = world:position(owner)
 	if not ox then return "Your place is not known yet." end

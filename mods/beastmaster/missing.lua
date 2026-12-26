@@ -75,7 +75,7 @@ function P:step(world, now)
 	local all = list(self, world)
 	if #all == 0 then return end
 	local last = table.remove(all)
-	self.env.tell(world, player, "Not installed: " .. (#all > 0 and table.concat(all, ", ") .. " and " or "") .. last ..
+	self.env.tell(world, player, "Not installed or switched off: " .. (#all > 0 and table.concat(all, ", ") .. " and " or "") .. last ..
 		(#all > 0 and ". They are" or ". It is") .. " in Beastmaster's download; the rest works without " .. (#all > 0 and "them." or "it."))
 	self.told = M.VERSION
 	self.env.save()
