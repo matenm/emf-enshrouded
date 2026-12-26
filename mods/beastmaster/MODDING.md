@@ -282,4 +282,4 @@ For reports from older versions.
 | 1.32.0 | no journal, no legends |
 | 1.33.0 | no choice of what a beast brings, no message about home |
 | 1.34.0 | no help with the first beast, whistle, sharing, guide, milestones, limits, breeding chances, a mode for one beast, quiet beasts while you sneak or beasts that go out of your way; a treat did not shorten a rest; players who joined had a wheel without rings; an animal bed was a stable as soon as it stood in a base |
-| 1.35.0 | no pack tactics, no trials; no Orders page, so a controller could not use the wheel; a passive beast took all of the damage; one long message took the place of another before you could read it |
+| 1.35.0 | no pack tactics, no trials; no Orders page, so a controller could not use the wheel; a passive beast took all of the damage; beasts at home had no place of their own and greeted nobody; one long message took the place of another before you could read it |

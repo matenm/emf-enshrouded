@@ -46,6 +46,7 @@ function M.topics(setting, host)
 		"Press E at a Stable for the Beasts window: choose who is active.",
 		"Store puts a beast into the stable: then it cannot be called.",
 		"In a Large Stable the beasts at home walk about and can be petted.",
+		"Or give one its own place in your base: stand there and choose Live here on the wheel.",
 	})
 	if setting("happiness") or setting("armour") then
 		local lines = {}

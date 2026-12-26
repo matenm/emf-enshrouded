@@ -86,6 +86,7 @@ local function target(home, world, h)
 		return nil
 	end
 	st.targets[key] = { id = id, x = x, y = y, z = z }
+	if home.env.kept then home.env.kept() end
 	return id
 end
 
