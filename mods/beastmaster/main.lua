@@ -130,7 +130,8 @@ local function save()
 		return
 	end
 	local text = beasts:serialize()
-	for _, more in ipairs({ stables:serialize(), training and training:serialize() or "", breeding and breeding:serialize() or "",
+	for _, more in ipairs({ stables:serialize(), training and training:serialize() or "",
+		training and training.trials and training.trials:serialize() or "", breeding and breeding:serialize() or "",
 		bag and bag:serialize() or "", milestones and milestones:serialize() or "", newcomer.parts and newcomer.parts:serialize() or "" }) do
 		if more ~= "" then text = text ~= "" and (text .. "\n" .. more) or more end
 	end
@@ -190,6 +191,7 @@ local pack = pack_mod.new({
 		training:back(b)  -- called: its training ends
 	end,
 	at_home = function(id) return home:has(id) or trainees:has(id) or denned:has(id) end,
+	apart = function(id) return training.trials:has(id) end,
 })
 local sharing  -- the beasts lent to friends (made below)
 riding = riding_mod.new({
@@ -268,6 +270,7 @@ milestones = milestones_mod.new({ setting = setting, now = now, tell = tell, sav
 	beasts = function() return beasts end,
 	present = function() return pack.present end,
 	ready = function(world, player) return level_of(world, player) > 0 end,
+	trials = function(account) return training.trials:won(account) end,
 })
 local function missed(account, text) welcome:missed(account, text) end
 
@@ -321,8 +324,28 @@ trainees = home_mod.new({
 	creatures = creatures.near,
 	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
-}, grounds_mod.place(function() return stables:grounds() end, function() return training:room() end,
+}, grounds_mod.place(function() return training.trials:quiet(stables:grounds()) end, function() return training:room() end,
 	function(h) return training:key_of(h) end))
+
+-- the trials at a Training Grounds (kept in `training`: this file is near Lua's limit of locals)
+training.trials = require("trials").new({
+	now = now,
+	setting = setting,
+	tell = tell,
+	save = function() save() end,
+	log = emf.log,
+	beasts = function() return beasts end,
+	present = function() return pack.present end,
+	grounds = function() return training.known end,
+	altars = function() return stables.altars end,
+	ids = function() return pack.ids end,
+	level = level_of,
+	send = function(world, account, target)
+		if now(world) >= (pack.heel[account] or 0) then pack:attack(world, account, target, "trial") end
+	end,
+	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
+	spawned = function(world, id, mul) spawned(world, id, nil, mul) end,
+})
 
 -- the pairs and the young ones at a Breeding Den (the beasts pack's), and them shown there
 breeding = breeding_mod.new({
@@ -387,7 +410,10 @@ local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawn
 			"big and has a good quirk.", species.word(sp), math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5),
 			track_mod.way(px, pz, x, z)))
 	end })
-tame_mod.known = function(world, id) return replace:species_of(world, id) end
+tame_mod.known = function(world, id)
+	if training.trials:has(id) then return false end  -- a trial's foe: no beast to tame, track or feed
+	return replace:species_of(world, id)
+end
 
 -- the scent a beast has of a wild animal
 local tracking = track_mod.new({ setting = setting, now = now, tell = tell,
@@ -434,6 +460,7 @@ emf.on_world_data(function(world, text)
 	beasts = roster.parse(text)
 	stables:load(text)
 	training:load(text)
+	training.trials:load(text)
 	breeding:load(text)
 	bag:load(text)
 	milestones:load(text)
@@ -1424,6 +1451,19 @@ command("train", "<name or number>: send a beast to train at the nearest Trainin
 	emf.reply(actions.train(world, player, account, table.concat(args, " ")))
 end)
 
+-- Trials (trials.lua). `key`: a level, "stop", or nothing: how they stand.
+function actions.trial(world, player, account, key)
+	if not account then return "Your account is not known yet." end
+	if not key or key == "" then return training.trials:text(account) end
+	if tostring(key):lower() == "stop" then return training.trials:stop(world, account) end
+	return training.trials:start(world, player, account, key)
+end
+command("trial", "[1, 2, 3 or stop]: a fight for your beasts out against waves of wild animals, at a Training Grounds; stop ends "
+	.. "it; nothing: the trials and your best times", function(world, args)
+	local player, account = who(world)
+	reply_text(actions.trial(world, player, account, args[1]))
+end)
+
 command("untrain", "<name or number>: bring a beast in training back to the stable", function(world, args)
 	local player, account = who(world)
 	emf.reply(actions.untrain(world, player, account, table.concat(args, " ")))
@@ -1933,6 +1973,12 @@ local function wheel_items(world, player)
 			break
 		end
 	end
+	local trials = training.trials:choices(world, player, account)
+	if trials == "end" then
+		add("End the trial", { action = "trial", key = "stop" })
+	elseif trials then
+		for _, l in ipairs(trials) do add("Trial: " .. l.name, { action = "trial", key = tostring(l.i) }) end
+	end
 	local lent = account and beside_shared(world, player, account)
 	if lent then  -- a friend's beast beside them
 		local posted = pack:posted(lent.beast)
@@ -2046,6 +2092,13 @@ local function wheel_tree(world, player)
 		local g, at = group("Orders")  -- a friend's beast beside them
 		leaf(g, at, "Stay", { action = "order", key = "stay" })
 		leaf(g, at, "Follow", { action = "order", key = "follow" })
+	end
+	local trials = training.trials:choices(world, player, account)
+	if trials == "end" then
+		leaf(tree, "", "End the trial", { action = "trial", key = "stop" })
+	elseif trials then
+		local g, at = group("Trial")
+		for _, l in ipairs(trials) do leaf(g, at, l.name, { action = "trial", key = tostring(l.i) }) end
 	end
 	if #home == 1 then
 		leaf(tree, "", "Call " .. named(home[1]), { action = "call", key = home[1].name })
@@ -2212,6 +2265,7 @@ local function on_hit_event(world, e)
 	trainees:on_hit(world, e.rootSourceId, e.targetId)
 	denned:on_hit(world, e.rootSourceId, e.targetId)
 	rare:on_hit(world, e.rootSourceId, e.targetId)
+	training.trials:on_hit(world, e.rootSourceId, e.targetId)
 	newcomer.first:on_hit(world, e.rootSourceId, e.targetId)
 	if e.rootSourceId ~= 0 and e.rootSourceId ~= e.targetId and world:get("PlayerState", e.targetId) then
 		last_hit[e.targetId] = { id = e.rootSourceId, at = now(world) }
@@ -2229,6 +2283,7 @@ local function on_died_event(world, e)
 	trainees:on_died(world, e.deadEntityId)
 	denned:on_died(world, e.deadEntityId)
 	rare:on_died(world, e.deadEntityId)
+	training.trials:on_died(e.deadEntityId)
 	replace:on_died(e.deadEntityId)
 end
 emf.on_event("EntityDiedEvent", function(world, e) perf.run("died event", on_died_event, world, e) end)
@@ -2281,6 +2336,7 @@ function saving.world_step(world)
 	run("missing parts", newcomer.parts.step, newcomer.parts, world, now(world))
 	run("trainees", trainees.step, trainees, world)
 	run("training", training.step, training, world)
+	run("trials", training.trials.step, training.trials, world, now(world))
 	run("breeding", breeding.step, breeding, world)
 	run("denned", denned.step, denned, world)
 	run("wild", wild.step, wild, world)

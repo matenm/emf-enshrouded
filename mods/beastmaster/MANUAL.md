@@ -15,7 +15,7 @@ beast wheel (hold **F3**). A word like `/beastmaster call` is typed in the chat,
 - **What you see:** [The wheel](#the-wheel) - [The Beasts window](#the-beasts-window) - [Messages and the beast line](#messages-and-the-beast-line) -
   [Inspect](#inspect) - [Track](#track) - [Markers](#markers) - [Journal and milestones](#journal-and-milestones)
 - **At home:** [Active slots and the stable](#active-slots-and-the-stable) - [The Large Stable](#the-large-stable) -
-  [The Training Grounds](#the-training-grounds) - [The Breeding Den](#the-breeding-den)
+  [The Training Grounds](#the-training-grounds) - [Trials](#trials) - [The Breeding Den](#the-breeding-den)
 - **More to do:** [Riding](#riding) - [Pack beasts](#pack-beasts) - [Sharing and gifts](#sharing-and-gifts) -
   [Beasts in the wild](#beasts-in-the-wild)
 - **Together:** [Playing on a server](#playing-on-a-server) - [For server owners](#for-server-owners)
@@ -483,7 +483,7 @@ on the map and, within 200 m, in the world. Both are **off** at the start.
 The **Journal** (a tab of the Beasts window, or `/beastmaster journal`) counts every kind of beast you have had. Each coat is
 a kind of its own, and a kind stays when the beast is gone. Pack beasts are not in it.
 
-**Milestones** are nine goals for a collector. Each is reached once and kept for good. The rewards make life with many beasts
+**Milestones** are ten goals for a collector. Each is reached once and kept for good. The rewards make life with many beasts
 a little easier; none makes a beast stronger. The last one you reached in this list is your title in the Journal.
 
 | Milestone | Goal | Reward |
@@ -496,9 +496,10 @@ a little easier; none makes a beast stronger. The last one you reached in this l
 | Beast Keeper | have had 30 kinds | 1 more place in your stable |
 | Legend Seeker | have had a legendary beast | 1 more place in your stable |
 | Bloodline | have had every coat of one family (of three coats or more) | parents rest 12 game hours less from pairing |
+| Trial Champion | win all three [trials](#trials) | a treat's happy time is 10 min longer |
 | Beastmaster | have had every kind | 1 more place in your stable |
 
-- All nine together: 4 more places, a happy time of 60 minutes, and one game day of rest from pairing in place of three.
+- All ten together: 4 more places, a happy time of 70 minutes, and one game day of rest from pairing in place of three.
 - The goals from 15 kinds on, the alpha and the legend need the wilds pack.
 - A beast another player gave you counts for the kinds, not for Alpha Tamer, Breeder or Sworn Friend.
 - After an update from an older version you get what your save still proves, some seconds after you come into the world. A
@@ -598,6 +599,33 @@ A round wooden platform with a training dummy. Open the Beasts window at it, sel
 
 The settings **Training gives** and **Beasts a Training Grounds holds** change the numbers. With 0 points a beast only trains
 for the look.
+
+## Trials
+
+A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of it and choose **Trial** on the wheel, or type
+`/beastmaster trial 1`. Waves of wild animals at your level come at your beasts from the open ground round it.
+
+| Trial | Waves | Animals for each beast | Time | Each beast earns |
+|---|---|---|---|---|
+| 1. Novice | 2 | 1, then 1.5 | 3 min | 3 loyalty points |
+| 2. Veteran | 3 | 1.5, 1.5, then 2; tougher | 4 min | 6 loyalty points |
+| 3. Champion | 3 | 2, 2, then 1 and a huge leader; tougher still | 5 min | 9 loyalty points |
+
+- Winning one opens the next. A wave has at most 8 animals, besides the leader. Between two waves your beasts have 10 seconds to heal.
+- Your beasts fight by themselves, whatever their mode; those on Stay or Guard keep their spots. You and your friends may
+  help.
+- **Won:** every wave is beaten. Each beast that began it, bit something and still stands earns its points, once in 24 game
+  hours. Your best time is kept: `/beastmaster trial` shows it. Winning all three is a [milestone](#journal-and-milestones).
+- **Lost:** all the beasts that began it have fallen or gone home, you fall, you stay more than 40 m away, or the time is up.
+  A fallen beast rests as always; nothing else is lost.
+- The animals are only there for the trial: beaten ones are gone at once, with no loot and no experience, and none can be
+  tamed.
+- They need open, level ground 14 m from the platform. With roofs, water or steep slopes all round there is no trial; build
+  the Training Grounds nearer the edge of your base. They come from the side away from the flame altar, and one that runs more than 25 m from
+  the platform is put back.
+- One trial at a time at a Training Grounds. Beasts in training there are inside until it is over.
+
+The settings **Trials at a Training Grounds** and **A won trial gives** turn them off and change the reward.
 
 ## The Breeding Den
 
@@ -861,6 +889,7 @@ means within 10 m of one.
 | `/beastmaster finds` | within 30 m of a Large Stable: take what your beasts at home found |
 | `/beastmaster job <name or number> [hunt, forage or gather]` | what your beast brings when it is at home; without a word, what it brings now |
 | `/beastmaster train [name or number]` | send a beast that is at home to the nearest Training Grounds with room; no name: where your beasts train |
+| `/beastmaster trial [1, 2, 3 or stop]` | begin a [trial](#trials) at the Training Grounds beside you with your beasts out; `stop` ends it; nothing: the trials and your best times |
 | `/beastmaster untrain <name or number>` | bring a beast in training back to the stable |
 | `/beastmaster pair [<name> with <name>] [odds]` | pair two beasts at a Breeding Den within 50 m; `odds`: only tells what their young one can be; no names: your pairs and young ones |
 | `/beastmaster part <name or number>` | end the pair a beast is in (its treats are gone) |
@@ -978,6 +1007,8 @@ keys, they are the world's: on a server, the server's.
 |---|---|---|---|
 | Training gives (loyalty points a game day) (`training_points`) | 3 | 0 to 12 | 0: it only trains for the look |
 | Beasts a Training Grounds holds (`training_room`) | 2 | 1 to 4 | all players together |
+| Trials at a Training Grounds (`trials`) | on | on, off | off: none begins, and one under way ends |
+| A won trial gives (loyalty points a beast) (`trial_points`) | 3 | 0 to 10 | the Novice trial's; Veteran gives twice, Champion three times as much |
 
 ### Breeding
 
@@ -993,7 +1024,7 @@ keys, they are the world's: on a server, the server's.
 |---|---|---|---|
 | Milestones give rewards (`milestone_rewards`) | on | on, off | off: the goals stay in the Journal and give nothing |
 | Places in the stable, from each of 4 milestones (`milestone_places`) | 1 | 0 to 2 |  |
-| Longer happy time from a treat, from each of 3 milestones (minutes) (`milestone_treat_min`) | 10 | 0 to 30 |  |
+| Longer happy time from a treat, from each of 4 milestones (minutes) (`milestone_treat_min`) | 10 | 0 to 30 |  |
 | Shorter rest from pairing, from each of 2 milestones (game hours) (`milestone_rest_h`) | 12 | 0 to 24 |  |
 
 ### World
