@@ -686,7 +686,7 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
 
 | Trial | Waves | Animals for each beast | Time | Each beast earns |
 |---|---|---|---|---|
-| 1. Novice | 2 | 1, then 1.5 | 3 min | 3 loyalty points |
+| 1. Novice | 2 | 1, then 1.5 (with one beast: 1, then 1) | 3 min | 3 loyalty points |
 | 2. Veteran | 3 | 1.5, 1.5, then 2; tougher | 4 min | 6 loyalty points |
 | 3. Champion | 3 | 2, 2, then 1 and a huge leader; tougher still | 5 min | 9 loyalty points |
 

@@ -34,9 +34,9 @@ local M = {}
 local T = {}
 T.__index = T
 
--- waves: foes for each beast that began it. health: a foe's, against a wild one of its kind. share: times trial_points.
+-- waves: foes for each beast that began it; alone: foes when one beast did (a wolf falls to two at once). health: a foe's, against a wild one of its kind. share: times trial_points.
 M.LEVELS = {
-	{ name = "Novice", waves = { 1, 1.5 }, health = 1, limit_s = 180, share = 1 },
+	{ name = "Novice", waves = { 1, 1.5 }, alone = { 1, 1 }, health = 1, limit_s = 180, share = 1 },
 	{ name = "Veteran", waves = { 1.5, 1.5, 2 }, health = 1.25, limit_s = 240, share = 2 },
 	{ name = "Champion", waves = { 2, 2, 1 }, health = 1.5, limit_s = 300, share = 3, leader = true },
 }
@@ -404,7 +404,8 @@ local function wave(self, world, t, now)
 	t.wave, t.wave_at = t.wave + 1, nil
 	t.began = t.began or now
 	local l, rule = t.level, t.rule or {}
-	local n = rule.alone and 1 or math.min(M.MOST, math.max(1, math.ceil(#t.list * l.waves[t.wave] * (rule.part or 1) - 0.01)))
+	local waves = #t.list == 1 and l.alone or l.waves
+	local n = rule.alone and 1 or math.min(M.MOST, math.max(1, math.ceil(#t.list * waves[t.wave] * (rule.part or 1) - 0.01)))
 	local ids, sp = kinds(self.env.level(world, t.player), rule.kinds), nil
 	for i = 1, n do sp = spawn(self, world, t, ids, t.spots[(i - 1) % #t.spots + 1], now) or sp end
 	local leader = l.leader and not rule.alone and t.wave == #l.waves

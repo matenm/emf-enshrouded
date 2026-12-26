@@ -15857,6 +15857,30 @@ TEST_CASE("trial: a beaten animal goes with an effect; one taken away at the end
     CHECK(bursts(off) == 0);
 }
 
+TEST_CASE("trial: with one beast, Novice has one animal a wave") {
+    TrialRig b("tr " + kMine + " 60 - -\n");
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    const auto wave1 = [&](const std::string& level) {
+        REQUIRE(says(b.reply("beastmaster.trial " + level), "trial for Fang:"));
+        b.spawnable(20);
+        for (uint32_t id = b.r.fake.next_spawn_id; id < b.r.fake.next_spawn_id + 20; ++id) component<ecs::Health>(b.r.fake, id);
+        b.grounds_at(10);
+        b.play(7);
+    };
+    wave1("1");
+    REQUIRE(b.foes().size() == 1);
+    b.beat();
+    b.play(12);
+    CHECK(b.noted("Wave 2 of 2"));
+    CHECK(b.foes().size() == 1);
+    b.beat();
+    b.play(1);
+    CHECK(b.noted("Novice trial won"));
+    wave1("2");
+    CHECK(b.foes().size() == 2);  // Veteran as before
+}
+
 // ---- the trial of the day (trial_day.lua) ----
 TEST_CASE("trial of the day: open with Novice won, the same for all, another one each dawn, also over a save") {
     TrialRig b;
