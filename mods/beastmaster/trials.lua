@@ -3,10 +3,12 @@
 -- many beasts began it. It is won when every wave is beaten; it is lost when the beasts that began it have all fallen or
 -- went home, the player falls, leaves the world or stays FAR_M from the Training Grounds, the time is up, the Training
 -- Grounds is taken down, the player ends it or the setting trials goes off. One at a time at a Training Grounds and for a
--- player. Friends may help; only the beasts that began it earn something.
+-- player; who had the last one there lets another player who is there with beasts out go first, for TURN_S. Friends may
+-- help; only the beasts that began it earn something.
 --   The foes come at spots SPAWN_M round the Training Grounds, where the game's ray from the sky ends within FLAT_M of its
 --   height (no roof, no cliff) and not in water, those farthest from a flame altar first; with fewer than LEAST_SPOTS there is
 --   no trial. One farther than RING_M is put back, one nobody fought for STUCK_S is put beside the platform.
+--   One that is gone though nobody hit it (the game took it away) is put back, once.
 --   A foe never dies: its minimum health is held at FLOOR, and at that it is beaten and taken out of the world. So there is no
 --   body, no loot and no kill for anyone. It cannot be tamed (main.lua: tame_mod.known), and pack.lua gives neither a loyalty
 --   point nor its owner's killing blow for it (env.apart).
@@ -52,6 +54,7 @@ local FRESH_S = 5    -- s the game has to set a foe up
 local FLOOR = 1      -- health
 local MARK = 1.013   -- a foe's size against its kind's: no creature of the game or of our packs has it
 local SAVE_S = 300   -- s: the hours to the next reward are saved this often
+local TURN_S = 30    -- s after a trial for another player who waits at that Training Grounds
 local PLAYER_ALLY = 11
 
 function M.new(env)
@@ -63,7 +66,9 @@ end
 -- A new world (or a reload): entity ids from before mean nothing now, but for the lines of `load`.
 function T:reset()
 	self.running = {}  -- Training Grounds' key -> the trial there
-	self.foes = {}     -- entity id -> its foe: {trial, size, x, z (its spot), y, at, stamp, seen, hit_at, order, out_at}
+	self.last = {}     -- Training Grounds' key -> the last trial there: {account, at (when it ended)}
+	self.foes = {}     -- entity id -> its foe: {trial, kind, leader, size, x, z (its spot), y, at, stamp, seen, hit_at, order,
+	                   -- again (it was put back)}
 	self.best = {}     -- account -> level -> seconds
 	self.had = {}      -- beast (its roster entry) -> game hours until it may have a reward again
 	self.left = {}     -- the save's foes: {id, stamp, size, x, z}
@@ -254,6 +259,18 @@ local function spots_known(self, world, t, now)
 		minutes(t.level.limit_s), FIRST_S))
 end
 
+-- Whether somebody else than `account` waits at Training Grounds `g`: there, with a beast that can go at the animals.
+local function others_wait(self, world, account, g)
+	for other, player in pairs(self.env.present() or {}) do
+		local x, y, z = world:position(player)
+		if other ~= account and x and math.sqrt((x - g.x) ^ 2 + (y - g.y) ^ 2 + (z - g.z) ^ 2) <= M.START_M
+			and not self:of(other) and #(fighters(self, world, other, g)) > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 -- Begins trial `word` for `player`. What it says.
 function T:start(world, player, account, word)
 	if self.env.setting("trials") == false then return "Trials are off on this world." end
@@ -269,6 +286,11 @@ function T:start(world, player, account, word)
 	local list, posted = fighters(self, world, account, g)
 	if #list == 0 and posted > 0 then return "Your beasts here are told to stay: tell them to follow you first." end
 	if #list == 0 then return "Call your beasts first: a trial is for the ones that are out beside you." end
+	local last = self.last[key]
+	local wait = last and last.account == account and last.at + TURN_S - self.env.now(world) or 0
+	if wait > 0 and others_wait(self, world, account, g) then
+		return string.format("Another player waits here with their beasts: it is their turn for %d s.", math.ceil(wait))
+	end
 	if not emf.ground_at then return "Trials need a newer mod loader." end
 	local t = { key = key, g = { x = g.x, y = g.y, z = g.z }, account = account, player = player, i = i, level = M.LEVELS[i],
 		list = list, hit = {}, down = {}, spots = {}, wave = 0, asked = 0, ask_until = self.env.now(world) + ASK_S }
@@ -321,7 +343,7 @@ local function remove(self, world, id, f, now)
 	if still(world, id, f, now) ~= false then emf.destroy(world, id) end
 end
 
--- One foe of kind `ids` (the first the game has) on `spot`; nil: the game refused them all.
+-- One foe of kind `ids` (the first the game has) on `spot`: its species and its entity; nil: the game refused them all.
 local function spawn(self, world, t, ids, spot, now, leader)
 	for _, id in ipairs(ids) do
 		local sp = species.by_id(id)
@@ -334,8 +356,8 @@ local function spawn(self, world, t, ids, spot, now, leader)
 			local scaling = world:get("DynamicEnemyScaling", new)
 			if scaling then scaling.nextUpdateTime = 0 end  -- the game rescales health and damage to the new level
 			self.env.spawned(world, new, t.level.health * (leader and LEADER_HEALTH or 1))
-			self.foes[new] = { trial = t, size = size, x = spot.x, y = spot.y, z = spot.z, at = now, hit_at = now }
-			return sp
+			self.foes[new] = { trial = t, kind = id, leader = leader, size = size, x = spot.x, y = spot.y, z = spot.z, at = now, hit_at = now }
+			return sp, new
 		elseif sp then
 			self.off[id] = true
 			self.env.log("trials: the game refused a " .. species.word(sp) .. "; other animals come until the next world load")
@@ -392,11 +414,11 @@ local function nearest(world, x, z, ids)
 	return best
 end
 
--- Every step: a foe's minimum health; true when it is beaten or gone.
+-- Every step: a foe's minimum health. Whether it is beaten or gone, and whether it is gone.
 local function beaten(world, id, f, now)
 	local ours = still(world, id, f, now)
 	if ours == nil then return false end
-	if not ours or f.dead then return true end
+	if not ours or f.dead then return true, true end
 	local cur = emf.health(world, id)
 	if cur and cur > FLOOR then
 		f.seen = true
@@ -404,7 +426,7 @@ local function beaten(world, id, f, now)
 		if h and h.dataStorage and h.dataStorage[2] ~= FLOOR then h.dataStorage[2] = FLOOR end
 		return false
 	end
-	return f.seen or now - f.at >= FRESH_S
+	return f.seen or now - f.at >= FRESH_S, not cur
 end
 
 -- Once a second: a foe is kept in the ring, full of health until its first hit, and goes at the beasts.
@@ -487,6 +509,7 @@ end
 function T:finish(world, t, won, text)
 	local now = self.env.now(world)
 	self.running[t.key] = nil
+	self.last[t.key] = { account = t.account, at = now }
 	for id, f in pairs(self.foes) do
 		if f.trial == t then remove(self, world, id, f, now) end
 	end
@@ -598,8 +621,20 @@ function T:step(world, now)
 		self.left = {}
 		self.env.save()
 	end
+	local again = {}
 	for id, f in pairs(self.foes) do
-		if beaten(world, id, f, now) then remove(self, world, id, f, now) end
+		local done, gone = beaten(world, id, f, now)
+		if done then
+			remove(self, world, id, f, now)
+			if gone and not f.fought and not f.again then again[#again + 1] = f end
+		end
+	end
+	for _, f in ipairs(again) do
+		if self.running[f.trial.key] == f.trial then
+			local _, new = spawn(self, world, f.trial, { f.kind }, f, now, f.leader)
+			if new then self.foes[new].again = true end
+			self.env.save()
+		end
 	end
 	if now < self.next_t then return end
 	self.next_t = now + 1

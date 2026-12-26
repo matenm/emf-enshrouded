@@ -15778,6 +15778,55 @@ TEST_CASE("trial: the Orders page has the trials as a list of their own; in one 
     CHECK(b.foes().empty());
 }
 
+TEST_CASE("trial: who had one lets a player who waits there with beasts go first, for half a minute") {
+    TrialRig b("b 0x00000000000000bb wolf 0 1 Grey\na 0x00000000000000bb Grey\n");
+    const auto stop = [&](uint32_t p, uint64_t a) { return b.reply("beastmaster.trial stop", p, a); };
+    REQUIRE(says(b.reply("beastmaster.trial 1"), "a look at the ground"));
+    place(b.r.fake, 2, 40, 10, 0);
+    stop(1, 0xAA);
+    REQUIRE(says(b.reply("beastmaster.trial 1"), "a look at the ground"));  // the other player is 30 m off: nobody waits
+    place(b.r.fake, 2, 5, 10, 0);
+    b.play(1);
+    stop(1, 0xAA);
+    CHECK(b.reply("beastmaster.trial 1") == "Another player waits here with their beasts: it is their turn for 30 s.");
+    REQUIRE(says(b.reply("beastmaster.trial 1", 2, 0xBB), "trial for Grey"));
+    stop(2, 0xBB);
+    REQUIRE(says(b.reply("beastmaster.trial 1"), "a look at the ground"));  // now it is the first one's turn
+    stop(1, 0xAA);
+    b.play(31);
+    CHECK(says(b.reply("beastmaster.trial 1"), "a look at the ground"));  // they did not want it
+    stop(1, 0xAA);
+    b.reply("beastmaster.dismiss all", 2, 0xBB);
+    b.play(2);
+    CHECK(says(b.reply("beastmaster.trial 1"), "a look at the ground"));  // no beast out: no trial to wait for
+}
+
+TEST_CASE("trial: an animal that is gone though nobody hit it comes again, once") {
+    TrialRig b;
+    b.begin();
+    const auto lose = [&](uint32_t id) {
+        b.r.fake.components.erase({ecs::CurrentTransform::kHash, id});
+        b.r.fake.components.erase({ecs::ScaleComponent::kHash, id});
+        b.play(2);
+    };
+    const auto first = b.r.fake.spawns[1236 - 1234];
+    lose(1236);
+    REQUIRE(b.foes() == std::vector<uint32_t>{1237, 1238});
+    const auto again = b.r.fake.spawns.back();
+    CHECK(std::memcmp(again.guid, first.guid, 16) == 0);
+    CHECK(again.x == doctest::Approx(first.x));
+    CHECK(again.z == doctest::Approx(first.z));
+    CHECK(now_of<ecs::Level>(b, 1238).dataStorage[0] == 10);
+    CHECK(says(b.saved(), "\ntf 1238 "));
+    CHECK_FALSE(says(b.saved(), "\ntf 1236 "));
+    lose(1238);  // a second time: it counts
+    CHECK(b.foes() == std::vector<uint32_t>{1237});
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 1237));
+    lose(1237);  // it was fought: beaten
+    CHECK(b.foes().empty());
+    CHECK(b.noted("Wave 1 is beaten."));
+}
+
 // ---- 1.35.0: live here (live.lua) and the scenes among the beasts at home (together.lua) ----
 namespace {
 const std::string kPostMarkGuid = "6d71f70d-602c-4d55-9de2-73e5b84133b5";

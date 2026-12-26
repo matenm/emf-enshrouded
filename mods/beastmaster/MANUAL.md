@@ -701,8 +701,9 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
   tamed.
 - They need open, level ground 14 m from the platform. With roofs, water or steep slopes all round there is no trial; build
   the Training Grounds nearer the edge of your base. They come from the side away from the flame altar, and one that runs more than 25 m from
-  the platform is put back.
-- One trial at a time at a Training Grounds. Beasts in training there are inside until it is over.
+  the platform is put back. So is one that vanished before anything hit it, once.
+- One trial at a time at a Training Grounds. Beasts in training there are inside until it is over. When yours ends while
+  another player stands there with beasts out, it is their turn for 30 seconds.
 
 The settings **Trials at a Training Grounds** and **A won trial gives** turn them off and change the reward.
 
