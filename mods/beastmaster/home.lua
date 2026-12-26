@@ -52,6 +52,7 @@
 -- env.show(world, what, id) (optional, effects.lua's): a pet that earns a point is seen.
 -- env.elsewhere(b) (optional): it lives at another place now (the Breeding Den's). env.grown(b) (optional): a young
 -- one's part of its grown size.
+-- env.kept() (optional): what left.lua keeps of it changed.
 -- env.live (optional, live.lua's): the places of their own. env.narrow(world, id, player) (optional; nil: asked again).
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
 -- Training Grounds). env.others(id) (optional): an entity another place module shows (its sweep leaves it alone).
@@ -646,6 +647,7 @@ function H:upkeep(world, e, h, now)
 		if s and s.spawnTime > 0 then
 			e.stamp = s.spawnTime
 			self.clock = s.spawnTime - e.spawned * NS  -- the game's time again, from each new beast
+			if self.env.kept then self.env.kept() end
 		end
 	end
 	self:level(world, e.id, self.env.present()[e.account])

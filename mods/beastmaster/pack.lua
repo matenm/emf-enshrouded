@@ -1100,6 +1100,7 @@ function P:mark(world, post)
 	local id = emf.spawn(world, M.POST_MARK, post.x, post.y, post.z)
 	if not id or id == 0 then return nil end
 	post.mark = id
+	if self.posts[post.beast] == post then self.env.save() end  -- a new mark (left.lua)
 	return id
 end
 
@@ -1162,13 +1163,14 @@ function P:post(world, account, beast, kind, spot, lent)
 	if kind == "guard" and species.is_carrier(beast.species) then kind = "stay" end
 	local x, y, z = world:position(id)
 	self:unpost(world, beast)
-	local post = { kind = kind, x = x, y = y, z = z, sc = {}, lent = lent }  -- sc: what holds it still (idle.lua's scene record)
+	local post = { beast = beast, kind = kind, x = x, y = y, z = z, sc = {}, lent = lent }  -- sc: what holds it still (idle.lua's scene record)
 	if spot then
 		post.x, post.y, post.z, post.going = spot.x, spot.y, spot.z, self.env.now(world) + GOING_S
 	end
 	local mark = self:mark(world, post)
 	if not mark then return false, "the game refused the spot (see the log)" end
 	self.posts[beast] = post
+	self.env.save()  -- its mark: left.lua
 	self.idle:stop(world, account)
 	self:end_order(world, id)
 	calm(world, id)

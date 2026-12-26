@@ -11,7 +11,7 @@
 -- altar)}. The same table is the home that home.lua shows it at: q, own (the beast) and entity (the mark it guards, as
 -- pack.lua's posts have; there only while it is shown).
 -- M.new(env) where env has: setting(key), now(world), beasts() (the roster), altars() (stable.lua's), present(),
--- tell(world, player, text), missed(account, text), save(), narrow(world, player), on_ground(world, player),
+-- tell(world, player, text), missed(account, text), save() (also for a new mark: left.lua), narrow(world, player), on_ground(world, player),
 -- away(b) (where it is instead for now: "the Breeding Den", or nil).
 local aim = require("aim")
 local species = require("species")
@@ -87,6 +87,7 @@ function L:mark(world, p)
 	if not (id and on_spot(world, id, p)) then
 		id = emf.spawn(world, pack_mod.POST_MARK, p.x, p.y, p.z)
 		if id == 0 then id = nil end
+		if id then self.env.save() end  -- (written at the end of the step)
 	end
 	self.marks[p], p.entity = id, id
 	return id

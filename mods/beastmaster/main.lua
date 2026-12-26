@@ -132,7 +132,8 @@ local function save()
 	end
 	local text = beasts:serialize()
 	for _, more in ipairs({ stables:serialize(), training and training:serialize() or "", breeding and breeding:serialize() or "",
-		bag and bag:serialize() or "", milestones and milestones:serialize() or "", newcomer.parts and newcomer.parts:serialize() or "" }) do
+		bag and bag:serialize() or "", milestones and milestones:serialize() or "", newcomer.parts and newcomer.parts:serialize() or "",
+		saving.left and saving.left:serialize() or "" }) do
 		if more ~= "" then text = text ~= "" and (text .. "\n" .. more) or more end
 	end
 	emf.save_world_data(text)
@@ -305,6 +306,7 @@ home = home_mod.new({
 	creatures = creatures.near,
 	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
+	kept = function() save() end,
 })
 
 -- the scenes among them
@@ -344,6 +346,7 @@ trainees = home_mod.new({
 	creatures = creatures.near,
 	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
+	kept = function() save() end,
 }, grounds_mod.place(function() return stables:grounds() end, function() return training:room() end,
 	function(h) return training:key_of(h) end))
 
@@ -386,7 +389,23 @@ denned = home_mod.new({
 	creatures = creatures.near,
 	creatures_by = creatures.by,
 	creatures_ready = function() return census:ready() end,
+	kept = function() save() end,
 }, breeding:place())
+
+-- what a reload of this script would leave in the world
+saving.left = require("left").new({ log = emf.log,
+	homes = function() return { home, trainees, denned } end,
+	marks = function()
+		local out = {}
+		local function mark(id, p) out[#out + 1] = { id = id, x = p.x, y = p.y, z = p.z } end
+		for p, id in pairs(stable_do.live.marks) do mark(id, p) end
+		for _, post in pairs(pack.posts) do
+			if post.mark then mark(post.mark, post) end
+		end
+		for _, t in pairs(trainees.place_state.targets or {}) do mark(t.id, t) end
+		return out
+	end,
+})
 
 -- rare wild bears, aurochs and snakes (with their content packs)
 local wild = wild_mod.new({ setting = setting, now = now, on_spawn = spawned, players = players_now,
@@ -457,6 +476,7 @@ emf.on_world_data(function(world, text)
 	beasts = roster.parse(text)
 	stables:load(text)
 	training:load(text)
+	saving.left:load(text)
 	breeding:load(text)
 	bag:load(text)
 	milestones:load(text)
@@ -2304,6 +2324,7 @@ end)
 function saving.world_step(world)
 	local t0 = perf.on and os.clock()
 	local run = perf.run
+	run("left", saving.left.step, saving.left, world)
 	run("census", census.step, census, world)
 	run("stables", stables.step, stables, world)
 	run("taming", taming.step, taming, world)

@@ -14694,3 +14694,78 @@ TEST_CASE("together: a parent at home stays by the Breeding Den while its young 
     CHECK(walks_of(b, rex).size() >= 2);
     CHECK(says(b.reply("beastmaster.home"), "with its young one"));
 }
+
+// ---- 1.35.0, reviewed: live here and the scenes ----
+namespace {
+// What the game's TestTransform is: a place, and nothing of a creature.
+void as_marks(BeastRig& b, uint32_t first, uint32_t last) {
+    for (uint32_t id = first; id <= last; ++id)
+        for (const uint32_t h : {ecs::Faction::kHash, ecs::Level::kHash, ecs::SpawnTime::kHash, ecs::DynamicEnemy01BehaviorState::kHash})
+            b.r.fake.components.erase({h, id});
+}
+void beast_body(BeastRig& b, uint32_t id) {  // it runs a beast's animation graph
+    auto g = guid_bytes(kWolfGraph);
+    g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
+    b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, id}] = g;
+}
+const std::string kReload = "local wild_mod = require(\"wild\")\n";
+}  // namespace
+
+TEST_CASE("left: after a reload of the script the marks it had in the world are taken out, those of Stay and Guard too") {
+    BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});
+    home_save(b, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa boar 0 0 Tusk\na 0x00000000000000aa Tusk\n" + kFangAt + "\n");
+    flame_altar(b, 900, 0, 0);
+    homes_ready(b, 8);
+    b.seconds(34);
+    REQUIRE(b.r.fake.spawns.size() == 2);
+    REQUIRE(spawned_as(b.r.fake.spawns[1], kPostMarkGuid.c_str()));
+    as_marks(b, 1235, 1235);
+    const std::string called = b.reply("beastmaster.call Tusk");
+    REQUIRE_MESSAGE(says(called, "comes"), called, b.host->status(b.id));
+    b.seconds(1);
+    b.reply("beastmaster.stay");
+    b.seconds(1);
+    uint32_t post = 0;
+    for (size_t i = 2; i < b.r.fake.spawns.size(); ++i)
+        if (spawned_as(b.r.fake.spawns[i], kPostMarkGuid.c_str())) post = 1234 + static_cast<uint32_t>(i);
+    REQUIRE(post != 0);
+    as_marks(b, post, post);
+    const uint32_t next = b.r.fake.next_spawn_id;
+    SUBCASE("a reload") {
+        homes_ready(b, 6);
+        b.edit_main(kReload, "-- reloaded\n");
+        b.seconds(3);
+        CHECK(destroyed(b, 1235));
+        CHECK(destroyed(b, post));
+        CHECK(destroyed(b, 1234));  // the beast, wherever it was
+        CHECK_FALSE(says(b.saved(), " 1235 "));
+    }
+    SUBCASE("another world: the ids are others'") {
+        homes_ready(b, 6);
+        b.r.fake.session = 9;
+        fire_load(1);
+        b.seconds(3);
+        CHECK_FALSE(destroyed(b, 1235));
+        CHECK_FALSE(destroyed(b, post));
+    }
+    SUBCASE("a creature on the mark's id") {
+        component<ecs::Faction>(b.r.fake, 1235).faction = static_cast<emf::gen::FactionType>(kWildBeast);
+        b.edit_main(kReload, "-- reloaded\n");
+        b.seconds(3);
+        CHECK_FALSE(destroyed(b, 1235));
+    }
+    CHECK(next >= 1236);
+}
+
+TEST_CASE("left: a beast at home that went to its owner, out of the stable's reach, is taken out after a reload too") {
+    BeastRig b;
+    home_three(b);
+    b.seconds(2);
+    for (uint32_t id : {1234u, 1235u, 1236u}) beast_body(b, id);
+    place(b.r.fake, 1234, 10, 10, 13);  // 13 m before the stable, with its owner
+    homes_ready(b, 3);
+    b.edit_main(kReload, "-- reloaded\n");
+    b.seconds(33);
+    for (uint32_t id : {1234u, 1235u, 1236u}) CHECK(destroyed(b, id));
+    CHECK(b.r.fake.spawns.size() == 6);
+}
