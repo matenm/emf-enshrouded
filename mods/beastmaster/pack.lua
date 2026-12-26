@@ -93,7 +93,7 @@ function M.new(env)
 		end,
 		hostile = function(world, id) return M.hostile(world, id) end,
 		boss = function(world, id) return M.boss(world, id) end,
-		creatures = env.census and function(world) return env.census:creatures(world) end or nil,
+		creatures_by = env.census and function(world, points, range) return env.census:creatures_by(world, points, range) end or nil,
 	})
 	p.fight = fight_mod.new({
 		now = env.now,
@@ -110,7 +110,7 @@ function M.new(env)
 		strike = function(world, e, id, target, amount) p:strike(world, e, id, target, amount) end,
 		hostile = function(world, id) return M.hostile(world, id) end,
 		spared = function(world, id) return p:spared(world, id, env.now(world)) end,
-		creatures = env.census and function(world) return env.census:creatures(world) end or nil,
+		creatures = env.census and function(world, x, z, range) return env.census:creatures(world, x, z, range) end or nil,
 	})
 	p.idle = idle_mod.new({
 		now = env.now,
@@ -121,6 +121,7 @@ function M.new(env)
 			return p:ridden(id) or now < (p.sent[id] or 0) or now < (p.recall[id] or 0)
 		end,
 		held = function(account) return p.threat:holds(account) end,
+		entities = env.census and function(world, since) return env.census:ids(world, since) end or nil,
 		building = function(world, account, owner) return aside_mod.building(world, owner) or p.aside:is_aside(account) end,
 		called_at = function(id) return p.called[id] end,
 		kept = function(id)  -- held asleep by another part: a beast at home, or one told to Stay
@@ -413,6 +414,20 @@ function P:fresh(id)
 	self.speeds[id], self.called[id] = nil, nil
 	self.stamp[id] = nil
 	self.fight:forget(id)
+end
+
+-- What is kept by the entity of a beast out goes with it, however it went (once a second).
+local BY_BEAST = { "base", "called", "far", "fought", "hunts", "hurt", "moved", "orders", "recall", "sent", "stamp", "strays", "walked" }
+function P:tidy(now)
+	for _, name in ipairs(BY_BEAST) do
+		local t = self[name]
+		for id in pairs(t) do
+			if not self.ids[id] then t[id] = nil end
+		end
+	end
+	for foe, until_s in pairs(self.credited) do
+		if now >= until_s then self.credited[foe] = nil end
+	end
 end
 
 -- When the game sets a beast's damage multiplier again (its rescale to a level), its role and loyalty go on top of the
@@ -915,8 +930,9 @@ M.nearest_foe = nearest_foe
 function P:hunt(world, account, owner)
 	local now = self.env.now(world)
 	local ox, oy, oz = world:position(owner)
-	local foe = nearest_foe(world, ox, oy, oz, self.env.setting("aggro_m"), function(id) return self:spared(world, id, now) end,
-		self.env.census and self.env.census:creatures(world))
+	local range = self.env.setting("aggro_m")
+	local foe = nearest_foe(world, ox, oy, oz, range, function(id) return self:spared(world, id, now) end,
+		ox and self.env.census and self.env.census:creatures(world, ox, oz, range))
 	if foe then self:attack(world, account, foe, true, "aggressive") end
 end
 
@@ -1210,7 +1226,7 @@ function P:hold(world, b, post, mark, now)
 		if not tx or math.sqrt((post.x - tx) ^ 2 + (post.y - ty) ^ 2 + (post.z - tz) ^ 2) > guard_m * 2 then back() end
 	elseif post.kind == "guard" and not species.is_carrier(b.species) and now >= (self.recall[id] or 0) then
 		local foe = nearest_foe(world, post.x, post.y, post.z, guard_m, function(e) return self:spared(world, e, now) end,
-			self.env.census and self.env.census:creatures(world))
+			self.env.census and self.env.census:creatures(world, post.x, post.z, guard_m))
 		if foe then
 			self.sent[id] = now + SENT_S
 			self.orders[id] = foe
@@ -1450,6 +1466,7 @@ function P:step(world)
 	for id, until_s in pairs(self.provoked) do
 		if now >= until_s then self.provoked[id] = nil end
 	end
+	self:tidy(now)
 	local present = perf.run("pack: players", players, world, self.env.census)
 	self.present = present
 	perf.run("pack: threat scan", self.threat.scan, self.threat, world, present)

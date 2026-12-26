@@ -3,7 +3,7 @@
 -- those, turns to it, and the animal has a marker for its owner (markers.lua, `scents`) until the player is within
 -- FOUND_M of it, it is tamed or dead, it is LOST times the reach away, or TRACK_S passed. One scent per player.
 -- M.new(env) where env has: now(world), setting(key), species_of(world, id) (a wild animal's species, nil for any other
--- creature), creatures(world) (the ids to look at), level(beast) (its loyalty) and tell(world, player, text).
+-- creature), creatures(world, x, z, range) (the ids to look at), level(beast) (its loyalty) and tell(world, player, text).
 local species = require("species")
 
 local M = {}
@@ -75,7 +75,7 @@ function T:start(world, player, account, out, kind)
 	if wait > 0 then return string.format("%s needs a moment before it can track again (%d s).", b.name, math.ceil(wait)) end
 	kind = kind and kind ~= "" and kind:lower() or nil
 	local reach, best = M.reach(self.env.level(b)), nil
-	for _, e in ipairs(self.env.creatures(world)) do
+	for _, e in ipairs(self.env.creatures(world, x, z, reach)) do
 		local d, ex, ez = distance(world, e, x, y, z)
 		local sp = d and d <= reach and self.env.species_of(world, e)
 		if sp and (not kind or named(sp, kind)) then

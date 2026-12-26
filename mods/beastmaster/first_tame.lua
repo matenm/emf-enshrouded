@@ -9,7 +9,7 @@
 --   it for that beast: nobody else's fight is held up for longer than that hit.
 --   While they feed a beast, the feeding window is WINDOW times as long.
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), players(world) (account -> entity),
--- creatures(world), kinds(account) (the kinds of beast they have had: kind -> true), species_of(world, id), boss(world,
+-- creatures(world, x, z, range) (census.lua's), kinds(account) (the kinds of beast they have had: kind -> true), species_of(world, id), boss(world,
 -- id), calm(world, id) (it stops fighting players), taming(id) (a taming channel has it), host(player) (they play on this
 -- game: the keys in the settings are theirs).
 local species = require("species")
@@ -78,12 +78,10 @@ end
 local function look(self, world, now)
 	local near = {}
 	local reach = self.env.setting("tame_range_m") + M.REACH_M
-	local ids
 	for account, player in pairs(self.env.players(world)) do
 		local x, y, z = world:position(player)
 		if x and self:novice(world, player) then
-			ids = ids or self.env.creatures(world)
-			for _, id in ipairs(ids) do
+			for _, id in ipairs(self.env.creatures(world, x, z, reach)) do
 				local bx, by, bz = world:position(id)
 				if bx and (bx - x) ^ 2 + (by - y) ^ 2 + (bz - z) ^ 2 <= reach * reach and not self.done[id] then
 					local h = self.held[id]

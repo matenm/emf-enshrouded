@@ -6,7 +6,7 @@
 --   waiting there (a Stay post with `lent`, the friend's account): it comes back to its owner once that friend is farther
 --   than post_far_m from the spot, or left the world (pack.lua). Nearer to the owner it goes to them at once.
 -- M.new(env) where env has: ids() (entity id -> {account, beast}, the beasts out: pack.lua), pack() (its posts and
--- orders), riding() (riding.lua's), setting(key), now(world), tell(world, player, text), creatures(world), save().
+-- orders), riding() (riding.lua's), setting(key), now(world), tell(world, player, text), creatures(world, x, z, range) (census.lua's), save().
 local aim = require("aim")
 local cut = require("text").cut
 local riding_mod = require("riding")
@@ -68,7 +68,10 @@ end
 -- The one under their crosshair within ORDER_M, the one named `name` within NAME_M; or nil.
 function S:aimed(world, player, account)
 	local ids = self.env.ids()
-	local id = aim.pick(world, player, M.ORDER_M, function(e) return lent_to(ids[e], account) end, nil, self.env.creatures(world))
+	local x, _, z = world:position(player)
+	if not x then return nil end
+	local id = aim.pick(world, player, M.ORDER_M, function(e) return lent_to(ids[e], account) end, nil,
+		self.env.creatures(world, x, z, M.ORDER_M))
 	return id and ids[id] or nil
 end
 function S:named(world, player, account, name)

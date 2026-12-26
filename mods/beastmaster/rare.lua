@@ -40,7 +40,13 @@ local function kind(world, id)
 end
 
 function R:on_hit(world, source, target)
-	if source ~= 0 and world:get("PlayerState", source) and kind(world, target) then self.last[target] = source end
+	if source == 0 or not world:get("PlayerState", source) or not kind(world, target) then return end
+	if not self.last[target] then
+		for id in pairs(self.last) do  -- one that left the world without dying
+			if not world:position(id) then self.last[id] = nil end
+		end
+	end
+	self.last[target] = source
 end
 
 local function nearest_player(world, id, players)

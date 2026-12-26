@@ -16,7 +16,8 @@
 -- the shares; then they pick as usual. A roar that turns no monster is not one (no note, no cooldown).
 -- M.new(env) where env has: now(world), setting(key), tell(world, player, text), ids() (the beasts out: entity id ->
 -- {account, beast}), mode(account, beast), hostile(world, id) (a living hostile creature, not a player), boss(world, id),
--- creatures(world) (optional: the creatures to look at, census.lua's; without it every entity of the world).
+-- creatures_by(world, points, range) (optional: the creatures near some places, census.lua's; without it every entity of
+-- the world).
 local species = require("species")
 local talents = require("talents")
 local nature = require("nature")
@@ -269,7 +270,8 @@ function T:taunt(world, hitter, account, player)
 		if e.account == account then side[id] = true end
 	end
 	local turn = {}
-	for _, m in ipairs(self.env.creatures and self.env.creatures(world) or world:entities()) do
+	local bx, _, bz = world:position(best)
+	for _, m in ipairs(self.env.creatures_by and self.env.creatures_by(world, { { bx, bz } }, best_t.radius_m) or world:entities()) do
 		if not side[m] and self.env.hostile(world, m) and world:get("DynamicAggro", m) and world:get("SelectedTargets", m) then
 			local d = dist(world, best, m)
 			local h = self.held[m]
@@ -328,7 +330,13 @@ function T:scan(world, present)
 		end
 	end
 	if next(side) == nil then return end
-	for _, m in ipairs(self.env.creatures and self.env.creatures(world) or world:entities()) do
+	local near = {}  -- a monster joins only with a beast of theirs in its reach (T:pick)
+	for id in pairs(self.env.ids()) do
+		local x, _, z
+		if side[id] then x, _, z = world:position(id) end
+		if x then near[#near + 1] = { x, z } end
+	end
+	for _, m in ipairs(self.env.creatures_by and self.env.creatures_by(world, near, REACH_M) or world:entities()) do
 		if not self.held[m] and not side[m] and self.env.hostile(world, m) then
 			local s = world:get("SelectedTargets", m)
 			local account = s and s.targets and side[s.targets[1].targetEntityId]

@@ -214,6 +214,7 @@ end
 
 -- The points spent as a roster line's field ("strength:2,guard:1", in LIST order), or nil when none.
 function M.format(b)
+	if not b.talents then return nil end
 	local parts = {}
 	for _, t in ipairs(M.LIST) do
 		local n = M.rank(b, t.id)

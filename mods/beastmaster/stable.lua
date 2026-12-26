@@ -217,6 +217,8 @@ S.__index = S
 -- env: now(world) -> seconds; log(text); on_found(world) (optional): called after a search or a mark when the world
 -- has a stable of its own (M.RULES) or a mark; ruled() (optional): the world has the stable's rules already;
 -- on_open(world, player, entity) (optional): a player pressed E at a stable's prompt; on_change(world) (optional): the reported stables changed (to be saved).
+-- entities(world, since) (optional): the world's entities as
+-- copied since then, nil while there is no such copy (census.lua's; without it they are copied for each search).
 function M.new(env)
 	local s = setmetatable({ env = env, marks = {}, reported = {} }, S)
 	s:reset()
@@ -412,10 +414,14 @@ function S:walk_step(world)
 	if not self.walk then
 		local beds = {}  -- the client world's beds when this search began: which have an entity at their place here
 		for id in pairs(self.client_models) do beds[id] = false end
-		self.walk = { ids = world:entities(), i = 1, found = {}, altars = {}, beds = beds, bed_at = {}, mark_at = {},
-			rep_at = {} }
+		self.walk = { i = 1, found = {}, altars = {}, beds = beds, bed_at = {}, mark_at = {},
+			rep_at = {}, at = self.t }
 	end
 	local w = self.walk
+	if not w.ids then  -- the census's list, once it has one made since
+		if self.env.entities then w.ids = self.env.entities(world, w.at) else w.ids = world:entities() end
+		if not w.ids then return end
+	end
 	local last = math.min(#w.ids, w.i + SCAN_PER_STEP - 1)
 	for k = w.i, last do
 		local id = w.ids[k]

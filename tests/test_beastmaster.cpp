@@ -2,6 +2,7 @@
 // components and commands (tests/lua_mod_rig.h).
 #include "game_bindings.h"
 #include "lua_mod_rig.h"
+#include "lua_step_count.h"
 
 #include <regex>
 
@@ -10151,6 +10152,277 @@ TEST_CASE("beastmaster.perf: times each part of the world step while on") {
     CHECK(b.reply("beastmaster.perf").find("(off;") != std::string::npos);
 }
 
+// ---- what a step costs (1.34.0): a busy world, counted in calls (lua_step_count.h), not in time ----
+namespace {
+// Four players (16 beasts each, four out), a Large Stable, a Training Grounds and a Breeding Den in player 1's base,
+// `props` props, `animals` wild animals and `foes` monsters spread over a square kilometre; player 4 is away from the
+// base, two monsters on their beasts.
+struct BusyWorld : BeastRig {
+    static constexpr uint32_t kProps = 100000, kAnimals = 50000, kFoes = 60000, kVillagers = 70000, kHitters = 80000;
+    uint32_t setup = 0, gone = 0;  // the spawns and the taken out ones seen so far
+    std::vector<uint8_t> creature_parts[1];
+
+    BusyWorld(uint32_t props, uint32_t animals, uint32_t foes)
+        : BeastRig({{"tips", "true"}, {"welcome", "true"}, {"happiness", "true"}, {"armour", "true"}, {"abilities", "true"},
+                    {"effects", "true"}, {"natures", "true"}, {"notes_at", "box"}, {"collection_max", "16"},
+                    {"beast_markers", "true"}, {"stable_markers", "true"}},
+                   true) {
+        Fake& f = r.fake;
+        add_player(f, 3, 0xCC, 12, 10, 12);
+        add_player(f, 4, 0xDD, 300, 10, 0);
+        place(f, 2, 14, 10, 0);
+        for (uint32_t p = 1; p <= 4; ++p) {
+            component<ecs::Level>(f, p).dataStorage[0] = 30;
+            if (p > 2) f.entities.push_back(p);
+            f.attrs[{p, EMF_ATTR_MANA}] = f.attrs[{p, EMF_ATTR_MAX_MANA}] = 100;
+            f.attrs[{p, EMF_ATTR_HEALTH}] = f.attrs[{p, EMF_ATTR_MAX_HEALTH}] = 100;
+        }
+        auto at = [](uint32_t i, uint32_t salt) {  // -500 .. 500, the same every run
+            return static_cast<double>((i * 2654435761u + salt * 40503u) % 100000u) / 100.0 - 500.0;
+        };
+        const auto fence = guid_bytes("2ff37fdb-4bf7-4074-a8c9-b75f47511d24");
+        for (uint32_t i = 0; i < props; ++i) {
+            const uint32_t id = kProps + i;
+            place(f, id, at(i, 1), 10, at(i * 7 + 3, 2));
+            f.templates[{ecs::ModelResource::kHash, id}] = fence;
+            f.entities.push_back(id);
+        }
+        for (uint32_t i = 0; i < animals; ++i) wild(kAnimals + i, i % 3 ? kWolfGraph : "00000000-0000-0000-0000-000000000099",
+                                                    at(i, 3), at(i * 5 + 1, 4), i % 3 ? kWildBeast : kWildlifeAnimal);
+        for (uint32_t i = 0; i < foes; ++i) wild(kFoes + i, "00000000-0000-0000-0000-000000000098", at(i, 5), at(i * 3 + 2, 6), kSkeletonFoe);
+        for (uint32_t i = 0; i < 20; ++i) villager_at(*this, kVillagers + i, at(i, 7) / 25, at(i, 8) / 25);
+        fire_at(*this, 990, 4, 4);
+        flame_altar(*this, 900, 0, 0);
+        stable_prop(*this, 950, 10, 10, 0, kLargeOwnStableModel);
+        stable_prop(*this, 960, -10, 10, 10, kTraining);
+        stable_prop(*this, 970, -12, 10, -10, kDen);
+        for (uint32_t i = 0; i < 2; ++i) wild(kHitters + i, "00000000-0000-0000-0000-000000000098", 303 + i, 3, kSkeletonFoe);
+
+        std::string save = "d -12.0 10.0 -10.0 -\n";
+        const char* accounts[] = {"0x00000000000000aa", "0x00000000000000bb", "0x00000000000000cc", "0x00000000000000dd"};
+        const char* modes[] = {"defending", "aggressive", "assist", "aggressive"};
+        const char* kinds[] = {"wolf", "boar", "hound", "sabretooth"};
+        for (int p = 0; p < 4; ++p) {
+            const std::string a = accounts[p];
+            save += "m " + a + " " + modes[p] + "\n";
+            for (int i = 0; i < 16; ++i) {
+                const std::string name = "B" + std::to_string(p) + "x" + std::to_string(i);
+                save += "b " + a + " " + kinds[i % 4] + " 0 " + (i < 4 ? "1 " : "0 ") + name + "\n";
+                save += "y " + a + " 100 " + name + "\n";
+                if (i < 4) save += "a " + a + " " + name + "\nh " + a + " 1700 1 50 " + name + "\n";
+                if (i == 4 || i == 5) save += "g " + a + " 0.5 -10.0,10.0,10.0 " + name + "\n";
+                if (i == 6) save += "w " + a + " 20.00 -12.0,10.0,-10.0 " + name + "\n";
+            }
+        }
+        write(data, save + "s 1\n");
+        r.fake.session = 2;
+        fire_load(1);
+        ready(400);
+    }
+    static constexpr const char* kTraining = "bb3549a0-5088-4c3b-8057-3a7e48a59ad6";
+    static constexpr const char* kDen = "d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7";
+    void wild(uint32_t id, const char* graph, double x, double z, int faction) {
+        Fake& f = r.fake;
+        place(f, id, x, 10, z);
+        auto g = guid_bytes(graph);
+        g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
+        f.templates[{ecs::AnimationGraphResourceComponent2::kHash, id}] = g;
+        component<ecs::Faction>(f, id).faction = static_cast<emf::gen::FactionType>(faction);
+        component<ecs::DynamicAggro>(f, id).allowTargetSwitches = true;
+        component<ecs::SelectedTargets>(f, id);
+        component<ecs::DynamicEnemy01BehaviorState>(f, id);
+        f.attrs[{id, EMF_ATTR_HEALTH}] = f.attrs[{id, EMF_ATTR_MAX_HEALTH}] = 100;
+        f.entities.push_back(id);
+    }
+    // The components the game gives the next `n` spawns (each in the world once it is spawned: play()).
+    void ready(uint32_t n) {
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint32_t id = r.fake.next_spawn_id + i;
+            component<ecs::Faction>(r.fake, id).faction = static_cast<emf::gen::FactionType>(kWildBeast);
+            component<ecs::Level>(r.fake, id).dataStorage[0] = 1;
+            component<ecs::SpawnTime>(r.fake, id).spawnTime.value = kSpawnNs;
+            component<ecs::DynamicEnemy01BehaviorState>(r.fake, id);
+            component<ecs::DynamicAggro>(r.fake, id).allowTargetSwitches = true;
+            component<ecs::SelectedTargets>(r.fake, id);
+            r.fake.attrs[{id, EMF_ATTR_HEALTH}] = r.fake.attrs[{id, EMF_ATTR_MAX_HEALTH}] = 100;
+        }
+    }
+    // The spawns come into the world, what was destroyed leaves it, the teleports asked for are carried out.
+    void settle() {
+        Fake& f = r.fake;
+        const auto asked = std::move(f.teleports);
+        f.teleports.clear();
+        for (const EmfTeleport& t : asked) {
+            if (f.components.count({ecs::CurrentTransform::kHash, t.entity})) place(f, t.entity, t.x, t.y, t.z);
+            EmfTeleportResult done{sizeof(EmfTeleportResult), t.entity, EMF_TELEPORT_MOVED, EMF_TELEPORT_LAST, t.x, t.y, t.z, 0, ""};
+            if (t.cb) t.cb(kServer, &done, t.user);
+        }
+        for (; setup < f.spawns.size(); ++setup) f.entities.push_back(f.next_spawn_id - static_cast<uint32_t>(f.spawns.size()) + setup);
+        for (; gone < f.destroyed.size(); ++gone) leave(f.destroyed[gone]);
+    }
+    void leave(uint32_t id) {
+        Fake& f = r.fake;
+        for (auto* m : {&f.components, &f.templates})
+            for (uint32_t h : {ecs::CurrentTransform::kHash, ecs::Faction::kHash, ecs::SpawnTime::kHash, ecs::PlayerState::kHash,
+                               ecs::AnimationGraphResourceComponent2::kHash, ecs::DynamicAggro::kHash, ecs::SelectedTargets::kHash,
+                               ecs::DynamicEnemy01BehaviorState::kHash, ecs::ModelResource::kHash})
+                m->erase({h, id});
+        f.attrs.erase({id, EMF_ATTR_HEALTH});
+        f.entities.erase(std::remove(f.entities.begin(), f.entities.end(), id), f.entities.end());
+    }
+    // `n` steps of the server world and the host's client world (60 a second), `count` (or nullptr) told of each of the
+    // server's (`client`: of the client's); every half second two monsters and two of player 4's beasts hit each other,
+    // and player 3 walks up and down.
+    void play(int n, StepCount* count = nullptr, bool client = false) {
+        Fake& f = r.fake;
+        for (int i = 0; i < n; ++i) {
+            f.tick += 1;
+            place(f, 3, 12, 10, 12 + std::abs(static_cast<int>(f.tick / 6 % 200) - 100) * 0.1);
+            if (f.tick % 30 == 0) {
+                for (uint32_t k = 0; k < 2; ++k) {
+                    const uint32_t foe = kHitters + k, beast = fighter(k);
+                    game_picks(*this, foe, beast ? beast : 4u);
+                    f.attrs[{foe, EMF_ATTR_HEALTH}] = 100;
+                    deliver(f, "HitEvent", hit_event(foe, beast ? beast : 4u));
+                    if (beast) deliver(f, "HitEvent", hit_event(beast, foe));
+                }
+            }
+            host->tick(kServer);
+            if (count && client) count->skip();
+            if (count && !client) count->end_step();
+            host->tick(kClient);
+            if (count && client) count->end_step();
+            if (count && !client) count->skip();
+            send_events();
+            f.emitted.clear();
+            settle();
+        }
+        REQUIRE_MESSAGE(host->status(id) == "running", host->status(id));
+    }
+    uint32_t fighter(uint32_t k) {  // player 4's beasts out stand by them: the k-th, 0 when none
+        for (uint32_t id = 1234; id < r.fake.next_spawn_id; ++id) {
+            auto it = r.fake.components.find({ecs::CurrentTransform::kHash, id});
+            if (it == r.fake.components.end()) continue;
+            const auto& t = *reinterpret_cast<const ecs::CurrentTransform*>(it->second.data());
+            if (static_cast<double>(t.transform.position.x) / 4294967296.0 > 250 && k-- == 0) return id;
+        }
+        return 0;
+    }
+};
+}  // namespace
+
+// BM_STEP_COST=<props> prints the tables for a world of that many props (1: the test's own worlds). The limits are about
+// a third over what a step took when they were written: a search of the whole world in one step, or the same search made
+// twice, is far over them.
+TEST_CASE("speed: a step in a busy world stays small, and in a huge one no slower") {
+    const char* show = std::getenv("BM_STEP_COST");
+    std::vector<uint32_t> worlds = {21000, 60000};
+    if (show && std::atoi(show) > 1) worlds = {static_cast<uint32_t>(std::atoi(show))};
+    for (const uint32_t props : worlds) {
+        BusyWorld b(props, 2200, 800);
+        StepCount count(*b.host, b.id);
+        count.watch = show != nullptr;
+        b.play(1900, &count);  // from the world's load on: the first searches and the searches every 30 s
+        const std::string server = count.text("server world");
+        if (show) std::printf("%s", server.c_str());
+        INFO(server);
+        const size_t all = b.r.fake.entities.size();
+        CHECK(count.worst.calls < 8000);
+        CHECK(count.worst.fields < 6000);
+        CHECK(count.worst.lua < 270000);
+        CHECK(count.worst.ids < all + 50);  // the world's ids copied once in a step at most
+        CHECK(count.average(&StepCost::calls) < (props < 30000 ? 1200 : 2300));
+        CHECK(count.average(&StepCost::fields) < 2200);
+        CHECK(count.average(&StepCost::lua) < (props < 30000 ? 36000 : 65000));
+        for (const auto& [name, p] : count.parts)
+            if (name != "census") CHECK_MESSAGE(p.worst.calls < 2200, name, ": ", p.worst.calls, " calls in one step");
+
+        count.clear();
+        b.play(1200, &count, true);
+        const std::string client = count.text("the host's client world");
+        if (show) std::printf("%s", client.c_str());
+        CHECK_MESSAGE(count.worst.calls < 700, client);
+        CHECK_MESSAGE(count.average(&StepCost::calls) < 300, client);
+
+        for (int i = 0; i < 200; ++i) b.host->tick(kClient);  // from here on someone else's game: the server world is silent
+        count.clear();
+        for (int i = 0; i < 1200; ++i) {
+            b.r.fake.tick += 1;
+            b.host->tick(kClient);
+            count.end_step();
+        }
+        const std::string joined = count.text("a joined player's client world");
+        if (show) std::printf("%s", joined.c_str());
+        CHECK_MESSAGE(count.worst.calls < 700, joined);
+        CHECK_MESSAGE(count.average(&StepCost::calls) < 300, joined);
+    }
+}
+
+// Creatures come, fight and go, beasts are called and sent home, players come and go: what Beastmaster keeps by entity
+// or account must not grow with them.
+TEST_CASE("speed: nothing is kept for creatures, beasts and players that are gone") {
+    BusyWorld b(3500, 30, 10);
+    Fake& f = b.r.fake;
+    b.play(120);
+    uint32_t next = 200000;
+    uint64_t guest = 0x1000;
+    auto second = [&] {
+        f.tick += 60;
+        b.host->tick(kServer);
+        b.host->tick(kClient);
+        b.send_events();
+        f.emitted.clear();
+        b.settle();
+    };
+    auto rounds = [&](int n) {
+        for (int i = 0; i < n; ++i) {
+            const uint32_t first = next, beast = b.fighter(0);
+            REQUIRE(beast != 0);
+            for (uint32_t k = 0; k < 40; ++k, ++next) {
+                b.wild(next, k % 2 ? kWolfGraph : "57a2f080-1f1e-4d18-8170-2d80b756fe56", 302 + k * 0.2, 2, k % 4 ? kWildBeast : kSkeletonFoe);
+                game_picks(b, next, k % 3 ? beast : 4u);
+                deliver(f, "HitEvent", hit_event(next, k % 3 ? beast : 4u));
+                deliver(f, "HitEvent", hit_event(beast, next));
+                deliver(f, "HitEvent", hit_event(4, next));
+                deliver(f, "HitEvent", hit_event(next, 1));
+            }
+            b.reply("beastmaster.dismiss B0x0");
+            for (int k = 0; k < 4; ++k) second();
+            for (uint32_t id = first; id < next; ++id) {
+                if (id % 2) deliver(f, "EntityDiedEvent", died_event(id));  // the others just go
+                b.leave(id);
+            }
+            f.player_info(4, 5, ++guest);  // a guest without beasts comes on entity 5
+            component<ecs::PlayerState>(f, 5);
+            component<ecs::Level>(f, 5).dataStorage[0] = 10;
+            place(f, 5, 5, 10, 5);
+            f.entities.push_back(5);
+            for (int k = 0; k < 8; ++k) second();
+            f.attrs[{1, EMF_ATTR_MANA}] = 100;
+            const std::string called = b.reply("beastmaster.call B0x0");
+            REQUIRE_MESSAGE(says(called, "comes"), called);
+            b.leave(5);
+            second();
+        }
+        for (int k = 0; k < 400; ++k) second();
+        REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    };
+    rounds(10);
+    const auto before = lua_table_sizes(*b.host, b.id);
+    rounds(30);
+    const auto after = lua_table_sizes(*b.host, b.id);
+    CHECK(after.size() > 100);
+    if (std::getenv("BM_STEP_COST"))
+        for (const auto& [way, n] : after)
+            if (!before.count(way) ? n > 1 : n != before.at(way)) std::printf("%s: %zu, then %zu\n", way.c_str(), before.count(way) ? before.at(way) : 0, n);
+    INFO("beasts called ", f.spawns.size());
+    for (const auto& [way, n] : after) {
+        const auto was = before.find(way);
+        if (was != before.end()) CHECK_MESSAGE(n < was->second + 15, way, ": ", was->second, " entries, then ", n);
+    }
+    CHECK(after.size() < before.size() + 15);
+}
+
 // ---- orders (1.25): Stay, Guard here, Follow; inspect ----
 namespace {
 constexpr const char* kPostMark = "6d71f70d-602c-4d55-9de2-73e5b84133b5";
@@ -13821,4 +14093,21 @@ TEST_CASE("missing parts: on Kiln the Rides mod is asked for too") {
         b.seconds(40);
         CHECK(noted(b, "Beastmaster Rides (riding your beasts)") == !there);
     }
+}
+
+TEST_CASE("saving: a step whose later part fails (the host pauses the mod) still saves what its earlier parts changed") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    REQUIRE_FALSE(says(b.saved(), "mp 1"));
+    extra_species(b, "local perf = require('perf'); local real = perf.run\n"
+                     "perf.run = function(name, fn, o, ...)\n"
+                     "  if name == 'missing parts' then o.told = 1; o.env.save() end\n"
+                     "  if name == 'hud' then error('broken') end\n"
+                     "  return real(name, fn, o, ...)\nend\nreturn {}\n");
+    CHECK(says(b.host->status(b.id), "broken"));
+    CHECK(says(b.saved(), "mp 1"));
+    CHECK(says(b.saved(), "b 0x00000000000000aa wolf 0 0 Fang"));
 }

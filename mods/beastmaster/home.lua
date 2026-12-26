@@ -49,7 +49,8 @@
 -- one's part of its grown size.
 -- `place` (optional; M.LARGE_STABLE by default) makes it serve another kind of place the same way (grounds.lua's
 -- Training Grounds). env.others(id) (optional): an entity another place module shows (its sweep leaves it alone).
--- env.creatures(world) and env.creatures_ready() (optional, census.lua's): the creatures its sweep looks at, once a
+-- env.creatures(world, x, z, range), env.creatures_by(world, points, range) and env.creatures_ready() (optional,
+-- census.lua's): the creatures its guards and its sweep look at, the sweep once a
 -- pass over the world is done (without them every entity of the world, at once). The place has: name, log, room(env),
 -- spots (frame metres {x, z}), floor(lx, lz), spawn_y, roam_m, places(env)
 -- (the places now), on(env) (shown at all), belongs(b) (a beast that may be shown at such a place), fits(b, key) (at
@@ -336,7 +337,7 @@ function H:defend(world, now, by_key)
 				foe = a.foe
 			else
 				foe = pack_mod.nearest_foe(world, h.x, h.y, h.z, GUARD_M, nil,
-					self.env.creatures and self.env.creatures(world))
+					self.env.creatures and self.env.creatures(world, h.x, h.z, GUARD_M))
 			end
 		end
 		if foe then a.foe = foe else self.alarm[key] = nil end
@@ -490,7 +491,9 @@ end
 -- there before its reload.
 function H:sweep(world, homes)
 	local n = 0
-	for _, id in ipairs(self.env.creatures and self.env.creatures(world) or world:entities()) do
+	local at = {}
+	for _, h in ipairs(homes) do at[#at + 1] = { h.x, h.z } end
+	for _, id in ipairs(self.env.creatures_by and self.env.creatures_by(world, at, self.p.roam_m) or world:entities()) do
 		if not self.ids[id] and not (self.env.others and self.env.others(id)) and ours(world, id)
 			and not get(world, "PlayerState", id) then
 			local x, y, z = world:position(id)
