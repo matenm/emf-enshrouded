@@ -7403,6 +7403,28 @@ TEST_CASE("notes: news waits at the top of the screen too, and a new world forge
     CHECK_FALSE(b.noted("three"));
 }
 
+TEST_CASE("notes: four short news at once are all shown, each for its time, and then the box is empty") {
+    BeastRig b({{"notes_at", "box"}});
+    note_commands(b);
+    const std::vector<std::string> words = {"one", "two", "three", "four"};
+    for (const auto& w : words) b.reply("beastmaster.test_news " + w);
+    std::set<std::string> seen;
+    std::string before;
+    int changes = 0;
+    for (int s = 0; s < 40; ++s) {
+        b.seconds(1);
+        const std::string now = box(b);
+        CHECK(std::count(now.begin(), now.end(), '\n') < 3);
+        for (const auto& w : words)
+            if (says(now, w)) seen.insert(w);
+        changes += now != before;
+        before = now;
+    }
+    CHECK(seen.size() == 4);
+    CHECK(changes <= 6);
+    CHECK(box(b) == "");
+}
+
 TEST_CASE("notes: at the start of a world its news come one after another, how things stand at home first") {
     BeastRig b({{"notes_at", "box"}, {"welcome", "1"}, {"tips", "1"}, {"natures", "1"}});
     write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nl 0x00000000000000aa Fang\nb 0x00000000000000aa boar 0 0 Tusk\n"
@@ -15558,6 +15580,40 @@ TEST_CASE("trial: however it ends, its foes leave the world and nothing is won")
         b.play(15);
         CHECK(b.r.fake.spawns.size() <= spawned + 2);  // no wave more (a fallen beast may come back)
     }
+}
+
+TEST_CASE("trial: a beast that fell is out of it, also when the settings let it come back at once") {
+    TrialRig b;
+    b.r.fake.settings["beastmaster.rest_s"] = "0";
+    b.begin();
+    for (uint32_t id : {1234u, 1235u}) {
+        b.r.fake.attrs[{id, EMF_ATTR_HEALTH}] = 0;
+        deliver(b.r.fake, "EntityDiedEvent", died_event(id));
+    }
+    b.play(3);
+    CHECK(b.noted("Trial lost: none of its beasts is left"));
+    CHECK_FALSE(says(b.saved(), "\ntf "));
+}
+
+TEST_CASE("trial: a beast told to Stay is not in it; with no other it says to tell them to follow") {
+    TrialRig b;
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    CHECK(says(b.reply("beastmaster.trial 1"), "trial for Fang:"));
+    b.reply("beastmaster.trial stop");
+    b.reply("beastmaster.stay Fang");
+    b.play(2);
+    CHECK(b.reply("beastmaster.trial 1") == "Your beasts here are told to stay: tell them to follow you first.");
+}
+
+TEST_CASE("go: a loader that cannot look at the ground says so") {
+    TrialRig b;
+    b.edit_main("local function now(world)\n\treturn world:tick() / 60\nend\n",
+                "emf.command(\"test_old\", \"\", function() rawset(emf, \"ground_at\", nil) end)\n");
+    b.play(10);
+    b.reply("beastmaster.test_old");
+    CHECK(b.reply("beastmaster.go") == "Go there needs a newer mod loader.");
+    CHECK(b.host->status(b.id) == "running");
 }
 
 TEST_CASE("trial: when its Training Grounds is taken down it ends") {

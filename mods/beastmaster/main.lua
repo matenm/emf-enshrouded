@@ -366,6 +366,7 @@ training.trials = require("trials").new({
 	grounds = function() return training.known end,
 	altars = function() return stables.altars end,
 	ids = function() return pack.ids end,
+	posted = function(b) return pack.posts[b] ~= nil end,
 	level = level_of,
 	send = function(world, account, target)
 		if now(world) >= (pack.heel[account] or 0) then pack:attack(world, account, target, "trial") end
@@ -1302,6 +1303,7 @@ function actions.go(world, player, account, name)
 	local out = false
 	for _, b in ipairs(beasts:list(account)) do out = out or b.out end
 	if not out then return "No beast of yours is out: call one first." end
+	if not emf.ground_at then return "Go there needs a newer mod loader." end
 	local _, py = world:position(player)
 	local ray = aim.ray(world, player)
 	local x, z = aim.level(world, player, py or 0, GO_RANGE_M, ray)
@@ -2394,7 +2396,7 @@ emf.on_event("HitEvent", function(world, e) perf.run("hit event", on_hit_event, 
 
 local function on_died_event(world, e)
 	taming:on_died(e.deadEntityId)
-	pack:on_died(e.deadEntityId, world)
+	local fell = pack:on_died(e.deadEntityId, world)
 	for player, h in pairs(last_hit) do
 		if h.id == e.deadEntityId then last_hit[player] = nil end
 	end
@@ -2402,7 +2404,7 @@ local function on_died_event(world, e)
 	trainees:on_died(world, e.deadEntityId)
 	denned:on_died(world, e.deadEntityId)
 	rare:on_died(world, e.deadEntityId)
-	training.trials:on_died(e.deadEntityId)
+	training.trials:on_died(e.deadEntityId, fell)
 	replace:on_died(e.deadEntityId)
 end
 emf.on_event("EntityDiedEvent", function(world, e) perf.run("died event", on_died_event, world, e) end)
