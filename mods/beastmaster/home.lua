@@ -90,6 +90,7 @@ local ALARM_S = 20    -- s without a hit after which they stop
 local ORDER_S, ORDER_EVERY_S = 10, 5  -- s: an order to go at a monster, and when it is given again
 local SHELTER_S = 30  -- s after the last hit at a stable its beasts stay inside
 local NIGHT_FROM, DAWN = 18, 6  -- the game's night: its clock's night start and day start (hours)
+local SET_BACK_H = 6            -- h: a clock that goes back by less than this by day was set back, no night went by
 local PET_S = 20         -- s a pet settles a beast
 local OFFER_EVERY_S = 10 -- s between two looks at a beast's Pet prompt (offered again when EMF no longer holds it)
 local PET = { verb = "Pet" }
@@ -644,7 +645,7 @@ function H:upkeep(world, e, h, now)
 end
 
 -- The game's clock: a dawn passed (from before DAWN to after it, or a jump over midnight to after it: a night slept
--- through) begins a game day; night or not.
+-- through, not a clock set back a little by day) begins a game day; night or not.
 function H:clock_step(world)
 	local h = emf.time_of_day and emf.time_of_day(world)
 	if not h then
@@ -652,7 +653,7 @@ function H:clock_step(world)
 		return
 	end
 	local last = self.last_hour
-	if last and h >= DAWN and (last < DAWN or h < last) then
+	if last and h >= DAWN and (last < DAWN or last - h >= SET_BACK_H) then
 		self.day = self.day + 1
 		if self.env.dawn then self.env.dawn() end
 	end

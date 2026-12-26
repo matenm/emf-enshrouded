@@ -7231,6 +7231,23 @@ TEST_CASE("finds: at a dawn the beasts at home find something; one pet hands ove
     CHECK(b.r.fake.puts.size() == puts);  // once
 }
 
+TEST_CASE("finds: a clock set back a few hours by day is no new dawn; a sleep from the late afternoon into the morning is") {
+    BeastRig b;
+    with_offers(b.r.api);
+    find_items(b);
+    set_daytime(b.r.fake, 12.0);
+    home_three(b);
+    b.seconds(2);
+    set_daytime(b.r.fake, 9.0);
+    b.seconds(2);
+    CHECK_FALSE(noted(b, "found something"));
+    set_daytime(b.r.fake, 17.0);
+    b.seconds(2);
+    set_daytime(b.r.fake, 7.0);
+    b.seconds(2);
+    CHECK(noted(b, "3 of your beasts at home found something"));
+}
+
 TEST_CASE("finds: a beast keeps three finds at most, over a reload too; the setting off, nobody finds or hands over") {
     BeastRig b;
     with_offers(b.r.api);
