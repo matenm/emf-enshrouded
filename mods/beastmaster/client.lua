@@ -58,6 +58,8 @@ function C:reset()
 	self.drawn = nil       -- the line's text on screen now
 	self.pressed_at = nil  -- this game's time of the last press of E or the stable key (one window per press)
 	self.orders_at = nil   -- this game's time when the Orders key asked the server for the page
+	self.win_page = false  -- the window open here is an Orders page
+	self.chosen = false    -- a row of it was chosen: when the server closes it now, the next page may come at once
 	self.unasked = 0       -- the Orders pages opened with no key press here since the last press or choice
 	self.closed_at = nil   -- this game's time when a window closed here last
 	self.win_def = nil     -- the open window as it came, when it has countdowns (counted down here)
@@ -100,12 +102,14 @@ function C:may_open(world)
 end
 
 -- The same for an Orders page: the chat command and a controller's button ask for it too, and only the server sees them.
+-- After a choice the next page may come at once (two orders in a row), after a close only REOPEN_S later.
 function C:may_open_orders(world)
 	local t = self.env.now(world)
 	local at = self.pressed_at
 	if at and t - at >= 0 and t - at <= OPEN_WAIT_S then return true end
-	local since = self.closed_at and t - self.closed_at
+	local since = not self.chosen and self.closed_at and t - self.closed_at
 	if since and since >= 0 and since < (self.unasked >= ORDERS_UNASKED and ORDERS_REST_S or REOPEN_S) then return false end
+	self.chosen = false
 	if self.unasked >= ORDERS_UNASKED then self.unasked = 0 end
 	self.unasked = self.unasked + 1
 	return true
@@ -285,13 +289,13 @@ end
 -- The window's events (on the client world): a click and a close go to the server.
 function C:on_window(world, ev)
 	if ev.kind == "click" then
-		self.unasked = 0
+		self.unasked, self.chosen = 0, self.win_page
 		if self.win_open then wire.send({ t = "click", n = self.win_n, key = ev.key }) end
 	elseif ev.kind == "input" then  -- the name box of the game's look
 		if self.win_open and ev.key == "name" then wire.send({ t = "rename", n = self.win_n, text = ev.text }) end
 	elseif ev.kind == "closed" then
 		local n = self.win_n
-		self.win_open, self.win_n, self.win_def = false, nil, nil
+		self.win_open, self.win_n, self.win_def, self.chosen = false, nil, nil, false
 		self.closed_at = self.env.now(world)
 		if n then wire.send({ t = "closed", n = n }) end
 	end
@@ -322,7 +326,7 @@ function on.win(self, world, msg)
 	if self.win_open then
 		local ok, drawn = pcall(emf.window_update, window_mod.ID, self:shape(def, self.win_look))
 		if ok and drawn then
-			self.win_n = msg.n
+			self.win_n, self.win_page = msg.n, page
 			self:count_from(world, def)
 			return
 		end
@@ -351,7 +355,7 @@ function on.win(self, world, msg)
 		if opening == self.opening then self:on_window(w, ev) end
 	end)
 	if ok and opened then
-		self.win_open, self.win_n, self.win_look = true, msg.n, look
+		self.win_open, self.win_n, self.win_look, self.win_page = true, msg.n, look, page
 		self:count_from(world, def)
 	else
 		if not ok then wire.log_once("the server's window could not be drawn: " .. tostring(opened)) end

@@ -14743,13 +14743,18 @@ TEST_CASE("orders page net: /beastmaster orders opens it too; a game that does n
     client_click(b, key_of(b.r.fake.windows.back(), "Attack"));  // a choice
     relay_up(b, 2, 0xBB);
     relay_down(b, 2);
+    b.reply("beastmaster.orders", 2, 0xBB);  // at once after a choice
+    relay_down(b, 2);
+    CHECK(b.r.fake.windows.size() == 5u);
+    client_click(b, "", EMF_UI_CLOSED);
+    relay_up(b, 2, 0xBB);
     b.reply("beastmaster.orders", 2, 0xBB);  // at once after a close: no
     relay_down(b, 2);
-    CHECK(b.r.fake.windows.size() == 4u);
+    CHECK(b.r.fake.windows.size() == 5u);
     press_client(b, VK_NEXT);  // the key always
     relay_up(b, 2, 0xBB);
     relay_down(b, 2);
-    CHECK(b.r.fake.windows.size() == 5u);
+    CHECK(b.r.fake.windows.size() == 6u);
 }
 
 TEST_CASE("orders page: the host's chat word opens it on their own game") {
@@ -14797,5 +14802,36 @@ TEST_CASE("orders page: one left open when another world loads does nothing ther
     open_page(b);
     choose(b, "Call Wolf");
     CHECK(b.r.fake.spawns.size() == 1u);
+}
+
+TEST_CASE("orders page net: after a choice a controller's button opens the next one at once, after a close not") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"orders":true})");
+    auto button = [&] {
+        b.reply("beastmaster.orders", 2, 0xBB);
+        relay_down(b, 2);
+        relay_up(b, 2, 0xBB);
+        return b.r.fake.windows.size();
+    };
+    REQUIRE(button() == 1u);
+    for (size_t n = 2; n <= 6; ++n) {  // one order after the other
+        client_click(b, key_of(b.r.fake.windows.back(), "Tame"));
+        relay_up(b, 2, 0xBB);
+        relay_down(b, 2);
+        CHECK(button() == n);
+    }
+    client_click(b, "", EMF_UI_CLOSED);
+    relay_up(b, 2, 0xBB);
+    CHECK(button() == 6u);
+    b.r.fake.tick += 4 * 60;
+    CHECK(button() == 7u);
+    client_click(b, key_of(b.r.fake.windows.back(), "Inspect"));  // it stays; closed after that is a close
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    client_click(b, "", EMF_UI_CLOSED);
+    relay_up(b, 2, 0xBB);
+    CHECK(button() == 7u);
 }
 
