@@ -9,6 +9,7 @@
     <KilnClients>mod</KilnClients>
     <KilnBoot>true</KilnBoot>
     <KilnServices>Abilities;CreatureControl;Gameplay;PlayerAnim;Players;World</KilnServices>
+    <PathMap>$(MSBuildProjectDirectory)=/_/beastmaster-rides</PathMap>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <NoWarn>$(NoWarn);KILN150</NoWarn>
   </PropertyGroup>

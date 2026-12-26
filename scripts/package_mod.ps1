@@ -53,6 +53,12 @@ foreach ($k in @($Kiln | ForEach-Object { $_ -split "," })) {
     if (-not (Test-Path -LiteralPath $km -PathType Leaf)) { throw "-Kiln: $k has no kiln.mod.json (name the built mod's folder)" }
     $kj = Get-Content -Raw -Encoding UTF8 -LiteralPath $km | ConvertFrom-Json
     if ("$($kj.id)" -notmatch '^[a-z0-9][a-z0-9._-]{0,63}$') { throw "-Kiln: $km has no usable id" }
+    foreach ($f in Get-ChildItem -LiteralPath $k -File | Where-Object { $_.Extension -ne ".pdb" }) {
+        $text = [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes($f.FullName)).Replace("`0", "")
+        if ($text -match '(?i)[a-z]:[\\/]+Users[\\/]') {
+            throw "-Kiln: $($f.Name) has the path of a user's folder in it (build it with PathMap set, or without its .pdb path)"
+        }
+    }
     $kilnMods += [pscustomobject]@{ Dir = (Get-Item -LiteralPath $k).FullName; Id = "$($kj.id)"; Name = "$($kj.name)"; Version = "$($kj.version)"; About = "$($kj.description)".Trim().TrimEnd(".") }
 }
 

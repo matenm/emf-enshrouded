@@ -945,6 +945,17 @@ try {
         $msg = ""
         try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod beastmaster -Packs (Join-Path $xc "emf_other_pack") -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         Check (($msg -match "emf_other_pack") -and ($msg -match "src\\mod\.lua")) "package_mod.ps1 refuses a pack without src\mod.lua and names it ($msg)"
+        # -Kiln: a DLL that names a folder under C:\Users (its build's .pdb path) would tell every player a user name
+        $km = Join-Path $xc "kiln mod"
+        Write-File (Join-Path $km "kiln.mod.json") '{"id":"fake-rides","name":"Fake Rides","version":"0.1.0"}'
+        Write-File (Join-Path $km "FakeRides.dll") "MZ C:\Users\someone\obj\FakeRides.pdb"
+        $msg = ""
+        try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod necromancer -Kiln $km -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        Check (($msg -match "FakeRides\.dll") -and ($msg -match "user") -and ($msg -notmatch "someone")) "package_mod.ps1 refuses a DLL with a user's folder in it and names the DLL, not the user ($msg)"
+        Write-File (Join-Path $km "FakeRides.dll") "MZ /_/obj/FakeRides.pdb"
+        $msg = ""
+        try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod necromancer -Kiln $km -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        Check ($msg -eq "") "package_mod.ps1 takes a C# mod without one ($msg)"
         Remove-Item -LiteralPath $ppOut -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $xc -Recurse -Force -ErrorAction SilentlyContinue
         # a core built before a VERSION bump says the old version (its first log line "emf_core <version> starting")
