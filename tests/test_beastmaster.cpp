@@ -10165,6 +10165,18 @@ TEST_CASE("census: a creature at a gallop is found near a player also when a pas
     }
 }
 
+TEST_CASE("census: a clock that jumps far ahead does not make a search near a player go over the whole map") {
+    BeastRig b;
+    crowd(b, 10000);
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+    b.seconds(20);
+    b.r.fake.tick += 60u * 60000000u;  // nearly two years
+    const auto t0 = std::chrono::steady_clock::now();
+    CHECK(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(250));  // longer: the Lua host pauses the mod
+}
+
 TEST_CASE("census: in a small world a creature counts at once, as before") {
     BeastRig b;
     b.look(1, 0, 10.5, 0, 0);

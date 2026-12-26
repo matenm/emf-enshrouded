@@ -32,6 +32,7 @@ M.PLAYER_MAX = 1023  -- players have the lowest entity ids (world:account knows 
 M.CELL_M = 64   -- metres: the side of a square of the map
 M.SLACK_M = 40  -- metres a creature may have gone since a pass saw it (two seconds and a half at a gallop)
 M.FAST_M = 16   -- metres a second at a gallop: past SLACK_M when the list is older (a very big world, slow steps)
+M.OLD_S = 30    -- seconds: no list counts as older (a clock that jumps would have every square of the map looked up)
 local FAR = 1e7 -- metres: a position past this is none
 
 function M.new(env)
@@ -167,7 +168,8 @@ end
 -- The creatures of the squares within range + SLACK_M of (x, z), after those in `out`; `had`: squares not taken again.
 local function around(self, world, x, z, range, out, had)
 	if not (x and z and math.abs(x) < FAR and math.abs(z) < FAR) then return end
-	local r = range + math.max(M.SLACK_M, self.list_at and (self.env.now(world) - self.list_at) * M.FAST_M or 0)
+	local age = self.list_at and math.min(self.env.now(world) - self.list_at, M.OLD_S) or 0
+	local r = range + math.max(M.SLACK_M, age * M.FAST_M)
 	for cx = square(x - r), square(x + r) do
 		local column = self.cells[cx]
 		if column then
