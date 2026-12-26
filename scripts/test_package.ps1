@@ -912,6 +912,7 @@ try {
             if ($e) { $r = New-Object System.IO.StreamReader($e.Open()); $readme = $r.ReadToEnd(); $r.Dispose() }
             $za.Dispose()
             Check (($names -contains "$bmTop/emf/mods/beastmaster/mod.json") -and ($names -contains "$bmTop/emf/mods/beastmaster/main.lua") -and ($names -contains "$bmTop/emf/mods/beastmaster/species.lua")) "the mod zip has the mod in emf/mods/beastmaster"
+            Check (-not @("README.md", "MANUAL.md", "MODDING.md" | Where-Object { $names -notcontains "$bmTop/emf/mods/beastmaster/$_" }).Count) "the mod zip has its README, manual and page for modders"
             Check (($names -contains "$bmTop/mods/emf_fake_pack/mod.json") -and ($names -contains "$bmTop/mods/emf_fake_pack/src/mod.lua")) "the mod zip has the named pack in mods/"
             Check (-not @($names | Where-Object { $_ -match "emf_other_pack|/emf/mods/(?!beastmaster/)" }).Count) "the mod zip has only that mod and the named pack"
             Check (-not @($names | Where-Object { $_.Contains("\") }).Count) "its entry names use '/'"
