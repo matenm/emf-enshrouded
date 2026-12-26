@@ -446,13 +446,22 @@ function H:show(world, b, account, owner, h, spot, now)
 		self:refuse(sp, "the creature spawned did not become player-side", now)
 		return nil
 	end
-	local lvl, mine = get(world, "Level", id), get(world, "Level", owner)
-	if lvl and lvl.dataStorage and mine and mine.dataStorage then lvl.dataStorage[1] = mine.dataStorage[1] end
+	self:level(world, id, owner)
 	local scaling = get(world, "DynamicEnemyScaling", id)
 	if scaling then scaling.nextUpdateTime = 0 end
 	self:health(world, e)
 	guard(world, id, h)
 	return e
+end
+
+-- Home beast `id`'s level is its owner's (0: not known yet).
+function H:level(world, id, owner)
+	local lvl, mine = get(world, "Level", id), owner and get(world, "Level", owner)
+	local n = mine and mine.dataStorage and mine.dataStorage[1] or 0
+	if n == 0 or not (lvl and lvl.dataStorage) or lvl.dataStorage[1] == n then return end
+	lvl.dataStorage[1] = n
+	local scaling = get(world, "DynamicEnemyScaling", id)
+	if scaling then scaling.nextUpdateTime = 0 end
 end
 
 -- Home beast `e`'s health as when called: its role, loyalty and talents, times the beast_health setting (the health
@@ -575,6 +584,7 @@ function H:upkeep(world, e, h, now)
 			self.clock = s.spawnTime - e.spawned * NS  -- the game's time again, from each new beast
 		end
 	end
+	self:level(world, e.id, self.env.present()[e.account])
 	if e.foe then return end  -- it defends the stable
 	if max and cur < max then emf.attribute_add(world, e.id, "health", max - cur) end
 	if walking(world, e.id) then

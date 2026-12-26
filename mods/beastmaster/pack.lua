@@ -57,10 +57,12 @@ local REFUSALS = 3      -- a pack beast's call-back refused this many checks in 
 M.POST_MARK = "6d71f70d-602c-4d55-9de2-73e5b84133b5"
 local ASSIST_LEFT_S = 8  -- on assist: how long the foe the player left does not call the beasts back
 local HURT_S = 10        -- a beast told to Stay or on assist fights back this long after something hit it
+local CREDIT_S = 2       -- a foe that lives this long after its owner's killing blow can get another
 local STAY_M = 12        -- a beast told to Stay is sent back to its spot from this far
 local LIE_M = 4          -- and held still (the game's Sleep state) within this of it
 local POST_SLACK_M = 5   -- a beast on Guard is sent back from twice guard_m plus this
 local POST_FAR_M = 20    -- and one this much farther still, for 3 s, is put back on its spot
+local FRESH_S = 5        -- a called beast without health this long after its spawn is not set up yet
 local GOING_S = 20       -- a beast sent to a spot has this long to walk there
 M.POSTS = { stay = true, guard = true }
 
@@ -131,7 +133,7 @@ function P:reset()
 	self.next_save = 0
 	self.far = {}        -- entity id -> when it was first seen beyond leash_m
 	self.moved = {}      -- entity id -> when it was last teleported back
-	self.credited = {}   -- foes whose killing blow went to an owner already
+	self.credited = {}   -- foe -> until when its killing blow counts as an owner's
 	self.strays = {}     -- entity id -> checks in a row it guarded someone else
 	self.walked = {}     -- entity id -> true: on another mod's move at the last check
 	self.refused = {}    -- beast -> checks in a row the game refused to bring it back
@@ -753,7 +755,7 @@ end
 -- Assist: what the player hits, their beasts on assist go for (an animal too). Not a foe the mod's own killing blow in their name
 -- just struck (P:credit).
 function P:assist(world, source, target)
-	if not source or source == 0 or source == target or self.ids[target] or self.credited[target] then return end
+	if not source or source == 0 or source == target or self.ids[target] or self:was_credited(world, target) then return end
 	local account = world:get("PlayerState", source) and world:account(source)
 	if not (account and self:any_in(account, "assist") and M.fightable(world, target)) then return end
 	-- a foe the player left for another a moment ago does not call them back while that one stands (a bleed or a burn on
@@ -773,13 +775,13 @@ end
 function P:attack(world, account, target, hunting, mode)
 	local n = 0
 	local now = self.env.now(world)
-	self.idle:stop(world, account)  -- every beast of theirs gets up
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if b.out and b.entity and ours(world, b.entity) and not species.is_carrier(b.species)  -- a pack beast never fights
 			and not self.posts[b]  -- one told to Stay or Guard keeps its spot
 			and not self:ridden(b.entity)
 			and not (mode and self.env.mode(account, b) ~= mode)
 			and not (hunting and self.orders[b.entity]) then
+			if n == 0 then self.idle:stop(world, account) end  -- every beast of theirs gets up
 			self.sent[b.entity] = now + SENT_S
 			self.orders[b.entity] = target
 			self.hunts[b.entity] = hunting or nil
@@ -847,7 +849,7 @@ end
 function P:credit(world, source, target)
 	if not self.env.setting("xp_credit") then return end
 	local e = self.ids[source]
-	if not e or self.credited[target] then return end
+	if not e or self:was_credited(world, target) then return end
 	if world:get("PlayerState", target) then return end
 	-- never a boss or a mini-boss (the killing blow would skip the last quarter of the fight)
 	if world:get("Boss", target) or world:get("BossHealthBar", target) then return end
@@ -857,8 +859,14 @@ function P:credit(world, source, target)
 	if not cur or not max or max <= 0 or cur <= 0 or cur * 100 > max * 25 then return end
 	local owner = self:owner(world, e.account)
 	if not owner then return end
-	self.credited[target] = true
+	self.credited[target] = self.env.now(world) + CREDIT_S
 	emf.damage(world, owner, target, cur)
+end
+
+-- Whether foe `target` just got the killing blow in its owner's name. One it survived counts for CREDIT_S only.
+function P:was_credited(world, target)
+	local t = self.credited[target]
+	return t ~= nil and self.env.now(world) < t
 end
 
 -- Every hit to or from our beast is noted (it heals HEAL_AFTER_S after the last one), may hand a foe's killing blow to
@@ -886,8 +894,8 @@ function P:on_hit(world, source, target, change)
 		self.hits[target][source] = now
 	end
 	self:credit(world, source, target)
-	self.fight:on_hit(world, source, target, change or 0, self.ids[source], self.ids[target], self.credited[target])
-	if self.ids[source] then self.abilities:on_hit(world, source, target, change or 0, self.ids[source], self.credited[target]) end
+	self.fight:on_hit(world, source, target, change or 0, self.ids[source], self.ids[target], self:was_credited(world, target))
+	if self.ids[source] then self.abilities:on_hit(world, source, target, change or 0, self.ids[source], self:was_credited(world, target)) end
 end
 
 -- Ambush's bonus (fight.lua): a real hit from the beast on the next step; one that kills is its owner's while xp_credit
@@ -896,7 +904,7 @@ function P:strike(world, e, id, target, amount)
 	local cur = emf.health(world, target)
 	local owner = self.env.setting("xp_credit") and cur and amount >= cur and self:owner(world, e.account)
 	if owner then
-		self.credited[target] = true
+		self.credited[target] = self.env.now(world) + CREDIT_S
 		emf.damage(world, owner, target, amount)
 	else
 		emf.damage(world, id, target, amount)
@@ -943,6 +951,11 @@ function P:on_died(id, world)
 		end
 	end
 	self.credited[id] = nil
+	if world then
+		for beast, target in pairs(self.orders) do
+			if target == id then self:end_order(world, beast) end  -- the game gives the id out again
+		end
+	end
 	self.threat:forget(id)
 	self.idle:forget(id)
 	self.sent[id], self.recall[id], self.base[id], self.fought[id], self.orders[id] = nil, nil, nil, nil, nil
@@ -1220,14 +1233,25 @@ end
 function P:clear_left(world)
 	if self.cleared then return end
 	self.cleared = true
+	local gone = {}
 	local beasts = self.env.beasts()
 	for _, account in ipairs(beasts:accounts()) do
 		for _, b in ipairs(beasts:list(account)) do
 			local left = b.left
 			b.left = nil
 			local s = left and not self.ids[left.id] and ours(world, left.id) and world:get("SpawnTime", left.id)
-			if s and s.spawnTime == left.stamp then emf.destroy(world, left.id) end
+			if s and s.spawnTime == left.stamp then
+				emf.destroy(world, left.id)
+				gone[left.id] = true
+			end
 		end
+	end
+	if next(gone) == nil then return end
+	-- a monster held on one of them (threat.lua) before the reload picks for itself again
+	for _, id in ipairs(world:entities()) do
+		local a = world:get("DynamicAggro", id)
+		local t = a and not a.allowTargetSwitches and world:get("SelectedTargets", id)
+		if t and t.targets and gone[t.targets[1].targetEntityId] then a.allowTargetSwitches = true end
 	end
 end
 
@@ -1364,11 +1388,16 @@ function P:step(world)
 			local stranger = b.out and b.entity and self:stranger(world, b.entity)
 			local cur = not stranger and b.out and b.entity and world:position(b.entity) and emf.health(world, b.entity)
 			local f = cur and cur <= 0 and self.ids[b.entity] and world:get("Faction", b.entity)
-			local fell = f and f.faction == PLAYER_ALLY
+			if cur and cur > 0 and self.ids[b.entity] then self.ids[b.entity].alive = true end
+			-- a creature just spawned has no health for a moment: it did not fall
+			local fresh = cur and cur <= 0 and self.ids[b.entity] and not self.ids[b.entity].alive
+				and now - (self.called[b.entity] or -math.huge) < FRESH_S
+			local fell = not fresh and f and f.faction == PLAYER_ALLY
 			if fell then
 				-- dead, the game's EntityDiedEvent not here yet (it comes a step or two after; seen live): it fell. Its
 				-- owner hears it at the next check, before it can come back
 				self:on_died(b.entity, world)
+			elseif fresh then  -- luacheck: ignore (looked at again in a second)
 			elseif b.out and b.entity then
 				if stranger or not ours(world, b.entity) then
 					-- gone, or the id names another entity now: never touched again. One whose creature the game removed (left
@@ -1403,6 +1432,7 @@ function P:step(world)
 					self.stamp[b.entity] = nil
 					b.entity = nil
 					if not lost then
+						self:unpost(world, b)
 						b.out = false
 						self.env.save()
 					end
@@ -1448,6 +1478,7 @@ function P:step(world)
 						self.strays[b.entity] = nil
 						self.ids[b.entity] = nil  -- never touched again
 						b.entity = nil
+						self:unpost(world, b)
 						b.out = false
 						self.env.save()
 					else

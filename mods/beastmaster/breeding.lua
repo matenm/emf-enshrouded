@@ -134,7 +134,7 @@ function M.parse_tree(text)
 	local function pair(depth)
 		local out = {}
 		for i = 1, 2 do
-			local id, name, next_at = text:match("^([%w_]+):([%w%%]+)()", at)
+			local id, name, next_at = text:match("^([%w_%-]+):([%w%%]+)()", at)
 			if not id then return nil end
 			at = next_at
 			local n = { species = id, name = unescape(name) }
@@ -417,6 +417,17 @@ function B:birth(world, player, p, i)
 	local env = self.env
 	local got = M.inherit(p.a, p.b, env.random)
 	local sp = species.by_id(got.species)
+	if not sp then  -- a kind this game no longer has (its file or its pack's version is gone): the other parent's
+		sp = species.by_id(p.a.species) or species.by_id(p.b.species)
+		if not sp then
+			if not p.told then
+				p.told = true
+				env.tell(world, player, string.format("%s and %s's young one waits: this game does not know their kind.", p.a.name, p.b.name))
+			end
+			return nil
+		end
+		got.species = sp.id
+	end
 	local young = env.beasts():add(p.account, got.species, sp.name, math.huge)
 	young.nature, young.quirks = got.nature, got.quirks
 	young.young, young.den = clamp_hours(env.setting("growing_hours"), 48), p.key

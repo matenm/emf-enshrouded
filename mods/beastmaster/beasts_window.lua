@@ -248,10 +248,11 @@ end
 local PAIR_LINE, PARTNERS_A_LINE = 3, 3
 function W:pair_buttons(b)
 	local env = self.env
-	if not (env.can_breed and env.can_breed()) or species.is_carrier(b.species) or b.young then return {} end
-	if env.den_of(b) then
+	if species.is_carrier(b.species) or b.young then return {} end
+	if env.part and env.den_of(b) then  -- also with breeding off: what has begun can end
 		return { { key = "part", text = "Part", line = PAIR_LINE, tip = "Ends the pair: the treats are gone (click twice)" } }
 	end
+	if not (env.can_breed and env.can_breed()) then return {} end
 	local why = env.pair_refused(b)
 	local partners = why and {} or env.partners(self.account, b)
 	if self.pairing ~= b.name or #partners == 0 then

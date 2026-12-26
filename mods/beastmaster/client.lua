@@ -214,7 +214,7 @@ end
 
 -- This game's picture of species `id` (EMF drew it from this game at the start), or nil.
 function C:picture(id)
-	if type(id) ~= "string" or not id:match("^[%w_]+$") or not emf.image then return nil end
+	if type(id) ~= "string" or not id:match("^[%w_%-]+$") or not emf.image then return nil end
 	local h = self.portraits[id]
 	if h == nil then
 		h = emf.image("portrait:beastmaster." .. id) or 0

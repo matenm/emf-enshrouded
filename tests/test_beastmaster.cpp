@@ -12029,3 +12029,248 @@ TEST_CASE("beastmaster net: a game with rings opens an older server's flat wheel
     CHECK(b.reply("beastmaster.tree") == "Attack|Call Grey");
     g_held[VK_F3] = false;
 }
+
+// ---- the review of 2026-12-26 ----
+TEST_CASE("review: a creature just called that has no health for a moment did not fall; one still without it after 5 s did") {
+    BeastRig b;
+    b.reply("beastmaster.give wolf");
+    next_beast(b, 1234);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;
+    REQUIRE(says(b.reply("beastmaster.call Wolf"), "comes"));
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;
+    b.seconds(2);
+    CHECK_FALSE(b.noted("Wolf fell"));
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 100;
+    b.seconds(5);
+    CHECK_FALSE(says(b.reply("beastmaster.list"), "rests"));
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;  // seen alive: now it fell
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.list"), "rests"));
+
+    BeastRig c;
+    c.reply("beastmaster.give wolf");
+    next_beast(c, 1234);
+    REQUIRE(says(c.reply("beastmaster.call Wolf"), "comes"));
+    c.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;
+    c.seconds(8);
+    CHECK(says(c.reply("beastmaster.list"), "rests"));
+}
+
+TEST_CASE("review: the world's first Large Stable leaves a beast on Stay beside it where it is") {
+    BeastRig b({{"make_room", "0"}});
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\na 0x00000000000000aa Fang\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    out_at(b, "Fang", 1234, 8, 0);
+    auto g = guid_bytes(kWolfGraph);
+    g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
+    b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, 1234}] = g;
+    b.spawnable(1);
+    CHECK(says(b.reply("beastmaster.stay Fang"), "stays here"));
+    b.seconds(2);
+    large_stable(b, 950, 10, 0);
+    b.seconds(40);
+    CHECK_FALSE(destroyed(b, 1234));
+    CHECK_FALSE(b.noted("the game took it"));
+}
+
+TEST_CASE("review: getting off ends a ride the Rides mod forgot or refuses to end") {
+    RideRig b;
+    b.mounted();
+    CHECK(says(b.reply("beastmaster.ride"), "You get off Wolf."));
+    b.seconds(1);
+    b.rides("answer no");
+    CHECK_FALSE(says(b.reply("beastmaster.ride Wolf"), "You get off"));
+
+    RideRig c;  // no answer at all
+    c.mounted();
+    c.reply("beastmaster.ride");
+    c.seconds(12);
+    CHECK_FALSE(says(c.reply("beastmaster.ride Wolf"), "You get off"));
+
+    RideRig d;  // the mod is off
+    d.mounted();
+    d.rides("absent");
+    d.reply("beastmaster.ride");
+    CHECK_FALSE(says(d.reply("beastmaster.ride Wolf"), "You get off"));
+}
+
+TEST_CASE("review: a foe that lives on after the killing blow in its owner's name is a foe again") {
+    BeastRig b;
+    wolf_out(b);
+    b.beast(60, "00000000-0000-0000-0000-000000000099", 0, 6, 4, 20, 100);
+    armed(b, 1234);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 60));
+    b.seconds(1);
+    REQUIRE(b.r.fake.damages.size() == 1);
+    b.r.fake.attrs[{60, EMF_ATTR_HEALTH}] = 20;  // it did not die of it
+    b.reply("beastmaster.mode assist");
+    b.seconds(3);
+    deliver(b.r.fake, "HitEvent", hit_event(1, 60));
+    b.seconds(1);
+    CHECK(ordered(b, 1234) == 60u);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 60));
+    b.seconds(1);
+    CHECK(b.r.fake.damages.size() == 2);
+}
+
+TEST_CASE("review: beasts at home follow their owner's level; one not known yet writes no level") {
+    BeastRig b;
+    component<ecs::Level>(b.r.fake, 1).dataStorage[0] = 0;
+    three_beasts(b);
+    large_stable(b, 950, 10, 0);
+    homes_ready(b, 3);
+    b.seconds(33);
+    REQUIRE(b.r.fake.spawns.size() == 3);
+    CHECK(now_of<ecs::Level>(b, 1234).dataStorage[0] == 1);  // its own
+    component<ecs::Level>(b.r.fake, 1).dataStorage[0] = 25;
+    b.seconds(3);
+    CHECK(now_of<ecs::Level>(b, 1234).dataStorage[0] == 25);
+}
+
+TEST_CASE("review: a hostile creature near lets the others idle when the only aggressive beast is on Stay") {
+    RollRig b({{"call_cooldown_s", "0"}});
+    b.roll(0.0);
+    b.reply("beastmaster.give wolf");
+    b.reply("beastmaster.give boar");
+    b.reply("beastmaster.loyalty Wolf 10");
+    b.reply("beastmaster.loyalty Boar 10");
+    roaming(b, "Wolf", 1234, 0, 4);
+    out_at(b, "Boar", 1235, 3, 4);
+    b.spawnable(1);
+    b.reply("beastmaster.stay Boar");
+    b.reply("beastmaster.mode Boar aggressive");
+    creature(b, 70, 0, 20, kSkeletonFoe);
+    b.seconds(14);
+    CHECK(asleep(b, 1234));
+}
+
+TEST_CASE("review: a creature on a dead foe's id is not attacked for it") {
+    BeastRig b;
+    wolf_out(b);
+    creature(b, 70, 0, 12, kSkeletonFoe);
+    armed(b, 1234);
+    b.look(1, 0, 10.5, 0, 0);
+    REQUIRE(b.reply("beastmaster.attack") == "Your beasts attack (1).");
+    one_step(b);
+    REQUIRE(held(b, 1234));
+    deliver(b.r.fake, "EntityDiedEvent", died_event(70));
+    CHECK_FALSE(held(b, 1234));  // the order is over at once
+}
+
+TEST_CASE("review: a pair whose kinds this game no longer has waits and says so; with one known parent the young one is of its kind") {
+    for (const bool both : {true, false}) {
+        CAPTURE(both);
+        for (int run = 0; run < (both ? 1 : 5); ++run) {
+            BreedRig b;
+            den(b, 970, 10, 0);
+            b.seconds(32);
+            b.pair();
+            std::string s = b.saved();
+            for (const std::string name : {" 0 0 Rex", " 0 0 Luna the Grey"}) {
+                const size_t at = s.find("wolf" + name);
+                REQUIRE(at != std::string::npos);
+                if (both || name == " 0 0 Rex") s.replace(at, 4, "gonekind");
+            }
+            write(b.data, s);
+            b.r.fake.session = 3 + run;
+            fire_load(1);
+            b.seconds(32);
+            b.hours(28);
+            CHECK(b.noted("this game does not know their kind") == both);
+            CHECK(b.noted("have a young one: Wolf") == !both);
+        }
+    }
+}
+
+TEST_CASE("review: a name of several words can be renamed; the parents of a beast of a hyphenated kind load back") {
+    BeastRig b;
+    b.reply("beastmaster.give wolf");
+    b.reply("beastmaster.give wolf");  // Wolf, Wolf 2
+    CHECK(b.reply("beastmaster.rename Wolf 2 Rex") == "Wolf 2 is now called Rex.");
+    CHECK(b.reply("beastmaster.rename Rex Old Grey One") == "Rex is now called Old Grey One.");
+    CHECK(b.reply("beastmaster.rename Old Grey One Max") == "Old Grey One is now called Max.");
+    CHECK(says(b.reply("beastmaster.loyalty Max 4"), "Max's loyalty is now 4"));
+    const std::string line = "f 0x00000000000000aa snow-wolf:Rex,wolf:Mira Fang";
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\n" + line + "\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    b.reply("beastmaster.rename Fang Pip");
+    b.seconds(1);
+    CHECK(says(b.saved(), "snow-wolf:Rex,wolf:Mira Pip"));
+}
+
+TEST_CASE("review: gear that does not fit when a pack beast is let go stays kept at its level, for the next one") {
+    BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});
+    with_offers(b.r.api);
+    write(b.data, "b 0x00000000000000aa packllama 0 0 Pack llama\nc 0x00000000000000aa 273 7 0 0\nc 0x00000000000000aa 546 1 12 3\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    at_stable(b);
+    const size_t before = b.r.fake.puts.size();
+    b.reply("beastmaster.release Pack llama");
+    b.reply("beastmaster.release Pack llama");
+    REQUIRE(b.r.fake.puts.size() == before + 2);
+    const EmfItemsRequest wood = b.r.fake.puts[before], sword = b.r.fake.puts[before + 1];
+    const size_t gives = b.r.fake.gives.size();
+    wood.cb(kServer, wood.entity, wood.item, wood.count, 0, wood.user);    // a full bag
+    sword.cb(kServer, sword.entity, sword.item, sword.count, 0, sword.user);
+    b.seconds(1);
+    CHECK(b.r.fake.gives.size() == gives + 1);  // the wood only
+    CHECK(says(b.saved(), "c 0x00000000000000aa 546 1 12 3"));
+    CHECK(b.noted("Your next pack beast brings it"));
+}
+
+TEST_CASE("review: a pack beast sent home while its bag is refilled keeps its items once") {
+    BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});
+    llama_with_bag(b);
+    b.reply("beastmaster.pack");
+    REQUIRE(says(b.reply("beastmaster.pack"), "comes"));
+    const size_t before = b.r.fake.puts.size();
+    bag_of(b, 1235, 5010);
+    b.seconds(1);
+    REQUIRE(b.r.fake.puts.size() == before + 1);
+    const EmfItemsRequest p = b.r.fake.puts[before];
+    const size_t gives = b.r.fake.gives.size();
+    b.reply("beastmaster.pack");  // home before the game answered
+    p.cb(kServer, p.entity, p.item, p.count, 0, p.user);
+    b.seconds(1);
+    CHECK(b.r.fake.gives.size() == gives);
+    CHECK(b.r.fake.puts.size() == before + 1);
+    CHECK(says(b.saved(), "c 0x00000000000000aa 273 7 0 0"));
+}
+
+TEST_CASE("review: a pair begun can be parted from the window with breeding switched off") {
+    BreedRig b;
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    b.r.fake.settings["beastmaster.breeding"] = "0";
+    at_stable(b);
+    press(b, kE);
+    click(b, "beast.Rex");
+    CHECK(shows(shown(b), "Part"));
+    click(b, "part");
+    click(b, "part");
+    CHECK(says(b.reply("beastmaster.pair"), "None of your beasts is paired"));
+}
+
+TEST_CASE("review: in the chat a long answer comes in at most 10 lines, with nothing left out") {
+    BeastRig b({{"collection_max", "16"}});
+    std::string s;
+    for (int i = 1; i <= 14; ++i) s += "b 0x00000000000000bb wolf 0 0 Fang" + std::to_string(i) + "x\n";
+    write(b.data, s);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    for (const char* cmd : {"beastmaster.list", "beastmaster.journal", "beastmaster.talents Fang1x"}) {
+        CAPTURE(std::string(cmd));
+        const std::string t = b.reply(cmd, 2, 0xBB);
+        CHECK(std::count(t.begin(), t.end(), '\n') < 10);
+    }
+    const std::string t = b.reply("beastmaster.list", 2, 0xBB);
+    for (int i = 1; i <= 14; ++i) CHECK(says(t, "Fang" + std::to_string(i) + "x"));
+}

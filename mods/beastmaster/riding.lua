@@ -120,7 +120,11 @@ end
 function R:finish(world, p)
 	local id, ride = self:of(p)
 	if not id then return nil end
-	self.env.api.call(world, M.MOD .. ":ride.end", 1, { entity = id }, function() end)
+	local asked = self.env.api.call(world, M.MOD .. ":ride.end", 1, { entity = id }, function(_, reply, err)
+		if (err or type(reply) == "table" and reply.ok == false) and self.rides[id] == ride then self.rides[id] = nil end
+	end)
+	-- the Rides mod is gone, or forgot the ride (it was reloaded): nothing says it ended
+	if asked then ride.leaving = ride.leaving or self.env.now(world) else self.rides[id] = nil end
 	return "You get off " .. ride.beast.name .. "."
 end
 
@@ -141,7 +145,8 @@ end
 function R:step(world)
 	for id, ride in pairs(self.rides) do
 		if not world:position(id) or ride.beast.entity ~= id
-			or not ride.riding and self.env.now(world) - ride.at > ASKED_S then
+			or not ride.riding and self.env.now(world) - ride.at > ASKED_S
+			or ride.leaving and self.env.now(world) - ride.leaving > ASKED_S then
 			self.rides[id] = nil
 		end
 	end

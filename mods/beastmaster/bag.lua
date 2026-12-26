@@ -161,8 +161,11 @@ function B:step(world)
 					if l.waiting == 0 then l.restored = true end
 					for _, st in ipairs(stacks) do
 						emf.put(world, id, st.item, st.count, function(w, added)
+							if self.live[id] ~= l then return end  -- it left meanwhile: all of it is still kept
 							added = added or 0
-							if added < st.count and l.owner then emf.give(w, l.owner, st.item, st.count - added) end
+							if added < st.count and l.owner then
+								self:hand(w, l.account, l.owner, { item = st.item, count = st.count - added, level = st.level, rarity = st.rarity })
+							end
 							l.waiting = l.waiting - 1
 							if l.waiting <= 0 then l.restored = true end
 						end, st.level > 0 and { level = st.level, rarity = st.rarity } or nil)
@@ -204,12 +207,28 @@ function B:release(world, account, owner)
 	if not owner then return end
 	local stacks = self.stacks[account] or {}
 	self.stacks[account] = nil
-	for _, st in ipairs(stacks) do
-		emf.put(world, owner, st.item, st.count, function(w, added)
-			if (added or 0) < st.count then emf.give(w, owner, st.item, st.count - (added or 0)) end
-		end, st.level > 0 and { level = st.level, rarity = st.rarity } or nil)
-	end
+	for _, st in ipairs(stacks) do self:hand(world, account, owner, st) end
 	self.env.save()
+end
+
+-- Stack `st` to player `owner`: what does not fit drops at their feet. Gear would lose its level and rarity there: it
+-- stays kept, for their next pack beast.
+function B:hand(world, account, owner, st)
+	local gear = st.level > 0
+	emf.put(world, owner, st.item, st.count, function(w, added)
+		local rest = st.count - (added or 0)
+		if rest <= 0 then return end
+		if not gear then
+			emf.give(w, owner, st.item, rest)
+			return
+		end
+		local kept = {}
+		for i, x in ipairs(self.stacks[account] or {}) do kept[i] = x end
+		kept[#kept + 1] = { item = st.item, count = rest, level = st.level, rarity = st.rarity }
+		self.stacks[account] = kept
+		self.env.save()
+		self.env.tell(w, owner, "Your bag is full: some gear stays in the pack bag. Your next pack beast brings it.")
+	end, gear and { level = st.level, rarity = st.rarity } or nil)
 end
 
 function B:serialize()

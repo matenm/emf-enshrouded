@@ -246,7 +246,7 @@ home = home_mod.new({
 	on_spawn = spawned,
 	tell = tell,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
-	others = function(id) return trainees:has(id) or denned:has(id) end,
+	others = function(id) return pack.ids[id] ~= nil or trainees:has(id) or denned:has(id) end,
 	elsewhere = function(b) return breeding:den_of(b) ~= nil end,
 	grown = function(b) return breeding_mod.size(b, setting("growing_hours")) end,
 	creatures = creatures_now,
@@ -278,7 +278,7 @@ trainees = home_mod.new({
 	on_spawn = spawned,
 	tell = tell,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
-	others = function(id) return home:has(id) or denned:has(id) end,
+	others = function(id) return pack.ids[id] ~= nil or home:has(id) or denned:has(id) end,
 	creatures = creatures_now,
 	creatures_ready = function() return census:ready() end,
 }, grounds_mod.place(function() return stables:grounds() end, function() return training:room() end,
@@ -317,7 +317,7 @@ denned = home_mod.new({
 	on_spawn = spawned,
 	tell = tell,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
-	others = function(id) return home:has(id) or trainees:has(id) end,
+	others = function(id) return pack.ids[id] ~= nil or home:has(id) or trainees:has(id) end,
 	grown = function(b) return breeding_mod.size(b, setting("growing_hours")) end,
 	creatures = creatures_now,
 	creatures_ready = function() return census:ready() end,
@@ -705,6 +705,19 @@ emf.on_key("stable_key", function(world)
 	window:show(world, player)
 end)
 
+-- Answers with `lines`, each a reply of its own (one reply is cut at 511 bytes). A chat gets at most CHAT_LINES of them: for a player who joined, several go on one line then.
+local CHAT_LINES = 10
+local function reply_lines(lines)
+	local sender = emf.sender()
+	if not (sender and sender.chat) or #lines <= CHAT_LINES then
+		for _, l in ipairs(lines) do emf.reply(l) end
+		return
+	end
+	local each, out = math.ceil((#lines - 1) / (CHAT_LINES - 1)), { lines[1] }
+	for i = 2, #lines, each do out[#out + 1] = table.concat(lines, "; ", i, math.min(#lines, i + each - 1)) end
+	for _, l in ipairs(out) do emf.reply(l) end
+end
+
 command("list", ": your beasts", function(world, args)
 	local _, account = who(world)
 	local list = account and beasts:list(account) or {}
@@ -728,14 +741,16 @@ command("list", ": your beasts", function(world, args)
 	if pack:aside_by_command(account) then
 		lines[#lines + 1] = "They stepped aside: Come back on the wheel or /beastmaster aside brings them back."
 	end
-	emf.reply(table.concat(lines, "\n"))
+	reply_lines(lines)
 end)
 
 command("journal", "[kind]: the kinds of beast you have had; with a kind (journal wolf), all its coats", function(world, args)
 	local _, account = who(world)
 	if not account then emf.reply("Your account is not known yet.") return end
 	local had, word = beasts:kinds(account), table.concat(args, " ")
-	emf.reply(word == "" and journal.text(had) or journal.page(had, word))
+	local text, lines = word == "" and journal.text(had) or journal.page(had, word), {}
+	for l in text:gmatch("[^\n]+") do lines[#lines + 1] = l end
+	reply_lines(lines)
 end)
 
 emf.command("species", "<animation graph guid> <faction number> [scale]: which beast a creature is (for modders)",
@@ -1299,6 +1314,8 @@ function actions.mode(world, player, account, word)
 	return modes.all_text(m, beasts:list(account))
 end
 
+local NO_BEAST = "No such beast (/beastmaster list shows yours)."
+
 -- One beast's own way of fighting (`mode`; nil: as the others again).
 function actions.own_mode(world, account, b, mode)
 	if not species.is_carrier(b.species) then
@@ -1369,15 +1386,25 @@ command("slots", ": your active slots (how many beasts can be out) and when the 
 	end
 end)
 
+-- The beast named at the start of `args` (the longest run of words that is one, with a word left after it), and the
+-- place of the first word after its name.
+local function named_first(account, args)
+	for n = #args - 1, 1, -1 do
+		local b = account and beasts:find(account, table.concat(args, " ", 1, n))
+		if b then return b, n + 1 end
+	end
+	return account and beasts:find(account, args[1]) or nil, 2
+end
+
 command("rename", "<name or number> <new name>: rename one of your beasts (1-20 characters)", function(world, args)
 	local _, account = who(world)
-	local b = account and beasts:find(account, args[1])
+	local b, rest = named_first(account, args)
 	if not b then
 		emf.reply("No such beast (/beastmaster list shows yours).")
 		return
 	end
 	local old = b.name
-	local ok, why = beasts:rename(account, b, table.concat(args, " ", 2))
+	local ok, why = beasts:rename(account, b, table.concat(args, " ", rest))
 	if not ok then
 		emf.reply(why)
 		return
@@ -1399,7 +1426,6 @@ local function away_from_stable(world, player, bed)
 	return string.format("Go to a stable (within %d m) to do that.", CHAT_STABLE_M)
 end
 
-local NO_BEAST = "No such beast (/beastmaster list shows yours)."
 
 local function stable_command(word, help, fn)
 	command(word, help, function(world, args)
@@ -1576,12 +1602,13 @@ stable_command("retrain", "<name or number>: a new nature for one loyalty, once 
 -- Talents: listed anywhere; spent and reset at a stable (the Beasts window's beast tab does the same for the host).
 -- The list is one reply a line (a reply holds at most 1023 bytes).
 local function reply_talents(b)
-	emf.reply(string.format("%s's talents: %s", b.name, talents.summary(b, setting("loyalty_pace"))))
-	for _, t in ipairs(talents.LIST) do emf.reply(talents.row_text(b, t)) end
-	if nature.text(b) then emf.reply(nature.text(b)) end
-	for _, q in ipairs(nature.quirk_texts(b)) do emf.reply(q) end
-	if care.mood_text(b) then emf.reply(care.mood_text(b)) end
-	if care.armour_text(b) then emf.reply("Armour: " .. care.armour_text(b)) end
+	local lines = { string.format("%s's talents: %s", b.name, talents.summary(b, setting("loyalty_pace"))) }
+	for _, t in ipairs(talents.LIST) do lines[#lines + 1] = talents.row_text(b, t) end
+	if nature.text(b) then lines[#lines + 1] = nature.text(b) end
+	for _, q in ipairs(nature.quirk_texts(b)) do lines[#lines + 1] = q end
+	if care.mood_text(b) then lines[#lines + 1] = care.mood_text(b) end
+	if care.armour_text(b) then lines[#lines + 1] = "Armour: " .. care.armour_text(b) end
+	reply_lines(lines)
 end
 
 command("talents", "<name or number> [reset]: a beast's talents; reset (at a stable): every point back, free",
@@ -1996,6 +2023,9 @@ emf.on_event("HitEvent", function(world, e) perf.run("hit event", on_hit_event, 
 local function on_died_event(world, e)
 	taming:on_died(e.deadEntityId)
 	pack:on_died(e.deadEntityId, world)
+	for player, h in pairs(last_hit) do
+		if h.id == e.deadEntityId then last_hit[player] = nil end
+	end
 	home:on_died(world, e.deadEntityId)
 	trainees:on_died(world, e.deadEntityId)
 	denned:on_died(world, e.deadEntityId)
@@ -2166,12 +2196,12 @@ local function loyalty_command(world, args)
 		return
 	end
 	local _, account = who(world)
-	local b = account and beasts:find(account, args[1])
+	local b, at = named_first(account, args)
 	if not b then
 		emf.reply("No such beast (/beastmaster list shows yours).")
 		return
 	end
-	local n = tonumber(args[2] or "")
+	local n = tonumber(args[at] or "")
 	if not n or n < 1 or n > loyalty.MAX or n ~= math.floor(n) then
 		emf.reply("Loyalty is 1-10.")
 		return
@@ -2190,14 +2220,18 @@ local function nature_command(world, args)
 		return
 	end
 	local _, account = who(world)
-	local b = account and beasts:find(account, args[1])
-	local n = nature.find(args[2])
+	local b, at = named_first(account, args)
+	local n = args[at] and nature.find(args[at])
+	if b and not n and beasts:find(account, args[1]) then  -- the name took a word too many
+		b, at = beasts:find(account, args[1]), 2
+		n = args[2] and nature.find(args[2])
+	end
 	if not (b and n) then
 		emf.reply(b and "No such nature." or "No such beast (/beastmaster list shows yours).")
 		return
 	end
 	local quirks = {}
-	for i = 3, math.min(#args, 4) do
+	for i = at + 1, math.min(#args, at + 2) do
 		local q = nature.find_quirk(args[i])
 		if not q then
 			emf.reply("No such quirk: " .. args[i])

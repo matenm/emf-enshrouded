@@ -33,6 +33,9 @@ local function bonus(v)
 		and chance(v.rune2) and chance(v.gear) and type(v.gear_rarity) == "string"
 end
 
+local cut = require("text").cut
+local NAME_MAX = 20
+
 local NUMBER = { number, "must be a number above 0" }
 local FLAG = { function(v) return type(v) == "boolean" end, "must be true or false" }
 local TEXT = { function(v) return type(v) == "string" and v ~= "" and not v:find("%c") end, "must be text" }
@@ -114,6 +117,10 @@ function M.entry(s, by_id)
 	if s.rare_of and not s.chance then return "rare_of needs chance" end
 	if s.ability and not M.ABILITIES[s.ability] then
 		return "ability names none of Beastmaster's (" .. s.ability .. ")"
+	end
+	if #s.name > NAME_MAX then  -- a tamed one gets it as its name
+		s.name = cut(s.name, NAME_MAX)
+		said[#said + 1] = "has a name over " .. NAME_MAX .. " characters: cut to " .. s.name
 	end
 	if warn then said[#said + 1] = warn end
 	return nil, said
