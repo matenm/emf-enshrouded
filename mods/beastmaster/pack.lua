@@ -1040,7 +1040,9 @@ end
 -- is on (the XP and loot, as the XP credit gives them).
 function P:strike(world, e, id, target, amount)
 	local cur = emf.health(world, target)
-	local owner = self.env.setting("xp_credit") and cur and amount >= cur and self:owner(world, e.account)
+	local owner = self.env.setting("xp_credit") and cur and amount >= cur
+		and not (self.env.apart and self.env.apart(target))  -- a trial's foe is held above death: nobody's kill
+		and self:owner(world, e.account)
 	if owner then
 		self.credited[target] = self.env.now(world) + CREDIT_S
 		emf.damage(world, owner, target, amount)

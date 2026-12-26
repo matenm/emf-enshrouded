@@ -15458,3 +15458,31 @@ TEST_CASE("trial: on the ring wheel the open trials are a ring") {
     CAPTURE(t);
     CHECK(says(t, "|Trial|Novice|Veteran|"));
 }
+
+TEST_CASE("trial: the extra a bite deals is the beast's own, never its owner's killing blow; a passive beast fights and takes all of a hit") {
+    TrialRig b;
+    b.r.fake.settings["beastmaster.tactics"] = "1";
+    b.r.fake.settings["beastmaster.xp_credit"] = "1";
+    b.begin();
+    const auto foes = b.foes();
+    REQUIRE(foes.size() == 2u);
+    const uint32_t foe = foes[0];
+    deliver(b.r.fake, "HitEvent", hit(1235, foe, -10));  // the boar holds it
+    b.r.fake.attrs[{foe, EMF_ATTR_HEALTH}] = 3;
+    b.r.fake.damages.clear();
+    deliver(b.r.fake, "HitEvent", hit(1234, foe, -100));
+    REQUIRE(b.r.fake.damages.size() == 1u);  // 5 % more: as much as it has left
+    CHECK(b.r.fake.damages[0] == Dealt{1234, foe, 5});
+    deliver(b.r.fake, "HitEvent", hit(1234, foe, -5));
+    CHECK(b.r.fake.damages.size() == 1u);
+    b.r.fake.attrs[{foe, EMF_ATTR_HEALTH}] = 1;
+    b.play(1);
+    CHECK(destroyed(b, foe));
+    b.reply("beastmaster.mode passive");
+    b.play(2);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 40;
+    b.r.fake.attr_adds.clear();
+    deliver(b.r.fake, "HitEvent", hit(foes[1], 1234, -50));
+    CHECK_FALSE(b.added(1234, EMF_ATTR_HEALTH, 25));
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+}
