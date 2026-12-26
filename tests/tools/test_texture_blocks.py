@@ -22,11 +22,11 @@ NEEDS = unittest.skipUnless(tb is not None, "needs NumPy and Pillow")
 DXGI = {"BC1_RGB_unorm_block": 71, "BC5_unorm_block": 83, "BC7_srgb_block": 98}
 
 
-def decoded(data, w, h, fmt):
+def decoded(data, w, h, fmt, mode="RGB"):
     header = struct.pack("<4s7I44x", b"DDS ", 124, 0x81007, h, w, len(data), 0, 1)
     header += struct.pack("<2I4s5I", 32, 4, b"DX10", 0, 0, 0, 0, 0) + struct.pack("<5I", 0x1000, 0, 0, 0, 0)
     header += struct.pack("<5I", DXGI[fmt], 3, 0, 1, 0)
-    return np.asarray(Image.open(io.BytesIO(header + data)).convert("RGB")).astype(int)
+    return np.asarray(Image.open(io.BytesIO(header + data)).convert(mode)).astype(int)
 
 
 def read(path):
@@ -63,6 +63,36 @@ class Blocks(unittest.TestCase):
             for fmt, limit, n in (("BC7_srgb_block", 1, 3), ("BC5_unorm_block", 0, 2), ("BC1_RGB_unorm_block", 5, 3)):
                 back = decoded(tb.encode(img, fmt), 4, 4, fmt)
                 self.assertLessEqual(abs(back[..., :n] - img[..., :n].astype(int)).max(), limit, (c, fmt))
+
+    def test_a_cut_out_keeps_its_edge_and_its_colours(self):
+        img = np.dstack([smooth(64), np.full((64, 64), 255, np.uint8)])
+        y, x = np.mgrid[0:64, 0:64]
+        cut = y > 40 + 9 * np.sin(x / 5.0)
+        img[cut] = (255, 0, 255, 0)  # the colour under the cut must not reach the texels that stay
+        back = decoded(tb.encode(img, "BC7_srgb_block"), 64, 64, "BC7_srgb_block", "RGBA")
+        self.assertTrue((back[..., 3][cut] <= 1).all())
+        self.assertTrue((back[..., 3][~cut] >= 254).all())
+        err = (back[..., :3] - img[..., :3].astype(int))[~cut].astype(float)
+        self.assertGreater(10 * np.log10(255 ** 2 / (err ** 2).mean()), 35)
+
+    def test_soft_alpha_is_followed(self):
+        a = np.round(np.linspace(0, 255, 64))[None, :].repeat(64, 0).astype(np.uint8)
+        back = decoded(tb.encode(np.dstack([smooth(64), a]), "BC7_srgb_block"), 64, 64, "BC7_srgb_block", "RGBA")
+        self.assertLessEqual(abs(back[..., 3] - a.astype(int)).max(), 4)
+
+    def test_a_full_alpha_changes_nothing(self):
+        img = smooth(32)
+        full = np.dstack([img, np.full((32, 32), 255, np.uint8)])
+        for f in DXGI:
+            self.assertEqual(tb.encode(full, f), tb.encode(img, f))
+
+    def test_a_picture_file_keeps_its_alpha(self):
+        img = np.dstack([smooth(8), np.zeros((8, 8), np.uint8)])
+        path = os.path.join(tempfile.mkdtemp(), "a.png")
+        Image.fromarray(img, "RGBA").save(path)
+        levels, size = tb.encode_pngs([path], "BC7_srgb_block")
+        self.assertEqual(size, (8, 8))
+        self.assertTrue((decoded(levels[0], 8, 8, "BC7_srgb_block", "RGBA")[..., 3] <= 1).all())
 
     def test_noise_is_followed(self):
         img = np.random.default_rng(1).integers(0, 256, (32, 32, 3), np.uint8)

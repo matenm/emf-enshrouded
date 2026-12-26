@@ -5,8 +5,9 @@
 EML's image.encode_texture makes such blocks from PNG levels each time the mods are applied, which takes many seconds
 a texture. Blocks made once at build time go into the texture as they are (the generated mod.lua's raw texture writer).
 
-BC7 is mode 6 only: one pair of end colours a block, 7 bits a channel and a shared low bit, 16 steps. The low bit is
-1 at both ends, so the alpha is 255. BC5 is two channels of two 8-bit ends and 8 steps. BC1 is the four-colour kind.
+BC7 is mode 6 for blocks without see-through texels: one pair of end colours a block, 7 bits a channel and a shared low
+bit, 16 steps. The low bit is 1 at both ends, so the alpha is 255. A block with an alpha under 255 is mode 5: 4 colour
+steps and 4 alpha steps of their own; the colour of its fully see-through texels is not followed. BC5 is two channels of two 8-bit ends and 8 steps. BC1 is the four-colour kind.
 End colours start as the ends of the block's main colour axis and are refitted by least squares.
 Values are taken as they are in the PNG: an sRGB format holds sRGB values.
 """
@@ -103,6 +104,59 @@ def _bc7(px):
     return _pack(fields, n, 16)
 
 
+def _bc7_alpha(px):
+    """px (N, 16, 4) -> mode 5 blocks"""
+    n = len(px)
+    alpha = px[:, :, 3]
+    seen = (alpha > 0)[:, :, None]
+    count = seen.sum(1)
+    mean = np.where(count > 0, (px[:, :, :3] * seen).sum(1) / np.maximum(count, 1), px[:, :, :3].mean(1))
+    rgb = np.where(seen, px[:, :, :3], mean[:, None, :])
+    steps = np.array([0, 21, 43, 64], dtype=np.int64)
+
+    def quantize(e):
+        return np.clip(np.floor(e * 127 / 255 + 0.5), 0, 127).astype(np.int64)
+
+    def wide(q):
+        return (q << 1) | (q >> 6)
+
+    def between(a, b):
+        w = steps[None, :, None]
+        return ((a[:, None, :] * (64 - w) + b[:, None, :] * w + 32) >> 6).astype(np.float64)
+
+    q0, q1, ix = _fit(rgb, quantize, lambda a, b: between(wide(a), wide(b)), steps / 64.0)
+    a0, a1 = alpha.min(1).astype(np.int64)[:, None], alpha.max(1).astype(np.int64)[:, None]
+    ax = _nearest(alpha[:, :, None], between(a0, a1))[0]
+
+    def first_low(e0, e1, index):                                       # the first index has 1 bit
+        swap = (index[:, 0] >= 2)[:, None]
+        return np.where(swap, e1, e0), np.where(swap, e0, e1), np.where(swap, 3 - index, index)
+
+    q0, q1, ix = first_low(q0, q1, ix)
+    a0, a1, ax = first_low(a0, a1, ax)
+    one = np.ones(n, dtype=np.int64)
+    fields = [(one * 32, 6), (one * 0, 2)]
+    for c in range(3):
+        fields += [(q0[:, c], 7), (q1[:, c], 7)]
+    fields += [(a0[:, 0], 8), (a1[:, 0], 8)]
+    for index in (ix, ax):
+        fields += [(index[:, t], 1 if t == 0 else 2) for t in range(16)]
+    return _pack(fields, n, 16)
+
+
+def _bc7_any(px):
+    """px (N, 16, 3 or 4): mode 5 where a texel is see-through, else mode 6"""
+    if px.shape[2] < 4:
+        return _bc7(px)
+    clear = (px[:, :, 3] < 255).any(1)
+    out = np.empty((len(px), 16), dtype=np.uint8)
+    if (~clear).any():
+        out[~clear] = _bc7(px[~clear][:, :, :3])
+    if clear.any():
+        out[clear] = _bc7_alpha(px[clear])
+    return out
+
+
 def _bc4(v):
     """v (N, 16) 0..255 -> (N, 8) bytes"""
     n = len(v)
@@ -148,17 +202,18 @@ def _bc1(px):
     return _pack([(c0, 16), (c1, 16)] + [(code[:, t], 2) for t in range(16)], n, 8)
 
 
-ENCODERS = {"BC7_srgb_block": _bc7, "BC5_unorm_block": _bc5, "BC1_RGB_unorm_block": _bc1}
+ENCODERS = {"BC7_srgb_block": _bc7_any, "BC5_unorm_block": _bc5, "BC1_RGB_unorm_block": _bc1}
 
 
 def encode(img, fmt):
-    """img (H, W, 3) uint8, rows from the top, H and W multiples of 4 -> the blocks, row by row from the top"""
+    """img (H, W, 3) or, for BC7, (H, W, 4) uint8, rows from the top, H and W multiples of 4 -> the blocks, row by row"""
     if fmt not in ENCODERS:
         raise ValueError("no encoder for %s" % fmt)
     h, w = img.shape[:2]
     if h % 4 or w % 4 or not h or not w:
         raise ValueError("a level of %dx%d is not whole 4x4 blocks" % (w, h))
-    blocks = img[:, :, :3].reshape(h // 4, 4, w // 4, 4, 3).transpose(0, 2, 1, 3, 4).reshape(-1, 16, 3)
+    n = 4 if img.shape[2] == 4 and fmt == "BC7_srgb_block" else 3
+    blocks = img[:, :, :n].reshape(h // 4, 4, w // 4, 4, n).transpose(0, 2, 1, 3, 4).reshape(-1, 16, n)
     f = ENCODERS[fmt]
     return b"".join(f(blocks[i:i + CHUNK].astype(np.float64)).tobytes() for i in range(0, len(blocks), CHUNK))
 
@@ -169,7 +224,7 @@ def encode_pngs(paths, fmt):
     out, first = [], None
     for p in paths:
         with Image.open(p) as im:
-            img = np.asarray(im.convert("RGB"))
+            img = np.asarray(im.convert("RGBA" if "A" in im.getbands() or "transparency" in im.info else "RGB"))
         first = first or (img.shape[1], img.shape[0])
         if img.shape[0] < 4 or img.shape[1] < 4:
             img = np.tile(img, (-(-4 // img.shape[0]), -(-4 // img.shape[1]), 1))[:4, :4]
