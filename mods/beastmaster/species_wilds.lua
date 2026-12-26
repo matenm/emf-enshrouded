@@ -53,7 +53,7 @@ M.beasts = {
 	{ id = "white_wolf", name = "White wolf", plural = "white wolves", role_health = 1.35, role_damage = 1.25,
 		template = "856d751b-f604-4237-b14d-06833ad90ea2", graph = WOLF_GRAPH, factions = { [WILDBEAST] = true },
 		scale = 1.1, creature = "wilds_wolf_white", pack = PACK, wilds = true,
-		young = "74948d75-ef5e-4357-ab48-99b600cea61f",
+		young = "74948d75-ef5e-4357-ab48-99b600cea61f", armoured = { [1] = "3a9be7c7-409e-47db-82d4-f46b337bebd4" },
 		bait = "Food_T1_raw_bad_meat_LeanMeat", sleeps = true, colour_of = "wolf" },
 	{ id = "black_wolf", name = "Black wolf", plural = "black wolves", role_health = 1.35, role_damage = 1.25,
 		template = "53ae5a6f-8cbc-4294-813c-155894104aec", graph = WOLF_GRAPH, factions = { [WILDBEAST] = true },

@@ -385,8 +385,11 @@ time again. A beast that is not happy is content: as strong as ever.
 A treat for a beast that rests after a fall also halves the rest that is left, at most twice for each fall.
 
 **Armour** takes hits before the beast's health does, until it is worn through. **Repair** makes it whole for a part of the
-price, by how worn it is. A blow bigger than the beast's health still fells it. Armour stays on when the beast falls. You
-cannot see it on the beast yet.
+price, by how worn it is. A blow bigger than the beast's health still fells it. Armour stays on when the beast falls.
+
+You see the armour on a beast whose kind has an armoured look in an installed creature pack; every other one looks plain, and
+its armour works all the same. Broken armour is not shown until it is repaired. A beast that is out changes its look a few
+seconds after a fight, once it has healed, and not while you ride it. The setting **Show beast armour** turns the look off.
 
 | Armour | Takes | Price | Repair, at most |
 |---|---|---|---|
@@ -1082,6 +1085,7 @@ keys, they are the world's: on a server, the server's.
 | Beasts have a nature and quirks (`natures`) | on | on, off | off: they change nothing and are not shown; what a beast has is kept |
 | Beasts can be happy (treats) (`happiness`) | on | on, off | off: no treats, and nothing of it is shown |
 | Beasts can wear armour (`armour`) | on | on, off | off: armour does nothing and is not shown; what a beast wears is kept |
+| Show beast armour (`armour_shows`) | on | on, off | off: every beast looks plain; its armour works as before |
 
 ### Training
 

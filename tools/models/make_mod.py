@@ -26,6 +26,8 @@ pack.json:
                                                       #   and, where the folder has them, normal_mipNN.png,
                                                       #   material_mipNN.png (blender/material_maps.py) and
                                                       #   emissive_mipNN.png; more keys: "A texture's emissive map"
+        "more_textures": [{"albedo_dir": "tex/armour", "slot": 1}],  # optional: ours for more material slots, each
+                                                      #   with the keys of "texture"
         "template_add": [{"type": "ScaleComponent", "value": {"uniformScale": 1.4}}],  # optional: whole components
         "template_set": {"DamageMod": {"dataStorage[2]": {"mul": 1.5}}},  # optional: fields (a value or {"mul": n})
         "template_drop_sub_entities": ["<template guid>"],  # optional: sub-entities of the source template (a
@@ -1114,6 +1116,21 @@ end
 RAW_LUA = EMISSIVE_LUA[:2]
 
 
+# What a pack with "more_textures" adds: each more slot's material, made as the first one is.
+MORE_LUA = (
+    ("""				or (": texture failed, keeping the source material: " .. tostring(result))))
+		end
+""", """				or (": texture failed, keeping the source material: " .. tostring(result))))
+		end
+		for _, t in ipairs(c.more_textures or {}) do
+			local ok, result = pcall(make_material, t, m)
+			log(c.name .. (ok and (": material " .. t.texture.material_guid .. ": " .. result)
+				or (": texture failed, keeping the source material: " .. tostring(result))))
+		end
+"""),
+)
+
+
 def with_emissive(lua):
     """mod.lua's text with the parts a pack with an emissive map needs (EMISSIVE_LUA)."""
     return with_parts(lua, EMISSIVE_LUA)
@@ -1142,10 +1159,15 @@ def write_scripts(src, pack, listing, content_modules=(), props=()):
     elif os.path.exists(props_file):
         os.remove(props_file)
     lua = MOD_LUA % {"title": pack.get("title", pack["id"]), "id": pack["id"]}
-    if any("emissive" in e.get("texture", {}).get("maps", ()) for e in list(listing) + list(props)):
+    made = list(listing) + list(props) + [t for e in listing for t in e.get("more_textures", ())]
+    packed = [e.get("texture") or {} for k in ("creatures", "props") for e in pack.get(k) or ()]
+    packed += [t for c in pack.get("creatures") or () for t in c.get("more_textures") or ()]
+    if any("emissive" in e.get("texture", {}).get("maps", ()) for e in made):
         lua = with_emissive(lua)
-    elif any((e.get("texture") or {}).get("blocks") for k in ("creatures", "props") for e in pack.get(k) or ()):
+    elif any(t.get("blocks") for t in packed):
         lua = with_parts(lua, RAW_LUA)
+    if any(e.get("more_textures") for e in listing):
+        lua = with_parts(lua, MORE_LUA)
     with open(os.path.join(src, "mod.lua"), "w", encoding="utf-8") as f:
         f.write(lua)
         if props:
@@ -1187,6 +1209,19 @@ GENERATED = ("_data.lua", "_blob.lua", "_albedo.lua", "_normal.lua", "_material.
 
 
 OWN_GENERATED = ("_skeleton.lua", "_clips.lua")
+
+
+def module_names(pack):
+    """The names a pack's generated files start with: its creatures, their more textures' and its props."""
+    return ({c["name"] for c in pack["creatures"]} | {p.get("name") for p in pack.get("props", [])}
+            | {slot_name(c, t) for c in pack["creatures"] for t in c.get("more_textures", [])})
+
+
+def slot_name(c, t):
+    """The name of the files of `c`'s texture `t` out of its "more_textures"."""
+    if t.get("slot") is None:
+        raise SystemExit("%s: each of more_textures needs its \"slot\"" % c["name"])
+    return "%s_slot%d" % (c["name"], int(t["slot"]))
 
 
 def remove_stale(src, names, own=None):
@@ -1339,6 +1374,23 @@ def texture_entry(c, src, path, groups):
     return entry, changed
 
 
+def more_textures(c, src, path, groups):
+    """A creature's "more_textures" for the mod (texture_entry for each), and whether a GUID was added."""
+    taken = {s["slot"] for s in material_slots(c["name"], c["materials"])} if c.get("materials") else set()
+    if c.get("texture"):
+        taken.add(int(c["texture"].get("slot", 1)))
+    entries, changed = [], False
+    for t in c["more_textures"]:
+        name, slot = slot_name(c, t), int(t["slot"])
+        if slot in taken:
+            raise SystemExit("%s: slot %d has a material or a texture already" % (c["name"], slot))
+        taken.add(slot)
+        entry, added = texture_entry({"name": name, "texture": t}, src, path, groups)
+        entries.append({"name": name, "texture": entry})
+        changed = changed or added
+    return entries, changed
+
+
 def write_icons(src, icons, path):
     """The pack's "icons" ({name: folder}): icon_<name>.lua for each, a list of the folder's albedo_mipNN.png files'
     bytes, largest first, which a content script hands to emf_content's set_icon(item guid, require("icon_<name>")).
@@ -1450,7 +1502,7 @@ def main():
     out = path(pack["out"])
     os.makedirs(os.path.join(out, "src"), exist_ok=True)
     remove_stale(os.path.join(out, "src"),
-                 {c["name"] for c in pack["creatures"]} | {p.get("name") for p in pack.get("props", [])},
+                 module_names(pack),
                  own={c["name"] for c in pack["creatures"] if c.get("own_proportions") or c.get("new_skeleton")})
     write_icons(os.path.join(out, "src"), pack.get("icons", {}), path)
     content_modules = copy_content(os.path.join(out, "src"), pack.get("content_scripts", []), base)
@@ -1537,6 +1589,11 @@ def main():
             if c.get("texture_of"):
                 entry["wears"] = worn_texture(c, pack["creatures"])
                 check_texture_slot(c["name"], entry["wears"]["slot"], groups)
+        if c.get("more_textures"):
+            if entry.get("wears") and entry["wears"]["slot"] in [int(t.get("slot", -1)) for t in c["more_textures"]]:
+                raise SystemExit("%s: slot %d has a texture_of already" % (c["name"], entry["wears"]["slot"]))
+            entry["more_textures"], added = more_textures(c, os.path.join(out, "src"), path, groups)
+            changed = changed or added
         listing.append(entry)
         print("%s: %d meshes, %d bytes, template %s %s" % (c["name"], len(fields["meshes"]), len(blob),
                                                             c["template_name"], c["template_guid"]))

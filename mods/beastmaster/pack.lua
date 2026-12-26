@@ -35,6 +35,7 @@ local whistle = require("whistle")
 local stable_mod = require("stable")
 local perf = require("perf")
 local limits_mod = require("limits")
+local look = require("look")
 
 local M = {}
 local P = {}
@@ -68,6 +69,7 @@ local STAY_M = 12        -- a beast told to Stay is sent back to its spot from t
 local LIE_M = 4          -- and held still (the game's Sleep state) within this of it
 local POST_SLACK_M = 5   -- a beast on Guard is sent back from twice guard_m plus this
 local POST_FAR_M = 20    -- and one this much farther still, for 3 s, is put back on its spot
+local DRESS_S = 5        -- a beast changes its look (armour on or off) this long after its last hit to or from it
 local FRESH_S = 5        -- a called beast without health this long after its spawn is not set up yet
 local CALM_S = 5         -- no beast goes out of the way this soon after a hit to or from it or its owner
 local GOING_S = 20       -- a beast sent to a spot has this long to walk there
@@ -214,6 +216,8 @@ function P:reset()
 	self.provoked = {}   -- critter id -> until when it is fair game (it bit a player or a beast)
 	self.speeds = {}     -- entity id -> {base, wrote} by Movement entry: the game's values and Swiftness's (talents.lua)
 	self.present = nil   -- account -> player entity, for the players in the world (as of the last check)
+	self.looks = {}      -- entity id -> the template it was spawned from, when that is not its kind's plain one (look.lua)
+	look.reset()
 	self.called = {}     -- entity id -> when Beastmaster spawned it (idle.lua's clock: its SpawnTime is the game's then)
 	self.back = {}       -- beast -> true: it fell and comes back after its rest (its owner hears when it is back)
 	self.stepped = {}    -- account -> {at, why}: when and why its beasts stepped aside (logged when they come back)
@@ -378,13 +382,17 @@ function P:number(account, beast)
 end
 
 -- Puts the beast into the world behind its owner (beside.lua), as their ally at their level. Returns the id, or nil,
--- why and whether the game refused the spawn (rather than the owner having no position yet).
-function P:spawn(world, owner, account, beast)
+-- why and whether the game refused the spawn (rather than the owner having no position yet). `at` ({x, y, z, yaw},
+-- optional): there instead.
+function P:spawn(world, owner, account, beast, at)
 	local sp = species.by_id(beast.species)
 	if not sp then return nil, "unknown species " .. tostring(beast.species) end
 	local post = self.posts[beast]
 	local x, y, z
-	if post then  -- back on its spot (after it stepped aside)
+	if at then
+		x, y, z = at.x, at.y, at.z
+		if post then post.sc = {} end
+	elseif post then  -- back on its spot (after it stepped aside)
 		x, y, z = post.x, post.y, post.z
 		post.sc = {}  -- a new creature: nothing holds it yet
 	else
@@ -393,7 +401,7 @@ function P:spawn(world, owner, account, beast)
 	if not x then return nil, "the world is still loading; try again in a moment" end
 	if self.env.leave_home then self.env.leave_home(world, beast) end  -- out of the Large Stable first
 	local size = loyalty.spawn_size(sp, beast.points, self.env.setting("loyalty_pace"), nil, beast.alpha)
-	local id = emf.spawn(world, sp.template, x, y + 0.5, z, size)
+	local id, body = look.spawn(world, beast, sp, self.env.setting, at ~= nil, x, y + 0.5, z, size, at and { yaw = at.yaw } or nil)
 	if not id or id == 0 then
 		if sp.pack then return nil, no_pack(sp), true end
 		return nil, "no beast can stand here; go a few steps and try again", true
@@ -406,6 +414,7 @@ function P:spawn(world, owner, account, beast)
 	if scaling then scaling.nextUpdateTime = 0 end  -- the game rescales health and damage to the new level
 	emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = post and self:mark(world, post) or owner })
 	self:fresh(id)
+	self.looks[id] = body ~= sp.template and body or nil
 	self.fought[id] = self.env.now(world)
 	self.called[id] = self.env.now(world)
 	for gid, g in pairs(self.gone) do
@@ -430,11 +439,43 @@ function P:fresh(id)
 	self.walked[id] = nil
 	self.speeds[id], self.called[id] = nil, nil
 	self.stamp[id] = nil
+	self.looks[id] = nil
 	self.fight:forget(id)
 end
 
+-- The yaw (degrees; 0 = +z, 90 = +x) creature `id` faces.
+local function yaw_of(world, id)
+	local t = world:get("CurrentTransform", id)
+	local q = t and t.transform and t.transform.orientation
+	if not q then return 0 end
+	return math.deg(math.atan(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)))
+end
+
+-- A beast out whose armour changed (put on, worn through, repaired, or shown no more) gets its other look: spawned anew
+-- where it stands, the creature it had taken out. Not in a fight or a trial, not while it is ridden or another mod walks
+-- it, and only once it is whole again (it heals between fights): a new creature has full health.
+function P:dress(world, owner, account, b, now)
+	local id = b.entity
+	local sp = species.by_id(b.species)
+	if not (sp and sp.armoured) or look.template(b, sp, self.env.setting) == (self.looks[id] or sp.template) then return end
+	if self:ridden(id) or self.walked[id] or self.orders[id] or now - (self.fought[id] or now) < DRESS_S
+		or now < (self.recall[id] or 0) or self.env.trial and self.env.trial(account) then return end
+	local s = world:get("SelectedTargets", id)
+	local target = s and s.targets and s.targets[1].targetEntityId or 0
+	if target ~= 0 and M.hostile(world, target) then return end
+	local cur, max = emf.health(world, id)
+	local x, y, z = world:position(id)
+	if not (x and cur and max and cur >= max) then return end
+	-- the new one first: when the game refuses it the beast keeps the creature it has
+	if not self:spawn(world, owner, account, b, { x = x, y = y, z = z, yaw = yaw_of(world, id) }) then return end
+	self.sidestep:stop(id)
+	self.ids[id] = nil
+	self.idle:forget(id)
+	emf.destroy(world, id)
+end
+
 -- What is kept by the entity of a beast out goes with it, however it went (once a second).
-local BY_BEAST = { "base", "called", "far", "fought", "hunts", "hurt", "moved", "orders", "recall", "sent", "stamp", "strays", "walked" }
+local BY_BEAST = { "base", "called", "far", "fought", "hunts", "hurt", "looks", "moved", "orders", "recall", "sent", "stamp", "strays", "walked" }
 function P:tidy(now)
 	for _, name in ipairs(BY_BEAST) do
 		local t = self[name]
@@ -1683,6 +1724,7 @@ function P:step(world)
 						if b.entity and guard ~= want then
 							emf.emit("server", "StartGuardingEvent", { guardingEntityId = b.entity, guardedEntityId = want })
 						end
+						if b.entity then self:dress(world, owner, account, b, now) end
 					end
 				end
 			elseif b.out and owner and b.rest == 0 and not (away and not holds_post(post, why)) then

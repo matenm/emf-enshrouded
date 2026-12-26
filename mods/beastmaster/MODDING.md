@@ -59,6 +59,7 @@ More fields, all optional:
 | `breath = { "fire", 1.0, 0.8 }` | a breath (`frost`, `fire`, `poison`) and where its mouth is: metres ahead of its feet and over them |
 | `colour_of = "wolf"` | another coat of that beast: the same page in the journal, and they can breed |
 | `young` | the template of its young one |
+| `armoured = { [1] = "<GUID>" }` | the templates it is spawned from while it wears hide (1), bone (2) or metal (3) armour: the same creature on the same graph and at the same scale, with the armour on it |
 
 Beastmaster checks every entry. One it cannot use is skipped, and the log says which field is wrong; a field it does not know
 (a typing mistake) is named too. The log also lists the beasts added, and says when the file does not load.

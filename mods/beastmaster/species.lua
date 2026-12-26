@@ -28,6 +28,7 @@
 --               near first
 --   carrier:    a pack beast (the llama): it carries a bag and never fights, has a slot of its own (one out per player)
 --               and is never wild nor tamed (it has no graph to be known by)
+--   armoured:   { [tier of armour] = template }: its bodies with armour on, on the same graph at the same scale (look.lua)
 -- Baits are settings ("bait_<id>"), read when used.
 local M = {}
 

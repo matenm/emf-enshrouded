@@ -187,6 +187,7 @@ local pack = pack_mod.new({
 	mode = function(account, beast) return beasts:mode(account, beast) end,
 	slots = open_slots,
 	busy = function(b) return breeding:busy_text(b) ~= nil end,
+	trial = function(account) return training.trials:of(account) ~= nil end,
 	stabled = function() return beasts:stabled() end,
 	leave_home = function(world, b)
 		home:leave(world, b)

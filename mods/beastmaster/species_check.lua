@@ -33,6 +33,15 @@ local function bonus(v)
 		and chance(v.rune2) and chance(v.gear) and type(v.gear_rarity) == "string"
 end
 
+-- { [tier of armour] = template GUID } (look.lua)
+local function armoured(v)
+	if type(v) ~= "table" or next(v) == nil then return false end
+	for tier, t in pairs(v) do
+		if math.type(tier) ~= "integer" or tier < 1 or tier > 3 or not guid(t) then return false end
+	end
+	return true
+end
+
 local cut = require("text").cut
 local NAME_MAX = 20
 
@@ -50,6 +59,7 @@ local FIELDS = {
 	tank = FLAG, sleeps = FLAG, stays = FLAG, small = FLAG, carrier = FLAG, legend = FLAG, bred = FLAG, wilds = FLAG,
 	factions = { factions, "must look like { [6] = true }" },
 	breath = { breath, 'must look like { "fire", 1.0, 0.8 }' },
+	armoured = { armoured, 'must look like { [1] = "<GUID>" } (1 hide, 2 bone, 3 metal)' },
 	bonus = { bonus, 'must look like { runes = { 3, 5 }, rune2 = 0.1, gear = 0.05, gear_rarity = "epic" }' },
 }
 
