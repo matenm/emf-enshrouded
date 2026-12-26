@@ -2415,6 +2415,7 @@ end)
 
 local function on_died_event(world, e)
 	taming:on_died(e.deadEntityId)
+	health:forget(e.deadEntityId)
 	local fell = pack:on_died(e.deadEntityId, world)
 	for player, h in pairs(last_hit) do
 		if h.id == e.deadEntityId then last_hit[player] = nil end

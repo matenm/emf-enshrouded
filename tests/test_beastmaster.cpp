@@ -1298,6 +1298,29 @@ TEST_CASE("loyalty: a called wolf has its role, 1.2x health and 1.15x damage; at
     CHECK(now_of<ecs::DamageMod>(b, 1235).dataStorage[2] == doctest::Approx(1.38));
 }
 
+TEST_CASE("loyalty: the health of a beast sent home or fallen is not kept up on the creature that gets its id") {
+    for (const bool falls : {false, true}) {
+        for (int phase = 0; phase < 6; ++phase) {
+            CAPTURE(falls);
+            CAPTURE(phase);
+            BeastRig b;
+            wolf_out(b);
+            component<ecs::Health>(b.r.fake, 1234).dataStorage[3 - 1] = 100;
+            b.steps(60 + phase);
+            REQUIRE(now_of<ecs::Health>(b, 1234).dataStorage[3] != 0);
+            if (falls) {
+                deliver(b.r.fake, "EntityDiedEvent", died_event(1234));
+            } else {
+                b.reply("beastmaster.dismiss Wolf");
+            }
+            component<ecs::Health>(b.r.fake, 1234).dataStorage[3 - 1] = 100;  // another creature's, at once on that id
+            component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kWildBeast);
+            b.steps(30);
+            CHECK(now_of<ecs::Health>(b, 1234).dataStorage[3] == 0);
+        }
+    }
+}
+
 TEST_CASE("loyalty: a tamed bear's health is its role (2.2x), not the wild bear's 2.5x") {
     BeastRig b({{"beast_health", "100"}, {"beast_damage", "100"}});
     b.reply("beastmaster.give bear");

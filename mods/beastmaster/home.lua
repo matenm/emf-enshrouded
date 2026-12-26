@@ -74,6 +74,7 @@ local aside_mod = require("aside")
 local pack_mod = require("pack")
 local breeding = require("breeding")
 local pace_mod = require("pace")
+local health_mod = require("health")
 
 local M = {}
 local H = {}
@@ -309,7 +310,7 @@ end
 -- Entry `e`'s beast leaves the world (when it is still ours; an id the game gave out again is left alone).
 function H:remove(world, e)
 	if e.trip then self.together:stop(e) end
-	if still(world, e) and ours(world, e.id) then emf.destroy(world, e.id) end
+	if still(world, e) and ours(world, e.id) then health_mod.destroy(world, e.id) end
 	self.at[e.beast], self.ids[e.id] = nil, nil
 end
 
@@ -515,7 +516,7 @@ function H:show(world, b, account, owner, h, spot, now)
 	local f = get(world, "Faction", id)
 	if f then f.faction = PLAYER_ALLY end
 	if not ours(world, id) then
-		emf.destroy(world, id)
+		health_mod.destroy(world, id)
 		self.at[b], self.ids[id] = nil, nil
 		self:refuse(sp, "the creature spawned did not become player-side", now)
 		return nil
@@ -577,7 +578,7 @@ function H:sweep(world, homes)
 			local ai = near and get(world, "DynamicEnemy01BehaviorState", id)
 			local g = ai and ai.guardEntityId or 0
 			if near and not (g ~= 0 and get(world, "PlayerState", g)) and beast_graph(world, id) then
-				emf.destroy(world, id)
+				health_mod.destroy(world, id)
 				n = n + 1
 			end
 		end
@@ -800,7 +801,7 @@ function H:check(world, now)
 		if now >= due then
 			self.bodies[id] = nil
 			local cur = emf.health(world, id)
-			if world:position(id) and (not cur or cur <= 0) then emf.destroy(world, id) end
+			if world:position(id) and (not cur or cur <= 0) then health_mod.destroy(world, id) end
 		end
 	end
 	local homes = self.p.on(self.env) and self.p.places(self.env) or {}
@@ -817,7 +818,7 @@ function H:check(world, now)
 		if not still(world, e) then
 			self.at[b], self.ids[e.id] = nil, nil
 		elseif not ours(world, e.id) then
-			emf.destroy(world, e.id)
+			health_mod.destroy(world, e.id)
 			self.at[b], self.ids[e.id] = nil, nil
 		end
 	end

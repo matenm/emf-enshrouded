@@ -28,6 +28,7 @@
 -- while there is none; without them a walk copies every entity of the world).
 local species = require("species")
 local wilds = require("species_wilds")
+local health_mod = require("health")
 
 local M = {}
 local R = {}
@@ -250,7 +251,7 @@ function R:swap(world, id, entry, coat, alpha, legend)
 	end
 	local old_level = get(world, "Level", id)
 	local level = old_level and old_level.dataStorage[1]
-	emf.destroy(world, id)
+	health_mod.destroy(world, id)
 	self.seen[id] = true
 	local lvl = get(world, "Level", new)
 	if lvl and level then lvl.dataStorage[1] = level end

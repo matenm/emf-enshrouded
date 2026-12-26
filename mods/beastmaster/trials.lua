@@ -29,6 +29,7 @@ local species = require("species")
 local loyalty = require("loyalty")
 local clock_mod = require("game_clock")
 local day_mod = require("trial_day")
+local health_mod = require("health")
 
 local M = {}
 local T = {}
@@ -363,7 +364,7 @@ end
 local function remove(self, world, id, f, now)
 	self.foes[id] = nil
 	if f.order and emf.enemy_order_cancel then emf.enemy_order_cancel(f.order) end
-	if still(world, id, f, now) ~= false then emf.destroy(world, id) end
+	if still(world, id, f, now) ~= false then health_mod.destroy(world, id) end
 end
 
 -- One foe of kind `ids` (the first the game has) on `spot`: its species and its entity; nil: the game refused them all.
@@ -665,7 +666,7 @@ function T:step(world, now)
 	if #self.left > 0 then
 		for _, f in ipairs(self.left) do
 			local x, _, z = world:position(f.id)
-			if x and dist(x, z, f.x, f.z) <= 2 * FAR_M and still(world, f.id, f, now) then emf.destroy(world, f.id) end
+			if x and dist(x, z, f.x, f.z) <= 2 * FAR_M and still(world, f.id, f, now) then health_mod.destroy(world, f.id) end
 		end
 		self.left = {}
 		self.env.save()

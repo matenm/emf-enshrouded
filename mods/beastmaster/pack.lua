@@ -36,6 +36,7 @@ local whistle = require("whistle")
 local stable_mod = require("stable")
 local perf = require("perf")
 local limits_mod = require("limits")
+local health_mod = require("health")
 
 local M = {}
 local P = {}
@@ -779,7 +780,7 @@ function P:dismiss(world, account, beast)
 	self:unpost(world, beast)
 	self.idle:stop(world, account)  -- every beast of theirs gets up
 	if beast.entity and self.env.bag then self.env.bag:gone(world, beast.entity) end  -- a pack beast's bag is kept
-	if beast.entity and ours(world, beast.entity) then emf.destroy(world, beast.entity) end
+	if beast.entity and ours(world, beast.entity) then health_mod.destroy(world, beast.entity) end
 	if beast.entity then
 		self.ids[beast.entity] = nil
 		self.sent[beast.entity], self.recall[beast.entity], self.base[beast.entity], self.orders[beast.entity] = nil, nil, nil, nil
@@ -1337,7 +1338,7 @@ function P:leash(world, owner, b, now, account)
 		calm(world, b.entity)
 		emf.emit("server", "StartGuardingEvent", { guardingEntityId = b.entity, guardedEntityId = owner })
 	else
-		emf.destroy(world, b.entity)
+		health_mod.destroy(world, b.entity)
 		self.ids[b.entity] = nil
 		b.entity = nil
 		self:spawn(world, owner, account, b)
@@ -1411,7 +1412,7 @@ function P:clear_left(world)
 			b.left = nil
 			local s = left and not self.ids[left.id] and ours(world, left.id) and world:get("SpawnTime", left.id)
 			if s and s.spawnTime == left.stamp then
-				emf.destroy(world, left.id)
+				health_mod.destroy(world, left.id)
 				gone[left.id] = true
 			end
 		end
@@ -1471,7 +1472,7 @@ function P:step(world)
 			self.bodies[id] = nil
 			local cur = emf.health(world, id)
 			-- no loot from our own beasts; only while it is still a body (the game may have given the id away)
-			if world:position(id) and (not cur or cur <= 0) then emf.destroy(world, id) end
+			if world:position(id) and (not cur or cur <= 0) then health_mod.destroy(world, id) end
 		end
 	end
 	-- ten times a second each, every step while there is something to clear (pace.lua): passive beasts (unless Attack sent
@@ -1639,7 +1640,7 @@ function P:step(world)
 					end
 				elseif not owner or (away and not holds_post(post, why) and not self:ridden(b.entity)) then  -- one on a post waits there while they fly
 					if self.env.bag then self.env.bag:gone(world, b.entity) end  -- a pack beast's bag is kept
-					emf.destroy(world, b.entity)  -- the owner left, or it steps aside: back when that ends (still out)
+					health_mod.destroy(world, b.entity)  -- the owner left, or it steps aside: back when that ends (still out)
 					self.ids[b.entity] = nil
 					b.entity = nil
 					stepped = stepped or away

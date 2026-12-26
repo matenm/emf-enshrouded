@@ -12,8 +12,23 @@ H.__index = H
 
 local WAIT_S = 10  -- a beast not in the world this long after its spawn is dropped
 
+local all = setmetatable({}, { __mode = "k" })  -- every health watch (M.destroy)
+
 function M.new()
-	return setmetatable({ watched = {}, pace = pace.new() }, H)
+	local h = setmetatable({ watched = {}, pace = pace.new() }, H)
+	all[h] = true
+	return h
+end
+
+-- Entity `id` fell or leaves the world: the game may give the id to another creature at once.
+function H:forget(id)
+	self.watched[id] = nil
+end
+
+-- Takes creature `id` out of the world.
+function M.destroy(world, id)
+	for h in pairs(all) do h:forget(id) end
+	return emf.destroy(world, id)
 end
 
 -- A new world (or a reload): entity ids from before mean nothing now.
