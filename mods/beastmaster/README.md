@@ -567,7 +567,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster ride [name or number]` | ride a beast that is out, within 6 m; again: get off |
 | `/beastmaster inspect` | what the creature you look at is, whether it can be tamed and with what bait |
 | `/beastmaster aside` | your beasts that are out step aside (leave for now), or come back; they do it on their own while someone builds next to them |
-| `/beastmaster mode [passive, defending or aggressive]` | how all your beasts fight; without a word, the mode now |
+| `/beastmaster pack` | call your pack beast (llama, camel or mule), or send it home when it is with you; with none, a harness or saddle from your bag makes one |
+| `/beastmaster mode [passive, assist, defending or aggressive]` | how all your beasts fight; without a word, the mode now |
 | `beastmaster.stable mark`, `unmark`, `list` | **host or admins:** the prop you look at (no camera data: the one within 3 m of you) is a stable; the marked prop nearest you (within 8 m) is no stable; this world's stables |
 | `beastmaster.threat` | **console:** the monsters held on you or your beasts now, and for how long |
 | `beastmaster.idle` | **console:** what your beasts do while you stand still now (their scenes), or how long you have stood still |
