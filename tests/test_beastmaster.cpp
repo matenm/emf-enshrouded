@@ -16520,6 +16520,43 @@ TEST_CASE("speed: a base with four players and 32 beasts at home, 20 of them at 
     CHECK(count.worst.lua < 270000);
 }
 
+// The same world with four players and one player's beasts only: none out or at home, then four out that fight two monsters.
+TEST_CASE("speed: a world where nothing goes on, and one with four beasts out in a fight") {
+    BusyWorld b(21000, 2200, 800);
+    const bool show = std::getenv("BM_STEP_COST") != nullptr;
+    auto begin = [&](const std::string& save, uint64_t session) {
+        write(b.data, save + "s 1\n");
+        b.r.fake.session = session;
+        fire_load(1);
+        b.play(2);
+        b.ready(400);
+    };
+    begin("b 0x00000000000000dd wolf 0 0 Far\n", 3);
+    StepCount count(*b.host, b.id);
+    b.play(600);  // the first searches of the world are over
+    count.clear();
+    b.play(2400, &count);
+    std::string text = count.text("nothing goes on");
+    if (show) std::printf("%s", text.c_str());
+    INFO(text);
+    CHECK(count.worst.calls < 6500);
+
+    std::string save = "m 0x00000000000000dd aggressive\n";
+    const char* kinds[] = {"wolf", "boar", "hound", "sabretooth"};
+    for (const char* kind : kinds)
+        save += std::string("b 0x00000000000000dd ") + kind + " 0 1 F" + kind + "\na 0x00000000000000dd F" + kind +
+                "\nh 0x00000000000000dd 1700 1 50 F" + kind + "\n";
+    begin(save, 4);
+    b.play(600);
+    REQUIRE(b.fighter(3) != 0);
+    count.clear();
+    b.play(2400, &count);
+    text = count.text("four beasts out in a fight");
+    if (show) std::printf("%s", text.c_str());
+    INFO(text);
+    CHECK(count.worst.calls < 6500);
+}
+
 TEST_CASE("live here: one in training, of an unknown kind or whose pack is missing keeps its place and leaves no mark there") {
     BeastRig b;
     b.r.fake.missing_templates.insert(guid_bytes(kHomeAurochs));
