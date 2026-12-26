@@ -234,6 +234,12 @@ struct ModRig {
             host->tick(kServer);
         }
     }
+    void steps(int n, int ticks = 1) {  // server steps, 60 a second (6 ticks each: a server at 10 steps a second)
+        for (int i = 0; i < n; ++i) {
+            r.fake.tick += ticks;
+            host->tick(kServer);
+        }
+    }
     // Runs a command as the host (console) or, with `chat_player`, as that player from the game's chat.
     std::string reply(const std::string& command, uint32_t chat_player = 0, uint64_t account = 0) {
         r.fake.replies.clear();

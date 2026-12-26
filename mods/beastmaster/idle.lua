@@ -46,9 +46,12 @@
 -- called_at(id) (env.now when Beastmaster spawned that beast, or nil), kept(id) (optional: a creature another part of
 -- the mod holds asleep, a beast at home: the search leaves it as it is), narrow(world, id, owner) (optional: whether
 -- that beast is in a narrow place its owner came through; nil: not known yet, asked again at the next step).
--- entities(world, since) (optional: the world's
--- entities as copied since then, nil while there is no such copy: census.lua's).
+-- entities(world, since, last, turn) (optional: the
+-- world's entities as copied since then, nil while there is no such copy, when that was, and which of them the search
+-- over the copy made at `last` looked at: census.lua's search). waits() (optional): another search of the world is on, this
+-- one goes on after it.
 local species = require("species")
+local pace = require("pace")
 
 local M = {}
 local I = {}
@@ -94,11 +97,13 @@ function I:reset()
 	self.hit_at = {}     -- account -> when the last hit to or from the player or one of their beasts was
 	self.fires = {}      -- the fires the last search found: {x, y, z}
 	self.villagers = {}  -- the villagers it found: entity ids
-	self.walk = nil      -- the search under way: {ids, i, fires, villagers, woke}
+	self.walk = nil      -- the search under way: {ids, i, fires, villagers, woke, keep}
+	self.last = nil      -- the last one: {at (its copy), nth (since one of the whole world), keep (the ids of what it found)}
 	self.found_at = nil  -- when the last search for a standing player began
 	self.first = true    -- the first step after the reset searches the world
 	self.clock = nil     -- the game's time (ns) minus env.now (s) x 10^9, once known
 	self.timed = {}      -- beast entity id -> true: its SpawnTime gave the clock
+	self.next_look = 0   -- when the players and their beasts are looked at next
 	self.changes = {}    -- beast entity id -> its AI's stateChangeTime as last seen
 end
 
@@ -250,12 +255,18 @@ local function wake_stray(world, id)
 end
 
 -- One step of the search for fires and villagers (and creatures left asleep); its finds replace the old ones when it
--- ends.
+-- ends. The first looks at every entity, and so does every other one after it; the ones between look at what the last one
+-- found and what came into the world since, and when one of its finds is not there any more the whole world is searched.
 function I:walk_step(world)
-	if not self.walk then self.walk = { at = self.env.now(world), i = 1, fires = {}, villagers = {}, woke = 0 } end
-	local w = self.walk
+	if not self.walk then self.walk = { at = self.env.now(world), i = 1, fires = {}, villagers = {}, woke = 0, keep = {} } end
+	local w, before = self.walk, self.last
 	if not w.ids then  -- the census's list, once it has one made since
-		if self.env.entities then w.ids = self.env.entities(world, w.at) else w.ids = world:entities() end
+		if self.env.entities then
+			w.ids, w.copied, w.part = self.env.entities(world, w.at, before and before.at, before and before.nth,
+				before and before.keep)
+		else
+			w.ids = world:entities()
+		end
 		if not w.ids then return end
 	end
 	local last = math.min(#w.ids, w.i + SCAN_PER_STEP - 1)
@@ -267,12 +278,25 @@ function I:walk_step(world)
 		if is_fire(world, id) then
 			local x, y, z = world:position(id)
 			if x then w.fires[#w.fires + 1] = { x = x, y = y, z = z } end
+			w.keep[#w.keep + 1] = id
 		elseif is_villager(world, id) then
 			w.villagers[#w.villagers + 1] = id
+			w.keep[#w.keep + 1] = id
 		end
 	end
 	w.i = last + 1
 	if w.i <= #w.ids then return end
+	if w.part then
+		local found = {}
+		for _, id in ipairs(w.keep) do found[id] = true end
+		for _, id in ipairs(before.keep) do
+			if not found[id] then
+				self.last, self.walk, self.first = nil, nil, true
+				return
+			end
+		end
+	end
+	self.last = w.copied and { at = w.copied, nth = w.part and before.nth + 1 or 0, keep = w.keep }
 	self.fires, self.villagers, self.walk = w.fires, w.villagers, nil
 	if w.woke > 0 then
 		emf.log(string.format("idle: %d player-side creature%s left in the Sleep state woken", w.woke, w.woke == 1 and "" or "s"))
@@ -519,16 +543,26 @@ function I:step_player(world, account, owner, list, now)
 	end
 end
 
--- Every server step: `owners` (account -> player entity) the players in the world as of the last look.
+-- Every server step: `owners` (account -> player entity) the players in the world as of the last look. The players and
+-- their beasts are looked at ten times a second (pace.lua); one who walks on is seen at every step.
 function I:run_step(world, owners)
 	local now = self.env.now(world)
 	if self.walk then
-		self:walk_step(world)
+		if not (self.env.waits and self.env.waits()) then self:walk_step(world) end
 	elseif self.first or self:search_due(now) then
 		if not self.first then self.found_at = now end
 		self.first = false
 		self:walk_step(world)
 	end
+	if now < self.next_look and self.next_look - now <= pace.EVERY_S then
+		for account, p in pairs(self.players) do  -- one who walks on: their beasts get up at once
+			local x, y, z
+			if p.idle and p.owner then x, y, z = world:position(p.owner) end
+			if x and dist(x, y, z, p.sx, p.sy, p.sz) >= WAKE_M then self:stop(world, account) end
+		end
+		return
+	end
+	self.next_look = now + pace.EVERY_S
 	local ids = self.env.ids()
 	for id in pairs(self.scenes) do
 		if not ids[id] then self.scenes[id] = nil end  -- sent home, fallen, aside or not ours: the id may name another now

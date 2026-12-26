@@ -21,6 +21,7 @@
 local species = require("species")
 local talents = require("talents")
 local nature = require("nature")
+local pace = require("pace")
 
 local M = {}
 local T = {}
@@ -55,7 +56,7 @@ end
 -- A new world (or a reload): entity ids from before mean nothing now.
 function T:reset()
 	self.held = {}    -- monster id -> {account, player, target, until_s, last (its last hit with the player's side),
-	                  -- taunt, forced (its switches written off)}
+	                  -- taunt, forced (its switches written off), boss, look_at (when it is checked next)}
 	self.owners = {}  -- account -> player entity, for the players in the world (from the last look)
 	self.roared = setmetatable({}, { __mode = "k" })  -- beast -> when it roared last
 end
@@ -70,6 +71,11 @@ end
 local function state_of(world, m)
 	local s = world:get("DynamicEnemy01BehaviorState", m)
 	return s and s.state
+end
+
+local function faction_of(world, m)
+	local f = world:get("Faction", m)
+	return f and f.faction
 end
 
 local function mid_attack(world, m)
@@ -173,7 +179,8 @@ end
 -- before is given back); a boss in the middle of an attack keeps what it has until the attack ends. False when it has
 -- no pick to write.
 function T:apply(world, m, h)
-	if self.env.boss(world, m) and mid_attack(world, m) then return true end
+	if h.boss == nil then h.boss = self.env.boss(world, m) end  -- (asked again at each look: T:step)
+	if h.boss and mid_attack(world, m) then return true end
 	if h.target == h.player then
 		if h.forced then
 			unforce(world, m)
@@ -190,7 +197,19 @@ end
 function T:release(world, m)
 	local h = self.held[m]
 	self.held[m] = nil
-	if h and h.forced then unforce(world, m) end
+	if not (h and h.forced) then return end
+	unforce(world, m)
+	local f = world:position(m) and world:get("Faction", m)
+	if f and f.faction == PLAYER_ALLY then  -- on the players' side now: it does not keep our pick of one of their beasts
+		local s = world:get("SelectedTargets", m)
+		local t = s and s.targets and s.targets[1]
+		if t and t.targetEntityId == h.target then t.targetEntityId, t.targetRootEntityId = 0, 0 end
+	end
+end
+
+-- Monster `m` is calmed (a taming): nothing holds it any more.
+function T:let_go(world, m)
+	if self.held[m] then self:release(world, m) end
 end
 
 -- Whether Beastmaster picks targets in `account`'s fights now: with a beast out that is not passive.
@@ -337,10 +356,10 @@ function T:scan(world, present)
 		if x then near[#near + 1] = { x, z } end
 	end
 	for _, m in ipairs(self.env.creatures_by and self.env.creatures_by(world, near, REACH_M) or world:entities()) do
-		if not self.held[m] and not side[m] and self.env.hostile(world, m) then
+		if not self.held[m] and not side[m] then
 			local s = world:get("SelectedTargets", m)
 			local account = s and s.targets and side[s.targets[1].targetEntityId]
-			if account then self:join(world, m, account, present[account]) end
+			if account then self:join(world, m, account, present[account]) end  -- (only a hostile one)
 		end
 	end
 end
@@ -358,15 +377,24 @@ function T:forget(id)
 	self.held[id] = nil
 end
 
--- Every server step: each held monster checked and its target applied again; a new pick after the hold, or at once
--- when its target cannot be one any more; the game's own pick back on every way out.
+-- Every server step: each held monster's target applied again. Ten times a second, and at once when its target is no
+-- beast out any more, it is checked: a new pick after the hold, or when its target cannot be one any more; the game's own
+-- pick back on every way out.
 function T:step(world)
 	if next(self.held) == nil then return end
 	local now = self.env.now(world)
 	local hold = self.env.setting("threat_hold_s")
 	local with_beasts = {}  -- accounts with a beast out
 	for _, e in pairs(self.env.ids()) do with_beasts[e.account] = true end
+	local ids = self.env.ids()
 	for m, h in pairs(self.held) do
+		if h.look_at and now < h.look_at and h.look_at - now <= pace.EVERY_S and (h.target == h.player or ids[h.target])
+			and faction_of(world, m) == h.faction then  -- (tamed meanwhile: let go at once)
+			if not self:apply(world, m, h) then self:release(world, m) end
+			goto next_monster
+		end
+		h.boss, h.faction = nil, faction_of(world, m)
+		h.look_at = now + (h.look_at and pace.EVERY_S or pace.EVERY_S * (m % 6 + 1) / 6)  -- not all on one step
 		local player_here = world:get("PlayerState", h.player) and world:account(h.player) == h.account
 		local over = now - h.last > 2 * hold or now < h.last or out_of_fight(world, m)
 		if over or not (player_here and with_beasts[h.account] and self:active(h.account) and self.env.hostile(world, m)) then
@@ -383,6 +411,7 @@ function T:step(world)
 			end
 			if self.held[m] and not self:apply(world, m, h) then self:release(world, m) end
 		end
+		::next_monster::
 	end
 end
 

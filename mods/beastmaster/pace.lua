@@ -1,0 +1,39 @@
+-- Pace (1.35.0): what need not be done at every step of the server world (60 a second) is done every EVERY_S: a tenth
+-- of a second, less than anybody notices. Each entity has a turn of its own, so the work of many does not fall on one step.
+-- One that was busy (P:busy) has a turn at every step for BUSY_S.
+-- With slow steps (longer than EVERY_S) everything has its turn at every step.
+local M = {}
+local P = {}
+P.__index = P
+
+M.EVERY_S = 0.095  -- six steps
+M.BUSY_S = 2
+local TURNS = 6
+
+function M.new()
+	return setmetatable({ at = {}, hot = {} }, P)
+end
+
+-- Whether `id` (a whole number) has its turn at `now`; the first time at once.
+function P:due(id, now)
+	local at, hot = self.at[id], self.hot[id]
+	if at and now < at and at - now <= M.EVERY_S and not (hot and now < hot) then return false end
+	self.at[id] = now + (at and M.EVERY_S or M.EVERY_S * (id % TURNS + 1) / TURNS)
+	return true
+end
+
+-- `id` has a turn at every step for BUSY_S from now.
+function P:busy(id, now)
+	self.hot[id] = now + M.BUSY_S
+end
+
+-- Nothing more is kept for the ids not in `ids` (id -> anything).
+function P:keep(ids)
+	for _, t in ipairs({ self.at, self.hot }) do
+		for id in pairs(t) do
+			if ids[id] == nil then t[id] = nil end
+		end
+	end
+end
+
+return M

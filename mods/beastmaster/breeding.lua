@@ -227,7 +227,7 @@ M.hours_text = hours_text
 
 function M.new(env)
 	local s = setmetatable({ env = env, clock = clock_mod.new(),
-		known = known_mod.new("d", { found = env.dens, present = env.present }) }, B)
+		known = known_mod.new("d", { found = env.dens, present = env.present, sure = env.sure }) }, B)
 	s:reset()
 	return s
 end
@@ -579,6 +579,7 @@ function B:place()
 		name = "Breeding Den",
 		log = "breeding",
 		room = function() return #SPOTS end,
+		phase = 0.9,
 		spots = SPOTS,
 		floor = function(lx, lz) return math.abs(lx) <= FLOOR_X and math.abs(lz) <= FLOOR_Z end,
 		spawn_y = 0.5,

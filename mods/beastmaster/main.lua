@@ -77,8 +77,10 @@ local function tell(world, player, text, news)
 	end
 end
 
+local saving = {}  -- step: a world step is under way; due: something in it is to be saved (a save writes a file: once a step);
+                   -- now: the time in it (asked once)
 local function now(world)
-	return world:tick() / 60
+	return saving.now or world:tick() / 60
 end
 
 -- `text`, a message about the new beast `b`, and the journal's news when it is the first of its kind its owner has.
@@ -103,7 +105,7 @@ local stables = stable_mod.new({ now = now, log = emf.log, on_found = function(w
 	ruled = function() return beasts:stabled() end,
 	on_open = function(world, player, entity) at_stable_open(world, player, entity) end,
 	on_change = function(world) on_stables_changed(world) end,
-	entities = function(world, since) return census:ids(world, since) end })
+	entities = function(...) return census:search(...) end })
 
 -- The level of a player's character.
 local function level_of(world, player)
@@ -133,7 +135,6 @@ local breeding  -- the pairs and the young ones at a Breeding Den (made below; s
 local milestones  -- the collectors' goals (made below; save() writes its lines)
 local bag  -- the pack llama's bag (bag.lua, made below)
 function newcomer.tell(world, player, text) tell(world, player, text, true) end  -- news: what can wait
-local saving = {}  -- step: a world step is under way; due: something in it is to be saved (a save writes a file: once a step)
 local function save()
 	if not loaded then return end
 	if saving.step then
@@ -197,6 +198,7 @@ local pack = pack_mod.new({
 	bag = bag,
 	animal = function(world, id) return tame_mod.species_of(world, id) ~= nil end,  -- a wild animal (Hunter)
 	census = census,
+	searching = function() return stables.walk ~= nil end,
 	setting = setting,
 	now = now,
 	tell = tell,
@@ -348,6 +350,7 @@ training = training_mod.new({
 	setting = setting,
 	beasts = function() return beasts end,
 	grounds = function() return stables:grounds() end,
+	sure = function(since) return stables:sure(since) end,
 	present = function() return pack.present end,
 	gain = function(world, account, b) pack:gain(world, { account = account, beast = b }) end,
 	tell = tell,
@@ -403,6 +406,7 @@ breeding = breeding_mod.new({
 	setting = setting,
 	beasts = function() return beasts end,
 	dens = function() return stables:dens() end,
+	sure = function(since) return stables:sure(since) end,
 	news = news,
 	present = function() return pack.present end,
 	place_free = function(world, account, player) return stable_do.place_free(world, account, player) end,
@@ -951,7 +955,10 @@ emf.command("species", "<animation graph guid> <faction number> [scale]: which b
 -- ---- taming ----
 taming = tame_mod.new({
 	setting = setting,
-	calm = pack_mod.calm,
+	calm = function(world, id, only)
+		pack.threat:let_go(world, id)  -- before its pick is cleared: nothing points it at a beast again
+		return pack_mod.calm(world, id, only)
+	end,
 	creatures = creatures.near,
 	now = now,
 	tell = tell,
@@ -2450,10 +2457,15 @@ local function on_hit_event(world, e)
 		last_hit[e.targetId] = { id = e.rootSourceId, at = now(world) }
 	end
 end
-emf.on_event("HitEvent", function(world, e) perf.run("hit event", on_hit_event, world, e) end)
+emf.on_event("HitEvent", function(world, e)
+	saving.now = now(world)
+	perf.run("hit event", on_hit_event, world, e)
+	saving.now = nil
+end)
 
 local function on_died_event(world, e)
 	taming:on_died(e.deadEntityId)
+	health:forget(e.deadEntityId)
 	local fell = pack:on_died(e.deadEntityId, world)
 	for player, h in pairs(last_hit) do
 		if h.id == e.deadEntityId then last_hit[player] = nil end
@@ -2483,9 +2495,10 @@ emf.on_tick(function(world)
 		return
 	end
 	client_steps = 0
-	saving.step = true
+	saving.now = nil  -- (left over when a hit's handler failed)
+	saving.step, saving.now = true, now(world)
 	local ok, err = pcall(saving.world_step, world)
-	saving.step = false
+	saving.step, saving.now = false, nil
 	if saving.due then
 		saving.due = false
 		perf.run("save", save)

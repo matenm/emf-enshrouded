@@ -28,13 +28,14 @@
 -- while there is none; without them a walk copies every entity of the world).
 local species = require("species")
 local wilds = require("species_wilds")
+local health_mod = require("health")
 
 local M = {}
 local R = {}
 R.__index = R
 
 M.WALK_S = 10        -- s between the starts of two walks of the server world
-M.SLICE = 250        -- creatures looked at per server step during a walk
+M.SLICE = 100        -- creatures looked at per server step during a walk
 M.NEAR_M = 25        -- m: a creature this close to a player stays the game's
 M.BASE_M = 40        -- m around a flame altar (horizontally) where nothing is swapped
 M.ASK_S = 1          -- s the host's client world has to name a creature's model
@@ -250,7 +251,7 @@ function R:swap(world, id, entry, coat, alpha, legend)
 	end
 	local old_level = get(world, "Level", id)
 	local level = old_level and old_level.dataStorage[1]
-	emf.destroy(world, id)
+	health_mod.destroy(world, id)
 	self.seen[id] = true
 	local lvl = get(world, "Level", new)
 	if lvl and level then lvl.dataStorage[1] = level end

@@ -77,7 +77,9 @@ public:
             p.worst.worst(p.now);
             p.now = {};
         }
-        if (all.calls > worst.calls) worst_at = steps;
+        for (const auto& [what, n] : calls_) by_call[what] += n;
+        if (all.calls > worst.calls) worst_at = steps, worst_calls = std::move(calls_);
+        calls_.clear();
         total.add(all);
         worst.worst(all);
         if (watch && all.lua == worst.lua) worst_lines = std::move(lines_);
@@ -87,10 +89,10 @@ public:
     // What was counted since the last step is left out.
     void skip() {
         for (auto& [name, p] : parts) p.now = {};
-        lines_.clear();
+        lines_.clear(), calls_.clear();
     }
     void clear() {
-        parts.clear(), by_call.clear();
+        parts.clear(), by_call.clear(), calls_.clear(), worst_calls.clear(), worst_lines.clear();
         total = worst = {};
         steps = worst_at = 0;
     }
@@ -121,6 +123,11 @@ public:
         std::sort(calls.rbegin(), calls.rend());
         for (size_t i = 0; i < calls.size() && i < 25; ++i)
             out += "  " + calls[i].second + ": " + std::to_string(calls[i].first / (steps ? steps : 1)) + " a step\n";
+        std::vector<std::pair<uint64_t, std::string>> most;
+        for (const auto& [what, n] : worst_calls) most.push_back({n, what});
+        std::sort(most.rbegin(), most.rend());
+        for (size_t i = 0; i < most.size() && i < 10; ++i)
+            out += "  step of the most calls: " + most[i].second + ": " + std::to_string(most[i].first) + "\n";
         std::vector<std::pair<uint64_t, std::string>> lines;
         for (const auto& [where, n] : worst_lines) lines.push_back({n, where});
         std::sort(lines.rbegin(), lines.rend());
@@ -130,7 +137,8 @@ public:
     }
 
     std::map<std::string, Part> parts;
-    std::map<std::string, uint64_t> by_call;  // "<part> <function>" -> calls
+    std::map<std::string, uint64_t> by_call;      // "<part> <function>" -> calls
+    std::map<std::string, uint64_t> worst_calls;  // the same in the step of the most calls
     StepCost total, worst;
     size_t steps = 0, worst_at = 0;
     bool watch = false;                           // keep where the step of the most instructions spent them
@@ -166,7 +174,7 @@ private:
         if (c && field) ++c->here().fields;
         if (c && !field) {
             ++c->here().calls;
-            ++c->by_call[c->names_.back() + " " + name];
+            ++c->calls_[c->names_.back() + " " + name];
         }
         lua_pushvalue(L, lua_upvalueindex(1));
         lua_insert(L, 1);
@@ -200,6 +208,7 @@ private:
     lua_State* L_ = nullptr;
     std::vector<std::string> names_;
     std::map<std::string, uint64_t> lines_;
+    std::map<std::string, uint64_t> calls_;  // since the last step
 };
 
 // How many entries each table of script `id` holds that can be reached from its loaded modules and its registered

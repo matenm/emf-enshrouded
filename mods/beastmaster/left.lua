@@ -7,6 +7,7 @@
 -- Only in the same session of the world (emf.session_token): after another load of it the game has given the ids to
 -- others, and it keeps neither marks nor beasts. (The beasts out are in the roster's v lines: pack.lua.)
 -- M.new(env) where env has: marks() (a list of {id, x, y, z}), homes() (home.lua's objects), log(text).
+local health_mod = require("health")
 local M = {}
 local L = {}
 L.__index = L
@@ -66,7 +67,7 @@ function L:step(world)
 	local n = 0
 	for _, e in ipairs(list) do
 		if still(world, e) then
-			emf.destroy(world, e.id)
+			health_mod.destroy(world, e.id)
 			n = n + 1
 		end
 	end

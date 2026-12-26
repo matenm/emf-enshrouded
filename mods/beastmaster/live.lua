@@ -17,6 +17,7 @@ local aim = require("aim")
 local species = require("species")
 local pack_mod = require("pack")
 local stable_mod = require("stable")
+local health_mod = require("health")
 
 local M = {}
 local L = {}
@@ -101,7 +102,7 @@ end
 function L:tidy(world, shown)
 	for p, id in pairs(self.marks) do
 		if not shown[p] then
-			if on_spot(world, id, p) then emf.destroy(world, id) end
+			if on_spot(world, id, p) then health_mod.destroy(world, id) end
 			self.marks[p], p.entity = nil, nil
 		end
 	end
