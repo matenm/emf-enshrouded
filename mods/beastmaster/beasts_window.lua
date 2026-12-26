@@ -325,6 +325,7 @@ function W:facts(world, b)
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	out.care[#out.care + 1] = env.job_button and env.job_button(b)
 	out.care[#out.care + 1] = env.mode_button and env.mode_button(self.account, b)
+	out.care[#out.care + 1] = env.share_button and env.share_button(b)
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
 	out.talents = {}
 	local left = talents.left(b, pace)
@@ -757,6 +758,9 @@ function W:on_event(world, ev)
 	elseif sel and key == "own_mode" and self.env.next_mode then
 		self.confirm = nil
 		self.note = self.env.next_mode(world, self.account, sel)
+	elseif sel and key == "share" and self.env.share then
+		self.confirm = nil
+		self.note = self.env.share(world, self.account, sel, not sel.shared)
 	elseif sel and self.env.pair and (key == "pair" or key:match("^pair%.")) then
 		self:pair_click(world, sel, key)
 	elseif sel and key == "part" and self.env.part and self.env.den_of(sel) and not sel.young then

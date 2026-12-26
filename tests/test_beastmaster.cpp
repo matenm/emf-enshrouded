@@ -10406,7 +10406,7 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     CAPTURE(s);
     CHECK(kiln_has(s, "n 2|"));
     CHECK(kiln_has(s, "beast.Tusk=Tusk*"));
-    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,S=Talents,"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,share=Shared: no,S=Talents,"));
     CHECK(kiln_has(s, "S=Talents,-=Strength 0/5,talent.strength=+~>,-=Toughness 0/5,"));
     s = b.look("end");
     CAPTURE(s);
@@ -10760,7 +10760,7 @@ TEST_CASE("nature: the window in the game's look has the nature, the quirks and 
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     const std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,retrain=Retrain~,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,S=Talents,"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,retrain=Retrain~,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,share=Shared: no,S=Talents,"));
 }
 
 // ---- treats, happiness and armour (care.lua) ----
@@ -10974,7 +10974,7 @@ TEST_CASE("care: the card has the mood, the armour and their buttons; Treat pays
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "-=Mood,-=Armour,treat=Treat,armour.1=Hide,armour.2=Bone>,armour.3=Metal>,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,S=Talents,"));
+    CHECK(kiln_has(s, "-=Mood,-=Armour,treat=Treat,armour.1=Hide,armour.2=Bone>,armour.3=Metal>,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,share=Shared: no,S=Talents,"));
     b.look("ev click treat");
     REQUIRE(b.r.fake.takes.size() == 1u);
     const EmfItemsRequest t = b.r.fake.takes.back();
@@ -11627,7 +11627,7 @@ struct RideRig : BeastRig {
                   "  if a[1] == 'absent' then RIDES.absent = true\n"
                   "  elseif a[1] == 'busy' then RIDES.busy = a[2] == 'on'\n"
                   "  elseif a[1] == 'answer' then RIDES.cb(w, a[2] == 'ok' and { ok = true } or { ok = false, error = 'no seat' })\n"
-                  "  elseif a[1] == 'tell' then RIDES.fn(w, { entity = tonumber(a[2]), rider = 1, state = a[3], reason = a[4] or '' })\n"
+                  "  elseif a[1] == 'tell' then RIDES.fn(w, { entity = tonumber(a[2]), rider = tonumber(a[5]) or 1, state = a[3], reason = a[4] or '' })\n"
                   "  else emf.reply(tostring(RIDES.sub) .. '|' .. table.concat(RIDES.log, ';')) end\n"
                   "end)\n");
     }
@@ -12113,4 +12113,231 @@ TEST_CASE("limits: a ridden beast stays out until its rider is off") {
     b.seconds(2);
     CHECK(says(b.reply("beastmaster.list"), "Rex - wolf, loyalty 10, out, ridden"));
     CHECK(b.out(1) == 1);
+}
+
+// ---- a beast shared with friends (1.34, sharing.lua) ----
+namespace {
+// Player 1's Fang (wolf, loyalty 3, entity `fang`) out; player 2 stands beside it. Shared when `on`.
+struct ShareRig : LimitRig {
+    uint32_t fang;
+    explicit ShareRig(bool on = true, const std::string& more = "", std::map<std::string, std::string> settings = {})
+        : LimitRig(line(kA, "wolf", true, "Fang") + "y" + kA + "100 Fang\n" + more, std::move(settings)), fang(1234) {
+        put(fang, 3);
+        place(r.fake, 2, 4, 10, 0);
+        if (on) REQUIRE(says(reply("beastmaster.share Fang"), "Fang is shared"));
+        seconds(1);
+    }
+    void put(uint32_t id, double x) { place(r.fake, id, x, 10, 0); }
+    void tell(const std::string& what, int rider = 2) {
+        rides("tell " + std::to_string(fang) + " " + what + " - " + std::to_string(rider));
+    }
+    void friend_rides() {
+        REQUIRE(says(two("ride"), "You climb on Fang"));
+        rides("answer ok");
+        tell("riding");
+        seconds(1);
+    }
+    // The friend rides it 300 m off and gets off there.
+    void left_far() {
+        friend_rides();
+        put(fang, 300);
+        put(2, 301);
+        seconds(2);
+        tell("ended");
+    }
+    std::string list() { return reply("beastmaster.list"); }
+};
+}  // namespace
+
+TEST_CASE("sharing: off at the start: another player can neither ride your beast nor give it an order") {
+    ShareRig b(false);
+    CHECK(b.two("ride") == "No beast of yours that can carry you is near.");
+    CHECK(b.two("ride Fang") == "No such beast (/beastmaster list shows yours).");
+    CHECK(b.two("stay") == "No beast of yours is out.");
+    CHECK(b.two("stay Fang") == "No such beast (/beastmaster list shows yours).");
+    CHECK_FALSE(says(b.rides(), "ride.begin"));
+    CHECK_FALSE(says(b.list(), "shared"));
+}
+
+TEST_CASE("sharing: /beastmaster share, kept with the world; off again; a gift is not shared any more") {
+    ShareRig b;
+    CHECK(says(b.list(), "Fang - wolf, loyalty 5, out, shared"));
+    b.seconds(2);
+    CHECK(says(b.saved(), "sh 0x00000000000000aa Fang"));
+    b.r.fake.session = 3;
+    fire_load(1);
+    b.seconds(2);
+    CHECK(says(b.list(), ", shared"));
+    CHECK(b.reply("beastmaster.share Fang off") == "Fang is yours alone again.");
+    CHECK_FALSE(says(b.saved(), "sh "));
+    CHECK(says(b.two("share Fang"), "No such beast"));
+    b.reply("beastmaster.share Fang on");
+    b.reply("beastmaster.gift Fang");
+    CHECK(says(b.two("accept"), "Fang is yours now"));
+    CHECK_FALSE(says(b.two("list"), "shared"));
+}
+
+TEST_CASE("sharing: a friend rides it, its owner hears it, and gets on only when they are off") {
+    ShareRig b;
+    b.friend_rides();
+    CHECK(says(b.rides(), "ride.begin 1234 2 0.6"));
+    CHECK(says(b.list(), "out, ridden, shared"));
+    CHECK(b.noted(" rides Fang."));
+    CHECK(b.reply("beastmaster.ride Fang") == "Somebody rides Fang now.");
+    CHECK(b.reply("beastmaster.stay Fang") == "Somebody rides Fang now.");
+    CHECK(b.two("ride") == "You get off Fang.");
+    CHECK(says(b.rides(), "ride.end 1234"));
+    b.tell("ended");
+    b.seconds(1);
+    CHECK_FALSE(says(b.list(), "stays"));  // its owner is near: it goes to them
+    CHECK(says(b.reply("beastmaster.ride Fang"), "You climb on Fang"));
+    CHECK(b.two("ride Fang") == "Somebody rides Fang now.");
+}
+
+TEST_CASE("sharing: the owner's rules hold for a friend too: not below loyalty 3; their own beast comes first") {
+    ShareRig b(true, line(kB, "wolf", true, "Grey") + "y" + kB + "100 Grey\n");
+    b.put(1235, 5);
+    CHECK(says(b.two("ride"), "You climb on Grey"));
+    b.two("ride");
+    b.rides("tell 1235 ended - 2");
+    b.reply("beastmaster.loyalty Fang 1");
+    CHECK(b.two("ride Fang") == "Fang does not carry you yet: from loyalty 3 on.");
+}
+
+TEST_CASE("sharing: a friend who gets off far from its owner finds it waiting there; it comes back once they are gone") {
+    ShareRig b;
+    b.left_far();
+    b.seconds(3);
+    CHECK(says(b.list(), "out, stays"));
+    CHECK(b.told_two("Fang waits here for you."));
+    CHECK(teleports_of(b.r.fake, 1234) == 0);
+    CHECK(says(b.two("ride"), "You climb on Fang"));  // on again
+    b.rides("answer ok");
+    b.tell("riding");
+    b.tell("ended");
+    b.put(2, 420);  // and away on foot
+    b.seconds(3);
+    CHECK(b.noted("Fang comes back to you."));
+    CHECK_FALSE(says(b.list(), "stays"));
+    CHECK(teleports_of(b.r.fake, 1234) >= 1);
+    CHECK(says(b.list(), "Fang - wolf, loyalty 5, out"));
+}
+
+TEST_CASE("sharing: the friend leaves the world: it comes back; the owner leaves: it is out of the world, and back with them") {
+    ShareRig b;
+    b.left_far();
+    b.seconds(1);
+    remove_entity(b.r.fake, 2);
+    b.seconds(3);
+    CHECK(b.noted("Fang comes back to you."));
+    CHECK(teleports_of(b.r.fake, 1234) >= 1);
+
+    ShareRig c;
+    c.friend_rides();
+    remove_entity(c.r.fake, 1);
+    c.seconds(2);
+    CHECK(contains(c.r.fake.destroyed, 1234));
+    CHECK(says(c.saved(), "b 0x00000000000000aa wolf 0 1 Fang"));
+}
+
+TEST_CASE("sharing: a friend's Stay and Follow; no Guard, and with a beast of their own out only the one they look at") {
+    ShareRig b(true, line(kB, "wolf", false, "Grey"));
+    CHECK(b.two("guard") == "No beast of yours is out.");
+    CHECK(b.two("stay") == "Fang stays here. Follow sends it back to its owner.");
+    CHECK(says(b.list(), "out, stays"));
+    CHECK(b.two("follow") == "Fang goes back to its owner.");
+    CHECK(b.guards().back() == std::make_pair(1234u, 1u));
+    CHECK(b.two("follow Fang") == "Fang follows its owner already.");
+    REQUIRE(says(b.two("call Grey"), "comes"));
+    b.put(1235, 9);
+    CHECK(says(b.two("stay"), "Grey stays here"));
+    CHECK_FALSE(says(b.list(), "stays"));
+    b.look(2, 4, 10.5, 0, 270);  // at Fang
+    CHECK(says(b.two("stay"), "Fang stays here"));
+    b.put(2, 30);
+    CHECK(says(b.two("stay Fang"), "Fang stays here"));
+    b.put(2, 60);
+    CHECK(says(b.two("stay Fang"), "No such beast"));
+}
+
+TEST_CASE("sharing: while it waits for a friend, its owner's building sends only their other beasts aside") {
+    ShareRig b(true, line(kA, "boar", true, "Tusk"));
+    b.left_far();
+    b.seconds(1);
+    component<ecs::ServerCursor>(b.r.fake, 1).currentBuildingItemInstance.itemId.value = 77;
+    b.seconds(3);
+    CHECK(contains(b.r.fake.destroyed, 1235));
+    CHECK_FALSE(contains(b.r.fake.destroyed, 1234));
+}
+
+TEST_CASE("sharing: not shared any more: the friend on it gets off, and it comes back from where it waits") {
+    ShareRig b;
+    b.friend_rides();
+    b.put(1234, 300);
+    b.put(2, 301);
+    b.reply("beastmaster.share Fang off");
+    CHECK(says(b.rides(), "ride.end 1234"));
+    b.tell("ended");
+    b.seconds(4);
+    CHECK_FALSE(says(b.list(), "stays"));
+    CHECK(teleports_of(b.r.fake, 1234) >= 1);
+
+    ShareRig c;
+    c.left_far();
+    c.seconds(1);
+    REQUIRE(says(c.list(), "stays"));
+    c.reply("beastmaster.share Fang off");
+    CHECK_FALSE(says(c.list(), "stays"));
+    CHECK(says(c.two("ride Fang"), "No such beast"));
+}
+
+TEST_CASE("sharing: a pack beast can be lent as a mount") {
+    ShareRig b(false, line(kA, "packcamel", true, "Camel"));
+    b.put(1235, 5);
+    CHECK(b.two("ride") == "No beast of yours that can carry you is near.");
+    b.reply("beastmaster.share Camel");
+    CHECK(says(b.two("ride"), "You climb on Camel. Hold Sneak"));
+}
+
+TEST_CASE("sharing: inspect tells a friend what they may do") {
+    ShareRig b;
+    b.look(2, 4, 10.5, 0, 270);
+    CHECK(says(b.two("inspect"), "Another player's wolf. It is shared: you may ride it and tell it to stay."));
+    b.reply("beastmaster.share Fang off");
+    CHECK_FALSE(says(b.two("inspect"), "shared"));
+}
+
+TEST_CASE("sharing: the button on a beast's card shares it, and again ends that") {
+    BeastRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(shows(shown(b), "Shared: no"));
+    click(b, "share");
+    CHECK(shows(shown(b), "Shared: yes"));
+    CHECK(shows(shown(b), "Fang is shared: other players may ride it"));
+    click(b, "share");
+    CHECK(shows(shown(b), "Shared: no"));
+    CHECK(shows(shown(b), "Fang is yours alone again."));
+}
+
+TEST_CASE("sharing: the wheel of a player beside a shared beast has Ride, and Stay or Follow") {
+    ShareRig b(false, line(kB, "wolf", true, "Grey") + "y" + kB + "100 Grey\n");
+    b.reply("beastmaster.dismiss Fang");
+    b.put(1235, 2);  // the friend's, beside the host
+    const auto on_wheel = [&b](const char* label) {
+        b.r.fake.wheels.clear();
+        press(b, VK_F3);
+        REQUIRE(b.r.fake.wheels.size() == 1);
+        return index_of(b.r.fake.wheels[0].items, label) >= 0;
+    };
+    CHECK_FALSE(on_wheel("Ride"));
+    CHECK_FALSE(on_wheel("Stay"));
+    b.two("share Grey");
+    CHECK(on_wheel("Ride"));
+    CHECK(on_wheel("Stay"));
+    b.reply("beastmaster.stay");
+    CHECK(on_wheel("Follow"));
+    CHECK_FALSE(on_wheel("Stay"));
 }

@@ -522,7 +522,8 @@ end
 function P:spots(account)
 	local out = {}
 	for _, b in ipairs(self.env.beasts():list(account)) do
-		if b.out and b.entity then out[#out + 1] = b.entity end
+		-- not one that is ridden, or that waits for a friend: it does not step aside with the others
+		if b.out and b.entity and not self:ridden(b.entity) and not self:lent(b) then out[#out + 1] = b.entity end
 	end
 	return out
 end
@@ -1034,6 +1035,15 @@ function P:posted(beast)
 	return post and post.kind or nil
 end
 
+-- Whether a friend told the beast to stay (sharing.lua): the friend's account, or nil.
+function P:lent(beast)
+	local post = self.posts[beast]
+	return post and post.lent or nil
+end
+
+-- Whether a beast on `post` stays there while its owner's others step aside for `why`.
+local function holds_post(post, why) return post ~= nil and (why == "air" or post.lent ~= nil and why == "build") end
+
 -- How far (m) a beast on a post is from its spot now, or nil (on none, or it has no creature now).
 function P:off_post(world, beast)
 	local post = self.posts[beast]
@@ -1045,15 +1055,16 @@ end
 
 -- Stay or Guard here (`kind`): the beast keeps the spot it stands on. Returns true and the kind it got (a pack beast
 -- told to guard stays: it never fights), or false and why.
--- `spot` ({x, y, z}, optional): it walks there and keeps that spot instead.
-function P:post(world, account, beast, kind, spot)
+-- `spot` ({x, y, z}, optional): it walks there and keeps that spot instead. `lent` (optional): the account of the friend
+-- it waits for (sharing.lua).
+function P:post(world, account, beast, kind, spot, lent)
 	if not M.POSTS[kind] then return false, "an order is stay, guard or follow" end
 	local id = beast.out and beast.entity
 	if not id or not ours(world, id) then return false, beast.name .. " is not out" end
 	if kind == "guard" and species.is_carrier(beast.species) then kind = "stay" end
 	local x, y, z = world:position(id)
 	self:unpost(world, beast)
-	local post = { kind = kind, x = x, y = y, z = z, sc = {} }  -- sc: what holds it still (idle.lua's scene record)
+	local post = { kind = kind, x = x, y = y, z = z, sc = {}, lent = lent }  -- sc: what holds it still (idle.lua's scene record)
 	if spot then
 		post.x, post.y, post.z, post.going = spot.x, spot.y, spot.z, self.env.now(world) + GOING_S
 	end
@@ -1374,7 +1385,15 @@ function P:step(world)
 			elseif post and b.out then
 				local ox, oy, oz = world:position(owner)
 				local far_m = self.env.setting("post_far_m") or 100
-				if ox and math.sqrt((ox - post.x) ^ 2 + (oy - post.y) ^ 2 + (oz - post.z) ^ 2) > far_m then
+				if post.lent then  -- it waits for a friend, wherever its owner is
+					local friend = present[post.lent]
+					if friend then ox, oy, oz = world:position(friend) end
+					if not friend or ox and math.sqrt((ox - post.x) ^ 2 + (oy - post.y) ^ 2 + (oz - post.z) ^ 2) > far_m then
+						self:follow(world, owner, b)
+						self.env.tell(world, owner, b.name .. " comes back to you.")
+						post = nil
+					end
+				elseif ox and math.sqrt((ox - post.x) ^ 2 + (oy - post.y) ^ 2 + (oz - post.z) ^ 2) > far_m then
 					self:dismiss(world, account, b)
 					self.env.tell(world, owner, string.format("%s goes home: you left it more than %d m behind.", b.name, far_m))
 					post = nil
@@ -1425,7 +1444,7 @@ function P:step(world)
 						b.out = false
 						self.env.save()
 					end
-				elseif not owner or (away and not (post and why == "air") and not self:ridden(b.entity)) then  -- one on a post waits there while they fly
+				elseif not owner or (away and not holds_post(post, why) and not self:ridden(b.entity)) then  -- one on a post waits there while they fly
 					if self.env.bag then self.env.bag:gone(world, b.entity) end  -- a pack beast's bag is kept
 					emf.destroy(world, b.entity)  -- the owner left, or it steps aside: back when that ends (still out)
 					self.ids[b.entity] = nil
@@ -1497,7 +1516,7 @@ function P:step(world)
 						end
 					end
 				end
-			elseif b.out and owner and b.rest == 0 and not (away and not (post and why == "air")) then
+			elseif b.out and owner and b.rest == 0 and not (away and not holds_post(post, why)) then
 				-- after a reload, its owner came back, it stepped aside, or it rested after a fall
 				local id, why, refused = self:spawn(world, owner, account, b)
 				local sp = species.by_id(b.species)
