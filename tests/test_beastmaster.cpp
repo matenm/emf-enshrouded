@@ -7398,7 +7398,7 @@ TEST_CASE("notes: a message shows in the box over the beasts' line, wrapped, for
 
 TEST_CASE("notes: three messages at most, the newest last; a new world starts with none") {
     BeastRig b({{"notes_at", "box"}});
-    b.edit_main("local function now(world)\n\treturn world:tick() / 60\nend\n",
+    b.edit_main("local function now(world)\n\treturn saving.now or world:tick() / 60\nend\n",
                 "emf.command(\"test_note\", \"<text>\", function(w, a) tell(w, emf.local_player(), table.concat(a, \" \")) end)\n");
     for (const char* t : {"one", "two", "three", "four"}) b.reply(std::string("beastmaster.test_note ") + t);
     CHECK(box(b) == "two\nthree\nfour");
@@ -7417,7 +7417,7 @@ TEST_CASE("notes: three messages at most, the newest last; a new world starts wi
 namespace {
 // Two commands for the tests: test_note tells the host an answer, test_news something that can wait.
 void note_commands(BeastRig& b) {
-    b.edit_main("local function now(world)\n\treturn world:tick() / 60\nend\n",
+    b.edit_main("local function now(world)\n\treturn saving.now or world:tick() / 60\nend\n",
                 "emf.command(\"test_note\", \"<text>\", function(w, a) tell(w, emf.local_player(), table.concat(a, \" \")) end)\n"
                 "emf.command(\"test_news\", \"<text>\", function(w, a) tell(w, emf.local_player(), table.concat(a, \" \"), true) end)\n");
 }
@@ -15748,7 +15748,7 @@ TEST_CASE("trial: a beast told to Stay is not in it; with no other it says to te
 
 TEST_CASE("go: a loader that cannot look at the ground says so") {
     TrialRig b;
-    b.edit_main("local function now(world)\n\treturn world:tick() / 60\nend\n",
+    b.edit_main("local function now(world)\n\treturn saving.now or world:tick() / 60\nend\n",
                 "emf.command(\"test_old\", \"\", function() rawset(emf, \"ground_at\", nil) end)\n");
     b.play(10);
     b.reply("beastmaster.test_old");
