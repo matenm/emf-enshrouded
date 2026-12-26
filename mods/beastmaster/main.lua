@@ -119,11 +119,19 @@ local function open_slots(world, player)
 	return slots.unlocked(level, setting)
 end
 
+local newcomer = {}  -- a new player's first hour: first (first_tame.lua), parts (missing.lua), rules_news (made below)
+
+-- Why one more beast cannot stay: "you can have 1 beast out, 2 from level 10". `what`: how many of what they can have.
+function newcomer.room(world, player, what)
+	local level = level_of(world, player)
+	local n, _, more = slots.unlocked(level, setting), slots.next(level, setting)
+	return "you can have " .. what:format(n, n == 1 and "" or "s") .. (more and string.format(", %d from level %d", n + 1, more) or "")
+end
+
 local training  -- the beasts in training at a Training Grounds (made below; save() writes its lines)
 local breeding  -- the pairs and the young ones at a Breeding Den (made below; save() writes its lines)
 local milestones  -- the collectors' goals (made below; save() writes its lines)
 local bag  -- the pack llama's bag (bag.lua, made below)
-local newcomer = {}  -- a new player's first hour: first (first_tame.lua), parts (missing.lua), rules_news (made below)
 function newcomer.tell(world, player, text) tell(world, player, text, true) end  -- news: what can wait
 local saving = {}  -- step: a world step is under way; due: something in it is to be saved (a save writes a file: once a step)
 local function save()
@@ -947,11 +955,11 @@ taming = tame_mod.new({
 				b.active = true
 			else
 				pack:dismiss(world, account, b)
-				said = said .. ". It goes to your stable (no free active slot)."
+				said = said .. ". It goes to your stable: " .. newcomer.room(world, player, "%d active beast%s") .. "."
 			end
 		elseif pack:out_count(account) > open then
 			pack:dismiss(world, account, b)
-			said = said .. ". It goes home (no free active slot)."
+			said = said .. ". It goes home: " .. newcomer.room(world, player, "%d beast%s out") .. "."
 		end
 		local full = b.out and pack.limits:refused(account, b)
 		if full then
@@ -993,7 +1001,7 @@ function newcomer.tell_rules(world)
 	for _, player in pairs(players_now(world)) do
 		newcomer.rules_news = nil
 		tell(world, player, "Your world has a stable now: only active beasts can be called, as many as you have slots. " ..
-			"Choose them at the stable.")
+			"Press E at the stable to choose them.")
 	end
 end
 

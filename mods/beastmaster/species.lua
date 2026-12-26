@@ -40,7 +40,7 @@ local AUROCHS_SCALE = 1.2  -- the pack's aurochs is 1.3
 local PACK = "the beasts pack (emf_beastmaster_beasts)"
 
 M.list = {
-	{ id = "wolf", name = "Wolf", role_health = 1.2, role_damage = 1.15, template = "478381c5-585f-4264-b373-dbb1ea596eca",
+	{ id = "wolf", name = "Wolf", plural = "wolves", role_health = 1.2, role_damage = 1.15, template = "478381c5-585f-4264-b373-dbb1ea596eca",
 		young = "2a1ff4a4-f1c7-4fab-88a6-5461806c9151",  -- the wilds pack's
 		graph = WOLF_GRAPH, factions = { [WILDBEAST] = true }, max_scale = BEAR_SCALE, sleeps = true },
 	{ id = "boar", name = "Boar", tank = true, role_health = 1.7, role_damage = 0.9, template = "255fd8d9-4447-445d-8ffc-4d9dc0afdd16",

@@ -43,10 +43,13 @@ end
 
 M.families, M.count = all, count  -- for the milestones (milestones.lua)
 
--- `text`, and when `new`: " New in your journal: 7 of 50 kinds.", as a sentence of its own.
+-- `text`, and when `new`: " New in your journal: 7 of 50 kinds.", as a sentence of its own; the first kind also says where
+-- the journal is.
 function M.news(text, had, new)
 	if not new then return text end
-	return text .. (text:find("%.$") and "" or ".") .. string.format(" New in your journal: %d of %d kinds.", count(had))
+	local n, of = count(had)
+	return text .. (text:find("%.$") and "" or ".") .. string.format(" New in your journal: %d of %d kinds%s.", n, of,
+		n == 1 and " (/beastmaster journal)" or "")
 end
 
 -- The whole journal of a player who has had `had` (kind -> true); `more`: lines under its first (the chat shows ten).
