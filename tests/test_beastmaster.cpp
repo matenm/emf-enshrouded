@@ -11949,3 +11949,168 @@ TEST_CASE("call all: on the ring wheel All is in the Call ring while two or more
     CHECK(says(t, "Call (2 at home)|Boar|Hound"));
     CHECK_FALSE(says(t, "|All"));
 }
+
+// ---- a server's limits on beasts out (1.34, limits.lua) ----
+namespace {
+// Two players with beasts, a level high enough for four slots, and no wait or mana for a call.
+struct LimitRig : RideRig {
+    LimitRig(const std::string& data, std::map<std::string, std::string> settings = {}) : RideRig(with(std::move(settings))) {
+        set_level(*this, 1, 30);
+        set_level(*this, 2, 30);
+        write(this->data, data);
+        r.fake.session = 2;
+        spawnable(20);
+        fire_load(1);
+        seconds(2);
+    }
+    static std::map<std::string, std::string> with(std::map<std::string, std::string> s) {
+        s.emplace("call_cooldown_s", "0");
+        s.emplace("call_mana_pct", "0");
+        return s;
+    }
+    void limit(const char* key, const char* n) { r.fake.settings[std::string("beastmaster.") + key] = n; }
+    std::string two(const std::string& cmd) { return reply("beastmaster." + cmd, 2, 0xBB); }
+    bool told_two(const std::string& part) {
+        for (const auto& [player, text] : r.fake.tells)
+            if (player == 2 && says(text, part)) return true;
+        return false;
+    }
+    int out(int player) {  // how many of their beasts the list says are out
+        const std::string l = player == 1 ? reply("beastmaster.list") : two("list");
+        int n = 0;
+        for (size_t at = 0; (at = l.find(", out", at)) != std::string::npos; ++at) ++n;
+        return n;
+    }
+};
+const std::string kA = " 0x00000000000000aa ", kB = " 0x00000000000000bb ";
+std::string line(const std::string& account, const std::string& species, bool is_out, const std::string& name) {
+    return "b" + account + species + " 0 " + (is_out ? "1 " : "0 ") + name + "\n";
+}
+}  // namespace
+
+TEST_CASE("limits: none at the start; per player, a call over it is refused in a line; the pack beast still comes") {
+    LimitRig b(line(kA, "wolf", false, "Fang") + line(kA, "boar", false, "Tusk") + line(kA, "packllama", false, "Llama"));
+    CHECK(b.reply("beastmaster.slots") == "Active slots: 4");
+    b.limit("player_beasts_max", "1");
+    CHECK(says(b.reply("beastmaster.call Fang"), "comes"));
+    CHECK(b.reply("beastmaster.call Tusk") == "Tusk cannot come: this server allows 1 beast out per player.");
+    CHECK(b.reply("beastmaster.call all") == "None can come: this server allows 1 beast out per player.");
+    CHECK(says(b.reply("beastmaster.call Llama"), "comes"));
+    CHECK(b.reply("beastmaster.slots") == "Active slots: 4. This server allows 1 beast out per player.");
+    b.limit("player_beasts_max", "0");
+    CHECK(says(b.reply("beastmaster.call Tusk"), "comes"));
+}
+
+TEST_CASE("limits: on the whole server the players share the places, pack beasts too; Call all brings what fits") {
+    LimitRig b(line(kA, "wolf", false, "Fang") + line(kA, "boar", false, "Tusk") + line(kA, "wolf", false, "Rex") +
+               line(kB, "wolf", false, "Grey") + line(kB, "packllama", false, "Llama"), {{"server_beasts_max", "3"}});
+    CHECK(says(b.two("call Grey"), "comes"));
+    const std::string all = b.reply("beastmaster.call all");
+    CAPTURE(all);
+    CHECK(says(all, "Fang"));
+    CHECK(says(all, "Tusk"));
+    CHECK_FALSE(says(all, "Rex"));
+    CHECK(b.reply("beastmaster.call Rex") == "Rex cannot come: this server allows 3 beasts out in all, and they are out.");
+    CHECK(b.two("call Llama") == "Llama cannot come: this server allows 3 beasts out in all, and they are out.");
+    CHECK(says(b.reply("beastmaster.slots"), "This server allows 3 beasts out in all (3 now)."));
+    b.seconds(3);
+    CHECK(b.out(1) == 2);
+    b.reply("beastmaster.dismiss Tusk");
+    CHECK(says(b.two("call Llama"), "comes"));
+}
+
+TEST_CASE("limits: a player's limit lowered while beasts are out sends the last ones home, and they are told") {
+    LimitRig b(line(kA, "wolf", true, "Fang") + line(kA, "boar", true, "Tusk") + line(kA, "packllama", true, "Llama") +
+               line(kA, "wolf", true, "Rex"));
+    REQUIRE(b.out(1) == 4);
+    b.limit("player_beasts_max", "1");
+    b.seconds(2);
+    CHECK(b.noted("Tusk goes home: this server allows 1 beast out per player."));
+    CHECK(b.noted("Rex goes home: this server allows 1 beast out per player."));
+    const std::string l = b.reply("beastmaster.list");
+    CAPTURE(l);
+    CHECK(says(l, "Fang - wolf, loyalty 1, out"));
+    CHECK(says(l, "Llama - packllama, loyalty 1, out"));
+    CHECK(b.out(1) == 2);
+}
+
+TEST_CASE("limits: the server's limit lowered takes from whoever has most out, and pack beasts last") {
+    LimitRig b(line(kA, "wolf", true, "Fang") + line(kA, "boar", true, "Tusk") + line(kA, "wolf", true, "Rex") +
+               line(kA, "packllama", true, "Llama") + line(kB, "wolf", true, "Grey"));
+    b.limit("server_beasts_max", "3");
+    b.seconds(2);
+    CHECK(b.noted("Rex goes home: this server allows 3 beasts out in all."));
+    CHECK(b.out(1) == 2);
+    CHECK(b.out(2) == 1);
+    b.limit("server_beasts_max", "1");
+    b.seconds(2);
+    const std::string l = b.reply("beastmaster.list");
+    CAPTURE(l);
+    CHECK(says(l, "Llama - packllama, loyalty 1, out"));
+    CHECK(b.out(1) + b.out(2) == 1);
+    CHECK(b.told_two("Grey goes home: this server allows 1 beast out in all."));
+}
+
+TEST_CASE("limits: a beast that rests or stepped aside keeps its place, and comes back") {
+    LimitRig b(line(kA, "wolf", true, "Fang") + line(kB, "wolf", false, "Grey"), {{"server_beasts_max", "1"}, {"rest_s", "20"}});
+    b.reply("beastmaster.aside");
+    b.seconds(2);
+    CHECK(says(b.two("call Grey"), "cannot come"));
+    b.reply("beastmaster.aside");
+    b.seconds(2);
+    REQUIRE(b.r.fake.spawns.size() == 2);
+    const uint32_t id = b.r.fake.next_spawn_id - 1;
+    b.r.fake.attrs[{id, EMF_ATTR_HEALTH}] = 0;
+    deliver(b.r.fake, "EntityDiedEvent", died_event(id));
+    b.seconds(5);
+    REQUIRE(says(b.reply("beastmaster.list"), "then comes back"));
+    CHECK(says(b.two("call Grey"), "cannot come"));
+    b.seconds(20);
+    CHECK(b.r.fake.spawns.size() == 3);
+    CHECK(b.noted("Fang is back"));
+}
+
+TEST_CASE("limits: a player who leaves gives their place up; back on a full server their beast waits at home, as it was") {
+    LimitRig b(line(kA, "wolf", false, "Fang") + line(kB, "wolf", true, "Grey") + "y" + kB + "100 Grey\n", {{"server_beasts_max", "1"}});
+    CHECK(says(b.reply("beastmaster.call Fang"), "cannot come"));
+    remove_entity(b.r.fake, 2);
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.call Fang"), "comes"));
+    const size_t spawned = b.r.fake.spawns.size();
+    add_player(b.r.fake, 2, 0xBB, 30, 10, 0);
+    add_entity(b.r.fake, 2);
+    b.seconds(3);
+    CHECK(b.r.fake.spawns.size() == spawned);
+    CHECK(b.told_two("Grey goes home: this server allows 1 beast out in all."));
+    CHECK(says(b.two("list"), "Grey - wolf, loyalty 5, at home"));
+    CHECK(b.out(1) == 1);
+    b.reply("beastmaster.dismiss Fang");
+    CHECK(says(b.two("call Grey"), "comes"));
+}
+
+TEST_CASE("limits: a beast tamed over the limit is yours and goes home") {
+    LimitRig b(line(kA, "wolf", true, "Fang"), {{"player_beasts_max", "1"}});
+    tame_wolf(b);
+    CHECK(b.noted("You tamed a wolf: Wolf. It goes home: this server allows 1 beast out per player."));
+    CHECK(b.out(1) == 1);
+    CHECK(says(b.reply("beastmaster.list"), "Wolf - wolf, loyalty 1, at home"));
+}
+
+TEST_CASE("limits: a ridden beast stays out until its rider is off") {
+    LimitRig b(line(kA, "wolf", true, "Fang") + line(kA, "wolf", true, "Rex") + "y" + kA + "450 Rex\n");
+    const uint32_t rex = b.r.fake.next_spawn_id - 1;
+    place(b.r.fake, rex, 1, 10, 0);
+    REQUIRE(says(b.reply("beastmaster.ride Rex"), "You climb on Rex"));
+    b.rides("answer ok");
+    b.rides("tell " + std::to_string(rex) + " riding");
+    b.limit("player_beasts_max", "1");
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.list"), "Rex - wolf, loyalty 10, out, ridden"));
+    CHECK(b.noted("Fang goes home"));
+    b.limit("player_beasts_max", "0");
+    b.reply("beastmaster.call Fang");
+    b.limit("server_beasts_max", "1");
+    b.seconds(2);
+    CHECK(says(b.reply("beastmaster.list"), "Rex - wolf, loyalty 10, out, ridden"));
+    CHECK(b.out(1) == 1);
+}

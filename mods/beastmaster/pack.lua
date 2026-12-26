@@ -30,6 +30,7 @@ local threat_mod = require("threat")
 local idle_mod = require("idle")
 local stable_mod = require("stable")
 local perf = require("perf")
+local limits_mod = require("limits")
 
 local M = {}
 local P = {}
@@ -66,6 +67,14 @@ M.POSTS = { stay = true, guard = true }
 
 function M.new(env)
 	local p = setmetatable({ env = env, aside = aside_mod.new({ setting = env.setting, riding = env.riding }), beside = beside_mod.new() }, P)
+	p.limits = limits_mod.new({
+		setting = env.setting,
+		beasts = env.beasts,
+		present = function() return p.present end,
+		ridden = function(id) return p:ridden(id) end,
+		dismiss = function(world, account, b) p:dismiss(world, account, b) end,
+		tell = env.tell,
+	})
 	p.threat = threat_mod.new({
 		now = env.now,
 		setting = env.setting,
@@ -157,6 +166,7 @@ function P:reset()
 	self.hurt = {}       -- entity id -> when something last hit it (a beast told to Stay fights back for HURT_S)
 	self.beside = beside_mod.new()
 	self.aside:reset()
+	self.limits:reset()
 	self.fight:reset()
 	self.abilities:reset()
 	self.threat:reset()
@@ -343,6 +353,7 @@ function P:spawn(world, owner, account, beast)
 	self:strengthen(world, id, beast)
 	beast.entity = id
 	beast.out = true
+	self.limits:place(beast)
 	self.ids[id] = { account = account, beast = beast }
 	if self.env.bag and species.is_carrier(beast.species) then self.env.bag:spawned(world, account, id, owner) end
 	return id
@@ -497,6 +508,7 @@ end
 function P:adopt(account, beast, id, world)
 	beast.entity = id
 	beast.out = true
+	self.limits:place(beast)
 	self.ids[id] = { account = account, beast = beast }
 	self.aside:release(account)  -- it stays, and the beasts that stepped aside by the command come back
 	if world then
@@ -556,6 +568,8 @@ function P:call(world, owner, account, beast)
 		return string.format("You have %s out (%s): dismiss one first.%s", plural(n, "beast"), plural(max, "active slot"),
 			back and string.format(" (%s rests and comes back by itself.)", back) or "")
 	end
+	local full = self.limits:refused(account, beast)
+	if full then return beast.name .. " cannot come: " .. full .. "." end
 	local now = self.env.now(world)
 	local since = now - (self.last_call[account] or -math.huge)
 	if since < s("call_cooldown_s") then
@@ -583,7 +597,7 @@ end
 -- free slots.
 function P:ready(world, owner, account)
 	if not account then return {} end
-	local free, list = (self.env.slots(world, owner) or 1) - self:out_count(account), {}
+	local free, list = math.min((self.env.slots(world, owner) or 1) - self:out_count(account), self.limits:free(account)), {}
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if #list < free and not b.out and b.rest <= 0 and not b.training and not species.is_carrier(b.species) and not self.env.busy(b)
 			and (b.active or not self.env.stabled()) then list[#list + 1] = b end
@@ -599,6 +613,8 @@ function P:call_all(world, owner, account)
 		if n >= max then
 			return string.format("You have %s out (%s): dismiss one first.", plural(n, "beast"), plural(max, "active slot"))
 		end
+		local full = self.limits:refused(account)
+		if full then return "None can come: " .. full .. "." end
 		return "You have no beast at home that can come now."
 	end
 	for i, b in ipairs(list) do
@@ -1341,8 +1357,11 @@ function P:step(world)
 	end
 	self.fallen = {}
 	for _, account in ipairs(beasts:accounts()) do
+		if present[account] then self:fit_slots(world, account, present[account]) end
+	end
+	self.limits:step(world, present)
+	for _, account in ipairs(beasts:accounts()) do
 		local owner = present[account]
-		if owner then self:fit_slots(world, account, owner) end
 		if self:out_count(account) == 0 then self.aside:release(account) end  -- none left to step aside
 		local away, why = false, nil
 		if owner then away, why = self.aside:check(world, account, owner, now, self:spots(account)) end

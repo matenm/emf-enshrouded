@@ -783,6 +783,11 @@ taming = tame_mod.new({
 			said = string.format("%s. It goes home (%d active slot%s, %d beast%s out).", said, open, open == 1 and "" or "s",
 				out, out == 1 and "" or "s")
 		end
+		local full = b.out and pack.limits:refused(account, b)
+		if full then
+			pack:dismiss(world, account, b)
+			said = said .. ". It goes home: " .. full .. "."
+		end
 		if character then said = said:gsub("%.$", "") .. ". It is " .. character .. "." end
 		save()
 		tell(world, player, news(said, account, b))
@@ -1356,9 +1361,9 @@ command("slots", ": your active slots (how many beasts can be out) and when the 
 	local n = slots.unlocked(lvl, setting)
 	local next_slot, next_level = slots.next(lvl, setting)
 	if next_slot then
-		emf.reply(string.format("Active slots: %d (slot %d at level %d)", n, next_slot, next_level))
+		emf.reply(string.format("Active slots: %d (slot %d at level %d)", n, next_slot, next_level) .. pack.limits:text())
 	else
-		emf.reply(string.format("Active slots: %d", n))
+		emf.reply(string.format("Active slots: %d", n) .. pack.limits:text())
 	end
 end)
 
