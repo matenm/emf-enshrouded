@@ -514,6 +514,20 @@ first stable a world gets makes it one where only active beasts can be called (a
 without EMF then choose their active beasts with the chat commands at a stable. Any player's game can report a stable,
 so a player could make a prop count as one; a stable only opens the window and holds the beasts at home.
 
+**Limits on beasts out (1.34.0):** two settings in the group Server, both off (0) at the start, take effect at once:
+- **Beasts out per player** (`player_beasts_max`) counts on top of the active slots: the lower of the two holds. A pack
+  beast is not counted.
+- **Beasts out in the whole world** (`server_beasts_max`) counts the beasts of all players who are in the world, pack
+  beasts too. Beasts at home in a Large Stable, in training or at a Den are not out.
+
+A call over a limit is refused and says why; so does Call all, which brings as many as fit. A beast you tame over it is
+yours and goes home. A beast that rests after a fall, or stepped aside, keeps its place and comes back by itself. A
+player who leaves gives their places up: when they come back and the world is full, their beasts wait at home. Lower a
+limit while beasts are out and those over it go home, with a note to their owner: the last in a player's list, or, for
+the whole world, one after another from whoever has most out, pack beasts last. A ridden beast stays until its rider is
+off. Going home costs nothing: loyalty, talents and what is in a pack beast's bag are kept. `/beastmaster slots` says
+what the limits are.
+
 `beastmaster.as #2 give wolf`, `beastmaster.as #2 open` and the like (console only) run a word as another player, for
 testing on a dedicated server, where the console has no player of its own. `open` shows the window on that player's
 game once without a key press; after that, only at a stable or within 5 s after they pressed E or their stable key.
@@ -575,6 +589,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster list` | your beasts and their loyalty: "1. Wolf - wolf, loyalty 3, out, active", "2. Bear - bear, loyalty 1, rests 0:40" (", active" once your world has a stable) |
 | `/beastmaster journal [kind or milestones]` | (1.32.0) the kinds of beast you have had, by family, and how far your milestones are; with a kind (`journal wolf`) all its coats, and which are only born; `journal milestones`: every goal and its reward (1.34.0) |
 | `/beastmaster slots` | your active slots and the level that opens the next one |
+| `/beastmaster journal [kind]` | (1.32.0) the kinds of beast you have had, by family; with a kind (`journal wolf`) all its coats, and which are only born |
+| `/beastmaster slots` | your active slots, the level that opens the next one, and the server's limits |
 | `/beastmaster active <name or number>` | within 10 m of a stable: make a beast active (into a free slot) |
 | `/beastmaster store <name or number>` | within 10 m of a stable: put a beast into the stable (one that is out goes home) |
 | `/beastmaster finds` | near a Large Stable: take what your beasts at home found (1.31.0) |
@@ -635,6 +651,8 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | Inspect the creature you look at (`inspect_key`) | Home | a note about the creature under your crosshair (the host's game) |
 | Beasts window (at a stable without the prompt) (`stable_key`) | E | a stable has the game's E Open prompt; this key opens the window only at a stable without the prompt (a marked prop with its own E use or no collider, a prompt the game or EMF dropped), under your crosshair within 4 m; elsewhere E does what the game does |
 | Active slot 2, 3, 4 at level (`slot2_level`, `slot3_level`, `slot4_level`) | 10, 20, 30 | 0: that slot never opens |
+| Beasts out per player, at most (`player_beasts_max`) | 0 | 0-4, on top of the active slots; 0: no limit; a pack beast is not counted (1.34.0, see Playing on a server) |
+| Beasts out in the whole world, at most (`server_beasts_max`) | 0 | 0-64, all players together, pack beasts too; 0: no limit (1.34.0) |
 | Beasts at home defend the Large Stable (`home_guards`) | on | off: they go inside when a monster comes (1.30.0) |
 | Beasts at home find things for you (`home_finds`) | on | needs a Large Stable (1.31.0) |
 | Beasts at home live in a Large Stable (`home_beasts`) | on | off: the Large Stable stays empty, like the Stable |

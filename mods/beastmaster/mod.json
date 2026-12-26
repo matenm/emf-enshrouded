@@ -107,6 +107,8 @@
     {"key": "slot2_level", "type": "slider", "min": 0, "max": 50, "step": 1, "default": 10, "label": "Active slot 2 at level (0: never)", "live": true, "group": "Stable"},
     {"key": "slot3_level", "type": "slider", "min": 0, "max": 50, "step": 1, "default": 20, "label": "Active slot 3 at level (0: never)", "live": true, "group": "Stable"},
     {"key": "slot4_level", "type": "slider", "min": 0, "max": 50, "step": 1, "default": 30, "label": "Active slot 4 at level (0: never)", "live": true, "group": "Stable"},
+    {"key": "player_beasts_max", "type": "slider", "min": 0, "max": 4, "step": 1, "default": 0, "label": "Beasts out per player, at most (0: no limit)", "live": true, "group": "Server", "help": "On top of the active slots, for every player. A pack beast is not counted. Beasts over it go home; nothing is lost."},
+    {"key": "server_beasts_max", "type": "slider", "min": 0, "max": 64, "step": 1, "default": 0, "label": "Beasts out in the whole world, at most (0: no limit)", "live": true, "group": "Server", "help": "All players together, pack beasts too. Beasts over it go home, from whoever has most out; a ridden one stays until its rider is off."},
     {"key": "home_beasts", "type": "bool", "default": true, "label": "Beasts at home live in a Large Stable (the beasts pack's)", "live": true, "group": "Stable"},
     {"key": "training_points", "type": "slider", "min": 0, "max": 12, "step": 1, "default": 3, "label": "Training gives (loyalty points a game day)", "live": true, "group": "Training"},
     {"key": "training_room", "type": "slider", "min": 1, "max": 4, "step": 1, "default": 2, "label": "Beasts a Training Grounds holds", "live": true, "group": "Training"},
