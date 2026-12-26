@@ -24,7 +24,7 @@ If it falls it rests for a minute and comes back. You cannot lose it.
 | **Breeding Den** | two beasts of one family have a young one, with their nature and sometimes a coat of its own |
 
 **What you need:** Kiln 1.0 or newer. Add the zip in the Kiln Launcher (**Add mods**), leave Beastmaster and its three
-packs switched on, and press Play. Without the packs the mod works, but the buildings, the bear, the aurochs, the snakes
+packs switched on, and press Play: Kiln applies the packs when the game starts. You do not need EMF. Without the packs the mod works, but the buildings, the bear, the aurochs, the snakes
 and most rare animals are not there. On a server, Beastmaster has to be on the server; players who have it too get the
 wheel and the window, the others use chat commands.
 

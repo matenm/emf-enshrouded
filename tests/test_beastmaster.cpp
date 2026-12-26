@@ -12285,13 +12285,13 @@ TEST_CASE("own mode: looking at a beast of yours, the ring wheel's Mode ring is 
     CHECK(says(b.reply("beastmaster.tree"), "|Mode (defending)|Passive|Assist|Defending (now)|Aggressive|"));
     b.look(1, 0, 10.5, 0, 0);
     press(b, VK_F3);
-    CHECK(says(b.reply("beastmaster.tree"), "|Wolf's mode (as the others)|As the others (now)|Passive|Assist|Defending|Aggressive|"));
-    b.reply("beastmaster.tree_pick Aggressive");
+    CHECK(says(b.reply("beastmaster.tree"), "|Wolf's mode (as the others)|As the others: Wolf (now)|Passive: Wolf|Assist: Wolf|Defending: Wolf|Aggressive: Wolf|"));
+    b.reply("beastmaster.tree_pick Aggressive: Wolf");
     b.seconds(1);
     CHECK(b.noted("Wolf is aggressive"));
     press(b, VK_F3);
-    CHECK(says(b.reply("beastmaster.tree"), "|Wolf's mode (aggressive)|As the others|Passive|Assist|Defending|Aggressive (now)|"));
-    b.reply("beastmaster.tree_pick As the others");
+    CHECK(says(b.reply("beastmaster.tree"), "|Wolf's mode (aggressive)|As the others: Wolf|Passive: Wolf|Assist: Wolf|Defending: Wolf|Aggressive: Wolf (now)|"));
+    b.reply("beastmaster.tree_pick As the others: Wolf");
     b.seconds(1);
     CHECK(b.noted("Wolf fights as the others (defending)."));
 }
@@ -12795,4 +12795,41 @@ TEST_CASE("limits: a ridden beast stays out until its rider is off") {
     b.seconds(2);
     CHECK(says(b.reply("beastmaster.list"), "Rex - wolf, loyalty 10, out, ridden"));
     CHECK(b.out(1) == 1);
+}
+
+TEST_CASE("review: gear that fits neither the pack beast nor its owner is kept while the pack beast goes on with its bag") {
+    BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});
+    with_offers(b.r.api);
+    write(b.data, "b 0x00000000000000aa packllama 0 0 Pack llama\nc 0x00000000000000aa 546 1 12 3\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    b.spawnable(1);
+    REQUIRE(says(b.reply("beastmaster.pack"), "comes"));  // 1234
+    bag_of(b, 1234, 5000);
+    size_t n = b.r.fake.puts.size();
+    b.seconds(1);
+    REQUIRE(b.r.fake.puts.size() == n + 1);
+    const EmfItemsRequest in = b.r.fake.puts[n];
+    in.cb(kServer, in.entity, in.item, in.count, 0, in.user);  // the pack beast does not take it
+    REQUIRE(b.r.fake.puts.size() == n + 2);
+    const EmfItemsRequest own = b.r.fake.puts[n + 1];
+    CHECK(own.entity == 1u);
+    own.cb(kServer, own.entity, own.item, own.count, 0, own.user);  // nor does its owner's bag
+    in_bag(b, 5000, 0, 0x111, 7);
+    b.seconds(3);
+    CHECK(says(b.saved(), "c 0x00000000000000aa 273 7 0 0"));
+    CHECK(says(b.saved(), "c 0x00000000000000aa 546 1 12 3"));
+}
+
+TEST_CASE("review: the text of the mode names the beasts that fight in another one, five at most") {
+    BeastRig b({{"collection_max", "16"}});
+    std::string s;
+    for (int i = 1; i <= 7; ++i) s += "b 0x00000000000000aa wolf 0 0 Fang" + std::to_string(i) + "x\nfm 0x00000000000000aa passive Fang" + std::to_string(i) + "x\n";
+    write(b.data, s);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    CHECK(says(b.reply("beastmaster.mode"), "Fang5x (passive) and 2 more."));
+    CHECK_FALSE(says(b.reply("beastmaster.mode passive"), " Not "));
 }

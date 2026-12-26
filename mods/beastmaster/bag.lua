@@ -21,13 +21,23 @@ function M.new(env)
 	return setmetatable({
 		env = env,
 		stacks = {},    -- account -> { {item, count, level, rarity}, ... } as kept with the world
+		left = {},      -- account -> gear that fitted nowhere: into the next pack beast (its bag now does not hold it)
 		live = {},      -- llama entity -> { account, owner, spawned_at, asked, waiting, restored, offered, ... }
 		no_chest = false,  -- an older EMF Lua: no bag (said once in the log)
 	}, B)
 end
 
 function B:reset()
-	self.stacks, self.live = {}, {}
+	self.stacks, self.left, self.live = {}, {}, {}
+end
+
+-- All that is kept for `account`, what fitted nowhere too, as one list.
+function B:kept(account)
+	local all = {}
+	for _, list in ipairs({ self.stacks[account] or {}, self.left[account] or {} }) do
+		for _, st in ipairs(list) do all[#all + 1] = st end
+	end
+	return all
 end
 
 -- The stacks in llama `id`'s inventory now, or nil while the game has not set it up.
@@ -156,7 +166,8 @@ function B:step(world)
 				local setup = world:get("InventorySetup", id)
 				if setup and setup.isInitialized then
 					l.asked = true
-					local stacks = self.stacks[l.account] or {}
+					local stacks = self:kept(l.account)
+					self.stacks[l.account], self.left[l.account] = stacks, nil
 					l.waiting = #stacks
 					if l.waiting == 0 then l.restored = true end
 					for _, st in ipairs(stacks) do
@@ -207,8 +218,8 @@ end
 -- the owner's entity the items stay kept (a new llama brings them).
 function B:release(world, account, owner)
 	if not owner then return end
-	local stacks = self.stacks[account] or {}
-	self.stacks[account] = nil
+	local stacks = self:kept(account)
+	self.stacks[account], self.left[account] = nil, nil
 	for _, st in ipairs(stacks) do self:hand(world, account, owner, st) end
 	self.env.save()
 end
@@ -224,10 +235,9 @@ function B:hand(world, account, owner, st)
 			emf.give(w, owner, st.item, rest)
 			return
 		end
-		local kept = {}
-		for i, x in ipairs(self.stacks[account] or {}) do kept[i] = x end
-		kept[#kept + 1] = { item = st.item, count = rest, level = st.level, rarity = st.rarity }
-		self.stacks[account] = kept
+		local left = self.left[account] or {}
+		self.left[account] = left
+		left[#left + 1] = { item = st.item, count = rest, level = st.level, rarity = st.rarity }
 		self.env.save()
 		self.env.tell(w, owner, "Your bag is full: some gear stays in the pack bag. Your next pack beast brings it.")
 	end, gear and { level = st.level, rarity = st.rarity } or nil)
@@ -235,8 +245,11 @@ end
 
 function B:serialize()
 	local lines = {}
-	for account, stacks in pairs(self.stacks) do
-		for _, st in ipairs(stacks) do
+	local accounts = {}
+	for account in pairs(self.stacks) do accounts[account] = true end
+	for account in pairs(self.left) do accounts[account] = true end
+	for account in pairs(accounts) do
+		for _, st in ipairs(self:kept(account)) do
 			lines[#lines + 1] = string.format("c %s %d %d %d %d", account, st.item, st.count, st.level, st.rarity)
 		end
 	end

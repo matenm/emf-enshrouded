@@ -1842,10 +1842,11 @@ local function wheel_tree(world, player)
 		local now_in = mode
 		if one then
 			now_in = one.mode
-			leaf(g, at, one.mode and "As the others" or "As the others (now)", { action = "beast_mode", key = "pack " .. one.name })
+			-- its name on each: the crosshair may leave it while the wheel is open, and then the label tells what was picked
+			leaf(g, at, "As the others: " .. one.name .. (one.mode and "" or " (now)"), { action = "beast_mode", key = "pack " .. one.name })
 		end
 		for _, m in ipairs(MODES) do
-			local name = m:gsub("^%l", string.upper)
+			local name = m:gsub("^%l", string.upper) .. (one and ": " .. one.name or "")
 			leaf(g, at, m == now_in and name .. " (now)" or name,
 				one and { action = "beast_mode", key = m .. " " .. one.name } or { action = "mode", key = m })
 		end

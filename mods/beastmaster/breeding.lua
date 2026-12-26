@@ -447,7 +447,7 @@ function B:birth(world, player, p, i)
 	local got = M.inherit(p.a, p.b, env.random)
 	local sp = species.by_id(got.species)
 	if not sp then  -- a kind this game no longer has (its file or its pack's version is gone): the other parent's
-		sp = species.by_id(p.a.species) or species.by_id(p.b.species)
+		sp = species.by_id(M.passes_on(p.a.species)) or species.by_id(M.passes_on(p.b.species))
 		if not sp then
 			if not p.told then
 				p.told = true
@@ -516,8 +516,7 @@ function B:pass(world, hours, now)
 			end
 			if p.left <= 0 then
 				if env.place_free(world, p.account, player) then
-					self:birth(world, player, p, i)
-					self.dirty_at = nil
+					if self:birth(world, player, p, i) then self.dirty_at = nil end
 				elseif not p.told then
 					p.told = true
 					env.tell(world, player, string.format("%s and %s's young one waits: your stable is full.", p.a.name, p.b.name))

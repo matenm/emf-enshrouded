@@ -22,12 +22,16 @@ local ONE = {
 	aggressive = "%s is aggressive: it also goes after hostile creatures near you.",
 }
 
--- The mode of all, `mode`, and which beasts of `list` do not follow it: "... Not Fang (passive)."
+local NAMED = 5  -- so many beasts are named; the rest is counted (a reply is cut at 511 bytes)
+
+-- The mode of all, `mode`, and which beasts of `list` fight in another one: "... Not Fang (passive)."
 function M.all_text(mode, list)
 	local own = {}
 	for _, b in ipairs(list) do
-		if b.mode then own[#own + 1] = string.format("%s (%s)", b.name, b.mode) end
+		if b.mode and b.mode ~= mode then own[#own + 1] = string.format("%s (%s)", b.name, b.mode) end
 	end
+	local more = #own - NAMED
+	if more > 0 then own = { table.concat(own, ", ", 1, NAMED) .. " and " .. more .. " more" } end
 	return M.ALL[mode] .. (#own > 0 and " Not " .. table.concat(own, ", ") .. "." or "")
 end
 
