@@ -14834,3 +14834,20 @@ TEST_CASE("together: a while in a friend's base does not count as at home") {
     REQUIRE(b.r.fake.moves.size() == 1);  // Fang comes
     CHECK(b.r.fake.moves[0].points[0].z > 12);
 }
+
+TEST_CASE("live here: the ring has room for those without a place when twelve others have one") {
+    BeastRig b({{"collection_max", "20"}});
+    ring_wheel(b);
+    std::string save;
+    for (int i = 0; i < 14; ++i) save += "b 0x00000000000000aa wolf 0 0 W" + std::to_string(i) + "x\n";
+    for (int i = 0; i < 12; ++i)
+        save += "lh 0x00000000000000aa " + std::to_string(20 + 2 * i) + ".00,10.00,5.00,0,0.00,0.00 W" + std::to_string(i) + "x\n";
+    home_save(b, save);
+    flame_altar(b, 900, 0, 0);
+    homes_ready(b, 40);
+    b.seconds(32);
+    press(b, VK_F3);
+    const std::string tree = b.reply("beastmaster.tree");
+    CHECK(says(tree, "W12x lives here"));
+    CHECK(says(tree, "W13x lives here"));
+}

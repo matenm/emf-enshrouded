@@ -194,18 +194,23 @@ function L:text(world, player, account)
 	return table.concat(lines, "\n")
 end
 
--- The beasts for the wheel's Live here ring while `player` stands in a base: those at home that do not live right there.
+-- The beasts for the wheel's Live here while `player` stands in a base: those at home that do not live right there, the ones
+-- without a place of their own first.
 function L:choices(world, player, account)
 	local out = {}
 	local x, y, z = world:position(player or 0)
 	if not (x and account and self.env.setting("home_beasts") and self:altar(x, z)) then return out end
+	local settled = {}
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		local p = b.place
-		if #out < ON_WHEEL and not b.out and not species.is_carrier(b.species) and not self.env.away(b)
+		if not b.out and not species.is_carrier(b.species) and not self.env.away(b)
 			and not (p and (p.x - x) ^ 2 + (p.y - y) ^ 2 + (p.z - z) ^ 2 < M.SIDE_M ^ 2) then
-			out[#out + 1] = b
+			local list = p and settled or out
+			list[#list + 1] = b
 		end
 	end
+	table.move(settled, 1, #settled, #out + 1, out)
+	for i = #out, ON_WHEEL + 1, -1 do out[i] = nil end
 	return out
 end
 
