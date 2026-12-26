@@ -14609,7 +14609,8 @@ TEST_CASE("together: with the setting off nobody greets, comes or lies beside an
 }
 
 TEST_CASE("together: one that came to a player in a narrow way goes home at once") {
-    BeastRig b;
+    RollRig b;
+    b.roll(0.99);  // the longest first stroll: they are up when their owner comes
     home_three(b);
     for (int i = 0; i <= 4; ++i) {
         place(b.r.fake, 1, 10, 10, 10 - i);
