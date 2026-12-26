@@ -71,8 +71,8 @@ function M.new(env)
 		setting = env.setting,
 		tell = env.tell,
 		ids = function() return p.ids end,
-		mode = function(account)
-			local mode = env.mode and env.mode(account) or "defending"
+		mode = function(account, beast)
+			local mode = env.mode and env.mode(account, beast) or "defending"
 			-- beasts on assist draw monsters only while they fight
 			return mode == "assist" and not p:any_order(account) and "passive" or mode
 		end,
@@ -731,21 +731,31 @@ function P:end_order(world, id)
 	if a and not a.allowTargetSwitches then a.allowTargetSwitches = true end
 end
 
--- Whether a beast of `account` has an order to fight now (one on Guard has orders of its own: not counted).
+-- Whether a beast on assist of `account` has an order to fight now (one on Guard has orders of its own: not counted).
 function P:any_order(account)
 	for id in pairs(self.orders) do
 		local e = self.ids[id]
-		if e and e.account == account and not (e.beast and self.posts[e.beast]) then return true end
+		if e and e.account == account and not (e.beast and self.posts[e.beast])
+			and self.env.mode(account, e.beast) == "assist" then return true end
 	end
 	return false
 end
 
--- Assist: what the player hits, their beasts go for (an animal too). Not a foe the mod's own killing blow in their name
+-- Whether a beast of `account` that is out fights in `mode`.
+function P:any_in(account, mode)
+	if not self.env.mode then return false end
+	for _, b in ipairs(self.env.beasts():list(account)) do
+		if b.out and self.env.mode(account, b) == mode then return true end
+	end
+	return false
+end
+
+-- Assist: what the player hits, their beasts on assist go for (an animal too). Not a foe the mod's own killing blow in their name
 -- just struck (P:credit).
 function P:assist(world, source, target)
 	if not source or source == 0 or source == target or self.ids[target] or self.credited[target] then return end
 	local account = world:get("PlayerState", source) and world:account(source)
-	if not (account and self.env.mode and self.env.mode(account) == "assist" and M.fightable(world, target)) then return end
+	if not (account and self:any_in(account, "assist") and M.fightable(world, target)) then return end
 	-- a foe the player left for another a moment ago does not call them back while that one stands (a bleed or a burn on
 	-- it goes on hitting in the player's name)
 	local now, a = self.env.now(world), self.assists[account]
@@ -754,12 +764,13 @@ function P:assist(world, source, target)
 		a = { target = target, left = a.target, left_until = now + ASSIST_LEFT_S }
 	end
 	self.assists[account] = a or { target = target }
-	self:attack(world, account, target)
+	self:attack(world, account, target, false, "assist")
 end
 
 -- beastmaster.attack: every beast of `account` that is out goes for `target` at once, for SENT_S or until it dies.
 -- `hunting` (aggressive mode): a beast with an order keeps it (the player's Attack, or the foe it hunts already).
-function P:attack(world, account, target, hunting)
+-- `mode`: only the beasts that fight in it.
+function P:attack(world, account, target, hunting, mode)
 	local n = 0
 	local now = self.env.now(world)
 	self.idle:stop(world, account)  -- every beast of theirs gets up
@@ -767,6 +778,7 @@ function P:attack(world, account, target, hunting)
 		if b.out and b.entity and ours(world, b.entity) and not species.is_carrier(b.species)  -- a pack beast never fights
 			and not self.posts[b]  -- one told to Stay or Guard keeps its spot
 			and not self:ridden(b.entity)
+			and not (mode and self.env.mode(account, b) ~= mode)
 			and not (hunting and self.orders[b.entity]) then
 			self.sent[b.entity] = now + SENT_S
 			self.orders[b.entity] = target
@@ -814,13 +826,13 @@ end
 
 M.nearest_foe = nearest_foe
 
--- Aggressive beasts: every beast of `account` that is out goes at the nearest hostile creature near its owner.
+-- Aggressive beasts: every one of `account`'s that is out goes at the nearest hostile creature near its owner.
 function P:hunt(world, account, owner)
 	local now = self.env.now(world)
 	local ox, oy, oz = world:position(owner)
 	local foe = nearest_foe(world, ox, oy, oz, self.env.setting("aggro_m"), function(id) return self:spared(world, id, now) end,
 		self.env.census and self.env.census:creatures(world))
-	if foe then self:attack(world, account, foe, true) end
+	if foe then self:attack(world, account, foe, true, "aggressive") end
 end
 
 -- Every order of `account`'s beasts ends (their mode changed: passive ones stop at once).
@@ -1274,7 +1286,7 @@ function P:step(world)
 		if not falls_hurt then soften_fall(world, id) end
 		local post = e.beast ~= nil and self.posts[e.beast] or nil
 		-- one on Guard fights whatever its owner's mode; one told to Stay only what hit it lately
-		local mode = self.env.mode and self.env.mode(e.account)
+		local mode = self.env.mode and self.env.mode(e.account, e.beast)
 		local passive = (mode == "passive" or mode == "assist" and now - (self.hurt[id] or -math.huge) > HURT_S)
 			and now >= (self.sent[id] or 0) and not (post and post.kind == "guard")
 		local stays = post ~= nil and post.kind == "stay" and now - (self.hurt[id] or -math.huge) > HURT_S
@@ -1490,7 +1502,7 @@ function P:step(world)
 				end
 			end
 		end
-		if owner and not away and self.env.mode and self.env.mode(account) == "aggressive" and #self:spots(account) > 0 then
+		if owner and not away and self:any_in(account, "aggressive") and #self:spots(account) > 0 then
 			self:hunt(world, account, owner)
 		end
 		-- the server's log says each time why they went and how long they stayed away

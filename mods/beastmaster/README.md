@@ -56,6 +56,10 @@ and Kiln takes Beastmaster's settings from EMF's at its first start.
    - In every mode they leave alone creatures the game keeps peaceful toward you, such as the Vukah after the game's
      Vukah Language skill or wild beasts near you after its Elf skill (1.20.0). A creature you hit loses its peace and
      is a foe again; to send your beasts at a peaceful one, look right at it and use Attack.
+   - **One beast its own way** (1.34.0): the **Mode** button on its card in the Beasts window, or `/beastmaster mode Fang
+     passive`, gives one beast a mode of its own, whatever the others do: a bear that goes at everything, a wolf that
+     holds back. The line at the bottom left names it ("Wolf (out, passive)"); clicking on to "as the others", or
+     `/beastmaster mode Fang pack`, ends it. A beast you give away loses it.
 7. **A beast that falls** rests for 60 seconds, then comes back beside you by itself, free (the line at the bottom left
    and `/beastmaster list` show "rests 0:40, then comes back"). It keeps its active slot meanwhile: **Dismiss** it (the
    wheel shows "Dismiss Wolf (rests 0:40)") to leave it at home and call another. With **A fallen beast comes back by
@@ -449,7 +453,8 @@ draws ("Draws 50 % of the monsters in a fight").
   falls, is sent home or is out of its reach; when none of your beasts is left near it, it is the game's again.
 - **Taunt** (a talent) sends the monsters near a beast at it for 6 s when one of them hits you; a boss in the middle of
   an attack turns when the attack ends. A roar that turns no monster is not spent.
-- **Passive mode:** your beasts draw no monsters; the game decides alone.
+- **Passive mode:** your beasts draw no monsters; the game decides alone. One beast with Passive as its own mode draws
+  none, while the others still do.
 
 A monster picked for a beast is held on it: Beastmaster writes the beast as its pick (the game's own target choice).
 One picked for you is left to the game, which picks for it (it counts for the 1 in 4). A boss in the middle of an
@@ -572,6 +577,7 @@ All of these work from the game's chat for every player (`/beastmaster <word>`),
 | `/beastmaster aside` | your beasts that are out step aside (leave for now), or come back; they do it on their own while someone builds next to them |
 | `/beastmaster pack` | call your pack beast (llama, camel or mule), or send it home when it is with you; with none, a harness or saddle from your bag makes one |
 | `/beastmaster mode [passive, assist, defending or aggressive]` | how all your beasts fight; without a word, the mode now |
+| `/beastmaster mode <name or number> [passive, assist, defending, aggressive or pack]` | how that one fights, whatever the others do (1.34.0); pack: as the others again; without a word, how it fights now |
 | `beastmaster.stable mark`, `unmark`, `list` | **host or admins:** the prop you look at (no camera data: the one within 3 m of you) is a stable; the marked prop nearest you (within 8 m) is no stable; this world's stables |
 | `beastmaster.threat` | **console:** the monsters held on you or your beasts now, and for how long |
 | `beastmaster.idle` | **console:** what your beasts do while you stand still now (their scenes), or how long you have stood still |

@@ -15,7 +15,7 @@
 -- with Taunt ready roars: every monster of that player's fight within its radius is held on it for its hold time, over
 -- the shares; then they pick as usual. A roar that turns no monster is not one (no note, no cooldown).
 -- M.new(env) where env has: now(world), setting(key), tell(world, player, text), ids() (the beasts out: entity id ->
--- {account, beast}), mode(account), hostile(world, id) (a living hostile creature, not a player), boss(world, id),
+-- {account, beast}), mode(account, beast), hostile(world, id) (a living hostile creature, not a player), boss(world, id),
 -- creatures(world) (optional: the creatures to look at, census.lua's; without it every entity of the world).
 local species = require("species")
 local talents = require("talents")
@@ -101,6 +101,7 @@ function T:usable(world, m, id, account, is_player)
 		local e = self.env.ids()[id]
 		local f = e and e.account == account and world:get("Faction", id)
 		if not (f and f.faction == PLAYER_ALLY) then return false end
+		if self.env.mode(account, e.beast) == "passive" then return false end  -- draws no monsters
 		if e.beast and species.is_carrier(e.beast.species) then return false end  -- a pack beast never fights
 	end
 	local cur = emf.health(world, id)
@@ -191,9 +192,13 @@ function T:release(world, m)
 	if h and h.forced then unforce(world, m) end
 end
 
--- Whether Beastmaster picks targets in `account`'s fights now.
+-- Whether Beastmaster picks targets in `account`'s fights now: with a beast out that is not passive.
 function T:active(account)
-	return self.env.setting("threat") and self.env.mode(account) ~= "passive"
+	if not self.env.setting("threat") then return false end
+	for _, e in pairs(self.env.ids()) do
+		if e.account == account and self.env.mode(account, e.beast) ~= "passive" then return true end
+	end
+	return false
 end
 
 -- Whether monster `m` goes for another player, or a beast of another player (its own pick).

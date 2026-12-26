@@ -17,9 +17,11 @@
 --   j <account> <game hours> <name>       (it rests from pairing)
 --   f <account> <tree> <name>             (its parents: breeding.lua's format_tree)
 --   p <account> <t|b> <account> <name>    (tamed or bred, and by whom: a gift keeps it)
+--   fm <account> <mode> <name>             (its own way of fighting: modes.lua)
 --   u <account> <kind,...>                (the kinds of beast they have had: journal.lua)
 -- account is world:account's text ("0x" + 16 hex digits); the name is last and may hold spaces. A player without an m
 -- line is defending.
+local modes = require("modes")
 local talents = require("talents")
 local nature = require("nature")
 local care = require("care")
@@ -30,9 +32,8 @@ local M = {}
 local R = {}
 R.__index = R
 
-M.MODES = { "passive", "assist", "defending", "aggressive" }
+M.MODES = modes.LIST
 local JOB = { hunt = true, forage = true, gather = true }  -- finds.lua's
-local MODE = { passive = true, assist = true, defending = true, aggressive = true }
 
 function M.new()
 	return setmetatable({ by = {}, modes = {}, tips = {}, missed = {}, had = {}, has_stable = false }, R)
@@ -47,14 +48,15 @@ function R:set_stabled()
 	self.has_stable = true
 end
 
--- How a player's beasts fight: passive, assist, defending (the first) or aggressive.
-function R:mode(account)
-	return self.modes[account] or "defending"
+-- How a player's beasts fight: passive, assist, defending (the first) or aggressive; with `beast`, how that one does (its
+-- own mode, else the others').
+function R:mode(account, beast)
+	return beast and beast.mode or self.modes[account] or "defending"
 end
 
 -- Sets it; false for a word that is not a mode.
 function R:set_mode(account, mode)
-	if not MODE[mode] then return false end
+	if not modes.IS[mode] then return false end
 	self.modes[account] = mode ~= "defending" and mode or nil
 	return true
 end
@@ -146,7 +148,7 @@ function R:hand_over(from, to, beast)
 		local tail = " " .. n
 		name = cut(base, 20 - #tail) .. tail
 	end
-	beast.name, beast.active = name, nil
+	beast.name, beast.active, beast.mode = name, nil, nil
 	beast.first = self:met(to, beast.species)
 	list[#list + 1] = beast
 	self.by[to] = list
@@ -201,6 +203,7 @@ function R:serialize()
 			if b.family_tree then
 				lines[#lines + 1] = string.format("f %s %s %s", account, breeding.format_tree(b.family_tree), b.name)
 			end
+			if b.mode then lines[#lines + 1] = string.format("fm %s %s %s", account, b.mode, b.name) end
 			if b.job then lines[#lines + 1] = string.format("z %s %s %s", account, b.job, b.name) end
 			if b.origin then lines[#lines + 1] = string.format("p %s %s %s %s", account, b.origin.how, b.origin.by, b.name) end
 			if b.training then
@@ -246,7 +249,7 @@ function M.parse(text)
 	local trains = {}  -- g lines, the same
 	local natures = {}  -- n lines, the same
 	local cared = {}    -- h lines, the same
-	local bred = {}     -- w, j, f, p and z lines, the same: {account, name, field = value}
+	local bred = {}     -- w, j, f, p, z and fm lines, the same: {account, name, field = value}
 	for line in (text or ""):gmatch("[^\r\n]+") do
 		local y_account, points, y_name = line:match("^y (%S+) (%d+) (.+)$")
 		if y_account then loyal[#loyal + 1] = { y_account, tonumber(points), y_name } end
@@ -286,6 +289,8 @@ function M.parse(text)
 		if p_account then bred[#bred + 1] = { p_account, p_name, origin = { how = p_how, by = p_by } } end
 		local z_account, z_job, z_name = line:match("^z (%S+) (%l+) (.+)$")
 		if z_account and JOB[z_job] then bred[#bred + 1] = { z_account, z_name, job = z_job } end
+		local o_account, o_mode, o_name = line:match("^fm (%S+) (%l+) (.+)$")
+		if o_account and modes.IS[o_mode] then bred[#bred + 1] = { o_account, o_name, mode = o_mode } end
 		if line == "s 1" then r.has_stable = true end
 		local i_account, i_told = line:match("^i (%S+) (%l+)$")
 		if i_account then r.tips[i_account] = i_told end  -- the tips told (tips.lua)
@@ -350,7 +355,7 @@ function M.parse(text)
 	for _, x in ipairs(bred) do
 		for _, b in ipairs(r.by[x[1]] or {}) do
 			if b.name == x[2] then
-				for _, field in ipairs({ "young", "den", "tired", "family_tree", "origin", "job" }) do b[field] = x[field] or b[field] end
+				for _, field in ipairs({ "young", "den", "tired", "family_tree", "origin", "job", "mode" }) do b[field] = x[field] or b[field] end
 			end
 		end
 	end

@@ -8,6 +8,7 @@ local window_mod = require("beasts_window")
 local game_screen = require("game_screen")
 local stable_mod = require("stable")
 local beast_line = require("beast_line")
+local modes = require("modes")
 
 local OPEN_NEAR_M = 6  -- m: the stable key asks the server for the window with a stable this close (the server checks)
 local WHEEL_WAIT_S = 2  -- s: the wheel's items from the server open the wheel this long after the key was pressed
@@ -347,7 +348,7 @@ function on.line(self, world, msg)
 		local why = p.state == "aside" and type(p.why) == "string" and beast_line.WHY[p.why] and p.why or nil
 		local post = p.state == "out" and type(p.post) == "string" and beast_line.POSTS[p.post] and p.post or nil
 		parts[i] = { name = p.name, state = p.state, rest = rest, why = why, post = post,
-			happy = p.state == "out" and p.happy == true or nil }
+			happy = p.state == "out" and p.happy == true or nil, mode = p.state == "out" and modes.IS[p.mode] and p.mode or nil }
 	end
 	self.line = { head = msg.head, parts = parts, at = self.env.now(world) }
 end

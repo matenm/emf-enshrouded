@@ -4,7 +4,7 @@
 -- within CONFIRM_S. The window is drawn again after every click, and once a second when what it shows changed (a beast
 -- fell, rests, came).
 -- M.new(env) where env has: setting(key), now(world), beasts() (the roster), level(world, player), state(beast, account)
--- ("out", "at home", "rests 1:20"), mode(account) (how the beasts fight), wind_left(world, beast) (seconds before Second
+-- ("out", "at home", "rests 1:20"), mode(account, beast) (how it fights), wind_left(world, beast) (seconds before Second
 -- Wind works again), and the stable's
 -- actions, each returning what it did: make_active(world, account, player, beast), store(world, account, beast),
 -- release(world, account, beast), spend(world, account, beast, talent), reset_talents(world, account, beast), and
@@ -298,7 +298,7 @@ function W:facts(world, b)
 	out.strength_tip = "Its role, loyalty, talents and nature together, with the Beast health and Beast damage settings"
 	if not env.setting("threat") then
 		out.threat = "Draws no monsters (Beasts draw monsters is off)"
-	elseif env.mode(self.account) == "passive" then
+	elseif env.mode(self.account, b) == "passive" then
 		out.threat = "Draws no monsters (passive mode)"
 	else
 		out.threat = string.format("Draws %d %% of the monsters in a fight", math.floor(threat.share(b, env.setting) * 100 + 0.5))
@@ -324,6 +324,7 @@ function W:facts(world, b)
 	out.care = env.care and care.buttons(b, env.treat_food(b)) or {}
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	out.care[#out.care + 1] = env.job_button and env.job_button(b)
+	out.care[#out.care + 1] = env.mode_button and env.mode_button(self.account, b)
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
 	out.talents = {}
 	local left = talents.left(b, pace)
@@ -753,6 +754,9 @@ function W:on_event(world, ev)
 	elseif sel and key == "job" and self.env.next_job then
 		self.confirm = nil
 		self.note = self.env.next_job(sel)
+	elseif sel and key == "own_mode" and self.env.next_mode then
+		self.confirm = nil
+		self.note = self.env.next_mode(world, self.account, sel)
 	elseif sel and self.env.pair and (key == "pair" or key:match("^pair%.")) then
 		self:pair_click(world, sel, key)
 	elseif sel and key == "part" and self.env.part and self.env.den_of(sel) and not sel.young then

@@ -605,6 +605,7 @@ size_t teleports_of(const Fake& f, uint32_t entity) {
         if (t.entity == entity) ++n;
     return n;
 }
+bool says(const std::string& reply, const std::string& part) { return reply.find(part) != std::string::npos; }
 // Attack's order lives in the beast's own pick: SelectedTargets slot 0 and DynamicAggro's target switches (a fake beast
 // has neither until armed()).
 void armed(BeastRig& b, uint32_t id) {
@@ -6995,7 +6996,7 @@ TEST_CASE("home: a new game day (the dawn) lets a beast earn a point from a pet 
 
 TEST_CASE("gift: a beast offered to the player beside is theirs, as it is, once they accept") {
     BeastRig b;
-    write(b.data, "b 0x00000000000000aa wolf 0 1 Fang\ny 0x00000000000000aa 100 Fang\nb 0x00000000000000bb boar 0 0 Fang\n");
+    write(b.data, "b 0x00000000000000aa wolf 0 1 Fang\ny 0x00000000000000aa 100 Fang\nfm 0x00000000000000aa passive Fang\nb 0x00000000000000bb boar 0 0 Fang\n");
     b.r.fake.session = 2;
     fire_load(1);
     b.seconds(2);
@@ -7010,6 +7011,7 @@ TEST_CASE("gift: a beast offered to the player beside is theirs, as it is, once 
     b.seconds(2);
     CHECK(b.saved().find("y 0x00000000000000bb 100 Fang 2") != std::string::npos);
     CHECK(b.saved().find("b 0x00000000000000aa") == std::string::npos);
+    CHECK_FALSE(says(b.saved(), "fm "));  // it fights as its new owner's others
 }
 
 TEST_CASE("gift: an offer ends after a minute, when the beast is gone, or when the two part") {
@@ -7298,6 +7300,110 @@ TEST_CASE("jobs: a beast at home brings its own kind's things, or for one less a
     CHECK(put_of(b, 0x501) == 2u);  // Old Hunt: its own
     CHECK(b.reply("beastmaster.job Fang hunt") == "Fang brings meat and hides now, what it is best at.");
     CHECK(b.saved().find("\nz ") == std::string::npos);
+}
+
+TEST_CASE("own mode: a beast fights its own way whatever the others' mode, until it is with the others again; kept with the world") {
+    BeastRig b;
+    const std::string first = b.reply("beastmaster.mode");
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa boar 0 0 Old Passive\nb 0x00000000000000aa packllama 0 0 Llama\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    CHECK(b.reply("beastmaster.mode Fang") == "Fang fights as the others (defending). Its own mode: passive, assist, defending or aggressive.");
+    CHECK(b.reply("beastmaster.mode Fang Passive") == "Fang is passive: it ignores fights and follows you (Attack still sends it).");
+    CHECK(b.reply("beastmaster.mode Fang") == "Fang is passive: it ignores fights and follows you (Attack still sends it).");
+    CHECK(says(b.reply("beastmaster.mode Old Passive"), "Old Passive fights as the others"));  // no order in its name
+    CHECK(says(b.reply("beastmaster.mode Fang sleepy"), "passive, assist, defending or aggressive"));
+    CHECK(says(b.reply("beastmaster.mode Nobody passive"), "passive, assist, defending or aggressive"));
+    CHECK(says(b.reply("beastmaster.mode Llama passive"), "never fights"));
+    CHECK(b.reply("beastmaster.mode") == first + " Not Fang (passive).");
+    CHECK(says(b.reply("beastmaster.mode aggressive"), "near you. Not Fang (passive)."));
+    CHECK(says(b.saved(), "fm 0x00000000000000aa passive Fang"));
+    b.r.fake.session = 3;  // over a reload
+    fire_load(1);
+    b.seconds(1);
+    CHECK(says(b.reply("beastmaster.mode Fang"), "Fang is passive"));
+    CHECK(says(b.reply("beastmaster.list"), "Fang - wolf, loyalty 1, at home, passive"));
+    CHECK(b.reply("beastmaster.mode Fang pack") == "Fang fights as the others (aggressive).");
+    CHECK_FALSE(says(b.saved(), "fm "));
+    CHECK_FALSE(says(b.reply("beastmaster.mode"), "Not "));
+}
+
+TEST_CASE("own mode: of two beasts out only the aggressive one hunts, and only the one on assist follows the owner's hits") {
+    BeastRig b({{"call_cooldown_s", "0"}});
+    wolf_out(b);
+    b.reply("beastmaster.give boar");
+    b.reply("beastmaster.loyalty Boar 10");  // two active slots
+    b.reply("beastmaster.loyalty Wolf 10");
+    out_at(b, "Boar", 1235, 0, 4);
+    creature(b, 70, 0, 12, kSkeletonFoe);
+    creature(b, 71, 0, 14, kVukahFoe);
+    armed(b, 1234);
+    armed(b, 1235);
+    b.reply("beastmaster.mode Boar aggressive");
+    b.seconds(2);
+    CHECK(ordered(b, 1235) == 70u);
+    CHECK(ordered(b, 1234) == 0u);
+    CHECK(says(b.hud("out"), "Beasts (defending): Wolf (out), Boar (out, aggressive)"));
+    b.reply("beastmaster.mode Boar assist");  // its hunt is over at once
+    unpick(b, 1235);
+    b.seconds(2);
+    CHECK(ordered(b, 1235) == 0u);
+    deliver(b.r.fake, "HitEvent", hit_event(1, 71));
+    b.seconds(1);
+    CHECK(ordered(b, 1235) == 71u);
+    CHECK(ordered(b, 1234) == 0u);
+    b.reply("beastmaster.attack");
+    // all aggressive, but for the boar: it stays calm
+    b.reply("beastmaster.mode Boar passive");
+    b.reply("beastmaster.mode aggressive");
+    unpick(b, 1235);
+    b.seconds(2);
+    CHECK(ordered(b, 1234) == 70u);
+    component<ecs::SelectedTargets>(b.r.fake, 1235).targets[0].targetEntityId.id = 70;  // the game's own pick
+    b.seconds(1);
+    CHECK(ordered(b, 1235) == 0u);
+}
+
+TEST_CASE("own mode: a passive beast draws no monster, the others still do; a fighting one draws them in a passive pack") {
+    RollRig b;
+    b.reply("beastmaster.give boar");
+    out_at(b, "Boar", 1234, 0, 4);
+    b.roll(0.99);  // a pick would be a beast
+    b.reply("beastmaster.mode Boar passive");
+    monster(b, 70, 6, 4, 1);
+    b.seconds(2);
+    CHECK(pick_of(b, 70) == 1);
+    CHECK(switches(b, 70));
+    b.reply("beastmaster.mode passive");
+    b.reply("beastmaster.mode Boar defending");
+    b.seconds(2);
+    CHECK(pick_of(b, 70) == 1234);
+    b.reply("beastmaster.mode Boar passive");  // held on it: the game's pick is back
+    one_step(b);
+    CHECK(switches(b, 70));
+}
+
+TEST_CASE("own mode: the button on a beast's card goes round the modes and back to the others'; none for a pack beast") {
+    BeastRig b;
+    write(b.data, "b 0x00000000000000aa wolf 0 0 Fang\nb 0x00000000000000aa packllama 0 0 Llama\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    at_stable(b);
+    press(b, kE);
+    click(b, "beast.Fang");
+    CHECK(shows(shown(b), "Mode: as the others (defending)"));
+    for (const char* m : {"passive", "assist", "defending", "aggressive"}) {
+        CAPTURE(m);
+        click(b, "own_mode");
+        CHECK(shows(shown(b), std::string("Mode: ") + m + " (its own)"));
+    }
+    click(b, "own_mode");
+    CHECK(shows(shown(b), "Mode: as the others (defending)"));
+    CHECK(shows(shown(b), "Fang fights as the others (defending)."));
+    click(b, "beast.Llama");
+    CHECK_FALSE(shows(shown(b), "Mode: "));
 }
 
 TEST_CASE("jobs: the button on a beast's card goes round the three; none with the setting off") {
@@ -8843,7 +8949,6 @@ void training_grounds(BeastRig& b, uint32_t id, double x, double z) {
     flame_altar(b, 900, 0, 0);
     stable_prop(b, id, x, 10, z, kTrainingModel);
 }
-bool says(const std::string& reply, const std::string& part) { return reply.find(part) != std::string::npos; }
 }  // namespace
 
 TEST_CASE("training: a beast goes to the nearest Training Grounds with room; one more than its room is refused; untrain brings it back") {
@@ -10301,7 +10406,7 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     CAPTURE(s);
     CHECK(kiln_has(s, "n 2|"));
     CHECK(kiln_has(s, "beast.Tusk=Tusk*"));
-    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,job=Brings meat and hides,S=Talents,"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,S=Talents,"));
     CHECK(kiln_has(s, "S=Talents,-=Strength 0/5,talent.strength=+~>,-=Toughness 0/5,"));
     s = b.look("end");
     CAPTURE(s);
@@ -10655,7 +10760,7 @@ TEST_CASE("nature: the window in the game's look has the nature, the quirks and 
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     const std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,retrain=Retrain~,job=Brings meat and hides,S=Talents,"));
+    CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,retrain=Retrain~,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,S=Talents,"));
 }
 
 // ---- treats, happiness and armour (care.lua) ----
@@ -10869,7 +10974,7 @@ TEST_CASE("care: the card has the mood, the armour and their buttons; Treat pays
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     std::string s = b.look();
     CAPTURE(s);
-    CHECK(kiln_has(s, "-=Mood,-=Armour,treat=Treat,armour.1=Hide,armour.2=Bone>,armour.3=Metal>,job=Brings meat and hides,S=Talents,"));
+    CHECK(kiln_has(s, "-=Mood,-=Armour,treat=Treat,armour.1=Hide,armour.2=Bone>,armour.3=Metal>,job=Brings meat and hides,own_mode=Mode: as the others (defending)>,S=Talents,"));
     b.look("ev click treat");
     REQUIRE(b.r.fake.takes.size() == 1u);
     const EmfItemsRequest t = b.r.fake.takes.back();

@@ -2,6 +2,7 @@
 -- Tests: tests/test_beastmaster.cpp.
 local species = require("species")
 local roster = require("roster")
+local modes = require("modes")
 local tame_mod = require("tame")
 local pack_mod = require("pack")
 local aim = require("aim")
@@ -159,7 +160,7 @@ local pack = pack_mod.new({
 	beasts = function() return beasts end,
 	save = save,
 	on_spawn = spawned,
-	mode = function(account) return beasts:mode(account) end,
+	mode = function(account, beast) return beasts:mode(account, beast) end,
 	slots = open_slots,
 	busy = function(b) return breeding:busy_text(b) ~= nil end,
 	stabled = function() return beasts:stabled() end,
@@ -627,7 +628,7 @@ local window_env = {
 	beasts = function() return beasts end,
 	level = level_of,
 	state = function(b, account) return state_text(b, pack:is_aside(account)) end,
-	mode = function(account) return beasts:mode(account) end,
+	mode = function(account, beast) return beasts:mode(account, beast) end,
 	wind_left = function(world, b) return pack.fight:wind_left(world, b) end,
 	make_active = stable_do.make_active,
 	store = stable_do.store,
@@ -640,6 +641,8 @@ local window_env = {
 	treat_food = function(b) return stable_do.treat_food(b) end,
 	job_button = function(b) return finds:button(b) end,
 	next_job = function(b) return finds:send(b) end,
+	mode_button = function(account, b) return modes.button(b, beasts:mode(account)) end,
+	next_mode = function(world, account, b) return actions.own_mode(world, account, b, modes.next(b.mode)) end,
 	can_breed = function() return setting("breeding") ~= false and #breeding:dens() > 0 end,
 	busy = function(b) return breeding:busy_text(b) end,
 	den_of = function(b) return breeding:den_of(b) end,
@@ -720,7 +723,7 @@ command("list", ": your beasts", function(world, args)
 		local off = pack:off_post(world, b)  -- on Stay or Guard: how far from its spot it is now
 		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, b.name, b.species, loyalty_of(b),
 			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
-			(beasts:stabled() and b.active) and ", active" or "")
+			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or ""))
 	end
 	if pack:aside_by_command(account) then
 		lines[#lines + 1] = "They stepped aside: Come back on the wheel or /beastmaster aside brings them back."
@@ -1284,39 +1287,47 @@ command("attack", ": your beasts out attack the creature you look at", function(
 end)
 
 -- ---- modes: how all of a player's beasts fight ----
-local MODE_SAYS = {
-	passive = "Your beasts are passive: they ignore fights and follow you (Attack still sends them).",
-	assist = "Your beasts are on assist: they hold back until you hit something, then all go for it.",
-	defending = "Your beasts are defending: they fight what attacks you or them.",
-	aggressive = "Your beasts are aggressive: they also go after hostile creatures near you.",
-}
 local NEXT_MODE = { defending = "aggressive", aggressive = "passive", passive = "assist", assist = "defending" }
 
 -- `word`: the mode to set (the wheel's Mode ring); nothing: the next one in turn.
 function actions.mode(world, player, account, word)
 	if not account then return "Your account is not known yet." end
-	local m = MODE_SAYS[word] and word or NEXT_MODE[beasts:mode(account)]
+	local m = modes.IS[word] and word or NEXT_MODE[beasts:mode(account)]
 	beasts:set_mode(account, m)
 	pack:end_orders(world, account)
 	save()
-	return MODE_SAYS[m]
+	return modes.all_text(m, beasts:list(account))
 end
 
-command("mode", "[passive, assist, defending or aggressive]: how your beasts fight; nothing: the mode now", function(world, args)
-	local _, account = who(world)
+-- One beast's own way of fighting (`mode`; nil: as the others again).
+function actions.own_mode(world, account, b, mode)
+	if not species.is_carrier(b.species) then
+		b.mode = mode
+		if b.entity then pack:end_order(world, b.entity) end
+		save()
+	end
+	return modes.text(b, beasts:mode(account))
+end
+
+command("mode", "[name or number] [passive, assist, defending or aggressive]: how your beasts fight, or the one named "
+	.. "(pack: as the others again); no mode: the mode now", function(world, args)
+	local player, account = who(world)
+	local all, word = table.concat(args, " "), #args > 0 and args[#args]:lower() or nil
 	if not account then
 		emf.reply("Your account is not known yet.")
-		return
-	end
-	local word = args[1] and args[1]:lower()
-	if not word then
-		emf.reply(MODE_SAYS[beasts:mode(account)])
-	elseif not beasts:set_mode(account, word) then
-		emf.reply("A mode is passive, assist, defending or aggressive.")
+	elseif not word then
+		emf.reply(modes.all_text(beasts:mode(account), beasts:list(account)))
+	elseif #args == 1 and modes.IS[word] then
+		emf.reply(actions.mode(world, player, account, word))
 	else
-		pack:end_orders(world, account)
-		save()
-		emf.reply(MODE_SAYS[word])
+		local b = beasts:find(account, all)  -- a name may end in a mode
+		if b then
+			emf.reply(modes.text(b, beasts:mode(account)) .. (b.mode and "" or " Its own mode: " .. modes.WORDS .. "."))
+			return
+		end
+		b = (modes.IS[word] or word == "pack") and #args > 1 and beasts:find(account, table.concat(args, " ", 1, #args - 1))
+		emf.reply(b and actions.own_mode(world, account, b, modes.IS[word] and word or nil)
+			or "A mode is " .. modes.WORDS .. "; for one beast: its name first (then pack: as the others again).")
 	end
 end)
 
