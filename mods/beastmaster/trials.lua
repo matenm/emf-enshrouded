@@ -34,11 +34,11 @@ local M = {}
 local T = {}
 T.__index = T
 
--- waves: foes for each beast that began it; alone: foes when one beast did (a wolf falls to two at once). health: a foe's, against a wild one of its kind. share: times trial_points.
+-- waves: foes for each beast that began it; alone: foes when one beast did (a wolf falls to two at once). share: times trial_points.
 M.LEVELS = {
-	{ name = "Novice", waves = { 1, 1.5 }, alone = { 1, 1 }, health = 1, limit_s = 180, share = 1 },
-	{ name = "Veteran", waves = { 1.5, 1.5, 2 }, health = 1.25, limit_s = 240, share = 2 },
-	{ name = "Champion", waves = { 2, 2, 1 }, health = 1.5, limit_s = 300, share = 3, leader = true },
+	{ name = "Novice", waves = { 1, 1.5 }, alone = { 1, 1 }, limit_s = 180, share = 1 },
+	{ name = "Veteran", waves = { 1, 1.5, 1.5 }, limit_s = 240, share = 2 },
+	{ name = "Champion", waves = { 1, 1.5, 0.5 }, limit_s = 300, share = 3, leader = true },
 }
 M.KINDS = { { "wolf", 1 }, { "boar", 1 }, { "sabretooth", 10 }, { "snake", 20 }, { "aurochs", 20 } }  -- from this level
 M.LEADERS = { "aurochs", "boar" }  -- the first the game has: LEADER_SIZE and LEADER_HEALTH times its kind's
@@ -71,7 +71,7 @@ end
 function T:reset()
 	self.running = {}  -- Training Grounds' key -> the trial there
 	self.last = {}     -- Training Grounds' key -> the last trial there: {account, at (when it ended)}
-	self.foes = {}     -- entity id -> its foe: {trial, kind, leader, size, x, z (its spot), y, at, stamp, seen, hit_at, order,
+	self.foes = {}     -- entity id -> its foe: {trial, kind, leader, tough, size, x, z (its spot), y, at, stamp, seen, hit_at, order,
 	                   -- again (it was put back)}
 	self.best = {}     -- account -> level -> seconds
 	self.had = {}      -- beast (its roster entry) -> game hours until it may have a reward again
@@ -367,7 +367,8 @@ local function remove(self, world, id, f, now)
 end
 
 -- One foe of kind `ids` (the first the game has) on `spot`: its species and its entity; nil: the game refused them all.
-local function spawn(self, world, t, ids, spot, now, leader)
+-- `tough`: its health, against a wild one of its kind.
+local function spawn(self, world, t, ids, spot, now, tough, leader)
 	local rule = not leader and t.rule or {}
 	for _, id in ipairs(ids) do
 		local sp = species.by_id(id)
@@ -379,8 +380,10 @@ local function spawn(self, world, t, ids, spot, now, leader)
 			if lvl then lvl.dataStorage[1] = self.env.level(world, t.player) end
 			local scaling = world:get("DynamicEnemyScaling", new)
 			if scaling then scaling.nextUpdateTime = 0 end  -- the game rescales health and damage to the new level
-			self.env.spawned(world, new, t.level.health * (leader and LEADER_HEALTH or rule.health or 1))
-			self.foes[new] = { trial = t, kind = id, leader = leader, size = size, x = spot.x, y = spot.y, z = spot.z, at = now, hit_at = now }
+			self.env.spawned(world, new, tough)
+			self.foes[new] = { trial = t, kind = id, leader = leader, tough = tough, size = size,
+				x = spot.x, y = spot.y, z = spot.z,
+				at = now, hit_at = now }
 			return sp, new
 		elseif sp then
 			self.off[id] = true
@@ -405,11 +408,13 @@ local function wave(self, world, t, now)
 	t.began = t.began or now
 	local l, rule = t.level, t.rule or {}
 	local waves = #t.list == 1 and l.alone or l.waves
-	local n = rule.alone and 1 or math.min(M.MOST, math.max(1, math.ceil(#t.list * waves[t.wave] * (rule.part or 1) - 0.01)))
+	local function so_many(part) return math.min(M.MOST, math.max(1, math.ceil(#t.list * waves[t.wave] * part - 0.01))) end
+	local n = rule.alone and 1 or so_many(rule.part or 1)
+	local tough = day_mod.tough(rule, t.wave, t.i, n < so_many(1))
 	local ids, sp = kinds(self.env.level(world, t.player), rule.kinds), nil
-	for i = 1, n do sp = spawn(self, world, t, ids, t.spots[(i - 1) % #t.spots + 1], now) or sp end
+	for i = 1, n do sp = spawn(self, world, t, ids, t.spots[(i - 1) % #t.spots + 1], now, tough) or sp end
 	local leader = l.leader and not rule.alone and t.wave == #l.waves
-		and spawn(self, world, t, M.LEADERS, t.spots[n % #t.spots + 1], now, true)
+		and spawn(self, world, t, M.LEADERS, t.spots[n % #t.spots + 1], now, LEADER_HEALTH, true)
 	if not sp then
 		self:finish(world, t, false, "The trial ends: no animals can come here. Try another Training Grounds.")
 		return
@@ -676,7 +681,7 @@ function T:step(world, now)
 	end
 	for _, f in ipairs(again) do
 		if self.running[f.trial.key] == f.trial then
-			local _, new = spawn(self, world, f.trial, { f.kind }, f, now, f.leader)
+			local _, new = spawn(self, world, f.trial, { f.kind }, f, now, f.tough, f.leader)
 			if new then self.foes[new].again = true end
 			self.env.save()
 		end

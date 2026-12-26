@@ -2,9 +2,10 @@
 -- has won a trial, runs at the strength of the highest one they won and gives EXTRA more points. An entry has:
 --   name, text: how the player reads it
 --   kinds:      only these animals come (each has a wolf or a boar: every level meets them)
---   part, size, health: this part of the animals, this much bigger and tougher
---   alone:      for one beast, against one animal at a time; the extra is lost when another beast of its owner, one not told to
---               Stay, bites too
+--   part, size, health: this part of the animals, this much bigger and tougher; health_one: in a
+--               wave of one animal on other days too
+--   alone:      for one beast, against one animal at a time, `grows` more health in each wave and for each stronger trial; the
+--               extra is lost when another beast of its owner, one not told to Stay, bites too
 --   hands_off:  the extra is lost when the player hits an animal
 --   pause:      s between two waves
 -- Kept with the world: "td <dawns seen>". The game itself counts no days.
@@ -15,8 +16,8 @@ D.__index = D
 M.EXTRA = 1 / 3
 M.LIST = {
 	{ name = "Wolf pack", text = "only wolves come", kinds = { "wolf" } },
-	{ name = "Giants", text = "half as many, but huge and tough", part = 0.5, size = 1.25, health = 1.4 },
-	{ name = "One alone", text = "one beast against one animal at a time", alone = true },
+	{ name = "Giants", text = "half as many, but huge and tough", part = 0.5, size = 1.25, health = 2, health_one = 1.4 },
+	{ name = "One alone", text = "one beast against one animal at a time, each tougher than the last", alone = true, grows = 0.1 },
 	{ name = "No rest", text = "the waves come right after each other", pause = 2 },
 	{ name = "Boar herd", text = "only boars come", kinds = { "boar" } },
 	{ name = "Hands off", text = "you do not strike, your beasts do it all", hands_off = true },
@@ -49,6 +50,12 @@ end
 
 -- The points a beast earns more, on top of `points`.
 function M.extra(points) return points > 0 and math.max(1, math.floor(points * M.EXTRA + 0.5)) or 0 end
+
+-- The health of an animal in wave `wave` of trial `level`, against a wild one. `fewer`: than on other days.
+function M.tough(rule, wave, level, fewer)
+	if rule.alone then return 1 + rule.grows * (wave + level - 2) end
+	return rule.health and (fewer and rule.health or rule.health_one) or 1
+end
 
 -- Why a hit on an animal of a trial with `rule` costs its extra, or nil. `mine`: the player's own; `other`: their beast (not in the
 -- trial, not on Stay) that bit.

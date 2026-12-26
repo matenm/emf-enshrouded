@@ -691,10 +691,11 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
 | Trial | Waves | Animals for each beast | Time | Each beast earns |
 |---|---|---|---|---|
 | 1. Novice | 2 | 1, then 1.5 (with one beast: 1, then 1) | 3 min | 3 loyalty points |
-| 2. Veteran | 3 | 1.5, 1.5, then 2; tougher | 4 min | 6 loyalty points |
-| 3. Champion | 3 | 2, 2, then 1 and a huge leader; tougher still | 5 min | 9 loyalty points |
+| 2. Veteran | 3 | 1, 1.5, then 1.5 | 4 min | 6 loyalty points |
+| 3. Champion | 3 | 1, 1.5, then 0.5 and a huge leader with x1.7 health | 5 min | 9 loyalty points |
 
-- Winning one opens the next. A wave has at most 8 animals, besides the leader. Between two waves your beasts have 10 seconds to heal.
+- Winning one opens the next. Part animals count as whole ones: two beasts meet 2, 3 and 3 in Veteran. No wave is empty, and
+  Champion always has its leader. Between two waves your beasts have 10 seconds to heal.
 - Your beasts fight by themselves, whatever their mode. Those on Stay or Guard when it begins keep their spots and are not
   part of it. You and your friends may help. Beasts at home stay out of it, unless one of the animals bites them.
 - **Won:** every wave is beaten. Each beast that began it, bit something and still stands earns its points, once in 24 game
@@ -717,8 +718,8 @@ and there is no best time. The days go round in this order:
 | Today | What is different |
 |---|---|
 | Wolf pack | only wolves come |
-| Giants | half as many animals (at least one), bigger and with x1.4 health |
-| One alone | one beast against one animal a wave, no leader: leave the others at home or on Stay. If another beast of yours bites (not one on Stay), there is no extra |
+| Giants | half as many animals (at least one), bigger and with x2 health (x1.4 where only one comes on other days too) |
+| One alone | one beast against one animal a wave, each with more health than the last (up to x1.4 in Champion), no leader: leave the others at home or on Stay. If another beast of yours bites (not one on Stay), there is no extra |
 | No rest | 2 seconds between two waves, not 10 |
 | Boar herd | only boars come |
 | Hands off | you do not strike: if you hit an animal, there is no extra. Friends may help |

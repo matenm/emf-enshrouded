@@ -15544,7 +15544,8 @@ TEST_CASE("trial: a beast has one reward in 24 game hours, also over a save; the
     CHECK_FALSE(says(b.reply("beastmaster.trial"), "Fang in"));
     CHECK_FALSE(says(b.saved(), "\ntb "));
     b.begin("2");
-    REQUIRE(b.foes().size() == 3);
+    REQUIRE(b.foes().size() == 2);
+    CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == 0);  // as healthy as a wild one
     b.win();
     CHECK(b.noted("Fang: 6 loyalty points. The Champion trial is open now."));
 }
@@ -15552,15 +15553,16 @@ TEST_CASE("trial: a beast has one reward in 24 game hours, also over a save; the
 TEST_CASE("trial: the Champion trial ends with a leader; all three won are a milestone") {
     TrialRig b("tr " + kMine + " 60 70 -\n");
     b.begin("champion");
-    REQUIRE(b.foes().size() == 4);
-    b.beat();
-    b.play(11);
+    REQUIRE(b.foes().size() == 2);
     b.beat();
     b.play(11);
     REQUIRE(b.foes().size() == 3);
+    b.beat();
+    b.play(11);
+    REQUIRE(b.foes().size() == 2);
     const uint32_t boss = b.foes().back();
     CHECK(now_of<ecs::ScaleComponent>(b, boss).uniformScale == doctest::Approx(1.3 * 1.25 * 1.013));  // an aurochs
-    CHECK(now_of<ecs::Health>(b, boss).dataStorage[3] == 155);  // 1.5 x 1.7 times its base of 100
+    CHECK(now_of<ecs::Health>(b, boss).dataStorage[3] == 70);  // 1.7 times its base of 100
     b.win();
     CHECK(b.noted("Fang: 9 loyalty points."));
     b.play(10);
@@ -15921,8 +15923,21 @@ TEST_CASE("trial: with one beast, Novice has one animal a wave") {
     b.beat();
     b.play(1);
     CHECK(b.noted("Novice trial won"));
-    wave1("2");
-    CHECK(b.foes().size() == 2);  // Veteran as before
+    const auto sizes = [&](const std::string& level) {  // of its waves
+        std::vector<size_t> out;
+        wave1(level);
+        while (!b.foes().empty() && out.size() < 5) {
+            out.push_back(b.foes().size());
+            b.beat();
+            b.play(12);
+        }
+        return out;
+    };
+    CHECK(sizes("2") == std::vector<size_t>{1, 2, 2});
+    CHECK(b.noted("Veteran trial won"));
+    CHECK(sizes("3") == std::vector<size_t>{1, 2, 2});  // the last: one and the leader
+    CHECK(b.noted("Champion trial won"));
+    CHECK(b.noted(" and a huge aurochs"));
 }
 
 // ---- the trial of the day (trial_day.lua) ----
@@ -15968,13 +15983,22 @@ TEST_CASE("trial of the day: at the strength of the highest trial won, a third m
     CHECK(b.noted("Fang had a reward today."));
 }
 
-TEST_CASE("trial of the day: Giants are half as many, huge and tough") {
+TEST_CASE("trial of the day: Giants are half as many, huge and twice as tough; a lone one that was one anyway a little less") {
     TrialRig b("tr " + kMine + " 60 - -\ntd 1\n");
     b.begin("today");
     CHECK(b.noted("Wave 1 of 2: a huge "));
     REQUIRE(b.foes().size() == 1);
-    CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == 40);  // 1.4 times its base of 100
+    CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == 100);  // twice its base of 100
     CHECK(now_of<ecs::ScaleComponent>(b, b.foes()[0]).uniformScale == doctest::Approx(1.25 * 1.013));
+    b.reply("beastmaster.trial stop");
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    REQUIRE(says(b.reply("beastmaster.trial day"), "for Fang:"));
+    component<ecs::Health>(b.r.fake, b.r.fake.next_spawn_id).dataStorage[2] = 100;
+    b.grounds_at(10);
+    b.play(7);
+    REQUIRE(b.foes().size() == 1);
+    CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == 40);
 }
 
 TEST_CASE("trial of the day: One alone is for one beast; another that bites costs the extra") {
@@ -15999,6 +16023,24 @@ TEST_CASE("trial of the day: One alone is for one beast; another that bites cost
     CHECK(std::count_if(b.r.fake.notes.begin(), b.r.fake.notes.end(), [](const std::string& n) { return says(n, "Tusk joined in: no extra"); }) == 1);
     b.win();
     CHECK(b.noted("Fang: 3 loyalty points."));
+}
+
+TEST_CASE("trial of the day: One alone has one animal a wave, each tougher than the last, and no leader") {
+    TrialRig b("tr " + kMine + " 60 70 80\ntd 2\n");
+    b.reply("beastmaster.stay Tusk");
+    b.play(2);
+    REQUIRE(says(b.reply("beastmaster.trial day"), "for Fang:"));
+    b.spawnable(20);
+    for (uint32_t id = b.r.fake.next_spawn_id; id < b.r.fake.next_spawn_id + 20; ++id) component<ecs::Health>(b.r.fake, id).dataStorage[2] = 100;
+    b.grounds_at(10);
+    b.play(7);
+    for (int more : {20, 30, 40}) {
+        REQUIRE(b.foes().size() == 1);
+        CHECK(now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3] == more);  // on top of its base of 100
+        b.beat();
+        b.play(12);
+    }
+    CHECK(b.noted("Today's trial, One alone, won in"));
 }
 
 TEST_CASE("trial of the day: No rest has the next wave at once; Hands off is without the player's own hits") {
