@@ -59,17 +59,38 @@ def test_add_fills_a_file_and_keeps_what_is_there(tmp_path, capsys):
 
 def test_mistakes_are_told(tmp_path, capsys):
     (tmp_path / "languages").mkdir()
-    (tmp_path / "languages" / "de.txt").write_bytes(b"to: x\nen: {a}\nto: {b}\nhm\nen: c\nto: \xff\n")
+    (tmp_path / "languages" / "de.txt").write_bytes(b"to: x\nen: {a}\nto: {b}\nhm\nen: c\nto: \xff\n"
+                                                      b"en: {n} of {a}\nto: {a}\none: {a}\nmany: {n}\n")
     assert bt.main([], tmp_path) == 1
     out = capsys.readouterr().out
-    for line in ("line 1: no English", "line 3: {b} is not", "line 4: starts with none", "line 6: not UTF-8"):
+    for line in ("line 1: no English", "line 3: {b} is not", "line 4: starts with none", "line 6: not UTF-8",
+                 "line 8: {n} is missing", "line 10: {a} is missing", "6 mistakes"):
         assert line in out
+
+
+def test_the_template(tmp_path):
+    (tmp_path / "care.lua").write_text(LUA, encoding="utf-8")
+    (tmp_path / "x.lua").write_text('say("One")\n-- texts: a button\nsay("Two") say("Hello.")\n', encoding="utf-8")
+    assert bt.main(["--template"], tmp_path) == 0
+    text = (tmp_path / "languages" / "template.txt").read_text(encoding="utf-8")
+    assert f"# ---- {bt.SHOWN['care']} ----\n\nen: Hello.\nto:\n" in text
+    assert "en: {n} beast\nen: {n} beasts\\nhere\none:\nmany:\n" in text
+    assert text.endswith("en: One\nto:\n\n# ---- a button ----\n\nen: Two\nto:\n")
+    assert bt.read_language(tmp_path / "languages" / "template.txt") == ({}, [])
+    assert bt.language_files(tmp_path) == []  # it is no language
+
+
+def test_the_mods_template_has_its_texts_of_now():
+    now = (bt.MOD / "languages" / "template.txt").read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+    texts, _ = bt.mod_texts()
+    assert now == bt.template(texts), "run: python tools/beastmaster_texts.py --template"
+    assert [w for _, w, note in texts.values() if not note] == [], "say in SHOWN where the file's texts are shown"
 
 
 def test_the_mod():
     texts, unclear = bt.mod_texts()
     assert "Your place is not known yet." in texts and not unclear
-    for path in (bt.MOD / "languages").glob("*.txt"):
+    for path in bt.language_files():
         assert not bt.read_language(path)[1], path.name
 
 

@@ -38,7 +38,7 @@ def unsaid(texts, said):
         parts = re.split(r"\{\w+\}", text.replace("\\", "\\x5c").replace("\n", "\\x0a"))
         parts = [p for p in parts if p]  # a place at either end says nothing, and costs a search from every letter
         return re.search("[^\n]*?".join(re.escape(p) for p in parts), said) is not None
-    return [(where, t) for text, (one, where) in texts.items() for t in ([one] if one else []) + [text] if not found(t)]
+    return [(where, t) for text, (one, where, *_) in texts.items() for t in ([one] if one else []) + [text] if not found(t)]
 
 
 def by_test(said):

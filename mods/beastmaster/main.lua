@@ -1414,6 +1414,7 @@ for _, w in ipairs({ "stay", "guard", "follow" }) do
 end
 
 -- ---- riding (1.31) ----
+-- texts: a choice on the beast wheel, or a heading of its rings: keep it short
 -- "Get off" (and true), "Ride" (with a beast out that can carry its owner, or a shared one beside them), or nil: the wheel's entry.
 function actions.ride_label(world, player, account)
 	if not player or not riding:available() then return nil end
@@ -1425,6 +1426,7 @@ function actions.ride_label(world, player, account)
 	return sharing:mount(world, player, account) and say("Ride") or nil
 end
 
+-- texts: a message, or the answer to a command
 -- Gets off, or climbs on the beast named, the one looked at, or the nearest one that can carry its owner; their own
 -- before one a friend shares.
 function actions.ride(world, player, account, name)
@@ -2123,6 +2125,7 @@ local function picked_own(world, choice, path)
 	pending = choice and own_entries[choice] or nil
 end
 
+-- texts: a choice on the beast wheel, or a heading of its rings: keep it short
 -- Labels: " (rests 1:20)" or ""; a beast's name with what the player wants to know of it (its rest, or its species when
 -- the name does not say it); a mode's name on its own.
 function actions.rests(say, b)
@@ -2376,6 +2379,7 @@ emf.on_key("wheel_key", function(world)
 	end
 end)
 
+-- texts: a message, or the answer to a command
 -- ---- players who joined: Beastmaster's screens on their own game (mod messages, Lua 1.19) ----
 remote = remote_mod.new({
 	now = now,
