@@ -193,8 +193,10 @@ is kept with the world is described at the top of `roster.lua`.
 
 ## Translating
 
-The mod can show its texts in the language the game is set to. It has no translations yet, and only the whistle's answers
-use this so far. A language is one plain text file in the folder `languages` beside `main.lua`, saved as UTF-8: `de.txt`,
+The mod can show its texts in the language the game is set to. It has no translations yet, and only a part of its texts use
+this so far: the whistle, the guide, treats and armour, deeds and titles, milestones, the journal, talents, natures and
+quirks, pack tactics, places of their own, what beasts at home find, the chances of a young one, the welcome and the tips.
+The names of the kinds and of the game's items, and all other texts, are English still. A language is one plain text file in the folder `languages` beside `main.lua`, saved as UTF-8: `de.txt`,
 `pl.txt`; for one country's variety `pt_br.txt`, which goes before `pt.txt`.
 
 ```
