@@ -20263,3 +20263,42 @@ TEST_CASE("go for: the beasts of two players sent at one foe both stop when it f
         CHECK(aggro_of(b, id).nextAllowedTargetChangeTime.value == 0);
     }
 }
+
+TEST_CASE("go for: beasts are not sent at the animal their owner feeds, not when it bites and not to hunt it; Attack still sends them") {
+    for (const std::string mode : {"defending", "aggressive"}) {
+        CAPTURE(mode);
+        BeastRig b(kNatures);
+        wolf_and_foe(b);
+        b.r.fake.item_names[kLeanMeat] = "Food_T1_raw_bad_meat_LeanMeat";
+        place(b.r.fake, 70, 0, 10, 60);
+        b.beast(50, kWolfGraph, 0, 5, kWildBeast, 100, 100);
+        b.look(1, 0, 10.5, 0, 0);
+        REQUIRE(says(b.reply("beastmaster.feed"), "You offer"));
+        b.reply("beastmaster.mode " + mode);
+        deliver(b.r.fake, "HitEvent", hit(50, 1, -5));
+        b.seconds(2);
+        CHECK(ordered(b, 1234) == 0u);
+        b.reply("beastmaster.attack");
+        CHECK(ordered(b, 1234) == 50u);
+    }
+}
+
+TEST_CASE("go for: an animal that is being tamed leaves the lists of the beasts sent at it before, also of those sent at another since") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 15, 100);
+    b.look(1, 0, 10.5, 0, 0);
+    b.reply("beastmaster.attack");
+    REQUIRE(ordered(b, 1234) == 50u);
+    creature(b, 71, 5, 0, kSkeletonFoe);
+    b.look(1, 0, 11, 0, 90);
+    b.reply("beastmaster.attack");
+    REQUIRE(ordered(b, 1234) == 71u);
+    REQUIRE(alarmed_at(b, 1234, 50));
+    b.look(1, 0, 10.5, 0, 0);
+    REQUIRE(says(b.reply("beastmaster.tame"), "Taming"));
+    a_tenth(b);
+    CHECK_FALSE(alarmed_at(b, 1234, 50));
+    CHECK(ordered(b, 1234) == 71u);
+    CHECK(alarmed_at(b, 1234, 71));
+}

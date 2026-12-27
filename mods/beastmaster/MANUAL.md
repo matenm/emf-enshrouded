@@ -31,8 +31,8 @@ There are two ways. A beast that someone else is taming or feeding is theirs to 
 crosshair, else the nearest beaten-down one. Stay within 8 m for 3 seconds. Meanwhile the beast stops fighting and is held
 where it is, and your beasts leave it alone. If it dies or you walk away, taming stops and it turns wild again.
 
-**By food.** Choose **Feed** 3 times within 10 seconds, at the beast you look at, else the nearest within 8 m. Each time
-takes one bait from your bag:
+**By food.** Choose **Feed** 3 times within 10 seconds, at the beast you look at, else the nearest within 8 m. Your beasts
+leave it alone meanwhile, unless you give Attack. Each time takes one bait from your bag:
 
 | Beast | Bait | Where from |
 |---|---|---|

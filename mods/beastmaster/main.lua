@@ -196,6 +196,7 @@ local pack = pack_mod.new({
 	show = show,
 	deed = stable_do.deed,
 	ridden = function(id) return riding:has(id) end,
+	taming = function(id) return taming:has(id) end,
 	riding = function(player) return riding:of(player) ~= nil end,
 	absorb = function(world, id, e, change) looks_after:absorb(world, id, e, change) end,
 	bag = bag,

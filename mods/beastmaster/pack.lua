@@ -1294,8 +1294,10 @@ function P:strike(world, e, id, target, amount)
 	end
 end
 
--- A critter the beasts leave alone now (the setting spare_critters, and it did not bite a player or a beast lately).
+-- What the beasts leave alone by themselves now: a critter (the setting spare_critters, and it did not bite a player or a
+-- beast lately), and an animal somebody feeds or tames.
 function P:spared(world, id, now)
+	if self.env.taming and self.env.taming(id) then return true end
 	if self.env.setting("spare_critters") == false then return false end
 	if now < (self.provoked[id] or 0) then return false end
 	return M.critter(world, id)
