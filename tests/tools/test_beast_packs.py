@@ -58,6 +58,16 @@ class Textures(unittest.TestCase):
                 used.append(c["name"])
         self.assertEqual(len(used), 27)
 
+    def test_a_wolf_in_armour_has_the_mouth_too_model_and_texture_together(self):
+        wolves = [c for c in json.loads((PACKS / "beastmaster_armour.json").read_text(encoding="utf-8"))["creatures"] if "wolf" in c["name"]]
+        self.assertEqual(len(wolves), 12)
+        for c in wolves:
+            self.assertEqual(Path(c["glb"]).parent.name, "mouths", c["name"])
+            for t in c["more_textures"]:
+                if "albedo_dir" in t:
+                    self.assertIn("/mouths/tex/", t["albedo_dir"], c["name"])
+        self.assertEqual(sum("albedo_dir" in t for c in wolves for t in c["more_textures"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

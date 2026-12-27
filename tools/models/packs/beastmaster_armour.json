@@ -8,11 +8,11 @@
  "authors": [
   "EMF contributors"
  ],
- "notes": "Each creature is one of the wilds pack's (same name without wilds_ and with _hide) with armour on: the plain body with the armour as a second material (more_textures), on the same skeleton, clips, graph and scale. beastmaster_bear_hide is the bear pack's bear (1.4 times the size), in the brown bear's coat. The coats of a body share its mesh and its armour texture. The bears have the wilds pack's front paws, made from their hind paws (analysis/models/hind_paws). A pack of its own, so that an armour set is a small download and the wilds pack stays as it is. Template and model GUIDs are fixed: mods/beastmaster/species_wilds.lua and species.lua name them (armoured). 1.1.0: the same ten creatures in bone and in metal armour (_bone, _metal), each family's armour one mesh and one set of textures for all its coats, a coat's texture shared with its body in hide (texture_of). The wolf's hide lies closer to its body (wolf_barding_2, hide_wolf_2). The place of a rider on the back is free of horns and spikes in every tier.",
+ "notes": "Each creature is one of the wilds pack's (same name without wilds_ and with _hide) with armour on: the plain body with the armour as a second material (more_textures), on the same skeleton, clips, graph and scale. beastmaster_bear_hide is the bear pack's bear (1.4 times the size), in the brown bear's coat. The coats of a body share its mesh and its armour texture. The bears have the wilds pack's front paws, made from their hind paws (analysis/models/hind_paws). A pack of its own, so that an armour set is a small download and the wilds pack stays as it is. Template and model GUIDs are fixed: mods/beastmaster/species_wilds.lua and species.lua name them (armoured). 1.1.0: the same ten creatures in bone and in metal armour (_bone, _metal), each family's armour one mesh and one set of textures for all its coats, a coat's texture shared with its body in hide (texture_of). The wolf's hide lies closer to its body (wolf_barding_2, hide_wolf_2). The place of a rider on the back is free of horns and spikes in every tier. The wolves have the wilds pack's mouth, painted into a free square of each armour texture (analysis/models/mouths, armoured.py).",
  "creatures": [
   {
    "name": "wolf_white_hide",
-   "glb": "../../../analysis/models/armour/wolf_barding_2.glb",
+   "glb": "../../../analysis/models/mouths/wolf_barding_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -29,7 +29,7 @@
    },
    "more_textures": [
     {
-     "albedo_dir": "../../../analysis/models/armour/tex/hide_wolf_2",
+     "albedo_dir": "../../../analysis/models/mouths/tex/hide_wolf_2",
      "blocks": true,
      "slot": 1,
      "flat_size": 64,
@@ -47,7 +47,7 @@
   },
   {
    "name": "wolf_black_hide",
-   "glb": "../../../analysis/models/armour/wolf_barding_2.glb",
+   "glb": "../../../analysis/models/mouths/wolf_barding_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -79,7 +79,7 @@
   },
   {
    "name": "wolf_red_hide",
-   "glb": "../../../analysis/models/armour/wolf_barding_2.glb",
+   "glb": "../../../analysis/models/mouths/wolf_barding_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -111,7 +111,7 @@
   },
   {
    "name": "wolf_frost_hide",
-   "glb": "../../../analysis/models/armour/wolf_barding_2.glb",
+   "glb": "../../../analysis/models/mouths/wolf_barding_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -332,7 +332,7 @@
   },
   {
    "name": "wolf_white_bone",
-   "glb": "../../../analysis/models/armour/wolf_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/wolf_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -342,7 +342,7 @@
    "template_guid": "cc1a9ef7-b370-530d-8293-9aef19938bd6",
    "more_textures": [
     {
-     "albedo_dir": "../../../analysis/models/armour/tex/bone_wolf",
+     "albedo_dir": "../../../analysis/models/mouths/tex/bone_wolf",
      "blocks": true,
      "slot": 1,
      "flat_size": 64,
@@ -361,7 +361,7 @@
   },
   {
    "name": "wolf_black_bone",
-   "glb": "../../../analysis/models/armour/wolf_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/wolf_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -387,7 +387,7 @@
   },
   {
    "name": "wolf_red_bone",
-   "glb": "../../../analysis/models/armour/wolf_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/wolf_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -413,7 +413,7 @@
   },
   {
    "name": "wolf_frost_bone",
-   "glb": "../../../analysis/models/armour/wolf_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/wolf_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -598,7 +598,7 @@
   },
   {
    "name": "wolf_white_metal",
-   "glb": "../../../analysis/models/armour/wolf_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/wolf_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -608,7 +608,7 @@
    "template_guid": "48617f47-5be4-5ed3-8351-06606b3cd790",
    "more_textures": [
     {
-     "albedo_dir": "../../../analysis/models/armour/tex/metal_wolf",
+     "albedo_dir": "../../../analysis/models/mouths/tex/metal_wolf",
      "blocks": true,
      "slot": 1,
      "flat_size": 64,
@@ -627,7 +627,7 @@
   },
   {
    "name": "wolf_black_metal",
-   "glb": "../../../analysis/models/armour/wolf_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/wolf_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -653,7 +653,7 @@
   },
   {
    "name": "wolf_red_metal",
-   "glb": "../../../analysis/models/armour/wolf_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/wolf_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -679,7 +679,7 @@
   },
   {
    "name": "wolf_frost_metal",
-   "glb": "../../../analysis/models/armour/wolf_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/wolf_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
