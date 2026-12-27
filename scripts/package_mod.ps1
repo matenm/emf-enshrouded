@@ -14,6 +14,7 @@ param(
     [string]$Out = ""
 )
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "package_checks.ps1")
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 if (-not $Out) { $Out = Join-Path $repo "build\package" }
 
@@ -112,11 +113,12 @@ try {
                 "Licence and credits:",
                 "- $title is by $by, under the MIT licence (LICENSE.txt), as EMF itself.")
     if ($found) {
-        $lines += @("- The creature models and textures in the packs are by EMF contributors, made with Meshy (meshy.ai),",
-                    "  and are licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): you may share and adapt",
+        $lines += @("- The creature models and textures in the packs are by EMF contributors: most made with Meshy",
+                    "  (meshy.ai), the others our own. They are licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): you may share and adapt",
                     "  them, also in your own mods, with the credit ""EMF contributors, made with Meshy"".",
                     "- The packs contain no game files: they reuse the skeletons and animations of your installed game.")
     }
+    Assert-PlayerFiles $root
     [System.IO.File]::WriteAllText((Join-Path $root "README.txt"), ($lines -join "`r`n") + "`r`n")
     Copy-Item -LiteralPath (Join-Path $repo "LICENSE") -Destination (Join-Path $root "LICENSE.txt")  # MIT: its notice goes with every copy
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }

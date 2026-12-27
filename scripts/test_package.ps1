@@ -851,23 +851,26 @@ try {
         $msg = ""
         try { & (Join-Path $repo "scripts\package.ps1") -Build $fb -Out $fbOut -ExtraContent (Join-Path $xc "missing") | Out-Null } catch { $msg = $_.Exception.Message }
         Check ($msg -match "no folder") "package.ps1 -ExtraContent refuses a folder that is not there ($msg)"
-        # package_packs.ps1: the same prebuilt packs as one optional download (mods\<pack>\ and README.txt), the layout
-        # EMF.exe's "Install a downloaded file" installs as EML mods
+        # package_packs.ps1: the same prebuilt packs as an optional download for a mod on Kiln (mods\<pack>\, README.txt)
         $ppOut = New-TempDir "packs out [x]"
         $msg = ""
-        try { & (Join-Path $repo "scripts\package_packs.ps1") -Packs (Join-Path $xc "emf_fake_pack") -Version 1.2.3 -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        try { & (Join-Path $repo "scripts\package_packs.ps1") -Name "Fake Armour" -For Beastmaster -Packs (Join-Path $xc "emf_fake_pack") -Version 1.2.3 -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         Check ($msg -eq "") "package_packs.ps1 packages a prebuilt pack ($msg)"
-        $ppZip = Join-Path $ppOut "EMF-creature-packs-1.2.3.zip"
+        $ppZip = Join-Path $ppOut "Fake-Armour-1.2.3.zip"
         if (Test-Path -LiteralPath $ppZip) {
             $za = [System.IO.Compression.ZipFile]::OpenRead($ppZip)
             $names = @($za.Entries | ForEach-Object { $_.FullName })
             $readme = ""
-            $e = $za.GetEntry("EMF-creature-packs-1.2.3/README.txt")
+            $e = $za.GetEntry("Fake-Armour-1.2.3/README.txt")
             if ($e) { $r = New-Object System.IO.StreamReader($e.Open()); $readme = $r.ReadToEnd(); $r.Dispose() }
             $za.Dispose()
-            Check (($names -contains "EMF-creature-packs-1.2.3/mods/emf_fake_pack/mod.json") -and ($names -contains "EMF-creature-packs-1.2.3/mods/emf_fake_pack/src/mod.lua")) "the packs zip has mods\<pack>\ with mod.json and src\mod.lua"
+            Check (($names -contains "Fake-Armour-1.2.3/mods/emf_fake_pack/mod.json") -and ($names -contains "Fake-Armour-1.2.3/mods/emf_fake_pack/src/mod.lua")) "the packs zip has mods\<pack>\ with mod.json and src\mod.lua"
             Check (-not @($names | Where-Object { $_ -match "emf_other_pack" }).Count) "the packs zip has only the named packs"
-            Check (($readme -match "emf_fake_pack") -and ($readme -match "EML")) "its README.txt names the pack and says it needs EML"
+            Check (($readme -match "^Fake Armour 1\.2\.3") -and ($readme -match "mods\\emf_fake_pack")) "its README.txt starts with the download's name and names the pack's folder"
+            Check (($readme -match "needs Beastmaster") -and ($readme -match "Kiln 1\.0") -and ($readme -match "Beastmaster works without it")) "its README.txt says which mod and which Kiln it needs, and that the mod works without it"
+            Check (($readme -match "Add mods") -and ($readme -match "Remove:")) "its README.txt says how to add it in the Kiln Launcher and how to remove it"
+            Check (-not ($readme -match "EMF\.exe|\bEML\b|ShroudForge|emf\\mods|Install a downloaded file")) "its README.txt sends nobody to another loader"
+            Check ($names -contains "Fake-Armour-1.2.3/LICENSE.txt" -or -not ($readme -match "MIT")) "it names no licence it does not carry"
             Check (($readme -match "CC BY 4\.0") -and ($readme -match "made with Meshy") -and ($readme -match "creativecommons\.org/licenses/by/4\.0")) "its README.txt gives the art licence (CC BY 4.0) and the credit line"
             Check (-not @($names | Where-Object { $_.Contains("\") }).Count) "its entry names use '/'"
         } else { Check $false "$ppZip was written" }
@@ -875,27 +878,44 @@ try {
         $two = (Join-Path $xc "emf_fake_pack") + "," + (Join-Path $xc "emf_third_pack")  # one string, as powershell -File passes a list
         Write-File (Join-Path $xc "emf_third_pack\mod.json") '{"id": "emf_third_pack", "capabilities": ["patch"]}'
         Write-File (Join-Path $xc "emf_third_pack\src\mod.lua") "-- a third fake pack"
-        try { & (Join-Path $repo "scripts\package_packs.ps1") -Packs $two -Version 1.2.4 -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        try { & (Join-Path $repo "scripts\package_packs.ps1") -Name "Fake Armour" -For Beastmaster -Packs $two -Version 1.2.4 -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         $both = $false
-        if (Test-Path -LiteralPath (Join-Path $ppOut "EMF-creature-packs-1.2.4.zip")) {
-            $za = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $ppOut "EMF-creature-packs-1.2.4.zip"))
+        if (Test-Path -LiteralPath (Join-Path $ppOut "Fake-Armour-1.2.4.zip")) {
+            $za = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $ppOut "Fake-Armour-1.2.4.zip"))
             $n2 = @($za.Entries | ForEach-Object { $_.FullName })
             $za.Dispose()
-            $both = ($n2 -contains "EMF-creature-packs-1.2.4/mods/emf_fake_pack/mod.json") -and ($n2 -contains "EMF-creature-packs-1.2.4/mods/emf_third_pack/mod.json")
+            $both = ($n2 -contains "Fake-Armour-1.2.4/mods/emf_fake_pack/mod.json") -and ($n2 -contains "Fake-Armour-1.2.4/mods/emf_third_pack/mod.json")
         }
         Check ($both -and $msg -eq "") "package_packs.ps1 takes a comma-separated list in one string ($msg)"
         $msg = ""
         try { & (Join-Path $repo "scripts\package.ps1") -Build $fb -Out $fbOut -ExtraContent $two | Out-Null } catch { $msg = $_.Exception.Message }
         Check ($msg -eq "") "package.ps1 -ExtraContent takes a comma-separated list in one string ($msg)"
         $msg = ""
-        try { & (Join-Path $repo "scripts\package_packs.ps1") -Packs (Join-Path $xc "emf_other_pack") -Version 1.2.3 -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        try { & (Join-Path $repo "scripts\package_packs.ps1") -Name "Fake Armour" -For Beastmaster -Packs (Join-Path $xc "emf_other_pack") -Version 1.2.3 -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         Check (($msg -match "emf_other_pack") -and ($msg -match "src\\mod\.lua")) "package_packs.ps1 refuses a pack without src\mod.lua and names it ($msg)"
         $msg = ""
-        try { & (Join-Path $repo "scripts\package_packs.ps1") -Packs $xc -Version 1.2.3 -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        try { & (Join-Path $repo "scripts\package_packs.ps1") -Name "Fake Armour" -For Beastmaster -Packs $xc -Version 1.2.3 -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         Check ($msg -match "mod\.json") "package_packs.ps1 refuses a folder of packs ($msg)"
         $msg = ""
-        try { & (Join-Path $repo "scripts\package_packs.ps1") -Packs (Join-Path $xc "emf_fake_pack") -Version "1.2" -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        try { & (Join-Path $repo "scripts\package_packs.ps1") -Name "Fake Armour" -For Beastmaster -Packs (Join-Path $xc "emf_fake_pack") -Version "1.2" -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         Check ($msg -match "x\.y\.z") "package_packs.ps1 wants a version of three numbers ($msg)"
+        # a file that is not the player's (a copy an editor kept, a build's log, a path of this PC) stops both scripts
+        foreach ($bad in @(@{f = "src\mod.lua.bak"; t = "x"; w = "mod\.lua\.bak"}, @{f = "src\note.lua"; t = ("-- from C:/" + "Users/" + "someone/x"); w = "note\.lua"},
+                           @{f = "src\json.lua"; t = ("{""p"":""c:\\" + "users\\" + "someone""}"); w = "json\.lua"}, @{f = "src\drive.lua"; t = "-- E:/" + "bm-work/x"; w = "drive\.lua"})) {
+            Write-File (Join-Path $xc "emf_bad_pack\mod.json") '{"id": "emf_bad_pack"}'
+            Write-File (Join-Path $xc "emf_bad_pack\src\mod.lua") "-- fine, see https://example.org/x"
+            Write-File (Join-Path $xc "emf_bad_pack\$($bad.f)") $bad.t
+            foreach ($script in "package_packs", "package_mod") {
+                $msg = ""
+                try {
+                    if ($script -eq "package_mod") { & (Join-Path $repo "scripts\package_mod.ps1") -Mod beastmaster -Packs (Join-Path $xc "emf_bad_pack") -Out $ppOut | Out-Null }
+                    else { & (Join-Path $repo "scripts\package_packs.ps1") -Name "Bad" -For Beastmaster -Packs (Join-Path $xc "emf_bad_pack") -Version 1.2.3 -Out $ppOut | Out-Null }
+                } catch { $msg = $_.Exception.Message }
+                Check (($msg -match $bad.w) -and ($msg -notmatch "someone")) "$script.ps1 refuses $($bad.f) and names it ($msg)"
+            }
+            Remove-Item -LiteralPath (Join-Path $xc "emf_bad_pack") -Recurse -Force
+        }
+        Check (-not (Test-Path -LiteralPath (Join-Path $ppOut "Bad-1.2.3.zip"))) "a refused pack leaves no zip"
         # package_mod.ps1: one Lua mod as a download of its own (Beastmaster's own page), with the creature packs it
         # uses: emf\mods\<id>\, mods\<pack>\ and README.txt in a top folder <Name>-<version>
         $bmVer = (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repo "mods\beastmaster\mod.json") | ConvertFrom-Json).version
@@ -919,7 +939,7 @@ try {
             Check (($readme -match "Beastmaster $([regex]::Escape($bmVer))") -and ($readme -match "emf_fake_pack") -and ($readme -match "Install with Kiln") -and ($readme -match "Add mods")) "its README.txt names the mod, its version and the pack, and how to install them with Kiln"
             Check (($readme -match "needs Kiln 1\.0") -and ($readme -match "2 entries appear")) "its README.txt says which Kiln it needs and what the launcher shows"
             Check (-not ($readme -match "EMF\.exe|Install a downloaded file|needs EMF")) "its README.txt sends nobody to EMF"
-            Check (($readme -match "MIT") -and ($readme -match "CC BY 4\.0")) "its README.txt gives the code's licence and, with packs, the art's"
+            Check (($readme -match "MIT") -and ($readme -match "CC BY 4\.0") -and ($readme -match "made with Meshy") -and ($readme -match "our own")) "its README.txt gives the code's licence and, with packs, the art's"
             Check ($names -contains "$bmTop/LICENSE.txt") "the mod zip has the MIT licence's text"
         } else { Check $false "$bmZip was written" }
         $msg = ""
