@@ -58,7 +58,25 @@ class Textures(unittest.TestCase):
                 if run < 1:
                     slowed.append(c["name"])
                 self.assertLessEqual(limit, run, c["name"])
-        self.assertEqual(len(slowed), 5)  # the aurochs and the four snakes
+        self.assertEqual(len(slowed), 4)  # the four snakes
+
+
+    def test_big_beasts_go_as_fast_as_their_feet_nearly(self):
+        """Their body moves faster than the game creature's (walk, run): its clips step further on a bigger body."""
+        paces = {}
+        for name in ("beastmaster_beasts", "beastmaster_wilds"):
+            for c in json.loads((PACKS / f"{name}.json").read_text(encoding="utf-8"))["creatures"]:
+                m = c.get("template_set", {}).get("Movement", {})
+                walk, run = ({m.get(f"dataStorage[{i}]", {"mul": 1})["mul"] for i in ii} for ii in ((2, 3, 6, 8), (4, 5, 9)))
+                if "snake" not in c["name"]:
+                    self.assertEqual((len(walk), len(run)), (1, 1), c["name"])
+                    paces[c["name"]] = (*walk, *run)
+        fast = {n: p for n, p in paces.items() if max(p) > 1}
+        for name, pace in {"beastmaster_aurochs": (1.1, 1), "wilds_elk": (1.3, 1.15), "wilds_elk_white": (1.45, 1.27),
+                           "wilds_elk_dark": (1.45, 1.27), "wilds_elk_grey": (1.45, 1.27), "wilds_legend_sunmane": (1.2, 1.05),
+                           "wilds_legend_thornveil": (1.15, 1)}.items():
+            self.assertEqual(fast[name], pace, name)
+        self.assertEqual(fast["wilds_legend_mossback"], (1.4, 1.15))  # no faster: a player has to get away from it
 
 
 if __name__ == "__main__":

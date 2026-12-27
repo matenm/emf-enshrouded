@@ -870,7 +870,7 @@ flame altar.
 
 - **Bear:** 1.4 times the size of a sabretooth, with 2.5 times its health.
 - **Aurochs:** a huge horned wild bull that charges like a boar. 1.3 times a boar's size, 3 times its health, 1.4 times its
-  damage, a little slower.
+  damage.
 - **Snake:** 5 m long. It slithers, rears up like a cobra and strikes. Twice a wolf's health, 1.3 times its damage, a little
   slower.
 
