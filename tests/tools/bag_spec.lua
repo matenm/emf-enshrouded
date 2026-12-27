@@ -1,6 +1,7 @@
 -- Unit tests for mods/beastmaster/bag.lua (the pack beast's bag), run by test_bag.py with a Lua 5.4 interpreter:
 -- lua bag_spec.lua <path of bag.lua>. Stand-ins for EMF's Lua (emf.health, emf.offer, ...) and a server world.
 local path = assert(arg[1], "usage: lua bag_spec.lua <bag.lua>")
+package.path = path:match("^(.*[/\\])") .. "?.lua;" .. package.path  -- what bag.lua requires
 
 local failures, ran = 0, 0
 local function test(name, fn)

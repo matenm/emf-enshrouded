@@ -719,7 +719,7 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
 
 | Trial | Waves | Animals for each beast | Time | Each beast earns |
 |---|---|---|---|---|
-| 1. Novice | 2 | 1, then 1.5 (with one beast: 1, then 1) | 3 min | 3 loyalty points |
+| 1. Novice | 2 | 1, then 1.5 (with one beast: 1, then 1, with a quarter less health) | 3 min | 3 loyalty points |
 | 2. Veteran | 3 | 1, 1.5, then 1.5 | 4 min | 6 loyalty points |
 | 3. Champion | 3 | 1, 1.5, then 0.5 and a huge leader with x1.7 health | 5 min | 9 loyalty points |
 
@@ -734,7 +734,7 @@ A fight for the beasts you have out, at a Training Grounds. Stand within 20 m of
 - The animals are only there for the trial: beaten ones are gone at once, with a burst of blood (unless the setting **Show effects** is off), no loot and no experience, and none can be
   tamed.
 - They need open, level ground 14 m from the platform. With roofs, water or steep slopes all round there is no trial; build
-  the Training Grounds nearer the edge of your base. They come from the side away from the flame altar, and one that runs more than 25 m from
+  the Training Grounds nearer the edge of your base. They come from the side away from the flame altar and near your beasts, and one that runs more than 25 m from
   the platform is put back. So is one that vanished before anything hit it, once.
 - One trial at a time at a Training Grounds. Beasts in training there are inside until it is over. When yours ends while
   another player stands there with beasts out, it is their turn for 30 seconds.
