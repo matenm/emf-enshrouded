@@ -233,7 +233,7 @@ function C:step(world)
 		self.searched_at = nil
 	end
 	-- the beast line, its rests counted down by this game's clock (drawn when its text changes)
-	local text = self.line and beast_line.text(self.line.head, self.line.parts, t - self.line.at) or ""
+	local text = self.line and beast_line.text(self.line.head, self.line.parts, t - self.line.at, words.of(emf.local_player())) or ""
 	if text ~= (self.drawn or "") then
 		emf.hud("out", text, "bottom_left")
 		self.drawn = text

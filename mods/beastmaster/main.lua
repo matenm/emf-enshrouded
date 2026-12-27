@@ -2366,7 +2366,7 @@ remote = remote_mod.new({
 	wheel_items = wheel_items,
 	wheel_tree = wheel_tree,
 	line = function(world, account)
-		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:line_state(b, account) end)
+		return beast_line.head(beasts:mode(account), require("words").of(pack:owner(world, account), account)), beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:line_state(b, account) end)
 	end,
 	run = function(world, player, account, entry) return actions[entry.action](world, player, account, entry.key) end,
 	tell = function(world, player, text) tell(world, player, text) end,
@@ -2434,7 +2434,8 @@ local function update_hud(world)
 	newcomer.tell_rules(world)
 	local account = world:account(emf.local_player())
 	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:line_state(b, account) end) or {}
-	local line = beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0)
+	local say = require("words").of(emf.local_player())
+	local line = beast_line.text(beast_line.head(account and beasts:mode(account), say), parts, 0, say)
 	emf.hud("out", line, "bottom_left")
 	client.drawn = line  -- in someone else's game this line goes (client.lua)
 	window:refresh(world)
