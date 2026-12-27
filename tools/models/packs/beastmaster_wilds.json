@@ -1,14 +1,14 @@
 {
  "id": "emf_beastmaster_wilds",
  "title": "Beastmaster: wilds",
- "version": "1.5.0",
+ "version": "1.6.0",
  "binary": true,
  "out": "../../../analysis/models/mods/emf_beastmaster_wilds",
  "description": "Wild animals for the Beastmaster mod, made in the game's style: fox, wolf, bear, panther, lynx, goat, ram, deer, elk, wild ox, lion, lioness, hyena, jackal, ibex, bison, musk ox, antelope, mule, monitor lizard, a pack llama, a pack camel and a pack mule, most in several coats. Every animal stands on a game animal's skeleton and moves with that animal's own clips.",
  "authors": [
   "EMF contributors"
  ],
- "notes": "Each model was generated standing as its game animal stands at rest (two pictures made from renders of the game animal's body, then Meshy multi-image-to-3D at 12000 polygons) and fitted straight onto that animal's skeleton with blender/fit_to_game_skeleton.py --keep-uvs --material <slot> (the fox also --sides), without own proportions: the game's skeleton, clips and graph play, so the pack adds no skeleton, clip or graph. Fox and wolf stand on the wolf (material 0), bear, panther and lynx on the sabretooth (material 1), goat, ram, deer, elk and llama on the goat (material 0), the ox on the yak (material 0); the goat has no attack clips, so those five cannot fight. A coat is the same fitted model with another texture (a Meshy retexture that kept the model's UVs) at 512 px, 1.1 times the size; a base animal's texture is 1024 px. The bears and cats were made in the sabretooth's rest pose, whose front toes hang; their front paws are made anew from their hind paws (1.5.0). The lion and the lioness stand on the sabretooth, the hyena and the jackal on the wolf, the ibex on the goat, the bison and the musk ox on the yak, the antelope and the mule on the wild cat-deer (wildlife: they graze and flee), the monitor lizard on the crocodile, the pack camel on the cat-deer companion with the pack llama's bag. The content script beastmaster_harness.lua adds the Llama Harness, the Camel Saddle and the Mule Harness (the pack mule is the mule's model on the cat-deer companion). Template and model GUIDs are fixed. 1.2.0 (the young, Beastmaster 1.30.0): a young fox, wolf, bear, panther, lynx, hyena, jackal and lion in every coat. Each is its grown model reshaped by blender/young.py (a big head with a short muzzle, a round body, thick legs, a short tail) with every joint left in place, so it plays the same animations and wears the same texture (texture_of). Bear, panther, lynx and lioness: paw=1.15 leg=1.3 muzzle=0.6; the others the script's defaults. A lion's young has the lioness's shape: no mane. Beastmaster sets their size as they grow. The bred coats (Frost wolf, Shadow fox, Honey bear, Smoke panther, Gold lynx, Ink hyena, Copper jackal, Silver lion and lioness): only born at a Breeding Den; textures recoloured from the pack's own by a script (analysis/models/cubs/bred_coats.py), 512 px. 1.5.0: every bear and cat, their young and the three legends on the sabretooth have front paws made from their own hind paws, with the same toes, claws and texture: in the standing pose the front leg is cut above the paw, the hind paw set under it with its sole on the ground, joined to the leg; the wrist and heel follow the hand bone (j010, j054), the toes the toe bone (j014, j058), with a soft change over the ball. On the lynx and the lioness each coat, and on the two spotted panthers the spots, is painted over softly toward the paw above the join (hind_paws/tex, made by paint.py from the coats in wilds/tex and wilds/tex512) (analysis/models/hind_paws, made there by hind_paw.py; the earlier models stay in flat_paws, wilds and cubs).",
+ "notes": "Each model was generated standing as its game animal stands at rest (two pictures made from renders of the game animal's body, then Meshy multi-image-to-3D at 12000 polygons) and fitted straight onto that animal's skeleton with blender/fit_to_game_skeleton.py --keep-uvs --material <slot> (the fox also --sides), without own proportions: the game's skeleton, clips and graph play, so the pack adds no skeleton, clip or graph. Fox and wolf stand on the wolf (material 0), bear, panther and lynx on the sabretooth (material 1), goat, ram, deer, elk and llama on the goat (material 0), the ox on the yak (material 0); the goat has no attack clips, so those five cannot fight. A coat is the same fitted model with another texture (a Meshy retexture that kept the model's UVs) at 512 px, 1.1 times the size; a base animal's texture is 1024 px. The bears and cats were made in the sabretooth's rest pose, whose front toes hang; their front paws are made anew from their hind paws (1.5.0). The lion and the lioness stand on the sabretooth, the hyena and the jackal on the wolf, the ibex on the goat, the bison and the musk ox on the yak, the antelope and the mule on the wild cat-deer (wildlife: they graze and flee), the monitor lizard on the crocodile, the pack camel on the cat-deer companion with the pack llama's bag. The content script beastmaster_harness.lua adds the Llama Harness, the Camel Saddle and the Mule Harness (the pack mule is the mule's model on the cat-deer companion). Template and model GUIDs are fixed. 1.2.0 (the young, Beastmaster 1.30.0): a young fox, wolf, bear, panther, lynx, hyena, jackal and lion in every coat. Each is its grown model reshaped by blender/young.py (a big head with a short muzzle, a round body, thick legs, a short tail) with every joint left in place, so it plays the same animations and wears the same texture (texture_of). Bear, panther, lynx and lioness: paw=1.15 leg=1.3 muzzle=0.6; the others the script's defaults. A lion's young has the lioness's shape: no mane. Beastmaster sets their size as they grow. The bred coats (Frost wolf, Shadow fox, Honey bear, Smoke panther, Gold lynx, Ink hyena, Copper jackal, Silver lion and lioness): only born at a Breeding Den; textures recoloured from the pack's own by a script (analysis/models/cubs/bred_coats.py), 512 px. 1.5.0: every bear and cat, their young and the three legends on the sabretooth have front paws made from their own hind paws, with the same toes, claws and texture: in the standing pose the front leg is cut above the paw, the hind paw set under it with its sole on the ground, joined to the leg; the wrist and heel follow the hand bone (j010, j054), the toes the toe bone (j014, j058), with a soft change over the ball. On the lynx and the lioness each coat, and on the two spotted panthers the spots, is painted over softly toward the paw above the join (hind_paws/tex, made by paint.py from the coats in wilds/tex and wilds/tex512) (analysis/models/hind_paws, made there by hind_paw.py; the earlier models stay in flat_paws, wilds and cubs). 1.6.0: the wolf, hyena and jackal, their young and the Stormcrest have a mouth with an inside: tools/models/mouth.py cuts the lips open along a line picked by hand (analysis/models/mouths/<animal>.json) and builds lips, gums, palate, tongue and teeth, a second material (slot 1) with one 256 px picture for all of them (mouth_texture.py; the first wolf owns it, more_textures); analysis/models/mouths/all.sh makes the seven models. The young have their lower jaw drawn back by 13 % and turning with 0.8 of its bone, for their short muzzles. The hyena's head, made turned 14 degrees to one side, looks straight ahead. The earlier models stay in wilds and cubs.",
  "content_scripts": [
   "beastmaster_harness.lua",
   "beastmaster_breaths.lua"
@@ -120,7 +120,7 @@
   },
   {
    "name": "wilds_wolf",
-   "glb": "../../../analysis/models/wilds/wolf.glb",
+   "glb": "../../../analysis/models/mouths/wolf.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -135,6 +135,15 @@
     "flat_size": 64,
     "material_guid": "31846248-78fa-400c-8385-0b47e9ffc9c5"
    },
+   "more_textures": [
+    {
+     "albedo_dir": "../../../analysis/models/mouths/tex/mouth",
+     "blocks": true,
+     "slot": 1,
+     "flat_size": 64,
+     "material_guid": "d2557662-7b41-45f4-a70a-b6357083d2dc"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -146,7 +155,7 @@
   },
   {
    "name": "wilds_wolf_white",
-   "glb": "../../../analysis/models/wilds/wolf.glb",
+   "glb": "../../../analysis/models/mouths/wolf.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -161,6 +170,12 @@
     "flat_size": 64,
     "material_guid": "9f379d82-e862-4884-bb12-6cd1478520de"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -172,7 +187,7 @@
   },
   {
    "name": "wilds_wolf_black",
-   "glb": "../../../analysis/models/wilds/wolf.glb",
+   "glb": "../../../analysis/models/mouths/wolf.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -187,6 +202,12 @@
     "flat_size": 64,
     "material_guid": "1b1b1022-781f-4da4-8515-f1168389a132"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -198,7 +219,7 @@
   },
   {
    "name": "wilds_wolf_red",
-   "glb": "../../../analysis/models/wilds/wolf.glb",
+   "glb": "../../../analysis/models/mouths/wolf.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -213,6 +234,12 @@
     "flat_size": 64,
     "material_guid": "9e86a9ba-2f4d-4b0b-9174-c5f3911f387c"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -1264,7 +1291,7 @@
   },
   {
    "name": "wilds_hyena",
-   "glb": "../../../analysis/models/wilds/hyena.glb",
+   "glb": "../../../analysis/models/mouths/hyena.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -1279,6 +1306,12 @@
     "flat_size": 64,
     "material_guid": "3d7b6b07-87f9-44ce-a099-e652806fe043"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -1290,7 +1323,7 @@
   },
   {
    "name": "wilds_hyena_brown",
-   "glb": "../../../analysis/models/wilds/hyena.glb",
+   "glb": "../../../analysis/models/mouths/hyena.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -1305,6 +1338,12 @@
     "flat_size": 64,
     "material_guid": "2a605ccf-dc1e-4296-a2fe-5bae969b5501"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -1316,7 +1355,7 @@
   },
   {
    "name": "wilds_hyena_pale",
-   "glb": "../../../analysis/models/wilds/hyena.glb",
+   "glb": "../../../analysis/models/mouths/hyena.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -1331,6 +1370,12 @@
     "flat_size": 64,
     "material_guid": "d6cba37a-ed70-44ff-836c-63437d96cf20"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -1342,7 +1387,7 @@
   },
   {
    "name": "wilds_jackal",
-   "glb": "../../../analysis/models/wilds/jackal.glb",
+   "glb": "../../../analysis/models/mouths/jackal.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -1357,6 +1402,12 @@
     "flat_size": 64,
     "material_guid": "7452229b-76d5-42bd-acb3-0233956cd97e"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -1368,7 +1419,7 @@
   },
   {
    "name": "wilds_jackal_dark",
-   "glb": "../../../analysis/models/wilds/jackal.glb",
+   "glb": "../../../analysis/models/mouths/jackal.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -1383,6 +1434,12 @@
     "flat_size": 64,
     "material_guid": "43bdf8d8-0f67-45d0-b6d6-f8e5e6fce2a9"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -1394,7 +1451,7 @@
   },
   {
    "name": "wilds_jackal_silver",
-   "glb": "../../../analysis/models/wilds/jackal.glb",
+   "glb": "../../../analysis/models/mouths/jackal.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -1409,6 +1466,12 @@
     "flat_size": 64,
     "material_guid": "80889d23-c2b9-4867-aede-86703bf12c01"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2315,7 +2378,7 @@
   },
   {
    "name": "wilds_wolf_young",
-   "glb": "../../../analysis/models/cubs/wolf_cub.glb",
+   "glb": "../../../analysis/models/mouths/wolf_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2324,6 +2387,12 @@
    "model_guid": "a3f0f7f6-e7b0-4a69-bed7-64987393e3e3",
    "template_guid": "2a1ff4a4-f1c7-4fab-88a6-5461806c9151",
    "texture_of": "wilds_wolf",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2335,7 +2404,7 @@
   },
   {
    "name": "wilds_wolf_young_white",
-   "glb": "../../../analysis/models/cubs/wolf_cub.glb",
+   "glb": "../../../analysis/models/mouths/wolf_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2344,6 +2413,12 @@
    "model_guid": "944e2591-22d1-4904-a631-6cf4854dcad8",
    "template_guid": "74948d75-ef5e-4357-ab48-99b600cea61f",
    "texture_of": "wilds_wolf_white",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2355,7 +2430,7 @@
   },
   {
    "name": "wilds_wolf_young_black",
-   "glb": "../../../analysis/models/cubs/wolf_cub.glb",
+   "glb": "../../../analysis/models/mouths/wolf_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2364,6 +2439,12 @@
    "model_guid": "8185b286-5b0b-48fd-810e-3789e4026bbb",
    "template_guid": "cf14fda7-1f7c-45fa-b3c2-ee0820d991de",
    "texture_of": "wilds_wolf_black",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2375,7 +2456,7 @@
   },
   {
    "name": "wilds_wolf_young_red",
-   "glb": "../../../analysis/models/cubs/wolf_cub.glb",
+   "glb": "../../../analysis/models/mouths/wolf_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2384,6 +2465,12 @@
    "model_guid": "f7a43c5f-8893-4560-a267-fd53a3876ff2",
    "template_guid": "08c1ecb6-2622-4a50-a8cb-2cd5b1334296",
    "texture_of": "wilds_wolf_red",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2655,7 +2742,7 @@
   },
   {
    "name": "wilds_hyena_young",
-   "glb": "../../../analysis/models/cubs/hyena_cub.glb",
+   "glb": "../../../analysis/models/mouths/hyena_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2664,6 +2751,12 @@
    "model_guid": "b5df5bc5-9ac9-4163-bc93-55ff928565a5",
    "template_guid": "1c36316b-a473-4c25-9a32-ee1d47bd68f3",
    "texture_of": "wilds_hyena",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2675,7 +2768,7 @@
   },
   {
    "name": "wilds_hyena_young_brown",
-   "glb": "../../../analysis/models/cubs/hyena_cub.glb",
+   "glb": "../../../analysis/models/mouths/hyena_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2684,6 +2777,12 @@
    "model_guid": "19dfc373-03ff-4a5b-a8d2-b2001344e220",
    "template_guid": "082992d4-fdcc-4741-b9de-591ed331fcf7",
    "texture_of": "wilds_hyena_brown",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2695,7 +2794,7 @@
   },
   {
    "name": "wilds_hyena_young_pale",
-   "glb": "../../../analysis/models/cubs/hyena_cub.glb",
+   "glb": "../../../analysis/models/mouths/hyena_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2704,6 +2803,12 @@
    "model_guid": "67b37c98-fac8-4db1-ab78-d6e6f13d760c",
    "template_guid": "fbe106d0-3fd9-4a45-a3d5-5b9802e68b1f",
    "texture_of": "wilds_hyena_pale",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2715,7 +2820,7 @@
   },
   {
    "name": "wilds_jackal_young",
-   "glb": "../../../analysis/models/cubs/jackal_cub.glb",
+   "glb": "../../../analysis/models/mouths/jackal_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2724,6 +2829,12 @@
    "model_guid": "42c193e1-4f2e-4507-9f59-1e0d2f5d365f",
    "template_guid": "84b88e66-c9fb-4d51-8f11-6429288db726",
    "texture_of": "wilds_jackal",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2735,7 +2846,7 @@
   },
   {
    "name": "wilds_jackal_young_dark",
-   "glb": "../../../analysis/models/cubs/jackal_cub.glb",
+   "glb": "../../../analysis/models/mouths/jackal_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2744,6 +2855,12 @@
    "model_guid": "4fc16dcd-ed28-472c-8bcc-a3cf6e968574",
    "template_guid": "f762b5b8-f129-4c1b-9320-8c5487e806cb",
    "texture_of": "wilds_jackal_dark",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2755,7 +2872,7 @@
   },
   {
    "name": "wilds_jackal_young_silver",
-   "glb": "../../../analysis/models/cubs/jackal_cub.glb",
+   "glb": "../../../analysis/models/mouths/jackal_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2764,6 +2881,12 @@
    "model_guid": "bdccf29e-bbe2-44a5-873a-faba7efcf8da",
    "template_guid": "0edef089-4b29-4ae3-8957-55b818274027",
    "texture_of": "wilds_jackal_silver",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2835,7 +2958,7 @@
   },
   {
    "name": "wilds_wolf_frost",
-   "glb": "../../../analysis/models/wilds/wolf.glb",
+   "glb": "../../../analysis/models/mouths/wolf.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2850,6 +2973,12 @@
     "flat_size": 64,
     "material_guid": "15b242aa-cc52-45d9-8173-00a830e45339"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2965,7 +3094,7 @@
   },
   {
    "name": "wilds_hyena_ink",
-   "glb": "../../../analysis/models/wilds/hyena.glb",
+   "glb": "../../../analysis/models/mouths/hyena.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -2980,6 +3109,12 @@
     "flat_size": 64,
     "material_guid": "4092bc6a-f54a-48e4-ad60-9d7fecbced9f"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -2991,7 +3126,7 @@
   },
   {
    "name": "wilds_jackal_copper",
-   "glb": "../../../analysis/models/wilds/jackal.glb",
+   "glb": "../../../analysis/models/mouths/jackal.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -3006,6 +3141,12 @@
     "flat_size": 64,
     "material_guid": "2d84c05c-8eaa-462f-bca4-68173f82739a"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -3069,7 +3210,7 @@
   },
   {
    "name": "wilds_wolf_young_frost",
-   "glb": "../../../analysis/models/cubs/wolf_cub.glb",
+   "glb": "../../../analysis/models/mouths/wolf_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -3078,6 +3219,12 @@
    "model_guid": "14dcde57-addb-4e29-aebd-1336f4a508cb",
    "template_guid": "cad103e1-700b-41e5-8365-9f60d640c7e4",
    "texture_of": "wilds_wolf_frost",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -3169,7 +3316,7 @@
   },
   {
    "name": "wilds_hyena_young_ink",
-   "glb": "../../../analysis/models/cubs/hyena_cub.glb",
+   "glb": "../../../analysis/models/mouths/hyena_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -3178,6 +3325,12 @@
    "model_guid": "026ddd7a-d78b-4292-ab55-f887de802edb",
    "template_guid": "15095333-9a74-4948-ae25-ccf099bad88c",
    "texture_of": "wilds_hyena_ink",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -3189,7 +3342,7 @@
   },
   {
    "name": "wilds_jackal_young_copper",
-   "glb": "../../../analysis/models/cubs/jackal_cub.glb",
+   "glb": "../../../analysis/models/mouths/jackal_cub.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -3198,6 +3351,12 @@
    "model_guid": "e4d048ab-668c-43d5-ac19-d466b61944eb",
    "template_guid": "05f7a053-7fe9-400c-8076-7a2058fd36e7",
    "texture_of": "wilds_jackal_copper",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
@@ -3229,7 +3388,7 @@
   },
   {
    "name": "wilds_legend_stormcrest",
-   "glb": "../../../analysis/models/wilds/legend_stormcrest.glb",
+   "glb": "../../../analysis/models/mouths/legend_stormcrest.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -3244,6 +3403,12 @@
     "flat_size": 64,
     "material_guid": "09a8057c-1863-486d-b4ac-2ef5db053079"
    },
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wilds_wolf"
+    }
+   ],
    "template_add": [
     {
      "type": "ScaleComponent",
