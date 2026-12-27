@@ -15,12 +15,20 @@ point s of the body lies at u = creep - s, so when creep changes every point sli
   path      [[u, degrees], ...] (u = -s where creep is 0; a smooth curve through them): a body that stays.
 In front of "front": [from, to] (metres; the change between them is eased) the body takes its headings from the keys
 instead: a neck that rises, folds into an S and strikes, while the rest lies still.
+root: [[t, metres], ...] (with path): how far the game carries the creature forward during the clip (a game attack's
+root motion). The body then crawls along its path so that its hub goes just as far, and nothing slides sideways; the
+path must reach that far in front of u = 0. With a path whose shape repeats after that way the clip ends as it began.
+aim: [from, to] (with path): the neck between them bends a little more to one side, so that the head is over the line
+`side` metres (a key's; 0) beside the creature's own: a strike that goes straight however the body lies.
 
 Keys: [{"t": 0, ...}, ...], the first at t = 0. What a key leaves out keeps the value of the key before it.
   neck      [[s, degrees], ...]  headings in front (not with slither)
   lift      [[s, metres], ...]   how far the axis is above its resting height; 0 behind the last one
   creep     metres along the path (not with slither)
+  tense     how much more the body on the path bends (0.05: its curves 5 % tighter; it pulls the tail in a little)
+  side      with aim: metres of the head beside the middle line
   yaw, pitch, roll   the head's heading, its tip up and its roll, degrees in the world; roll_body rolls the body
+            (one number, or [[s, degrees], ...] for a body that rolls more in one place)
   turn      {joint: [axis, degrees]}   turns of other joints about their own rest axes (a jaw)
   move      {joint: [x, y, z]}         their moves from rest, metres (a tongue)
   grow      {joint: [x, y, z]}         their scale (1 = rest: the breath in a joint with no children)
@@ -41,7 +49,7 @@ import own_skeleton as osk  # noqa: E402
 
 STEP = 0.01  # metres between the curve's samples
 AXES = {"x": 0, "y": 1, "z": 2}
-KEYS = ("t", "ease", "neck", "lift", "creep", "yaw", "pitch", "roll", "roll_body", "turn", "move", "grow")
+KEYS = ("t", "ease", "neck", "lift", "creep", "tense", "side", "yaw", "pitch", "roll", "roll_body", "turn", "move", "grow")
 EASES = ("both", "in", "out", "line", "flow")
 
 
@@ -187,7 +195,7 @@ def _keyed(keys):
     """The keys with every value filled in: numbers, [[s, value]] lists and {joint: ...} of the key before."""
     if not keys or float(keys[0].get("t", -1)) != 0:
         raise ValueError("the first key is at t = 0")
-    now = {"neck": [[0.0, 0.0]], "lift": [[0.0, 0.0]], "creep": 0.0, "yaw": 0.0, "pitch": 0.0, "roll": 0.0,
+    now = {"neck": [[0.0, 0.0]], "lift": [[0.0, 0.0]], "creep": 0.0, "tense": 0.0, "side": 0.0, "yaw": 0.0, "pitch": 0.0, "roll": 0.0,
            "roll_body": 0.0, "turn": {}, "move": {}, "grow": {}}
     out, last = [], -1.0
     for k in keys:
@@ -213,8 +221,11 @@ def _sampled(keys, spots):
         neck = curve(k["neck"])
         lift = curve(k["lift"] if len(k["lift"]) > 1 else k["lift"] + [[k["lift"][0][0] + 1.0, k["lift"][0][1]]])
         v = {("neck", i): neck(s) for i, s in enumerate(spots)}
+        roll = k["roll_body"] if isinstance(k["roll_body"], (list, tuple)) else [[0.0, k["roll_body"]]]
+        roll = curve(roll)
+        v.update({("roll_body", i): roll(s) for i, s in enumerate(spots)})
         v.update({("lift", i): lift(s) for i, s in enumerate(spots)})
-        v.update({(n, 0): float(k[n]) for n in ("creep", "yaw", "pitch", "roll", "roll_body")})
+        v.update({(n, 0): float(k[n]) for n in ("creep", "tense", "side", "yaw", "pitch", "roll")})
         for j, (axis, deg) in k["turn"].items():
             v[("turn", j, axis)] = float(deg)
         for group in ("move", "grow"):
@@ -309,6 +320,33 @@ def _lay(rig, headings, heights, anchor, spot):
     return out
 
 
+def _aimed(headings, bump, anchor, x, want):
+    """The headings with so much of the bump that the head's point is at `want` across (the anchor's is at x)."""
+    def off(c):
+        h = [w + c * b for w, b in zip(headings, bump)]
+        return x + sum(STEP * math.sin((h[k] + h[k + 1]) / 2) for k in range(anchor)) - want
+    a, b = -1.0, 1.0
+    for _ in range(40):
+        m = (a + b) / 2
+        a, b = (m, b) if off(m) < 0 else (a, m)
+    return [w + (a + b) / 2 * c for w, c in zip(headings, bump)]
+
+
+def _way(path, u, ahead):
+    """How far along the path from u a point goes until it is `ahead` metres further forward."""
+    if ahead <= 0:
+        return 0.0
+    z = path.at(u)[1] + ahead
+    end = path.lo + STEP * (len(path.points) - 1)
+    if path.at(end)[1] < z:
+        raise ValueError("the path ends before the creature has gone %.2f m" % ahead)
+    a, b = 0.0, end - u
+    for _ in range(50):
+        m = (a + b) / 2
+        a, b = (m, b) if path.at(u + m)[1] < z else (a, m)
+    return (a + b) / 2
+
+
 def poses(sk, spec, fps=60):
     """(the poses of every frame with the closing one, seconds): local rotation, position and scale per joint."""
     rig = Rig(sk, spec["head"], spec["hub"], spec["tail"])
@@ -336,7 +374,11 @@ def poses(sk, spec, fps=60):
     else:
         seconds = float(spec["length"])
         knots = curve([[u, math.radians(d)] for u, d in spec["path"]])
-        path = Path(knots, -rig.length - 1.0, 1.0)
+        gone = curve(spec.get("root") or [[0, 0]])
+        if spec.get("aim"):
+            p, q = (float(c) for c in spec["aim"])
+            bump = [math.sin(math.pi * max(0.0, min(1.0, (s - p) / (q - p)))) ** 2 for s in spots]
+        path = Path(knots, -rig.length - 1.0, 1.0 + 4 * gone(seconds))
     frames = max(1, int(round(seconds * fps)))
     out = []
     # where the path lies: the hub's place on it, the creep 0 (a slither: its mean), over the hub's resting place
@@ -355,25 +397,20 @@ def poses(sk, spec, fps=60):
             for name, x in _between(more, more_flat, t, False).items():
                 if name[0] in ("turn", "move"):
                     v[name] = v.get(name, 0.0) + x
-        creep = rate * t if sl else v[("creep", 0)]
+        ahead = float(sl["speed"]) * t if sl else gone(t)
+        creep = rate * t if sl else v[("creep", 0)] + _way(path, -s_hub, ahead)
+        tight = 1.0 + v[("tense", 0)]
         heights = [b + max(-b, v[("lift", k)]) for k, b in enumerate(base)]
         px, pz = path.at(creep - spots[anchor])
-        spot = (px + x0, pz + z0 - (float(sl["speed"]) * t if sl else 0.0))
+        spot = (px + x0, pz + z0 - ahead)
         if sl:
             wavy = [(1 - o) * path.heading(creep - s) for s, o in zip(spots, own)]
-            want = sway * spot[0]
-
-            def side(c):
-                h = [w + c * b for w, b in zip(wavy, bump)]
-                return spot[0] + sum(STEP * math.sin((h[k] + h[k + 1]) / 2) for k in range(anchor)) - want
-            a, b = -1.0, 1.0
-            for _ in range(40):
-                m = (a + b) / 2
-                a, b = (m, b) if side(m) < 0 else (a, m)
-            headings = [w + (a + b) / 2 * c for w, c in zip(wavy, bump)]
+            headings = _aimed(wavy, bump, anchor, spot[0], sway * spot[0])
         else:
-            headings = [o * math.radians(v[("neck", k)]) + ((1 - o) * path.heading(creep - s) if o < 1 else 0.0)
+            headings = [o * math.radians(v[("neck", k)]) + ((1 - o) * tight * path.heading(creep - s) if o < 1 else 0.0)
                         for k, (s, o) in enumerate(zip(spots, own))]
+            if spec.get("aim"):
+                headings = _aimed(headings, bump, anchor, spot[0], v[("side", 0)])
         pts = _lay(rig, headings, heights, anchor, spot)
         out.append(_pose(rig, pts, v))
     return out, seconds
@@ -387,7 +424,7 @@ def _pose(rig, pts, v):
         if i == 0:
             q = osk.qmul(_head_quat(v[("yaw", 0)], v[("pitch", 0)], v[("roll", 0)]), rest[j][0])
         else:
-            q = osk.qmul(osk.qmul(_frame(way, v[("roll_body", 0)]), osk.qconj(rig.frames[i])), rest[j][0])
+            q = osk.qmul(osk.qmul(_frame(way, v[("roll_body", int(round(rig.s[i] / STEP)))]), osk.qconj(rig.frames[i])), rest[j][0])
         placed[j] = (q, pts[i])
     extra = {}
     for name, x in v.items():
@@ -427,21 +464,22 @@ def clip(sk, spec, fps=60, hierarchy_hash=0):
 
 
 def slip(sk, frames, seconds, joints, speed, off_ground=0.01):
-    """How the body slides over the ground when the creature goes forward at `speed`: per joint of the spine
-    (indices, head to tail) that is at most off_ground above its resting height, its speed square to the body and
-    along it. {"side_rms", "side_max", "along_mean"} in metres per second."""
+    """How the body slides over the ground when the creature goes forward at `speed` (metres per second, or a list: the
+    metres it has gone at each frame): per joint of the spine (indices, head to tail) that is at most off_ground above
+    its resting height, its speed square to the body and along it. {"side_rms", "side_max", "along_mean"} in metres per second."""
     parents = sk["parents"]
     rest = osk.world(sk["rest"], parents)
     joints = [j for i, j in enumerate(joints) if i == 0 or math.dist(rest[j][1], rest[joints[i - 1]][1]) > 1e-6]
     dt = seconds / (len(frames) - 1)
     worlds = [osk.world(f, parents) for f in frames]
+    gone = speed if isinstance(speed, (list, tuple)) else [speed * dt * k for k in range(len(frames))]
     side, along = [], []
     for k in range(len(frames) - 1):
         for i in range(1, len(joints) - 1):
             a, b = worlds[k][joints[i]][1], worlds[k + 1][joints[i]][1]
             if max(a[1], b[1]) - rest[joints[i]][1][1] > off_ground:
                 continue
-            vx, vz = (b[0] - a[0]) / dt, (b[2] - a[2]) / dt + speed
+            vx, vz = (b[0] - a[0]) / dt, (b[2] - a[2] + gone[k + 1] - gone[k]) / dt
             ps = [worlds[m][joints[i + e]][1] for m in (k, k + 1) for e in (-1, 1)]
             dx, dz = ps[0][0] + ps[2][0] - ps[1][0] - ps[3][0], ps[0][2] + ps[2][2] - ps[1][2] - ps[3][2]
             n = math.hypot(dx, dz)

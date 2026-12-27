@@ -85,6 +85,40 @@ class SerpentTests(unittest.TestCase):
             ahead = osk.qrot(f[head][0], (0.0, 0.0, 1.0))
             self.assertGreater(ahead[2], 0.999)
 
+    def test_a_body_carried_by_the_game_crawls_along_its_path(self):
+        path = [[round(-6 + 0.1 * k, 3), 50 * math.sin(2 * math.pi * (-6 + 0.1 * k) / 2.0)] for k in range(101)]
+        root = [[0, 0], [0.2, 0], [0.8, 1.5], [1.0, 1.5]]
+        spec = dict(BASE, path=path, length=1.0, root=root, keys=[{"t": 0}])
+        frames, seconds = sc.poses(self.sk, spec)
+        gone = sc.curve(root)
+        got = sc.slip(self.sk, frames, seconds, self.rig.joints, [gone(k / 60) for k in range(61)])
+        self.assertLess(got["side_rms"], 0.06)
+        held = sc.slip(self.sk, sc.poses(self.sk, dict(spec, root=[[0, 0]]))[0], seconds, self.rig.joints,
+                       [gone(k / 60) for k in range(61)])
+        self.assertGreater(held["side_rms"], 0.4)  # a clip that does not know of it slips
+        w = [osk.world(f, self.sk["parents"]) for f in frames]
+        hub = self.sk["names"].index("hub")
+        self.assertLess(max(abs(f[hub][1][2] - w[0][hub][1][2]) for f in w), 0.002)
+
+    def test_a_tense_body_bends_more_where_it_lies(self):
+        w = self.worlds(dict(STAY, keys=[{"t": 0}, {"t": 0.5, "tense": 0.1}, {"t": 1.0, "tense": 0}]))
+        tip = self.rig.joints[-1]
+        self.assertGreater(math.dist(w[0][tip][1], w[30][tip][1]), 0.02)
+        self.assertLess(math.dist(w[0][tip][1], w[-1][tip][1]), 1e-6)
+
+    def test_aim_puts_the_head_over_the_line_it_is_told(self):
+        neck = [[0, 0], [0.3, 40], [0.6, -20]]
+        w = self.worlds(dict(STAY, aim=[0.0, 0.8], keys=[{"t": 0, "neck": neck}, {"t": 1.0, "side": 0.1}]))
+        head = self.rig.joints[0]
+        self.assertAlmostEqual(w[0][head][1][0], 0.0, delta=0.01)
+        self.assertAlmostEqual(w[-1][head][1][0], 0.1, delta=0.01)
+
+    def test_a_body_may_roll_more_in_one_place_than_in_another(self):
+        w = self.worlds(dict(STAY, path=[[0, 0]], keys=[{"t": 0}, {"t": 1.0, "roll_body": [[0, 80], [2.0, 0]]}]))[-1]
+        up = [osk.qrot(w[j][0], (0.0, 1.0, 0.0))[1] for j in self.rig.joints]
+        self.assertAlmostEqual(math.degrees(math.acos(up[1])), 80, delta=5)
+        self.assertAlmostEqual(up[-1], 1.0, places=5)
+
     def test_bones_keep_their_lengths(self):
         w = self.worlds(WALK)[7]
         for i, (a, b) in enumerate(zip(self.rig.joints, self.rig.joints[1:])):
