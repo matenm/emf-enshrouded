@@ -1006,7 +1006,7 @@ taming = tame_mod.new({
 			pack:dismiss(world, account, b)
 			said = said .. ". It goes home: " .. newcomer.room(world, player, "%d beast%s out") .. "."
 		end
-		local full = b.out and pack.limits:refused(account, b)
+		local full = b.out and pack.limits:refused(require("words").of(player, account), account, b)
 		if full then
 			pack:dismiss(world, account, b)
 			said = said .. ". It goes home: " .. full .. "."
@@ -1713,14 +1713,15 @@ command("aside", ": your beasts out step aside (leave for now) or come back; whi
 	end)
 
 command("slots", ": your active slots (how many beasts can be out) and when the next one opens", function(world, args)
-	local player = who(world)
+	local player, account = who(world)
 	local lvl = level_of(world, player)
 	local n = slots.unlocked(lvl, setting)
 	local next_slot, next_level = slots.next(lvl, setting)
 	if next_slot then
-		emf.reply(string.format("Active slots: %d (slot %d at level %d)", n, next_slot, next_level) .. pack.limits:text())
+		emf.reply(string.format("Active slots: %d (slot %d at level %d)", n, next_slot, next_level)
+			.. pack.limits:text(require("words").of(player, account)))
 	else
-		emf.reply(string.format("Active slots: %d", n) .. pack.limits:text())
+		emf.reply(string.format("Active slots: %d", n) .. pack.limits:text(require("words").of(player, account)))
 	end
 end)
 

@@ -30,6 +30,8 @@
 --               and is never wild nor tamed (it has no graph to be known by)
 --   armoured:   { [tier of armour] = template }: its bodies with armour on, on the same graph at the same scale (look.lua)
 -- Baits are settings ("bait_<id>"), read when used.
+local words = require("words")
+
 local M = {}
 
 local WILDBEAST, SCAVENGER = 6, 4
@@ -170,23 +172,37 @@ function M.stays(sp)
 	return sp ~= nil and sp.stays ~= false
 end
 
--- How a text names a kind (a species or its id): "albino snake", its name in lower case; a legend: "legendary wolf".
-function M.word(sp)
-	if type(sp) == "string" then sp = by_id[sp] or { name = (sp:gsub("_", " ")) } end
-	if sp.legend then return "legendary " .. M.word(sp.colour_of) end
-	return sp.name:lower()
+local function kind(sp) return type(sp) == "string" and (by_id[sp] or { name = (sp:gsub("_", " ")) }) or sp end
+
+-- How a text names a kind (a species or its id). `say`: words.lua's, of the player who reads it (none: English).
+-- "Albino snake", as its name stands alone.
+function M.name(sp, say) return (say or words.speaker()).known(kind(sp).name) end
+
+-- In a sentence: "albino snake", its name in lower case (a translated one as it is written); a legend: "legendary wolf".
+function M.word(sp, say)
+	sp, say = kind(sp), say or words.speaker()
+	if sp.legend then return say("legendary {kind}", { kind = M.word(sp.colour_of, say) }) end
+	local own = say.known(sp.name)
+	return own ~= sp.name and own or sp.name:lower()
 end
 
 -- "the wolf"; a legend: "Stormcrest".
-function M.the(sp)
-	if type(sp) == "string" then sp = by_id[sp] or { name = (sp:gsub("_", " ")) } end
-	return sp.legend and sp.name or "the " .. M.word(sp)
+function M.the(sp, say)
+	sp, say = kind(sp), say or words.speaker()
+	return sp.legend and say.known(sp.name) or say("the {kind}", { kind = M.word(sp, say) })
 end
 
 -- "a wolf", "an aurochs", "an albino snake".
-function M.a(sp)
-	local w = M.word(sp)
-	return (w:find("^[aeiou]") and "an " or "a ") .. w
+function M.a(sp, say)
+	say = say or words.speaker()
+	local w = { kind = M.word(sp, say) }
+	return M.word(sp):find("^[aeiou]") and say("an {kind}", w) or say("a {kind}", w)
+end
+
+-- "wolves".
+function M.many(sp, say)
+	sp = kind(sp)
+	return sp.plural and (say or words.speaker()).known(sp.plural) or M.word(sp, say) .. "s"
 end
 
 -- The kind a new wild `sp` turns out to be for a roll in [0, 1): each of its rare kinds has its own share of the
