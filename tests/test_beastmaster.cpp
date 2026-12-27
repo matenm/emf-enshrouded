@@ -2073,6 +2073,20 @@ TEST_CASE("stable: the Stable list and its count are the stored beasts; the acti
     CHECK(b.reply("beastmaster.list").rfind("Your beasts (1 active, 2/8 in the stable):", 0) == 0);
 }
 
+// The game draws a slot's count as an amount: "Fang x4" reads as four of them.
+TEST_CASE("1.37.0: no active slot of a beast carries a count; its loyalty is in the tooltip") {
+    BeastRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    const int i = row_at(shown(b), "active.1");
+    REQUIRE(i >= 0);
+    CHECK(text_at(shown(b), "active.1") == "Fang");
+    CHECK(shown(b).widgets[static_cast<size_t>(i)].count == 0u);
+    CHECK(shown(b).tips[static_cast<size_t>(i)] == "wolf, loyalty 1, at home");
+}
+
 TEST_CASE("stable: a full stable takes no more stored beasts, but a beast can still be tamed into a free active slot") {
     BeastRig b;  // level 10: two slots; Fang active, Tusk and Rex stored
     three_beasts(b);
@@ -11500,6 +11514,7 @@ struct LookRig : BeastRig {
                   "      for _, r in ipairs(t) do\n"
                   "        out[#out + 1] = (r.row or r.button or r.input or r.heading and 'H' or r.bar and 'B' or r.separator and 'S' or '-') .. '=' ..\n"
                   "          tostring(r.heading or r.text or '') .. (r.selected and '*' or '') .. (r.disabled and '~' or '') .. (r.badge and ('!' .. r.badge) or '') ..\n"
+                  "          (r.count and (' x' .. r.count) or '') ..\n"
                   "          (r.same_line and '>' or '')\n"
                   "      end\n"
                   "      return table.concat(out, ',')\n"
@@ -11535,6 +11550,17 @@ TEST_CASE("game look: on a host that draws it, E at a stable opens the Beasts wi
     s = b.look("end");
     CAPTURE(s);
     CHECK(kiln_has(s, "reset_talents=Reset talents~,S=Name,name=Tusk|actions make_active=Make active,"));
+}
+
+TEST_CASE("1.37.0: in the game's look no row of a beast carries a count") {
+    LookRig b;
+    three_beasts(b);
+    at_stable(b);
+    press(b, kE);
+    const std::string s = b.look();
+    CAPTURE(s);
+    CHECK(kiln_has(s, "active.1=Fang!Active,"));
+    CHECK(!kiln_has(s, " x1"));
 }
 
 TEST_CASE("first pack beast: the window in the game's look has the row and the button too") {

@@ -430,7 +430,7 @@ function W:rows(world)
 		if i <= open then
 			local b = active[i]
 			if b then
-				row = { slot = "active." .. i, text = b.name, count = self:loyalty_of(b), selected = b == sel,
+				row = { slot = "active." .. i, text = b.name, selected = b == sel,
 					tooltip = say("{kind}, loyalty {n}, {state}", { kind = species.word(b.species, say),
 						n = self:loyalty_of(b), state = env.state(b, self.account, say) }) }
 			else

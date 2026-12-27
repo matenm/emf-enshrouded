@@ -491,7 +491,7 @@ Press **E** at the "E Open" prompt of any stable, Training Grounds or Breeding D
 within 4 m and press E. E or Esc closes the window. Every player with Beastmaster in their own game gets it; the others get
 the stable's chat commands instead.
 
-- **Stable:** your active slots (a beast and its loyalty, an empty slot, or the level that opens a locked one), your pack
+- **Stable:** your active slots (a beast, an empty slot, or the level that opens a locked one), your pack
   beast (or, with a harness or saddle in your bag, **Call** for your first one), and the beasts in the stable. Click a beast
   to select it.
 - **The beast's card:** the beast, slowly turning; its kind, level, loyalty and the kills to the next; what everything
