@@ -743,9 +743,6 @@ en: {n} falls
 one:
 many:
 
-en: {name} never fights: it earns no titles.
-to:
-
 en: Together for at least {n} day
 en: Together for at least {n} days
 one:
@@ -763,6 +760,9 @@ en: Falls: {n} ({foes} since the last)
 to:
 
 en: Trials won: {n}, young ones: {m}
+to:
+
+en: {name} never fights: it earns no titles.
 to:
 
 # ---- a message in a fight ----
