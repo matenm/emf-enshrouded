@@ -355,7 +355,7 @@ class ModTests(Fixture):
             self.assertIn("record %s read back, %d units, crc %d" % (c["guid"], len(raw) // 16, zlib.crc32(raw)), text)
         self.assertIn("record %s read back, 24 units, crc " % SKELETON, text)
         self.assertNotIn("still holds its lists", text)
-        self.assertIn("collected 4 times", text)  # a pass lets go of one level of the lists: record, list, unit, bytes
+        self.assertIn("collected %d times" % (4 * (len(built["clips"]) + 2)), text)  # the skeleton, the clips, the zero clip
 
     def test_every_clip_reference_of_the_graph_is_ours(self):
         """The mock graph: a clip node for each game clip and one the pack does not name, and a blend space; every
