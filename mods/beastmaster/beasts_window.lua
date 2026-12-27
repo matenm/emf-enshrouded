@@ -369,18 +369,18 @@ function W:facts(world, b)
 	out.care[#out.care + 1] = deeds.button(say, b)
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line ~= 1 and x or nil end  -- new armour
-	out.talents_head = "Talents: " .. talents.summary(b, pace)
+	out.talents_head = "Talents: " .. talents.summary(say, b, pace)
 	out.talents = {}
 	local left = talents.left(b, pace)
 	for _, t in ipairs(talents.LIST) do
 		local n = talents.rank(b, t.id)
-		local text = talents.row_text(b, t)
+		local text = talents.row_text(say, b, t)
 		if t.heal and n > 0 and b.out then
 			local wait = env.wind_left(world, b)
 			text = text .. (wait > 0 and string.format(" (again in %s)", mmss(wait)) or " (ready)")
 		end
-		out.talents[#out.talents + 1] = { key = "talent." .. t.id, text = text, off = n >= t.max or left <= 0,
-			spend_tip = "Spend a point on " .. t.name, tip = string.format("%s: %s (at most %d)", t.name, talents.effect(t, 0), t.max) }
+		out.talents[#out.talents + 1] = { key = "talent." .. t.id, label = talents.label(say, b, t), text = text, off = n >= t.max or left <= 0,
+			spend_tip = say("Spend a point on {talent}", { talent = say.known(t.name) }), tip = say("{talent}: {effect} (at most {n})", { talent = say.known(t.name), effect = talents.effect(say, t, 0), n = t.max }) }
 	end
 	out.reset_off = talents.spent(b) == 0
 	return out
@@ -596,7 +596,7 @@ function W:model(world)
 		card.retrain, card.care = f.retrain, #f.care > 0 and f.care or nil
 		for i, t in ipairs(f.talents) do
 			-- "Strength 0/5" on the card, the whole line ("...: +4 % damage a point") when pointed at
-			card.talents[i] = { key = t.key, text = t.text:match("^[^:(]+"):gsub("%s+$", ""), off = t.off, tip = t.text }
+			card.talents[i] = { key = t.key, text = t.label, off = t.off, tip = t.text }
 		end
 		m.card = card
 	end
@@ -843,7 +843,7 @@ function W:on_event(world, ev)
 		self.note = self.env.untrain(world, self.account, sel)
 	elseif sel and talent then
 		self.confirm = nil
-		self.note = self.env.spend(world, self.account, sel, talent)
+		self.note = self.env.spend(self:say(), world, self.account, sel, talent)
 	elseif sel and key == "reset_talents" then
 		self.confirm = nil
 		self.note = self.env.reset_talents(world, self.account, sel)

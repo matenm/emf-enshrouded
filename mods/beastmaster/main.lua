@@ -714,8 +714,8 @@ local function plural(n, word)
 end
 
 -- A talent point spent on `b` (talent `t`).
-function stable_do.spend(world, account, b, t)
-	local ok, said = talents.spend(b, t, setting("loyalty_pace"))
+function stable_do.spend(say, world, account, b, t)
+	local ok, said = talents.spend(say, b, t, setting("loyalty_pace"))
 	if ok then
 		pack:retalent(world, b)
 		save()
@@ -1977,8 +1977,8 @@ stable_command("retrain", "<name or number>: a new nature for one loyalty, once 
 -- The list is one reply a line (a reply holds at most 1023 bytes).
 local function reply_talents(world, player, account, b)
 	local say = require("words").of(player, account)
-	local lines = { string.format("%s's talents: %s", b.name, talents.summary(b, setting("loyalty_pace"))) }
-	for _, t in ipairs(talents.LIST) do lines[#lines + 1] = talents.row_text(b, t) end
+	local lines = { string.format("%s's talents: %s", b.name, talents.summary(say, b, setting("loyalty_pace"))) }
+	for _, t in ipairs(talents.LIST) do lines[#lines + 1] = talents.row_text(say, b, t) end
 	if nature.text(b) then lines[#lines + 1] = nature.text(b) end
 	for _, q in ipairs(nature.quirk_texts(b)) do lines[#lines + 1] = q end
 	lines[#lines + 1] = care.mood_text(say, b)
@@ -2025,7 +2025,8 @@ command("talent", "<name or number> <talent>: spend a talent point (at a stable)
 			emf.reply("Your account is not known yet.")
 			return
 		end
-		local key, t = talents.split(table.concat(args, " "))
+		local say = require("words").of(player, account)
+		local key, t = talents.split(say, table.concat(args, " "))
 		if not t then
 			emf.reply(WHICH_TALENT)
 			return
@@ -2035,7 +2036,7 @@ command("talent", "<name or number> <talent>: spend a talent point (at a stable)
 			emf.reply(NO_BEAST)
 			return
 		end
-		emf.reply(away_from_stable(world, player, true) or stable_do.spend(world, account, b, t))
+		emf.reply(away_from_stable(world, player, true) or stable_do.spend(say, world, account, b, t))
 	end)
 
 local WORDS_HELP = " (call takes a name or number; dismiss a name, a number, or nothing for all)"
@@ -2687,7 +2688,7 @@ local function loyalty_command(world, args)
 	end
 	b.points = loyalty.points_for(n, setting("loyalty_pace"))
 	save()
-	emf.reply(string.format("%s's loyalty is now %d. Talents: %s.", b.name, n, talents.summary(b, setting("loyalty_pace"))))
+	emf.reply(string.format("%s's loyalty is now %d. Talents: %s.", b.name, n, talents.summary(require("words").of(who(world)), b, setting("loyalty_pace"))))
 end
 emf.command("loyalty", "<name or number> <1-10>: set a beast's loyalty (admin)", loyalty_command)
 
