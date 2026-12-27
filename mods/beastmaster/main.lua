@@ -1697,14 +1697,14 @@ end)
 
 command("markers", " on|off: a marker over each of your beasts out, for you (the world's setting otherwise)",
 	function(world, args)
-		local _, account = who(world)
-		emf.reply(account and markers:choose(account, "markers", args[1] and args[1]:lower()) or "Your account is not known yet.")
+		local player, account = who(world)
+		emf.reply(account and markers:choose(require("words").of(player, account), account, "markers", args[1] and args[1]:lower()) or "Your account is not known yet.")
 	end)
 
 command("stable_markers", " on|off: the stables on your map and nearby, for you (the world's setting otherwise)",
 	function(world, args)
-		local _, account = who(world)
-		emf.reply(account and markers:choose(account, "stable_markers", args[1] and args[1]:lower()) or
+		local player, account = who(world)
+		emf.reply(account and markers:choose(require("words").of(player, account), account, "stable_markers", args[1] and args[1]:lower()) or
 			"Your account is not known yet.")
 	end)
 
