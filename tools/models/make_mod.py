@@ -184,6 +184,14 @@ local function fill(list, items)
 	for _, item in ipairs(items) do table.insert(list, item) end
 end
 
+-- the same record, read back from its own bytes. EML holds a Lua reference for every struct a script puts in a list
+-- until the run ends, and all packs together have a million of them; a record that was read holds none
+local function through_bytes(value, kind)
+	local buf = buffer.create()
+	buf:write_resource(kind, value)
+	return buf:read_resource(kind)
+end
+
 -- a generated module whose data is copied: let Lua free it (EML's Lua has no global package table: then it stays)
 local function unload(name)
 	if package and package.loaded then package.loaded[name] = nil end
@@ -415,7 +423,8 @@ for _, c in ipairs(require("creatures")) do
 		local shape_h = tostring(m and m.hierarchy or gd.hierarchy)
 		local src_h = game.assets.get_resource(shape_h, HIER)
 		assert(src_h, c.name .. ": the game skeleton " .. shape_h .. " was not found")
-		local h = game.assets.create_resource(src_h.data, HIER, sk.guid, 0).data
+		local h_res = game.assets.create_resource(src_h.data, HIER, sk.guid, 0)
+		local h = h_res.data
 		h.hierarchyId = sk.guid
 		fill(h.jointNames, sk.jointNames)
 		fill(h.jointParentIndices, sk.jointParentIndices)
@@ -427,6 +436,7 @@ for _, c in ipairs(require("creatures")) do
 		fill(h.defaultPose.data, units)
 		h.defaultPose.alignedJointCount = sk.alignedJointCount
 		h.jointCount = sk.jointCount
+		h_res.data = through_bytes(h, HIER)
 		if m then
 			m.hierarchy = sk.guid
 			m.hierarchyJointCount = sk.jointCount
@@ -451,7 +461,8 @@ for _, c in ipairs(require("creatures")) do
 		assert(shape, c.name .. ": none of the game clips the pack names was found (the game changed?)")
 		local seconds, made = {}, 0
 		for _, cl in ipairs(require(c.name .. "_clips")) do
-			local anim = game.assets.create_resource(shape.data, CLIP, cl.guid, 0).data
+			local clip = game.assets.create_resource(shape.data, CLIP, cl.guid, 0)
+			local anim = clip.data
 			anim.hierarchyHash, anim.jointCount = cl.hierarchyHash, cl.jointCount
 			anim.positionFactor, anim.positionTangent, anim.scaleFactor = cl.positionFactor, cl.positionTangent,
 				cl.scaleFactor
@@ -460,6 +471,7 @@ for _, c in ipairs(require("creatures")) do
 			local bytes = {}
 			for i = 1, #cl.bytes, 16 do bytes[#bytes + 1] = { data = { cl.bytes:byte(i, i + 15) } } end
 			fill(anim.data, bytes)
+			clip.data = through_bytes(anim, CLIP)
 			seconds[cl.guid] = cl.frameCount / cl.fps
 			made = made + 1
 		end
@@ -523,7 +535,8 @@ for _, c in ipairs(require("creatures")) do
 		local sk = require(c.name .. "_skeleton")
 		local src_h = game.assets.get_resource(sk.source, "keen::ModelHierarchyResource")
 		assert(src_h, c.name .. ": the game skeleton " .. sk.source .. " was not found (the game changed?)")
-		local h = game.assets.create_resource(src_h.data, "keen::ModelHierarchyResource", sk.guid, 0).data
+		local h_res = game.assets.create_resource(src_h.data, "keen::ModelHierarchyResource", sk.guid, 0)
+		local h = h_res.data
 		h.hierarchyId = sk.guid
 		local n = #sk.joints
 		assert(h.jointCount == n, c.name .. ": the game skeleton has " .. tostring(h.jointCount) .. " joints, ours " .. n)
@@ -541,6 +554,7 @@ for _, c in ipairs(require("creatures")) do
 			end
 			b.pos.x, b.pos.y, b.pos.z = j.ibm.pos.x, j.ibm.pos.y, j.ibm.pos.z
 		end
+		h_res.data = through_bytes(h, "keen::ModelHierarchyResource")
 		if m then m.hierarchy = sk.guid end
 		local map, made = {}, 0
 		for _, cl in ipairs(require(c.name .. "_clips")) do
@@ -548,7 +562,8 @@ for _, c in ipairs(require("creatures")) do
 			if not src_c then  -- a game update removed it: the graph copy keeps the game's (same skeleton hash)
 				log(string.format("%%s: the game clip %%s is gone: it stays the game's", c.name, cl.source))
 			else
-				local anim = game.assets.create_resource(src_c.data, "keen::JointAnimation", cl.guid, 0).data
+				local clip = game.assets.create_resource(src_c.data, "keen::JointAnimation", cl.guid, 0)
+				local anim = clip.data
 				anim.positionFactor, anim.positionTangent, anim.scaleFactor = cl.positionFactor, cl.positionTangent,
 					cl.scaleFactor
 				anim.fps, anim.frameCount, anim.flags = cl.fps, cl.frameCount, cl.flags
@@ -556,6 +571,7 @@ for _, c in ipairs(require("creatures")) do
 				local units = {}
 				for i = 1, #cl.bytes, 16 do units[#units + 1] = { data = { cl.bytes:byte(i, i + 15) } } end
 				fill(anim.data, units)
+				clip.data = through_bytes(anim, "keen::JointAnimation")
 				map[cl.source] = cl.guid
 				made = made + 1
 			end
@@ -761,6 +777,8 @@ for _, c in ipairs(require("creatures")) do
 	end
 	end)
 	if not ok then problem(c.name .. ": not added: " .. tostring(err)) end
+	-- lets go of the lists filled for the skeleton and clips: each pass frees one level (record, list, unit, bytes)
+	if c.skeleton then for _ = 1, 4 do collectgarbage() end end
 end
 '''
 

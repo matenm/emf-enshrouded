@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -344,6 +345,17 @@ class ModTests(Fixture):
         signed = h - (1 << 64) if h >= 1 << 63 else h
         for c in built["clips"]:
             self.assertIn("clip copy %s hash %d joints 5 frames %d" % (c["guid"], signed, c["clip"]["frameCount"]), text)
+
+    def test_a_filled_skeleton_and_clip_is_read_back_from_its_bytes(self):
+        """EML holds two of its 1,000,000 Lua references for every 16 bytes a script puts in a list, for all packs
+        together; a record that was read holds none."""
+        built, text = self.run_mod()
+        for c in built["clips"]:
+            raw = bytes(x for u in c["clip"]["data"] for x in u["data"])
+            self.assertIn("record %s read back, %d units, crc %d" % (c["guid"], len(raw) // 16, zlib.crc32(raw)), text)
+        self.assertIn("record %s read back, 24 units, crc " % SKELETON, text)
+        self.assertNotIn("still holds its lists", text)
+        self.assertIn("collected 4 times", text)  # a pass lets go of one level of the lists: record, list, unit, bytes
 
     def test_every_clip_reference_of_the_graph_is_ours(self):
         """The mock graph: a clip node for each game clip and one the pack does not name, and a blend space; every
