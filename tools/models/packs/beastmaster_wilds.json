@@ -8,7 +8,7 @@
  "authors": [
   "EMF contributors"
  ],
- "notes": "Each model was generated standing as its game animal stands at rest (two pictures made from renders of the game animal's body, then Meshy multi-image-to-3D at 12000 polygons) and fitted straight onto that animal's skeleton with blender/fit_to_game_skeleton.py --keep-uvs --material <slot> (the fox also --sides), without own proportions: the game's skeleton, clips and graph play, so the pack adds no skeleton, clip or graph. Fox and wolf stand on the wolf (material 0), bear, panther and lynx on the sabretooth (material 1), goat, ram, deer, elk and llama on the goat (material 0), the ox on the yak (material 0); the goat has no attack clips, so those five cannot fight. A coat is the same fitted model with another texture (a Meshy retexture that kept the model's UVs) at 512 px, 1.1 times the size; a base animal's texture is 1024 px. The bears and cats were made in the sabretooth's rest pose, whose front toes hang; their front paws are made anew from their hind paws (1.5.0). The lion and the lioness stand on the sabretooth, the hyena and the jackal on the wolf, the ibex on the goat, the bison and the musk ox on the yak, the antelope and the mule on the wild cat-deer (wildlife: they graze and flee), the monitor lizard on the crocodile, the pack camel on the cat-deer companion with the pack llama's bag. The content script beastmaster_harness.lua adds the Llama Harness, the Camel Saddle and the Mule Harness (the pack mule is the mule's model on the cat-deer companion). Template and model GUIDs are fixed. 1.2.0 (the young, Beastmaster 1.30.0): a young fox, wolf, bear, panther, lynx, hyena, jackal and lion in every coat. Each is its grown model reshaped by blender/young.py (a big head with a short muzzle, a round body, thick legs, a short tail) with every joint left in place, so it plays the same animations and wears the same texture (texture_of). Bear, panther, lynx and lioness: paw=1.15 leg=1.3 muzzle=0.6; the others the script's defaults. A lion's young has the lioness's shape: no mane. Beastmaster sets their size as they grow. The bred coats (Frost wolf, Shadow fox, Honey bear, Smoke panther, Gold lynx, Ink hyena, Copper jackal, Silver lion and lioness): only born at a Breeding Den; textures recoloured from the pack's own by a script (analysis/models/cubs/bred_coats.py), 512 px. 1.5.0: every bear and cat, their young and the three legends on the sabretooth have front paws made from their own hind paws, with the same toes, claws and texture: in the standing pose the front leg is cut above the paw, the hind paw set under it with its sole on the ground, joined to the leg; the wrist and heel follow the hand bone (j010, j054), the toes the toe bone (j014, j058), with a soft change over the ball. On the lynx and the lioness each coat, and on the two spotted panthers the spots, is painted over softly toward the paw above the join (hind_paws/tex, made by paint.py from the coats in wilds/tex and wilds/tex512) (analysis/models/hind_paws, made there by hind_paw.py; the earlier models stay in flat_paws, wilds and cubs).",
+ "notes": "Each model was generated standing as its game animal stands at rest (two pictures made from renders of the game animal's body, then Meshy multi-image-to-3D at 12000 polygons) and fitted straight onto that animal's skeleton with blender/fit_to_game_skeleton.py --keep-uvs --material <slot> (the fox also --sides), without own proportions: the game's skeleton, clips and graph play, so the pack adds no skeleton, clip or graph. Fox and wolf stand on the wolf (material 0), bear, panther and lynx on the sabretooth (material 1), goat, ram, deer, elk and llama on the goat (material 0), the ox on the yak (material 0); the goat has no attack clips, so those five cannot fight. A coat is the same fitted model with another texture (a Meshy retexture that kept the model's UVs) at 512 px, 1.1 times the size; a base animal's texture is 1024 px. The bears and cats were made in the sabretooth's rest pose, whose front toes hang; their front paws are made anew from their hind paws (1.5.0). The lion and the lioness stand on the sabretooth, the hyena and the jackal on the wolf, the ibex on the goat, the bison and the musk ox on the yak, the antelope and the mule on the wild cat-deer (wildlife: they graze and flee), the monitor lizard on the crocodile, the pack camel on the cat-deer companion with the pack llama's bag. The content script beastmaster_harness.lua adds the Llama Harness, the Camel Saddle and the Mule Harness (the pack mule is the mule's model on the cat-deer companion). Template and model GUIDs are fixed. 1.2.0 (the young, Beastmaster 1.30.0): a young fox, wolf, bear, panther, lynx, hyena, jackal and lion in every coat. Each is its grown model reshaped by blender/young.py (a big head with a short muzzle, a round body, thick legs, a short tail) with every joint left in place, so it plays the same animations and wears the same texture (texture_of). Bear, panther, lynx and lioness: paw=1.15 leg=1.3 muzzle=0.6; the others the script's defaults. A lion's young has the lioness's shape: no mane. Beastmaster sets their size as they grow. The bred coats (Frost wolf, Shadow fox, Honey bear, Smoke panther, Gold lynx, Ink hyena, Copper jackal, Silver lion and lioness): only born at a Breeding Den; textures recoloured from the pack's own by a script (analysis/models/cubs/bred_coats.py), 512 px. 1.5.0: every bear and cat, their young and the three legends on the sabretooth have front paws made from their own hind paws, with the same toes, claws and texture: in the standing pose the front leg is cut above the paw, the hind paw set under it with its sole on the ground, joined to the leg; the wrist and heel follow the hand bone (j010, j054), the toes the toe bone (j014, j058), with a soft change over the ball. On the lynx and the lioness each coat, and on the two spotted panthers the spots, is painted over softly toward the paw above the join (hind_paws/tex, made by paint.py from the coats in wilds/tex and wilds/tex512) (analysis/models/hind_paws, made there by hind_paw.py; the earlier models stay in flat_paws, wilds and cubs). Pace (2026-12-27): a small body on a bigger animal's skeleton slid forward over its steps, a big one trod on the spot. So the walk and run speeds (template_set, Movement: 2, 3, 6, 8 walk; 4, 5, 9 run) meet the feet halfway, and the small ones and the cat-deer's kin play their walk and run faster in a graph copy of the pack's (clip_speeds; one copy for all colours and young ones; GUIDs b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1 to a7, fixed forever; species_wilds.lua names the fighting ones' as `also`).",
  "content_scripts": [
   "beastmaster_harness.lua",
   "beastmaster_breaths.lua"
@@ -38,7 +38,20 @@
       "uniformScale": 0.65
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_fox_arctic",
@@ -64,7 +77,20 @@
       "uniformScale": 0.715
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_fox_silver",
@@ -90,7 +116,20 @@
       "uniformScale": 0.715
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_fox_sand",
@@ -116,7 +155,20 @@
       "uniformScale": 0.715
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_wolf",
@@ -480,7 +532,20 @@
       "uniformScale": 0.6
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_lynx_snow",
@@ -506,7 +571,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_lynx_dark",
@@ -532,7 +610,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_lynx_red",
@@ -558,7 +649,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_goat",
@@ -1408,7 +1512,20 @@
       "uniformScale": 0.6
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.3, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.5}
+   }
   },
   {
    "name": "wilds_jackal_dark",
@@ -1434,7 +1551,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.3, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.5}
+   }
   },
   {
    "name": "wilds_jackal_silver",
@@ -1460,7 +1590,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.3, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.5}
+   }
   },
   {
    "name": "wilds_ibex",
@@ -1720,7 +1863,12 @@
       "uniformScale": 1.2
      }
     }
-   ]
+   ],
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a7",
+    "speeds": {"52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.3}
+   }
   },
   {
    "name": "wilds_antelope_sable",
@@ -1746,7 +1894,12 @@
       "uniformScale": 1.32
      }
     }
-   ]
+   ],
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a7",
+    "speeds": {"52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.3}
+   }
   },
   {
    "name": "wilds_antelope_white",
@@ -1772,7 +1925,12 @@
       "uniformScale": 1.32
      }
     }
-   ]
+   ],
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a7",
+    "speeds": {"52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.3}
+   }
   },
   {
    "name": "wilds_mule",
@@ -1798,7 +1956,12 @@
       "uniformScale": 1.3
      }
     }
-   ]
+   ],
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a7",
+    "speeds": {"52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.3}
+   }
   },
   {
    "name": "wilds_mule_grey",
@@ -1824,7 +1987,20 @@
       "uniformScale": 1.43
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 1.15},
+     "dataStorage[3]": {"mul": 1.15},
+     "dataStorage[6]": {"mul": 1.15},
+     "dataStorage[8]": {"mul": 1.15}
+    }
+   },
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a7",
+    "speeds": {"52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.3}
+   }
   },
   {
    "name": "wilds_mule_black",
@@ -1850,7 +2026,20 @@
       "uniformScale": 1.43
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 1.15},
+     "dataStorage[3]": {"mul": 1.15},
+     "dataStorage[6]": {"mul": 1.15},
+     "dataStorage[8]": {"mul": 1.15}
+    }
+   },
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a7",
+    "speeds": {"52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.3}
+   }
   },
   {
    "name": "wilds_lizard",
@@ -1876,7 +2065,20 @@
       "uniformScale": 0.6
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "a9bcf982-1eef-4fbb-be4a-4a1f20b84b28",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a4",
+    "speeds": {"a6b40dbe-6aa8-49da-addd-8b3d08a0d759": 1.3, "6f8b7717-ce8b-4d2d-a622-2ef550f4c410": 1.45}
+   }
   },
   {
    "name": "wilds_lizard_green",
@@ -1902,7 +2104,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "a9bcf982-1eef-4fbb-be4a-4a1f20b84b28",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a4",
+    "speeds": {"a6b40dbe-6aa8-49da-addd-8b3d08a0d759": 1.3, "6f8b7717-ce8b-4d2d-a622-2ef550f4c410": 1.45}
+   }
   },
   {
    "name": "wilds_lizard_sand",
@@ -1928,7 +2143,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "a9bcf982-1eef-4fbb-be4a-4a1f20b84b28",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a4",
+    "speeds": {"a6b40dbe-6aa8-49da-addd-8b3d08a0d759": 1.3, "6f8b7717-ce8b-4d2d-a622-2ef550f4c410": 1.45}
+   }
   },
   {
    "name": "wilds_lizard_black",
@@ -1954,7 +2182,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "a9bcf982-1eef-4fbb-be4a-4a1f20b84b28",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a4",
+    "speeds": {"a6b40dbe-6aa8-49da-addd-8b3d08a0d759": 1.3, "6f8b7717-ce8b-4d2d-a622-2ef550f4c410": 1.45}
+   }
   },
   {
    "name": "wilds_camel",
@@ -2061,7 +2302,20 @@
      "type": "InventorySetupInit",
      "value": {}
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.8},
+     "dataStorage[3]": {"mul": 0.8},
+     "dataStorage[6]": {"mul": 0.8},
+     "dataStorage[8]": {"mul": 0.8}
+    }
+   },
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a5",
+    "speeds": {"23ec5bfd-ecbf-4fb1-bceb-db0f6bca9aee": 1.15, "52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.2}
+   }
   },
   {
    "name": "wilds_packmule",
@@ -2168,7 +2422,20 @@
      "type": "InventorySetupInit",
      "value": {}
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.8},
+     "dataStorage[3]": {"mul": 0.8},
+     "dataStorage[6]": {"mul": 0.8},
+     "dataStorage[8]": {"mul": 0.8}
+    }
+   },
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a5",
+    "speeds": {"23ec5bfd-ecbf-4fb1-bceb-db0f6bca9aee": 1.15, "52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.2}
+   }
   },
   {
    "name": "wilds_packllama",
@@ -2275,7 +2542,20 @@
      "type": "InventorySetupInit",
      "value": {}
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "73702659-8c8c-4fd9-a6fc-f715545c24c3",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a6",
+    "speeds": {"23ec5bfd-ecbf-4fb1-bceb-db0f6bca9aee": 1.05, "52eec4b6-3c5e-4600-93e4-9b81a44db65d": 1.05}
+   }
   },
   {
    "name": "wilds_fox_young",
@@ -2295,7 +2575,20 @@
       "uniformScale": 0.65
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_fox_young_arctic",
@@ -2315,7 +2608,20 @@
       "uniformScale": 0.715
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_fox_young_silver",
@@ -2335,7 +2641,20 @@
       "uniformScale": 0.715
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_fox_young_sand",
@@ -2355,7 +2674,20 @@
       "uniformScale": 0.715
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_wolf_young",
@@ -2635,7 +2967,20 @@
       "uniformScale": 0.6
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_lynx_young_snow",
@@ -2655,7 +3000,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_lynx_young_dark",
@@ -2675,7 +3033,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_lynx_young_red",
@@ -2695,7 +3066,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_hyena_young",
@@ -2775,7 +3159,20 @@
       "uniformScale": 0.6
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.3, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.5}
+   }
   },
   {
    "name": "wilds_jackal_young_dark",
@@ -2795,7 +3192,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.3, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.5}
+   }
   },
   {
    "name": "wilds_jackal_young_silver",
@@ -2815,7 +3225,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.3, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.5}
+   }
   },
   {
    "name": "wilds_lioness_young",
@@ -2927,7 +3350,20 @@
       "uniformScale": 0.715
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_bear_honey",
@@ -3005,7 +3441,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_hyena_ink",
@@ -3057,7 +3506,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.3, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.5}
+   }
   },
   {
    "name": "wilds_lion_silver",
@@ -3149,7 +3611,20 @@
       "uniformScale": 0.715
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a2",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.2, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.4}
+   }
   },
   {
    "name": "wilds_bear_young_honey",
@@ -3209,7 +3684,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.9},
+     "dataStorage[3]": {"mul": 0.9},
+     "dataStorage[6]": {"mul": 0.9},
+     "dataStorage[8]": {"mul": 0.9}
+    }
+   },
+   "clip_speeds": {
+    "graph": "9c1b120e-4901-495c-9cc0-5de134fbe140",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a3",
+    "speeds": {"cbd1c7cb-54c6-4264-ae3e-3127232ccad3": 1.05, "409e2e10-e5d7-4b92-b7d6-08e59c714e52": 1.3}
+   }
   },
   {
    "name": "wilds_hyena_young_ink",
@@ -3249,7 +3737,20 @@
       "uniformScale": 0.66
      }
     }
-   ]
+   ],
+   "template_set": {
+    "Movement": {
+     "dataStorage[2]": {"mul": 0.85},
+     "dataStorage[3]": {"mul": 0.85},
+     "dataStorage[6]": {"mul": 0.85},
+     "dataStorage[8]": {"mul": 0.85}
+    }
+   },
+   "clip_speeds": {
+    "graph": "3180813f-a50d-47fc-be92-29a2383bd47d",
+    "graph_guid": "b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1",
+    "speeds": {"f5647a41-acdf-4ce0-9ec2-f05c9b985d52": 1.3, "103898ac-6f12-4d8a-b2cd-2b7c8623e4f9": 1.5}
+   }
   },
   {
    "name": "wilds_lioness_young_silver",

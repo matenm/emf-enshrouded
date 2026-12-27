@@ -26,6 +26,7 @@ for _, s in ipairs(sp.list) do
   if s.bred then print(string.format("bred %s %s", s.id, s.creature)) end
   if s.young then print(string.format("young %s %s %s", s.id, tostring(s.creature), s.young)) end
   for tier, t in pairs(s.armoured or {}) do print(string.format("armoured %s %s %d %s", s.id, tostring(s.creature), tier, t)) end
+  if s.wilds then print(string.format("also %s %s %s %s", s.id, s.template, s.graph, tostring(s.also))) end
   if s.carrier then print(string.format("carrier %s %s %.4f %s", s.id, s.template, s.scale, tostring(s.harness))) end
 end
 """
@@ -65,6 +66,24 @@ class SpeciesWildsTests(unittest.TestCase):
                 self.assertEqual(template, self.pack[creature][0])
                 self.assertAlmostEqual(float(scale), self.pack[creature][1], places=4)
                 self.assertEqual(wilds, "true")
+
+    def test_a_beast_names_the_graph_copy_its_pack_gives_it_and_the_games_beside_it(self):
+        """`graph` the game's (its ability, pack tactic and lunge go by it, and an old pack runs it), `also` the copy."""
+        pack = json.loads((REPO / "tools" / "models" / "packs" / "beastmaster_wilds.json").read_text(encoding="utf-8"))
+        cfg = {c["template_guid"]: c.get("clip_speeds") for c in pack["creatures"]}
+        young = {line[1]: line[3] for line in self.lines if line[0] == "young"}
+        copies = set()
+        for _, sid, template, graph, also in (line for line in self.lines if line[0] == "also"):
+            for t in [template] + ([young[sid]] if sid in young else []):
+                with self.subTest(beast=sid, template=t):
+                    if cfg[t]:
+                        self.assertEqual((graph, also), (cfg[t]["graph"], cfg[t]["graph_guid"]))
+                        copies.add(also)
+                    else:
+                        self.assertEqual(also, "nil")
+        self.assertEqual(len(copies), 3)  # the jackals', the foxes', the lynxes'
+        tuned = {c["name"]: c["clip_speeds"]["graph_guid"] for c in pack["creatures"] if "clip_speeds" in c}
+        self.assertEqual((len(tuned), len(set(tuned.values()))), (41, 7))  # with the lizards', the camel's and pack mule's, the pack llama's, the antelopes' and mules'
 
     def test_a_beast_on_a_graph_copy_of_its_own_is_no_other_kind(self):
         """`also`: the pack's own copy of the game's graph. By graph and size a wilds beast is nothing (replace.lua knows

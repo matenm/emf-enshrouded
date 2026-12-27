@@ -18324,8 +18324,8 @@ TEST_CASE("armour look: the health of the body a beast had is not kept up on the
 // ---- 1.37.0: a script reload within a second of a spawn; the words for a kind; who is sent home is told ----
 namespace {
 // Creature `id` as the game has it a moment after its spawn: the wolf's graph, guarding `guard`.
-void newborn(BeastRig& b, uint32_t id, uint32_t guard) {
-    auto g = guid_bytes(kWolfGraph);
+void newborn(BeastRig& b, uint32_t id, uint32_t guard, const char* graph = kWolfGraph) {
+    auto g = guid_bytes(graph);
     g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
     b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, id}] = g;
     component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, id).guardEntityId.id = guard;
@@ -18369,6 +18369,26 @@ TEST_CASE("reload: a beast called or changed a moment before the script loads an
         CHECK_FALSE(says(b.saved(), " new,"));
         CHECK(says(b.saved(), "v " + kMine + " "));
     }
+}
+
+TEST_CASE("reload: a jackal just called is known on its pack's own graph copy and, from an older pack, on the game's; its bite does what it did") {
+    for (const char* graph : {"b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1", kWolfGraph, kBoarGraph}) {
+        CAPTURE(graph);
+        BeastRig b({{"home_beasts", "0"}, {"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});
+        b.reply("beastmaster.give jackal");
+        next_beast(b, 1234, 0.6f);
+        REQUIRE(says(b.reply("beastmaster.call 1"), "comes"));
+        newborn(b, 1234, 1, graph);
+        REQUIRE(says(b.saved(), " 1234 new,jackal,"));
+        b.spawnable(3);
+        b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+        b.seconds(3);
+        CHECK(destroyed(b, 1234) == (graph != kBoarGraph));  // a boar is not that jackal
+        CHECK(b.host->status(b.id) == "running");
+    }
+    AbilityRig bites("jackal");
+    bites.bite();
+    CHECK(bites.r.fake.buff_asks.size() == 1u);
 }
 
 TEST_CASE("reload: a creature on the id of a beast just called stays when anything says that it is not that beast") {
