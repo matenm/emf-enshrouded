@@ -16520,12 +16520,18 @@ TEST_CASE("trial: the animals come on the side of the beasts, not on top of them
     for (uint32_t id : {1234u, 1235u}) place(b.r.fake, id, 10, 10, -14);  // at one of the places, or between two
     b.begin();
     REQUIRE(b.foes().size() == 2);
+    // The places are 30 degrees apart on a circle of 14 m; one nearer than 33.2 degrees (8 m) to the beasts is no good. So the
+    // nearest good one is less than 63.2 degrees from them (14.7 m) and the next less than 93.2 (20.4 m), however the circle
+    // is turned.
+    std::vector<double> d;
     for (uint32_t id : b.foes()) {
         const auto& s = b.r.fake.spawns[id - 1234];
-        const double d = std::hypot(s.x - 10, s.z + 14);
-        CHECK(d >= 8);
-        CHECK(d < 20);
+        d.push_back(std::hypot(s.x - 10, s.z + 14));
     }
+    std::sort(d.begin(), d.end());
+    CHECK(d[0] >= 8);
+    CHECK(d[0] < 14.7);
+    CHECK(d[1] < 20.4);
 }
 
 TEST_CASE("trial: with the beasts out but far off it says so") {
