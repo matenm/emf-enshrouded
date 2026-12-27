@@ -940,8 +940,9 @@ command("list", ": your beasts", function(world, args)
 end)
 
 command("guide", "[topic]: how it works, in short", function(world, args)
-	local topics = require("guide").topics(setting, (who(world)) == emf.local_player())
-	reply_text(require("guide").text(topics, args[1]))
+	local player, account = who(world)
+	local say = require("words").of(player, account)
+	reply_text(require("guide").text(say, require("guide").topics(say, setting, player == emf.local_player()), args[1]))
 end)
 
 command("journal", "[kind or milestones]: the kinds of beast you have had; with a kind (journal wolf), all its coats", function(world, args)

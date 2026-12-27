@@ -29,6 +29,7 @@ local breeding = require("breeding")
 local forecast = require("forecast")
 local journal = require("journal")
 local guide = require("guide")
+local words = require("words")
 local cut = require("text").cut
 local abilities = require("abilities")
 local slots = require("slots")
@@ -213,8 +214,11 @@ function W:places()
 	return self.env.milestones and self.env.milestones:places(self.account) or self.env.setting("collection_max")
 end
 
+-- What says a text in the language of the player at the window (words.lua).
+function W:say() return words.of(self.player, self.account) end
+
 function W:guide_topics()
-	return guide.topics(self.env.setting, self.env.host and self.env.host(self.player))
+	return guide.topics(self:say(), self.env.setting, self.env.host and self.env.host(self.player))
 end
 
 function W:journal_lines(had)
