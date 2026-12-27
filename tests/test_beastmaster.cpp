@@ -14766,6 +14766,7 @@ TEST_CASE("words: the whistle answers in the game's language where languages/ ha
     }
     std::filesystem::create_directories(std::filesystem::path(b.folder) / "languages");
     write(b.folder + L"\\languages\\de.txt", file);
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");  // a language file is read once a load
     CHECK(b.reply("beastmaster.whistle") == first);
     CHECK(b.reply("beastmaster.whistle", 2, 0xBB) == "No beast of yours is out: call one first.");  // not known: English
     b.seconds(3);
@@ -18500,6 +18501,7 @@ TEST_CASE("words: the guide, a card's texts, talents and titles come in the game
           "en: {name} {title}\nto: {name} {title}\nen: the Mighty\nto: der Mächtige\n"
           "en: Fierce\nto: Wild\nen: damage\nto: Schaden\nen: health\nto: Leben\nen: {nature}: +{n} % {up}, -{n} % {down}\nto: {nature}: +{n} % {up}, -{n} % {down}\n"
           "en: None\nto: Keine\nen: Armour: {armour}\nto: Rüstung: {armour}\n");
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");  // a language file is read once a load
     write(b.data, "b " + kMine + " wolf 0 0 Fang\ny " + kMine + " 450 Fang\nn " + kMine + " fierce - 0 Fang\ndd " + kMine + " 1 mighty foes:500 Fang\n");
     b.r.fake.session = 2;
     fire_load(1);
@@ -18520,5 +18522,192 @@ TEST_CASE("words: the guide, a card's texts, talents and titles come in the game
     CHECK(says(b.reply("beastmaster.talent Fang kraft"), "Fang: Kraft 1/5"));
     CHECK(says(b.reply("beastmaster.talent Fang strength"), "Fang: Kraft 2/5"));
     CHECK(says(b.reply("beastmaster.talents Fang", 2, 0xBB), "Strength") == false);  // not theirs
+    CHECK(b.host->status(b.id) == "running");
+}
+
+// ---- 1.37.0: texts only some situations say, each said once (what tools/beastmaster_said.py compares is what tests say) ----
+namespace {
+std::string tips_of(const Fake::Win& w) {
+    std::string all;
+    for (const auto& t : w.tips) all += t + "\n";
+    return all;
+}
+}  // namespace
+
+TEST_CASE("texts: treats and armour: worn in part, whole, switched off, a word that is no armour") {
+    CareRig b;
+    b.wolf();
+    CHECK(b.reply("beastmaster.armour wood Wolf") == "Armour is hide, bone or metal.");
+    b.reply("beastmaster.armour bone Wolf");
+    b.paid(kBones, 20);
+    at_stable(b);
+    press(b, kE);
+    click(b, "tab.stable");
+    click(b, "beast.Wolf");
+    click(b, "tab.beast");
+    CHECK(says(tips_of(shown(b)), "Its armour is whole"));
+    b.hit(10);
+    CHECK(says(b.reply("beastmaster.talents Wolf"), "Armour: Bone, 60 % left"));
+    CareRig off({{"happiness", "0"}, {"armour", "0"}});
+    off.wolf();
+    CHECK(off.reply("beastmaster.armour hide Wolf") == "Armour is off (the setting Beasts can wear armour).");
+}
+
+TEST_CASE("texts: one find, one slot, one point too many, one minute and one hour") {
+    BeastRig b;
+    find_items(b);
+    set_daytime(b.r.fake, 12.0);
+    home_save(b, "b " + kMine + " wolf 0 0 Fang\n");
+    large_stable(b, 950, 10, 0, 0);
+    homes_ready(b, 1);
+    b.seconds(32);
+    next_dawn(b);
+    CHECK(noted(b, "One of your beasts at home found something: pet a beast of yours at the Large Stable to get it."));
+
+    BeastRig g({{"slot2_level", "0"}, {"slot3_level", "0"}, {"slot4_level", "0"}, {"rest_s", "0"}});
+    CHECK(says(g.reply("beastmaster.guide call"), "You have one active slot."));
+    CHECK(says(g.reply("beastmaster.guide call"), "A beast that falls is never lost."));
+
+    BeastRig t;
+    t.reply("beastmaster.give wolf");
+    t.reply("beastmaster.loyalty Wolf 3");
+    at_stable(t);
+    for (int i = 0; i < 2; ++i) t.reply("beastmaster.talent Wolf strength");
+    t.reply("beastmaster.loyalty Wolf 2");
+    CHECK(t.reply("beastmaster.talent Wolf guard") == "Wolf has 1 talent point spent too many: reset to choose again.");
+
+    GoalRig m("", {{"happiness", "1"}, {"milestone_treat_min", "1"}, {"milestone_rest_h", "1"}});
+    CHECK(says(m.page(), "Reward: a treat's happy time is 1 min longer."));
+    CHECK(says(m.page(), "Reward: parents rest 1 game hour less from pairing."));
+}
+
+TEST_CASE("texts: a place at home for one that is training, and without a place or an account") {
+    BeastRig b;
+    in_base(b);
+    place(b.r.fake, 1, 5, 10, 5);
+    b.seconds(1);
+    write(b.data, "b " + kMine + " wolf 0 0 Fang\ng " + kMine + " 0.1000 300.0,10.0,0.0 Fang\nq 300.0 10.0 0.0 -\ns 1\n");
+    b.r.fake.session = 3;
+    fire_load(1);
+    flame_altar(b, 900, 0, 0);
+    b.seconds(34);
+    std::string s = b.reply("beastmaster.live Fang");
+    CHECK_MESSAGE((says(s, "it comes when it leaves the Training Grounds") || says(s, "You look")), s);
+    b.r.fake.components.erase({ecs::CurrentTransform::kHash, 1});
+    CHECK(b.reply("beastmaster.live Fang") == "Your place is not known yet.");
+}
+
+TEST_CASE("texts: the card's tip of each pack tactic says who has it") {
+    BeastRig b({{"tactics", "1"}, {"abilities", "1"}});
+    write(b.data, "b " + kMine + " wolf 0 0 Wa\nb " + kMine + " boar 0 0 Bo\nb " + kMine + " sabretooth 0 0 Sa\nb " + kMine +
+                      " bear 0 0 Be\nb " + kMine + " snake 0 0 Sn\na " + kMine + " Wa\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    at_stable(b);
+    press(b, kE);
+    std::string all;
+    for (const char* n : {"Wa", "Bo", "Sa", "Be", "Sn"}) {
+        click(b, "tab.stable");
+        click(b, std::string("beast.") + n);
+        click(b, "tab.beast");
+        all += tips_of(shown(b));
+    }
+    CAPTURE(all);
+    CHECK(says(all, "Wolves, hounds, foxes, hyenas and jackals, out together near you: "));
+    CHECK(says(all, "Boars and aurochs, out together near you: "));
+    CHECK(says(all, "Sabretooths, panthers, lynxes and lions, out together near you: "));
+    CHECK(says(all, "Bears, out together near you: "));
+    CHECK(says(all, "Snakes and rats, out together near you: "));
+    CHECK(says(all, "A boar, aurochs or bear, and any other fighter, out together near you: "));
+}
+
+TEST_CASE("texts: the ride tip of a player who joined names the wheel, not the host's key") {
+    RideRig c({{"tips", "1"}});
+    set_level(c, 2, 10);
+    c.reply("beastmaster.as #2 give wolf");
+    c.reply("beastmaster.as #2 loyalty Wolf 3");
+    next_beast(c, 1234);
+    c.reply("beastmaster.as #2 call Wolf");
+    component<ecs::DynamicEnemy01BehaviorState>(c.r.fake, 1234).guardEntityId.id = 2;
+    const auto at = component<ecs::CurrentTransform>(c.r.fake, 2);
+    component<ecs::CurrentTransform>(c.r.fake, 1234) = at;
+    c.seconds(70);
+    bool told = false;
+    for (const auto& [player, text] : c.r.fake.tells)
+        told |= player == 2 && says(text, "Wolf lets you ride it now: stand beside it and choose Ride on the beast wheel.");
+    CHECK(told);
+}
+
+TEST_CASE("texts: the news name finds of several beasts, and a young one that waits for a place") {
+    BeastRig b;
+    std::string text = "s 1\nd 300.0 10.0 0.0 -\ne " + kMine + " 0.00 300.0,10.0,0.0 3 Rex Luna\n";
+    for (const char* n : {"Rex", "Luna", "C", "D", "E", "F", "G", "H", "I", "J"}) text += "b " + kMine + " wolf 0 0 " + n + "\n";
+    write(b.data, text + "o " + kMine + " 2 C\no " + kMine + " 1 D\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(2);
+    const std::string s = b.reply("beastmaster.news");
+    CAPTURE(s);
+    CHECK(says(s, "2 of your beasts have finds for you at the Large Stable"));
+    CHECK(says(s, "the young one of Rex and Luna waits for a free place"));
+}
+
+TEST_CASE("texts: the whistle for two beasts, for two that keep their spots, and for one that rests") {
+    BeastRig b({{"call_cooldown_s", "0"}});
+    set_level(b, 1, 30);
+    wolf_at(b, 0, 4);
+    b.reply("beastmaster.give boar");
+    out_at(b, "Boar", 1235, 0, 6);
+    b.seconds(3);
+    CHECK(b.reply("beastmaster.whistle") == "You whistle: Wolf, Boar come to you.");
+    b.seconds(3);
+    REQUIRE(says(b.reply("beastmaster.stay Wolf"), "stays here"));
+    REQUIRE(says(b.reply("beastmaster.stay Boar"), "stays here"));
+    CHECK(b.reply("beastmaster.whistle") == "Wolf, Boar keep their spots (Stay or Guard): tell them to Follow first.");
+    b.reply("beastmaster.give hound");
+    out_at(b, "Hound", 1236, 0, 5);
+    b.seconds(3);
+    CHECK(b.reply("beastmaster.whistle") == "You whistle: Hound comes to you. Wolf, Boar keep their spots (Stay or Guard).");
+    BeastRig r({{"back_after_rest", "1"}});
+    wolf_at(r, 0, 4);
+    deliver(r.r.fake, "EntityDiedEvent", died_event(1234));
+    r.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;
+    r.seconds(2);
+    CHECK(r.reply("beastmaster.whistle") == "Your beasts out cannot come now: they rest.");
+}
+
+TEST_CASE("translated: kinds, food, the wheel, the beast line and the orders come in the game's language") {
+    BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});  // the fake's game is German
+    std::filesystem::create_directories(std::filesystem::path(b.folder) / "languages");
+    write(b.folder + L"\\languages\\de.txt",
+          "en: Wolf\nto: Wolf\nen: Boar\nto: Keiler\nen: a {kind}\nto: ein {kind}\nen: Lean Meat\nto: Mageres Fleisch\n"
+          "en: {name}: can be tamed. Beat it below {pct} % health and Tame it, or Feed it {item} ({n} times).\n"
+          "to: {name}: zähmbar, unter {pct} % Leben oder mit {n} x {item}.\n"
+          "en: {name} - {kind}, loyalty {n}, {state}\nto: {kind} {name}, Treue {n}, {state}\nen: at home\nto: zu Hause\n"
+          "en: Beasts ({mode}):\nto: Tiere ({mode}):\nen: defending\nto: verteidigen\nen: out\nto: draußen\n"
+          "en: Call {name}\nto: Rufe {name}\nen: Attack\nto: Angriff\nen: Beasts\nto: Tiere\nen: Stay\nto: Bleib\n"
+          "en: {name} stays here. Follow on the wheel (or /beastmaster follow) brings it along again.\nto: {name} bleibt hier.\n"
+          "en: {name} the {kind} comes.\nto: {kind} {name} kommt.\nen: No such beast (/beastmaster list shows yours).\nto: Kein solches Tier.\n"
+          "en: {name} follows you again.\nto: {who} folgt dir wieder.\n");
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");  // a language file is read once a load
+    REQUIRE(b.host->status(b.id) == "running");
+    b.reply("beastmaster.give boar");
+    CHECK(says(b.reply("beastmaster.list"), "1. Keiler Boar, Treue 1, zu Hause"));
+    CHECK(says(b.reply("beastmaster.list", 2, 0xBB), "You have no beasts yet"));  // the joined player's game has not said
+    CHECK(b.reply("beastmaster.call Rex") == "Kein solches Tier.");
+    b.r.fake.wheels.clear();
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1);
+    CHECK(index_of(b.r.fake.wheels[0].items, "Rufe Boar (Keiler)") >= 0);
+    CHECK(index_of(b.r.fake.wheels[0].items, "Angriff") >= 0);
+    next_beast(b, 1234);
+    b.reply("beastmaster.call Boar");
+    component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 1234).guardEntityId.id = 1;
+    place(b.r.fake, 1234, 0, 10, 5);
+    b.seconds(2);
+    CHECK(b.hud("out") == "Tiere (verteidigen): Boar (draußen)");
+    CHECK(b.reply("beastmaster.stay Boar") == "Boar bleibt hier.");
+    CHECK(b.reply("beastmaster.follow Boar") == "Boar follows you again.");  // {who} is no place of the English text: English
     CHECK(b.host->status(b.id) == "running");
 }
