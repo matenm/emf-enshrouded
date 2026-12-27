@@ -107,7 +107,7 @@ def test_no_page_offers_riding():
     for path in (MOD / "README.md", MOD / "MANUAL.md", MOD / "mod.json",
                  *(MOD.parents[1] / "kiln" / "beastmaster-controller").rglob("*.*")):
         left = path.read_text(encoding="utf-8").replace("Beastmaster Rides", "").replace("beastmaster-rides", "")
-        assert not re.search(r"\b(?:rid(?:e|es|den|ing|ers?)|get off)\b", left, re.I), path.name
+        assert not re.search(r"\b(?:rid(?:e|es|den|ing|ers?)|get off|climb(?:s|ed)?|carr(?:y|ies) you)\b", left, re.I), path.name
 
 
 def anchors(name):

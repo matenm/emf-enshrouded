@@ -268,7 +268,7 @@ so on, 450 in all to loyalty 10. The setting **Loyalty grows** changes the pace.
 - Each loyalty above 1 gives a [talent point](#talents).
 - Each makes it a little stronger and bigger: at loyalty 10 it has 20 % more health and damage and is 1.25 times its size.
   The strength comes at once, the size the next time you call it.
-- From loyalty 2 it uses its [ability](#abilities), from loyalty 3 the big beasts carry you, from loyalty 5 it can have
+- From loyalty 2 it uses its [ability](#abilities), from loyalty 5 it can have
   young ones.
 
 A beast also earns loyalty at the [Training Grounds](#the-training-grounds), from a won [trial](#trials), and once a game day
