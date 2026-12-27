@@ -26,6 +26,7 @@
 local species = require("species")
 local pace_mod = require("pace")
 local nature = require("nature")
+local words_mod = require("words")
 local loyalty = require("loyalty")
 local known_mod = require("known")
 local clock_mod = require("game_clock")
@@ -222,9 +223,8 @@ function M.size(b, whole)
 	return SIZES[math.min(#SIZES, quarter)]
 end
 
-local function hours_text(h)
-	h = math.max(1, math.ceil(h))
-	return h == 1 and "1 game hour" or h .. " game hours"
+local function hours_text(h, say)
+	return (say or words_mod.speaker()).n(math.max(1, math.ceil(h)), "1 game hour", "{n} game hours")
 end
 M.hours_text = hours_text
 
@@ -519,7 +519,7 @@ function B:birth(world, player, p, i)
 	env.save()
 	env.changed(world, p.a)
 	env.changed(world, p.b)
-	local words = nature.words(require("words").of(player, p.account), young)
+	local words = nature.words(words_mod.of(player, p.account), young)
 	env.tell(world, player, env.news(string.format("%s and %s have a young one: %s, %s%s. It is grown in %s.", p.a.name, p.b.name,
 		young.name, species.a(sp), words and " (" .. words .. ")" or "", hours_text(young.young)), p.account, young, player))
 	return young

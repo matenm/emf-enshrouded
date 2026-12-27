@@ -1928,8 +1928,8 @@ command("job", "<name or number> [hunt, forage or gather]: what your beast bring
 end)
 
 command("news", ": how things stand at home: finds, young ones, training", function(world, args)
-	local _, account = who(world)
-	emf.reply(account and welcome:news(account) or "Your account is not known yet.")
+	local player, account = who(world)
+	emf.reply(account and welcome:news(require("words").of(player, account), account) or "Your account is not known yet.")
 end)
 
 command("accept", ": take the beast a player beside you offers", function(world, args)
