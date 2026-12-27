@@ -3,6 +3,7 @@
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), on_tamed(world, player, id, species),
 -- and optionally creatures(world, x, z, range) (census.lua's: the creatures a target is looked for among; without it every entity),
 -- window(world, player) (how many times as long their feeding window is) and let_go(world, id) (first_tame.lua's hold ends).
+-- tamings() are the animals held now, for a reload of the script (left.lua); kept() is called when they change.
 -- One channel per player: a new tame or feed ends the one before (its calmed beast turns wild again).
 -- The beast is held for the channel (a beaten beast that flees can run out of range though calmed): its Movement
 -- multiplier at 0, given back when the channel ends any way, and a teleport back to where it was held when it still
@@ -139,26 +140,45 @@ end
 
 -- Movement's multiplier (storage [2]) of the channel's beast at 0; what that took off it is in ch.held (added.lua), so a
 -- slow or a path that begins or ends meanwhile is as the game has it afterwards.
-local function still(world, ch)
+local function still(self, world, ch)
 	local m = world:get("Movement", ch.id)
 	if not (m and m.dataStorage) then return end
 	ch.held = ch.held or {}
 	added.put(ch.held, m.dataStorage, 2, 0, added.game(ch.held, m.dataStorage[2]))
+	if not ch.kept or math.abs(ch.kept - ch.held.added) > 1e-3 then
+		ch.kept = ch.held.added
+		if self.env.kept then self.env.kept() end
+	end
+end
+
+-- The animals held now: {id, faction (its own, while it is on the players' side), amount (added to its movement), stamp
+-- (its SpawnTime)}.
+function T:tamings()
+	local out = {}
+	for _, ch in pairs(self.channels) do
+		if ch.held and ch.stamp then
+			out[#out + 1] = { id = ch.id, faction = ch.wild_faction, amount = ch.held.added or 0, stamp = ch.stamp }
+		end
+	end
+	return out
 end
 
 -- Holds the channel's beast still, its place in ch.spot.
-local function hold(world, ch)
+local function hold(self, world, ch)
 	local x, y, z = world:position(ch.id)
 	if x then ch.spot = { x, y, z } end
-	still(world, ch)
+	local s = world:get("SpawnTime", ch.id)
+	ch.stamp = s and s.spawnTime > 0 and s.spawnTime or nil
+	still(self, world, ch)
 end
 
 -- Gives the beast its movement back (once; only while it is still there).
-local function release(world, ch)
+local function release(self, world, ch)
 	if ch.held == nil then return end
 	local m = world:position(ch.id) and world:get("Movement", ch.id)
 	if m and m.dataStorage then added.off(ch.held, m.dataStorage, 2) end
 	ch.held = nil
+	if self.env.kept then self.env.kept() end
 end
 
 -- The player whose channel has the beast `id`, if any (one channel per beast: a second one would fight the first's
@@ -175,7 +195,7 @@ function T:has(id) return holder(self, id) ~= nil end
 
 function T:succeed(world, player, ch)
 	self.channels[player] = nil
-	release(world, ch)
+	release(self, world, ch)
 	if self.env.let_go then self.env.let_go(world, ch.id) end  -- before its minimum health is guarded below
 	local f = world:get("Faction", ch.id)
 	if not f then return end
@@ -223,7 +243,7 @@ end
 function T:drop(world, player)
 	local ch = self.channels[player]
 	self.channels[player] = nil
-	if ch then release(world, ch) end
+	if ch then release(self, world, ch) end
 	if ch and ch.wild_faction and world:position(ch.id) then
 		local f = world:get("Faction", ch.id)
 		if f then f.faction = ch.wild_faction end
@@ -270,7 +290,7 @@ function T:tame(world, player)
 		emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = player })
 	end
 	self.channels[player] = ch
-	hold(world, ch)
+	hold(self, world, ch)
 	return say("Taming {beast}... stay within {m} m for {n} s.",
 		{ beast = species.the(sp, say), m = self.env.setting("tame_range_m"), n = secs })
 end
@@ -294,7 +314,7 @@ function T:feed(world, player)
 		self:drop(world, player)  -- one channel at a time
 		ch = { id = id, sp = sp, mode = "bait", feeds = 0, first = now }
 		self.channels[player] = ch
-		hold(world, ch)
+		hold(self, world, ch)
 	end
 	local need = self:feeds(sp)
 	-- emf.take raises an error for an item name the game does not know (a typo in the setting, a game update): that
@@ -336,7 +356,7 @@ function T:step(world)
 	guard(self, world, now)
 	for player, ch in pairs(self.channels) do
 		local bx, by, bz = world:position(ch.id)
-		if bx and ch.held then still(world, ch) end
+		if bx and ch.held then still(self, world, ch) end
 		local spot = ch.spot
 		if spot and bx and math.sqrt((bx - spot[1]) ^ 2 + (by - spot[2]) ^ 2 + (bz - spot[3]) ^ 2) > HOLD_M
 			and emf.teleport and alive(world, ch.id) and not self.dead[ch.id]

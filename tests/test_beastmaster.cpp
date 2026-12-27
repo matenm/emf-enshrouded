@@ -20373,3 +20373,23 @@ TEST_CASE("wilds swap: a colour version whose taming broke off keeps its damage 
     b.seconds(2);
     CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(3.75));
 }
+
+TEST_CASE("reload: an animal held by a taming when the script loads anew walks again and is wild again") {
+    for (const bool feed : {false, true}) {
+        CAPTURE(feed);
+        BeastRig b;
+        b.r.fake.item_names[kLeanMeat] = "Food_T1_raw_bad_meat_LeanMeat";
+        b.beast(50, kWolfGraph, 0, 5, kWildBeast, feed ? 100 : 20, 100);
+        component<ecs::SpawnTime>(b.r.fake, 50).spawnTime.value = kSpawnNs;
+        set_move_mul(b.r.fake, 50, 1.0f);
+        b.look(1, 0, 10.5, 0, 0);
+        b.reply(feed ? "beastmaster.feed" : "beastmaster.tame");
+        b.seconds(1);
+        REQUIRE(move_mul(b.r.fake, 50) == 0.0f);
+        b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+        b.seconds(2);
+        CHECK(move_mul(b.r.fake, 50) == doctest::Approx(1.0));
+        CHECK(b.faction(50) == kWildBeast);
+        CHECK_FALSE(destroyed(b, 50));
+    }
+}

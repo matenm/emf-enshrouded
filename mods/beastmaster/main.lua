@@ -461,6 +461,7 @@ denned = home_mod.new({
 saving.left = require("left").new({ log = emf.log,
 	homes = function() return { home, trainees, denned } end,
 	out = function() return pack.ids end,
+	tamings = function() return taming:tamings() end,
 	let_go = function(world, gone) pack:let_go(world, gone) end,
 	marks = function()
 		local out = {}
@@ -977,6 +978,7 @@ emf.command("species", "<animation graph guid> <faction number> [scale]: which b
 -- ---- taming ----
 taming = tame_mod.new({
 	setting = setting,
+	kept = function() save() end,
 	calm = function(world, id, only)
 		pack.threat:let_go(world, id)  -- before its pick is cleared: nothing points it at a beast again
 		return pack_mod.calm(world, id, only)
