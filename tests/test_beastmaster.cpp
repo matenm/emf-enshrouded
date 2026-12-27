@@ -4428,6 +4428,54 @@ TEST_CASE("talent: spending and reset at a stable; refused away from one, when f
     CHECK(has(say("beastmaster talents Grey"), "Grey's talents: 3 points (3 left)"));  // a list anywhere
 }
 
+// A world saved by Beastmaster 1.25.0, the version players update from: every kind of line that version writes, in its order.
+const char* const kSave1250 =
+    "m 0x00000000000000aa aggressive\nm 0x00000000000000bb passive\n"
+    "b 0x00000000000000aa white_wolf 0 1 Snow\nb 0x00000000000000aa bear 0 0 Old Bruin\n"
+    "b 0x00000000000000aa golden_snake 45 0 Goldie\nb 0x00000000000000aa aurochs 0 0 Tusk\n"
+    "b 0x00000000000000aa lion 0 0 Leo\nb 0x00000000000000aa hound 0 0 Rex 2\n"
+    "b 0x00000000000000aa sabretooth 0 0 Moss\nb 0x00000000000000aa rat 0 0 Pip\n"
+    "b 0x00000000000000aa packllama 0 0 Pack llama\nb 0x00000000000000bb wolf 0 0 Snow\n"
+    "y 0x00000000000000aa 450 Snow\na 0x00000000000000aa Snow\n"
+    "t 0x00000000000000aa strength:2,guard:1 Snow\ny 0x00000000000000aa 60 Old Bruin\n"
+    "g 0x00000000000000aa 0.5000 300.0,10.0,0.0 Tusk\ny 0x00000000000000bb 30 Snow\ns 1\n"
+    "k 50.00 10.00 50.00 -\nr 320.00 10.00 40.00 5879f304-0050-4ecb-96f4-5cc0e66155d9 0.0000 0.7071 0.0000 0.7071\n"
+    "q 300.0 10.0 0.0 -\nc 0x00000000000000aa 273 7 0 0\nc 0x00000000000000aa 546 1 12 3";
+
+TEST_CASE("update: a world saved by 1.25.0 loads whole: beasts, names, loyalty, talents, modes, places, training and the pack's bag") {
+    BeastRig b;
+    write(b.data, kSave1250);
+    b.spawnable(1);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(2);
+    CHECK(b.r.fake.spawns.size() == 1);  // Snow was out: it comes back, alone
+    for (int load = 0; load < 2; ++load) {
+        const std::string list = b.reply("beastmaster.list");
+        CAPTURE(list);
+        for (const char* name : {"1. Snow - ", "2. Old Bruin - ", "3. Goldie - ", "4. Tusk - ", "5. Leo - ", "6. Rex 2 - ", "7. Moss - ",
+                                 "8. Pip - ", "Pack llama"})
+            CHECK(has(list, name));
+        CHECK(has(b.reply("beastmaster.talents Snow"), "Strength 2/5"));
+        CHECK(has(b.reply("beastmaster.train"), "Tusk trains at the Training Grounds at 300, 10, 0"));
+        b.reply("beastmaster.mode aggressive");  // saves the world anew
+        b.seconds(1);
+        const std::string saved = b.saved();
+        CAPTURE(saved);
+        // each line of the old save is still there (a rest runs on)
+        std::istringstream lines(kSave1250);
+        for (std::string line; std::getline(lines, line);) {
+            CAPTURE(line);
+            if (!has(line, " Goldie") && !has(line, "g 0x")) CHECK(has("\n" + saved + "\n", "\n" + line + "\n"));
+        }
+        CHECK(has(saved, "300.0,10.0,0.0 Tusk"));
+        b.spawnable(1);
+        b.r.fake.session = 3;  // and what this version saved loads the same
+        fire_load(1);
+        b.seconds(2);
+    }
+}
+
 TEST_CASE("talent: spent points are kept with the world; a release forgets them, a rename keeps them; 1.6.0 and 1.2.0 saves load with none spent") {
     BeastRig b;
     // a Beastmaster 1.6.0 save: modes, beasts, loyalty, active flags, stabled, a mark
