@@ -40,11 +40,15 @@ end
 
 -- The game's part of `id`'s damage multiplier (DamageMod's entry 3), `cur` there now. An effect adds an amount as above;
 -- the rescale to a level alone sets it outright, and notes what it set in DynamicEnemyScaling.lastDamageMultiplier:
--- then nothing of ours is in it any more.
+-- then nothing of ours is in it any more, also when an effect added to it since (the note is another one than before:
+-- `s.last`).
 function M.damage(world, id, s, cur)
-	if M.changed(s, cur) then
+	local first = s.wrote == nil
+	if first or M.changed(s, cur) then
 		local scaling = world:get("DynamicEnemyScaling", id)
-		if scaling and math.abs(cur - (scaling.lastDamageMultiplier or 0)) <= SAME then s.added = nil end
+		local last = scaling and (scaling.lastDamageMultiplier or 0)
+		if last and not first and (math.abs(cur - last) <= SAME or s.last and math.abs(last - s.last) > SAME) then s.added = nil end
+		s.last = last
 	end
 	return M.game(s, cur)
 end

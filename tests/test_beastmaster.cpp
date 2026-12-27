@@ -20326,3 +20326,18 @@ TEST_CASE("speed: what holds a creature below a standstill while ours comes off 
         CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
     }
 }
+
+TEST_CASE("damage: a rescale to a level and an effect that starts in the same second leave the beast its own share") {
+    BeastRig b(kNatures);
+    component<ecs::DynamicEnemyScaling>(b.r.fake, 1234).lastDamageMultiplier = 1.0f;
+    slow_out(b, "fierce");
+    const double own = 1.15 * 1.1;
+    REQUIRE(damage_of(b, 1234) == doctest::Approx(own));
+    live_of<ecs::DamageMod>(b, 1234).dataStorage[2] = 2.0f + 0.25f;
+    component<ecs::DynamicEnemyScaling>(b.r.fake, 1234).lastDamageMultiplier = 2.0f;
+    b.seconds(2);
+    CHECK(damage_of(b, 1234) == doctest::Approx(2.25 * own));
+    live_of<ecs::DamageMod>(b, 1234).dataStorage[2] -= 0.25f;
+    b.seconds(2);
+    CHECK(damage_of(b, 1234) == doctest::Approx(2 * own));
+}
