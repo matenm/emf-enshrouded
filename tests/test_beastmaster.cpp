@@ -15498,6 +15498,7 @@ TEST_CASE("trial: two waves of wild animals at the player's level come from open
     b.begin("nov");
     CHECK(b.noted("Novice trial: 2 waves in 3 min. The first comes in 5 s. You may help your beasts."));
     REQUIRE(b.foes().size() == 2);
+    b.play(1);
     for (uint32_t id : b.foes()) {
         const auto& s = b.r.fake.spawns[id - 1234];
         CHECK(std::hypot(s.x - 10, s.z) == doctest::Approx(14));
@@ -15708,6 +15709,52 @@ TEST_CASE("trial: a foe cannot be tamed; one that runs off is put back, one nobo
     CHECK(std::hypot(t.x - 10, t.z) == doctest::Approx(4.5));
 }
 
+TEST_CASE("trial: an animal goes at a beast 2 s after it came, again every 3 s until the first hit, then after 10 s without one") {
+    TrialRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n", "do local real, n = emf.enemy_order, 0\n"
+        "emf.enemy_order = function(...) n = n + 1; if n == 1 then return nil, \"not now\" end return real(...) end end\n"
+        "local wild_mod = require(\"wild\")\n");
+    b.play(33);
+    b.reply("beastmaster.stay Tusk");
+    b.spawnable(1);
+    b.reply("beastmaster.call Tusk");
+    b.play(3);
+    b.begin();
+    const uint32_t foe = b.foes().at(0);
+    b.play(2);
+    const size_t first = orders_of(b, foe).size();
+    CHECK(first == 1);  // the game refused the one before: asked again the next second
+    b.play(3);
+    CHECK(orders_of(b, foe).size() == first + 1);
+    b.play(3);
+    CHECK(orders_of(b, foe).size() == first + 2);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, foe));
+    b.r.fake.attrs[{foe, EMF_ATTR_HEALTH}] = 50;
+    b.play(8);
+    CHECK(orders_of(b, foe).size() == first + 2);  // it fights
+    b.play(4);
+    CHECK(orders_of(b, foe).size() == first + 3);
+}
+
+TEST_CASE("trial: the animals come on the side of the beasts, not on top of them") {
+    TrialRig b;
+    for (uint32_t id : {1234u, 1235u}) place(b.r.fake, id, 10, 10, -14);  // at one of the places, or between two
+    b.begin();
+    REQUIRE(b.foes().size() == 2);
+    for (uint32_t id : b.foes()) {
+        const auto& s = b.r.fake.spawns[id - 1234];
+        const double d = std::hypot(s.x - 10, s.z + 14);
+        CHECK(d >= 8);
+        CHECK(d < 20);
+    }
+}
+
+TEST_CASE("trial: with the beasts out but far off it says so") {
+    TrialRig b;
+    for (uint32_t id : {1234u, 1235u}) place(b.r.fake, id, 10, 10, 55);
+    CHECK(b.reply("beastmaster.trial 1") == "Your beasts are not here yet: wait until they are at the Training Grounds.");
+}
+
 TEST_CASE("trial: the beasts in training there are inside while it runs") {
     TrialRig b("b " + kMine + " wolf 0 0 Pup\ng " + kMine + " 0.1000 10.0,10.0,0.0 Pup\nq 10.0 10.0 0.0 -\n");
     REQUIRE(b.r.fake.spawns.size() >= 2);
@@ -15910,12 +15957,15 @@ TEST_CASE("trial: with one beast, Novice has one animal a wave") {
     const auto wave1 = [&](const std::string& level) {
         REQUIRE(says(b.reply("beastmaster.trial " + level), "trial for Fang:"));
         b.spawnable(20);
-        for (uint32_t id = b.r.fake.next_spawn_id; id < b.r.fake.next_spawn_id + 20; ++id) component<ecs::Health>(b.r.fake, id);
+        for (uint32_t id = b.r.fake.next_spawn_id; id < b.r.fake.next_spawn_id + 20; ++id)
+            component<ecs::Health>(b.r.fake, id).dataStorage[2] = 100;
         b.grounds_at(10);
         b.play(7);
     };
     wave1("1");
     REQUIRE(b.foes().size() == 1);
+    const float whole = now_of<ecs::Health>(b, b.foes()[0]).dataStorage[3];
+    CHECK(whole == doctest::Approx(-25));  // a quarter less than its base of 100
     b.beat();
     b.play(12);
     CHECK(b.noted("Wave 2 of 2"));

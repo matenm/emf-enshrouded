@@ -7,7 +7,7 @@
 -- help; only the beasts that began it earn something.
 --   The foes come at spots SPAWN_M round the Training Grounds, where the game's ray from the sky ends within FLAT_M of its
 --   height (no roof, no cliff) and not in water, those farthest from a flame altar first; with fewer than LEAST_SPOTS there is
---   no trial. One farther than RING_M is put back, one nobody fought for STUCK_S is put beside the platform.
+--   no trial. Of these a wave takes the ones nearest to the beasts, NEAR_M or more from each. One farther than RING_M is put back, one nobody fought for STUCK_S is put beside the platform.
 --   One that is gone though nobody hit it (the game took it away) is put back, once.
 --   A foe never dies: its minimum health is held at FLOOR, and at that it is beaten and taken out of the world. So there is no
 --   body, no loot and no kill for anyone. It cannot be tamed (main.lua: tame_mod.known), and pack.lua gives neither a loyalty
@@ -34,9 +34,10 @@ local M = {}
 local T = {}
 T.__index = T
 
--- waves: foes for each beast that began it; alone: foes when one beast did (a wolf falls to two at once). share: times trial_points.
+-- waves: foes for each beast that began it; alone: foes when one beast did (a wolf falls to two at once), alone_health: times
+-- their health then. share: times trial_points.
 M.LEVELS = {
-	{ name = "Novice", waves = { 1, 1.5 }, alone = { 1, 1 }, limit_s = 180, share = 1 },
+	{ name = "Novice", waves = { 1, 1.5 }, alone = { 1, 1 }, alone_health = 0.75, limit_s = 180, share = 1 },
 	{ name = "Veteran", waves = { 1, 1.5, 1.5 }, limit_s = 240, share = 2 },
 	{ name = "Champion", waves = { 1, 1.5, 0.5 }, limit_s = 300, share = 3, leader = true },
 }
@@ -52,7 +53,10 @@ local ASK_S = 15     -- s the game has to tell the ground
 local FIRST_S, PAUSE_S = 5, 10  -- s before the first wave, and between two
 local RING_M, FAR_M, FAR_S = 25, 40, 8
 local STUCK_S, BESIDE_M = 25, 4.5
-local ORDER_S, AGAIN_S = 15, 10  -- a foe is sent at a beast for ORDER_S, again when nobody fought it for AGAIN_S
+local NEAR_M = 8  -- a foe comes this far from a beast or farther
+-- A foe is sent at a beast for ORDER_S: ORDER_AFTER_S after it came (the game forgets an earlier order), every CALM_S until
+-- its first hit, and when nobody fought it for AGAIN_S.
+local ORDER_S, ORDER_AFTER_S, CALM_S, AGAIN_S = 15, 2, 3, 10
 local MOVE_AFTER_S = 2  -- the game does not teleport a creature in its first moments
 local FRESH_S = 5    -- s the game has to set a foe up
 local FLOOR = 1      -- health
@@ -219,15 +223,17 @@ end
 -- The beasts of `account` out near Training Grounds `g` that can go at the animals, and how many more keep a spot (Stay
 -- or Guard).
 local function fighters(self, world, account, g)
-	local out, posted = {}, 0
+	local out, posted, far = {}, 0, 0
 	for id, e in pairs(self.env.ids()) do
 		local x, _, z = world:position(id)
 		if e.account == account and e.beast and e.beast.rest == 0 and not species.is_carrier(e.beast.species)
-			and x and dist(x, z, g.x, g.z) <= M.WITH_M then
-			if self.env.posted(e.beast) then posted = posted + 1 else out[#out + 1] = e.beast end
+			and x then
+			if dist(x, z, g.x, g.z) > M.WITH_M then far = far + 1
+			elseif self.env.posted(e.beast) then posted = posted + 1
+			else out[#out + 1] = e.beast end
 		end
 	end
-	return out, posted
+	return out, posted, far
 end
 
 -- For the wheel at a Training Grounds: "end" in a trial, else the levels {i, name} open to them; nil: nothing to choose.
@@ -302,8 +308,9 @@ function T:start(world, player, account, word)
 	if self.running[key] then return "Another player's trial is under way at this Training Grounds." end
 	if self.env.level(world, player) <= 0 then return "Your level is not known yet: try again in a moment." end
 	local g = self.env.grounds():at(key)
-	local list, posted = fighters(self, world, account, g)
+	local list, posted, far = fighters(self, world, account, g)
 	if #list == 0 and posted > 0 then return "Your beasts here are told to stay: tell them to follow you first." end
+	if #list == 0 and far > 0 then return "Your beasts are not here yet: wait until they are at the Training Grounds." end
 	if #list == 0 then return "Call your beasts first: a trial is for the ones that are out beside you." end
 	local last = self.last[key]
 	local wait = last and last.account == account and last.at + TURN_S - self.env.now(world) or 0
@@ -402,6 +409,21 @@ local function kinds(level, only)
 	return out
 end
 
+-- The places for the next wave of trial `t`: the nearest to its beasts first, those under NEAR_M from one last.
+local function places(world, t)
+	local far, out = {}, {}
+	for i, s in ipairs(t.spots) do
+		out[i], far[s] = s, 1e9
+		for _, b in ipairs(t.list) do
+			local x, _, z = world:position(not t.down[b] and b.entity or 0)
+			if x then far[s] = math.min(far[s], dist(x, z, s.x, s.z)) end
+		end
+		if far[s] < NEAR_M then far[s] = 1e6 - far[s] end
+	end
+	table.sort(out, function(a, b) return far[a] < far[b] end)
+	return out
+end
+
 -- The next wave of trial `t`.
 local function wave(self, world, t, now)
 	t.wave, t.wave_at = t.wave + 1, nil
@@ -410,11 +432,12 @@ local function wave(self, world, t, now)
 	local waves = #t.list == 1 and l.alone or l.waves
 	local function so_many(part) return math.min(M.MOST, math.max(1, math.ceil(#t.list * waves[t.wave] * part - 0.01))) end
 	local n = rule.alone and 1 or so_many(rule.part or 1)
-	local tough = day_mod.tough(rule, t.wave, t.i, n < so_many(1))
+	local tough = day_mod.tough(rule, t.wave, t.i, n < so_many(1)) * (#t.list == 1 and not t.rule and l.alone_health or 1)
 	local ids, sp = kinds(self.env.level(world, t.player), rule.kinds), nil
-	for i = 1, n do sp = spawn(self, world, t, ids, t.spots[(i - 1) % #t.spots + 1], now, tough) or sp end
+	local spots = places(world, t)
+	for i = 1, n do sp = spawn(self, world, t, ids, spots[(i - 1) % #spots + 1], now, tough) or sp end
 	local leader = l.leader and not rule.alone and t.wave == #l.waves
-		and spawn(self, world, t, M.LEADERS, t.spots[n % #t.spots + 1], now, LEADER_HEALTH, true)
+		and spawn(self, world, t, M.LEADERS, spots[n % #spots + 1], now, LEADER_HEALTH, true)
 	if not sp then
 		self:finish(world, t, false, "The trial ends: no animals can come here. Try another Training Grounds.")
 		return
@@ -487,10 +510,11 @@ local function tend(self, world, t, id, f, now)
 			emf.teleport(world, id, t.g.x + (f.x - t.g.x) * k, t.g.y + 0.5, t.g.z + (f.z - t.g.z) * k, { ground = true })
 		end
 	end
-	if emf.enemy_order and (not f.ordered_at or now - f.hit_at >= AGAIN_S and now - f.ordered_at >= AGAIN_S) then
+	if emf.enemy_order and now - f.at >= ORDER_AFTER_S and (not f.ordered_at
+		or now - (f.fought and math.max(f.hit_at, f.ordered_at) or f.ordered_at) >= (f.fought and AGAIN_S or CALM_S)) then
 		local target = nearest(world, x, z, standing(t)) or t.player
-		f.ordered_at = now
 		f.order = emf.enemy_order(world, id, target, { seconds = ORDER_S })
+		f.ordered_at = f.order and now or nil
 	end
 end
 
