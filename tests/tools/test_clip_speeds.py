@@ -46,21 +46,22 @@ class ClipSpeeds(unittest.TestCase):
             self.assertIn("speed", refused(dict(good, speeds={WALK: bad})))
         self.assertIn("own_proportions", refused(good, own_proportions={"graph": GRAPH}))
 
-    def scripts(self, c):
+    def scripts(self, *cs):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
-        make_mod.write_scripts(d, {"id": "test_pack", "title": "Test", "creatures": [c]}, [make_mod.listing_entry(c)])
+        make_mod.write_scripts(d, {"id": "test_pack", "title": "Test", "creatures": list(cs)}, [make_mod.listing_entry(c) for c in cs])
         return d
 
     def test_a_pack_without_it_gets_mod_lua_as_it_was(self):
         with open(os.path.join(self.scripts(JACKAL), "mod.lua"), encoding="utf-8") as f:
             self.assertEqual(f.read(), make_mod.MOD_LUA % {"title": "Test", "id": "test_pack"})
 
-    def mock(self, c, **env):
-        d = self.scripts(c)
+    def mock(self, *cs, **env):
+        d = self.scripts(*cs)
         for name, text in (("data", STUB_DATA), ("blob", 'return "blob"\n')):
-            with open(os.path.join(d, "jackal_%s.lua" % name), "w", encoding="ascii", newline="\n") as f:
-                f.write(text)
+            for c in cs:
+                with open(os.path.join(d, "%s_%s.lua" % (c["name"], name)), "w", encoding="ascii", newline="\n") as f:
+                    f.write(text)
         out = subprocess.run(["lua", MOCK, d], capture_output=True, text=True, timeout=60, env=dict(os.environ, **env))
         self.assertEqual(out.returncode, 0, out.stderr)
         return out.stdout
@@ -75,6 +76,20 @@ class ClipSpeeds(unittest.TestCase):
         self.assertIn("graph %s node 4 blend speed 1.7" % COPY, text)
         self.assertIn("template Jackal keen::ecs::AnimationGraphResourceComponent2 animationGraph %s" % COPY, text)
         self.assertIn("graph %s hierarchy game" % COPY, text)
+
+    @unittest.skipUnless(shutil.which("lua"), "needs lua 5.4 on PATH")
+    def test_colour_versions_share_one_copy(self):
+        dark = dict(jackal(), name="dark", model_guid="m-2", template_guid="t-2", template_name="Dark")
+        text = self.mock(jackal(), dark)
+        self.assertEqual(text.count("clips at a pace of their own"), 1)
+        for name in ("Jackal", "Dark"):
+            self.assertIn("template %s keen::ecs::AnimationGraphResourceComponent2 animationGraph %s" % (name, COPY), text)
+
+    def test_one_copy_with_two_paces_is_refused(self):
+        dark = dict(JACKAL, name="dark", clip_speeds={"graph": GRAPH, "graph_guid": COPY, "speeds": {RUN: 1.5}})
+        with self.assertRaises(SystemExit) as e:
+            self.scripts(jackal(), dark)
+        self.assertIn("dark", str(e.exception))
 
     @unittest.skipUnless(shutil.which("lua"), "needs lua 5.4 on PATH")
     def test_a_game_that_changed_leaves_the_creature_out(self):

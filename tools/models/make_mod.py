@@ -44,7 +44,7 @@ io.read_to_string, about a third of the size of Lua text):
         "clip_speeds": {                              # optional: a walk and run at a pace of its own: a small
           "graph": "<guid>", "graph_guid": "...",     #   creature on a bigger one's skeleton. The game's animation
           "speeds": {"<clip guid>": 1.5}              #   graph and its copy's GUID (FIXED forever), in which these
-        },                                            #   clips play that much faster
+        },                                            #   clips play that much faster; several may share one
         "own_proportions": {                          # optional: a skeleton of its own (own_creature.py), with
           "sidecar": "panther_own.json",              #   blender/fit_to_game_skeleton.py --own-proportions's sidecar
           "skeleton_guid": "...",                     #   the skeleton copy's GUID (FIXED forever)
@@ -1195,9 +1195,14 @@ MORE_LUA = (
 
 # What a pack with "clip_speeds" adds: the creature's own copy of its animation graph, its clips at another pace.
 SPEEDS_LUA = (
+    ("""for _, c in ipairs(require("creatures")) do
+""", """local PACED = {}  -- the graph copies made
+for _, c in ipairs(require("creatures")) do
+"""),
     ("""	-- 2) the creature: a copy of the source template, pointing at the new model
 """, """	-- 1d) clip_speeds: a copy of the game creature's animation graph in which some clips play faster or slower
-	if c.animation and c.animation.speeds then
+	-- (once for all that share it: colour versions)
+	if c.animation and c.animation.speeds and not PACED[c.animation.graph_guid] then
 		local GRAPH = "keen::anim_graph::runtime_graph::AnimationGraphResource2_0"
 		local src_g = game.assets.get_resource(c.animation.graph, GRAPH)
 		assert(src_g, "the game graph " .. c.animation.graph .. " was not found (the game changed?)")
@@ -1222,6 +1227,7 @@ SPEEDS_LUA = (
 		end
 		local g = game.assets.create_resource(src_g.data, GRAPH, c.animation.graph_guid, 0).data
 		for i, pace in pairs(paces) do g.nodeDefinitions[i].value.speedController.rawValueController.speedMultiplier = pace end
+		PACED[c.animation.graph_guid] = true
 		log(c.name .. ": graph " .. c.animation.graph_guid .. ", clips at a pace of their own")
 	end
 
@@ -1267,7 +1273,13 @@ def write_scripts(src, pack, listing, content_modules=(), props=()):
         lua = with_parts(lua, RAW_LUA)
     if any(e.get("more_textures") for e in listing):
         lua = with_parts(lua, MORE_LUA)
-    if any("speeds" in e.get("animation", {}) for e in listing):
+    paced = {}
+    for e in listing:
+        a = e.get("animation", {})
+        if "speeds" in a and paced.setdefault(a["graph_guid"], a) != a:
+            raise SystemExit("%s: clip_speeds: another creature has the graph copy %s with other clips or speeds"
+                             % (e["name"], a["graph_guid"]))
+    if paced:
         lua = with_parts(lua, SPEEDS_LUA)
     with open(os.path.join(src, "mod.lua"), "w", encoding="utf-8") as f:
         f.write(lua)
