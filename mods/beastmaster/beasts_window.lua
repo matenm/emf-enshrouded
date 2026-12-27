@@ -306,7 +306,7 @@ end
 -- The selected beast's tab (W:beast_rows: its picture (turning), these, a + per talent, Reset talents and its actions)
 -- and the model's card show the same.
 function W:facts(world, b)
-	local env = self.env
+	local env, say = self.env, self:say()
 	local pace = env.setting("loyalty_pace")
 	local sp = species.by_id(b.species)
 	local role_health, role_damage = species.role(sp)
@@ -357,9 +357,9 @@ function W:facts(world, b)
 	end
 	out.ability = abilities.text(b, lvl)
 	out.teams = env.teams and env.teams(world, self.account, b) or {}
-	out.mood, out.armour = care.mood_text(b), care.armour_text(b)
+	out.mood, out.armour = care.mood_text(say, b), care.armour_text(say, b)
 	-- the buttons: what is used every day first, what is rare last
-	local care_for = env.care and care.buttons(b, env.treat_food(b), env.milestones and env.milestones:sum(self.account, "treats") * 60) or {}
+	local care_for = env.care and care.buttons(say, b, env.treat_food(b), env.milestones and env.milestones:sum(self.account, "treats") * 60) or {}
 	out.care = {}
 	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line == 1 and x or nil end  -- Treat, Repair
 	out.care[#out.care + 1] = env.mode_button and env.mode_button(self.account, b)

@@ -11,8 +11,11 @@
 -- Kept with the world in the roster's h lines (roster.lua): "<happy s> <tier> <share of the armour left>".
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), owner(world, account), accounts(),
 -- list(account), has(account, beast), save(), changed(world, beast) (its strength follows), bait(species),
+-- `say` in what makes a text is words.lua's, of the player who reads it.
 -- and optionally show(world, what, id) (effects.lua's) and happy_more(account) (s: a treat of theirs lasts longer).
 local species = require("species")
+local words = require("words")
+local mark = words.mark
 
 local M = {}
 local C = {}
@@ -25,9 +28,9 @@ M.TREAT_HEAL = 0.25
 M.EASE = 2
 M.TREAT = "Food_T1_raw_bad_meat_LeanMeat"
 M.TIERS = {
-	{ name = "Hide", share = 0.15, item = "Material_T1_Dried_Fur", word = "Dried Fur", price = 10, repair = 3 },
-	{ name = "Bone", share = 0.25, item = "Material_T1_Bones", word = "Bones", price = 20, repair = 6 },
-	{ name = "Metal", share = 0.35, item = "Material_T4_Iron_Bar", word = "Iron Bars", price = 10, repair = 3 },
+	{ name = mark("Hide"), low = mark("hide"), share = 0.15, item = "Material_T1_Dried_Fur", word = mark("Dried Fur"), price = 10, repair = 3 },
+	{ name = mark("Bone"), low = mark("bone"), share = 0.25, item = "Material_T1_Bones", word = mark("Bones"), price = 20, repair = 6 },
+	{ name = mark("Metal"), low = mark("metal"), share = 0.35, item = "Material_T4_Iron_Bar", word = mark("Iron Bars"), price = 10, repair = 3 },
 }
 local BUSY_S = 5         -- s: the bag's answer is waited for this long before another payment for the beast
 local SAVE_S = 30        -- s: worn armour and the happy time are saved at least this often
@@ -55,17 +58,17 @@ function M.food_word(item)
 end
 
 -- What the card says of its mood and its armour, or nil where that part is off.
-function M.mood_text(b)
+function M.mood_text(say, b)
 	if not M.happiness or not cares(b) then return nil end
-	if not M.is_happy(b) then return "Content (a treat makes it happy)" end
-	return string.format("Happy, %d min: +%d %% damage and health", math.ceil(b.happy / 60), pct(M.HAPPY_UP))
+	if not M.is_happy(b) then return say("Content (a treat makes it happy)") end
+	return say("Happy, {m} min: +{n} % damage and health", { m = math.ceil(b.happy / 60), n = pct(M.HAPPY_UP) })
 end
-function M.armour_text(b)
+function M.armour_text(say, b)
 	if not M.armour or not cares(b) then return nil end
 	local t = M.tier(b)
-	if not t then return "None" end
-	if (b.plate or 0) <= 0 then return t.name .. ", broken" end
-	return string.format("%s, %d %% left", t.name, math.max(1, pct(b.plate)))
+	if not t then return say("None") end
+	if (b.plate or 0) <= 0 then return say("{armour}, broken", { armour = say.known(t.name) }) end
+	return say("{armour}, {n} % left", { armour = say.known(t.name), n = math.max(1, pct(b.plate)) })
 end
 
 -- What a repair of `b`'s armour costs now (0: it is whole, or it has none).
@@ -76,24 +79,26 @@ function M.repair_price(b)
 end
 
 -- The card's buttons: {key, text, off, tip}, in two lines (`line`); `more`: happy_more's seconds.
-function M.buttons(b, food, more)
+function M.buttons(say, b, food, more)
 	local out = {}
 	if M.happiness and cares(b) then
-		local tip = string.format("Costs 1 %s: heals it %d %% and makes it happy for %d min. After a fall it halves the rest left, %d times",
-			M.food_word(food), pct(M.TREAT_HEAL), (M.HAPPY_S + (more or 0)) // 60, M.EASE)
-		out[#out + 1] = { key = "treat", text = "Treat", line = 1, tip = tip }
+		local tip = say("Costs 1 {item}: heals it {n} % and makes it happy for {m} min. After a fall it halves the rest left, {times} times",
+			{ item = M.food_word(food), n = pct(M.TREAT_HEAL), m = (M.HAPPY_S + (more or 0)) // 60, times = M.EASE })
+		out[#out + 1] = { key = "treat", text = say("Treat"), line = 1, tip = tip }
 	end
 	if M.armour and cares(b) then
 		local has, price = M.tier(b), M.repair_price(b)
 		if has then
-			out[#out + 1] = { key = "repair", text = "Repair", line = 1, off = price == 0,
-				tip = price == 0 and "Its armour is whole" or string.format("Costs %d %s", price, has.word) }
+			out[#out + 1] = { key = "repair", text = say("Repair"), line = 1, off = price == 0,
+				tip = price == 0 and say("Its armour is whole") or say("Costs {n} {item}", { n = price, item = say.known(has.word) }) }
 		end
 		for i = (b.armour or 0) + 1, #M.TIERS do  -- only better armour than it wears
 			local t = M.TIERS[i]
-			out[#out + 1] = { key = "armour." .. i, text = (out[#out] and out[#out].line == 2 and "" or "Armour: ") .. t.name, line = 2,
-				tip = string.format("%s armour, for %d %s: takes hits up to %d %% of its health, then needs a repair", t.name, t.price, t.word,
-					pct(t.share)) }
+			local name = say.known(t.name)
+			out[#out + 1] = { key = "armour." .. i, line = 2,
+				text = out[#out] and out[#out].line == 2 and name or say("Armour: {armour}", { armour = name }),
+				tip = say("{armour} armour, for {n} {item}: takes hits up to {m} % of its health, then needs a repair",
+					{ armour = name, n = t.price, item = say.known(t.word), m = pct(t.share) }) }
 		end
 	end
 	return out
@@ -123,16 +128,16 @@ function C:reset()
 end
 
 -- Takes `count` of `item` from the player's bag for `b`, then done(world). Nil, or why not now. The answer comes later;
--- a beast that is not theirs any more by then: the things go back. failed(world) (optional): not paid after all.
+-- a beast that is not theirs any more by then: the things go back. `word`: the item's, in the player's language. failed(world) (optional): not paid after all.
 function C:pay(world, player, account, b, item, word, count, done, failed)
-	local now = self.env.now(world)
-	if now < (self.busy[b] or 0) then return "One moment: your bag is being checked." end
+	local now, say = self.env.now(world), words.of(player, account)
+	if now < (self.busy[b] or 0) then return say("One moment: your bag is being checked.") end
 	self.busy[b] = now + BUSY_S
 	-- emf.take raises an error for an item name the game does not know (a typo in a bait setting, a game update)
 	local called, queued = pcall(emf.take, world, player, item, count, function(w, taken)
 		self.busy[b] = nil
 		if (taken or 0) < count then
-			self.env.tell(w, player, string.format("You need %d %s in your bag.", count, word))
+			self.env.tell(w, player, say("You need {n} {item} in your bag.", { n = count, item = word }))
 			if failed then failed(w) end
 			return
 		end
@@ -146,20 +151,21 @@ function C:pay(world, player, account, b, item, word, count, done, failed)
 	end)
 	if called and queued then return nil end
 	self.busy[b] = nil
-	return called and "Your bag could not be checked just now; try again." or "The game has no item called " .. tostring(item) .. "."
+	return called and say("Your bag could not be checked just now; try again.") or say("The game has no item called {item}.", { item = item })
 end
 
 -- A treat for `b`: nil (the answer comes as a message), or why not.
 function C:treat(world, player, account, b)
-	if not M.happiness then return "Treats are off (the setting Beasts can be happy)." end
-	if not cares(b) then return "A pack beast takes no treats." end
+	local say = words.of(player, account)
+	if not M.happiness then return say("Treats are off (the setting Beasts can be happy).") end
+	if not cares(b) then return say("A pack beast takes no treats.") end
 	local rests = (b.rest or 0) > 0
-	if rests and (b.eased or 0) >= M.EASE then return string.format("%s had %d treats since it fell: let it rest now.", b.name, M.EASE) end
+	if rests and (b.eased or 0) >= M.EASE then return say("{name} had {n} treats since it fell: let it rest now.", { name = b.name, n = M.EASE }) end
 	local cur, max
 	if b.entity then cur, max = emf.health(world, b.entity) end
 	local hurt = cur and max and cur > 0 and cur < max
 	local whole = M.HAPPY_S + (self.env.happy_more and self.env.happy_more(account) or 0)
-	if not rests and not hurt and (b.happy or 0) > whole - 60 then return b.name .. " just had a treat." end
+	if not rests and not hurt and (b.happy or 0) > whole - 60 then return say("{name} just had a treat.", { name = b.name }) end
 	local food = self.env.bait(species.by_id(b.species)) or M.TREAT
 	return self:pay(world, player, account, b, food, M.food_word(food), 1, function(w)
 		local was = M.is_happy(b)
@@ -174,38 +180,39 @@ function C:treat(world, player, account, b)
 		end
 		if (b.rest or 0) > 0 and (b.eased or 0) < M.EASE then
 			b.rest, b.eased = b.rest / 2, (b.eased or 0) + 1
-			self.env.tell(w, player, string.format("%s liked that: it rests only %d:%02d more.", b.name, math.floor(b.rest / 60),
-				math.floor(b.rest % 60)))
+			self.env.tell(w, player, say("{name} liked that: it rests only {time} more.", { name = b.name,
+				time = string.format("%d:%02d", math.floor(b.rest / 60), math.floor(b.rest % 60)) }))
 			return
 		end
-		self.env.tell(w, player, string.format("%s liked that: happy for %d min.", b.name, whole // 60))
+		self.env.tell(w, player, say("{name} liked that: happy for {n} min.", { name = b.name, n = whole // 60 }))
 	end)
 end
 
 -- Armour of tier `i` for `b`, and a repair: as a treat.
 function C:wear(world, player, account, b, i)
-	if not M.armour then return "Armour is off (the setting Beasts can wear armour)." end
-	if not cares(b) then return "A pack beast wears no armour." end
+	local say = words.of(player, account)
+	if not M.armour then return say("Armour is off (the setting Beasts can wear armour).") end
+	if not cares(b) then return say("A pack beast wears no armour.") end
 	local t = M.TIERS[i]
-	if not t then return "Armour is hide, bone or metal." end
-	if i <= (b.armour or 0) then return string.format("%s wears %s armour already.", b.name, M.TIERS[b.armour].name:lower()) end
-	return self:pay(world, player, account, b, t.item, t.word, t.price, function(w)
+	if not t then return say("Armour is hide, bone or metal.") end
+	if i <= (b.armour or 0) then return say("{name} wears {armour} armour already.", { name = b.name, armour = say.known(M.TIERS[b.armour].low) }) end
+	return self:pay(world, player, account, b, t.item, say.known(t.word), t.price, function(w)
 		if i <= (b.armour or 0) then  -- a better one meanwhile
 			pcall(emf.give, w, player, t.item, t.price)
 			return
 		end
 		b.armour, b.plate = i, 1
-		self.env.tell(w, player, string.format("%s wears %s armour now.", b.name, t.name:lower()))
+		self.env.tell(w, player, say("{name} wears {armour} armour now.", { name = b.name, armour = say.known(t.low) }))
 	end)
 end
 function C:repair(world, player, account, b)
-	local t = M.tier(b)
-	if not t then return b.name .. " wears no armour." end
+	local t, say = M.tier(b), words.of(player, account)
+	if not t then return say("{name} wears no armour.", { name = b.name }) end
 	local price = M.repair_price(b)
-	if price == 0 then return b.name .. "'s armour is whole." end
-	return self:pay(world, player, account, b, t.item, t.word, price, function(w)
+	if price == 0 then return say("{name}'s armour is whole.", { name = b.name }) end
+	return self:pay(world, player, account, b, t.item, say.known(t.word), price, function(w)
 		b.plate = 1
-		self.env.tell(w, player, string.format("%s's armour is whole again.", b.name))
+		self.env.tell(w, player, say("{name}'s armour is whole again.", { name = b.name }))
 	end)
 end
 
@@ -223,7 +230,10 @@ function C:absorb(world, id, e, change)
 	if b.plate * pool < 1 then
 		b.plate = 0
 		local owner = self.env.owner(world, e.account)
-		if owner then self.env.tell(world, owner, string.format("%s's armour is broken: repair it on its card at a stable.", b.name)) end
+		if owner then
+			local say = words.of(owner, e.account)
+			self.env.tell(world, owner, say("{name}'s armour is broken: repair it on its card at a stable.", { name = b.name }))
+		end
 	end
 	self.dirty = true
 end

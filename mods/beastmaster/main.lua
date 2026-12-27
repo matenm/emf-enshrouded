@@ -1971,13 +1971,15 @@ stable_command("retrain", "<name or number>: a new nature for one loyalty, once 
 
 -- Talents: listed anywhere; spent and reset at a stable (the Beasts window's beast tab does the same for the host).
 -- The list is one reply a line (a reply holds at most 1023 bytes).
-local function reply_talents(world, account, b)
+local function reply_talents(world, player, account, b)
+	local say = require("words").of(player, account)
 	local lines = { string.format("%s's talents: %s", b.name, talents.summary(b, setting("loyalty_pace"))) }
 	for _, t in ipairs(talents.LIST) do lines[#lines + 1] = talents.row_text(b, t) end
 	if nature.text(b) then lines[#lines + 1] = nature.text(b) end
 	for _, q in ipairs(nature.quirk_texts(b)) do lines[#lines + 1] = q end
-	if care.mood_text(b) then lines[#lines + 1] = care.mood_text(b) end
-	if care.armour_text(b) then lines[#lines + 1] = "Armour: " .. care.armour_text(b) end
+	lines[#lines + 1] = care.mood_text(say, b)
+	local armour = care.armour_text(say, b)
+	if armour then lines[#lines + 1] = say("Armour: {armour}", { armour = armour }) end
 	for _, l in ipairs(pack.tactics:lines(world, account, b)) do lines[#lines + 1] = l.text end
 	reply_lines(lines)
 end
@@ -2001,7 +2003,7 @@ command("talents", "<name or number> [reset]: a beast's talents; reset (at a sta
 			return
 		end
 		if not reset then
-			reply_talents(world, account, b)
+			reply_talents(world, player, account, b)
 			return
 		end
 		emf.reply(away_from_stable(world, player, true) or stable_do.reset_talents(world, account, b))
