@@ -236,7 +236,7 @@ TEST_CASE("beastmaster: with nothing under the crosshair, taming takes another b
 
 TEST_CASE("pack beast: the pack llama is a kind of its own: given, never wild, never tamed, not among the kinds to tame (GitHub #48)") {
     BeastRig b;
-    CHECK(b.reply("beastmaster.give packllama").find("added Pack llama (packllama)") != std::string::npos);
+    CHECK(b.reply("beastmaster.give packllama").find("added Pack llama (pack llama)") != std::string::npos);
     CHECK(b.reply("beastmaster.spawn packllama").find("never wild") != std::string::npos);
     CHECK(b.reply("beastmaster.tame").find("wolf, boar, sabretooth, hound, rat, bear, aurochs or snake") != std::string::npos);
     // its creature (the game's cat-deer companion's graph) is never a beast to tame
@@ -3352,7 +3352,7 @@ TEST_CASE("beastmaster: the rare snakes are their own graphs: tamed, called with
     h.dataStorage[2] = 40;
     b.seconds(1);
     CHECK(h.dataStorage[3] == 8);  // 40 x 0.2: a tamed albino snake's role, 1.2x (a wild one has 5x)
-    for (const char* id : {"crimson_snake", "golden_snake"}) CHECK(b.reply(std::string("beastmaster.give ") + id).find(id) != std::string::npos);
+    for (const char* id : {"crimson_snake", "golden_snake"}) CHECK(says(b.reply(std::string("beastmaster.give ") + id), "(" + std::regex_replace(std::string(id), std::regex("_"), " ") + ")"));
 }
 
 TEST_CASE("wild beasts: a wild snake is now and then a rare one: albino 0.25 %, golden king 0.4 %, crimson 1 % of them") {
@@ -9983,7 +9983,7 @@ TEST_CASE("wilds swap: a colour version tamed is stronger by its role numbers, n
     b.look(1, 0, 10.5, 0, 0);
     REQUIRE(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
     b.seconds(4);
-    REQUIRE(b.reply("beastmaster.list").find("1. Arctic fox - arctic_fox") != std::string::npos);
+    REQUIRE(b.reply("beastmaster.list").find("1. Arctic fox - arctic fox") != std::string::npos);
     // its template's 2.0, times its role 1.35 and Beast damage 125 %
     CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(2.0 * 1.35 * 1.25));
 }
@@ -10407,7 +10407,7 @@ TEST_CASE("wilds swap: on the host the client world's model tells a snow sabreto
 
 TEST_CASE("pack beast: the pack camel is a pack beast too; one pack beast per player, whichever kind") {
     BeastRig b;
-    CHECK(has(b.reply("beastmaster.give packcamel"), "added Pack camel (packcamel)"));
+    CHECK(has(b.reply("beastmaster.give packcamel"), "added Pack camel (pack camel)"));
     CHECK(has(b.reply("beastmaster.give packllama"), "you have a pack beast already (Pack camel)"));
     CHECK(has(b.reply("beastmaster.give packcamel"), "you have a pack beast already (Pack camel)"));
     CHECK(has(b.reply("beastmaster.pack"), "Pack camel"));  // called: its own slot
