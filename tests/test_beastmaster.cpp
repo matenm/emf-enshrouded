@@ -184,7 +184,7 @@ TEST_CASE("wilds: the wilds pack's fighting animals are beasts; a creature on a 
     CHECK(b.reply("beastmaster.give snow_leopard").find("added") != std::string::npos);
     const std::string list = b.reply("beastmaster.list");
     CHECK(list.find("1. Fox - fox, loyalty 1, at home") != std::string::npos);
-    CHECK(list.find("2. Snow leopard - snow_leopard, loyalty 1, at home") != std::string::npos);
+    CHECK(list.find("2. Snow leopard - snow leopard, loyalty 1, at home") != std::string::npos);
 }
 
 TEST_CASE("beastmaster: a wolf at 20 % health in front of you is tamed after a 3 s channel") {
@@ -258,7 +258,7 @@ TEST_CASE("pack beast: the pack llama has a slot of its own: it comes with every
     CHECK(b.reply("beastmaster.call Pack llama").find("comes") != std::string::npos);  // its own slot
     CHECK(b.reply("beastmaster.call Wolf 4").find("dismiss one first") != std::string::npos);  // it took none of theirs
     const std::string list = b.reply("beastmaster.list");
-    CHECK(list.find("Pack llama - packllama") != std::string::npos);
+    CHECK(list.find("Pack llama - pack llama") != std::string::npos);
 }
 
 TEST_CASE("beastmaster: the channel breaks when you walk away (more than 8 m) or the beast dies") {
@@ -3341,7 +3341,7 @@ TEST_CASE("beastmaster: the rare snakes are their own graphs: tamed, called with
     CHECK(b.reply("beastmaster.tame").find("Taming the albino snake") != std::string::npos);
     b.seconds(4);
     CHECK(b.noted("You tamed an albino snake: Albino snake"));
-    CHECK(b.reply("beastmaster.list").find("1. Albino snake - albino_snake, loyalty 1, out") != std::string::npos);
+    CHECK(b.reply("beastmaster.list").find("1. Albino snake - albino snake, loyalty 1, out") != std::string::npos);
     b.reply("beastmaster.dismiss all");
     b.spawnable(1);
     b.seconds(11);
@@ -14114,7 +14114,7 @@ TEST_CASE("limits: a player's limit lowered while beasts are out sends the last 
     const std::string l = b.reply("beastmaster.list");
     CAPTURE(l);
     CHECK(says(l, "Fang - wolf, loyalty 1, out"));
-    CHECK(says(l, "Llama - packllama, loyalty 1, out"));
+    CHECK(says(l, "Llama - pack llama, loyalty 1, out"));
     CHECK(b.out(1) == 2);
 }
 
@@ -14130,7 +14130,7 @@ TEST_CASE("limits: the server's limit lowered takes from whoever has most out, a
     b.seconds(2);
     const std::string l = b.reply("beastmaster.list");
     CAPTURE(l);
-    CHECK(says(l, "Llama - packllama, loyalty 1, out"));
+    CHECK(says(l, "Llama - pack llama, loyalty 1, out"));
     CHECK(b.out(1) + b.out(2) == 1);
     CHECK(b.told_two("Grey goes home: this server allows 1 beast out in all."));
 }
@@ -18367,4 +18367,74 @@ TEST_CASE("reload: a beast tamed a moment before the script loads anew is known 
     REQUIRE(says(b.reply("beastmaster.tame"), "Taming"));
     for (int i = 0; i < 300 && !says(b.saved(), "wolf 0 1 Wolf"); ++i) one_step(b);
     CHECK(says(b.saved(), "v " + kMine + " 50 " + std::to_string(kSpawnNs) + " Wolf"));
+}
+
+TEST_CASE("words: no text a player reads has a kind's id in it, whatever the kind") {
+    const std::string mod = slurp(std::filesystem::path(EMF_SOURCE_DIR) / "mods/beastmaster/mod.json");
+    const std::regex key("\"beastmaster\\.(\\w+)\""), id_word("[a-z]+_[a-z]+|pack(llama|camel|mule)");
+    std::set<std::string> kinds{"packllama", "packcamel", "packmule"};
+    for (std::sregex_iterator it(mod.begin(), mod.end(), key), end; it != end; ++it) kinds.insert((*it)[1].str());
+    REQUIRE(kinds.size() > 50u);
+    for (const std::string& kind : kinds) {
+        CAPTURE(kind);
+        BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}, {"natures", "1"}, {"happiness", "1"}, {"armour", "1"},
+                    {"abilities", "1"}, {"tactics", "1"}, {"welcome", "1"}, {"markers", "1"}});
+        b.r.fake.item_names = {{0x21, "Food_T1_raw_bad_meat_LeanMeat"}, {0x22, "Food_T1_raw_fruit_Red_Berries"},
+                               {0x23, "Food_T2_raw_bad_meat_Game"}};
+        const std::string mine = " " + kMine + " ";
+        write(b.data, "b" + mine + kind + " 0 0 Rex\ny" + mine + "450 Rex\nb" + mine + kind + " 0 0 Luna\ny" + mine + "450 Luna\nb " +
+                          "0x00000000000000bb " + kind + " 0 0 Grey\n");
+        b.r.fake.session = 2;
+        fire_load(1);
+        b.seconds(1);
+        next_beast(b, 1234);
+        std::vector<std::string> said{b.reply("beastmaster.call Rex")};
+        place(b.r.fake, 1234, 0, 10, 3);
+        b.look(1, 0, 10.5, 0, 0);
+        b.seconds(2);
+        for (const char* c : {"list", "call Rex", "inspect", "talents Rex", "title Rex", "mode Rex", "mode", "stay", "follow", "ride Rex", "treat Rex",
+                              "armour hide Rex", "repair Rex", "track", "find", "find Rex hunt", "pair Rex with Luna", "pair", "train Rex", "train",
+                              "journal", "live Rex", "share Rex", "gift Rex", "news", "threat", "home", "idle", "slots", "guide", "whistle", "attack",
+                              "aside", "trial", "dismiss Rex", "call Rex"})
+            said.push_back(b.reply(std::string("beastmaster.") + c));
+        if (kind.rfind("pack", 0) != 0) said.push_back(b.reply("beastmaster.journal " + std::regex_replace(kind, std::regex("_"), " ")));
+        at_stable(b);
+        b.seconds(2);
+        b.reply("beastmaster.open");
+        press(b, VK_F3);
+        press(b, VK_NEXT);
+        b.reply("beastmaster.orders");
+        b.r.fake.missing_templates.clear();
+        b.r.fake.spawn_fails = true;  // the kind's pack is not there
+        b.seconds(1);
+        said.push_back(b.reply("beastmaster.dismiss"));
+        said.push_back(b.reply("beastmaster.call Luna"));
+        b.seconds(5);
+        const auto add = [&](const std::vector<std::string>& v) { said.insert(said.end(), v.begin(), v.end()); };
+        add(b.r.fake.notes);
+        add(b.r.fake.replies);
+        add(b.r.fake.broadcasts);
+        for (const auto& [p, t] : b.r.fake.tells) said.push_back(t);
+        for (const auto& [i, t] : b.r.fake.hud) said.push_back(t);
+        for (const auto& list : {b.r.fake.windows, b.r.fake.window_updates})
+            for (const auto& w : list) {
+                said.push_back(w.title);
+                add(w.texts);
+                add(w.tips);
+            }
+        for (const auto& w : b.r.fake.wheels) {
+            said.push_back(w.title);
+            add(w.items);
+        }
+        for (const auto& o : b.r.fake.offers) said.push_back(o.text);
+        for (const auto& [i, m] : b.r.fake.markers) said.push_back(m.text);
+        for (const auto& [p, m] : b.r.fake.markers_sent) said.push_back(m.text);
+        CHECK(said.size() > 60u);
+        CHECK_FALSE(b.r.fake.windows.empty());
+        std::set<std::string> bad;
+        for (const std::string& t : said)
+            if (std::regex_search(t, id_word)) bad.insert(t);
+        for (const std::string& t : bad) CHECK_MESSAGE(false, t);
+        REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    }
 }

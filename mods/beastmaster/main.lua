@@ -928,7 +928,7 @@ command("list", ": your beasts", function(world, args)
 	local aside = pack:is_aside(account)
 	for i, b in ipairs(list) do
 		local off = pack:off_post(world, b)  -- on Stay or Guard: how far from its spot it is now
-		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, stable_do.deeds.name(b), b.species, loyalty_of(b),
+		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, stable_do.deeds.name(b), species.word(b.species), loyalty_of(b),
 			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
 			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or "") .. (b.shared and ", shared" or ""))
 	end
@@ -1515,7 +1515,7 @@ function actions.inspect(world, player, account)
 		end
 		local post = pack:posted(b)
 		local does = post == "stay" and "stays here" or post == "guard" and "guards this spot" or "follows you"
-		return string.format("%s: your %s, loyalty %d, %s.%s", stable_do.deeds.name(b), b.species, loyalty_of(b), does, health)
+		return string.format("%s: your %s, loyalty %d, %s.%s", stable_do.deeds.name(b), species.word(b.species), loyalty_of(b), does, health)
 	end
 	local f = world:get("Faction", id)
 	if f and f.faction == 11 then return "A tamed creature (not one of Beastmaster's beasts out)." .. health end
@@ -2750,7 +2750,7 @@ local function give_command(world, args)
 	end
 	if nature.on then nature.roll(b) end
 	save()
-	emf.reply(string.format("added %s (%s) to your collection", b.name, s.id))
+	emf.reply(string.format("added %s (%s) to your collection", b.name, species.word(s)))
 end
 emf.command("give", "<species>: add a beast to your collection (admin)", give_command)
 

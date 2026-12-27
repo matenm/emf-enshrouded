@@ -310,7 +310,7 @@ function W:facts(world, b)
 	local f = loyalty.factor(lvl)
 	local out = {}
 	local level = env.level(world, self.player)
-	local kind = sp and (sp.legend and species.word(sp):gsub("^%l", string.upper) or sp.name) or tostring(b.species)
+	local kind = sp and (sp.legend and species.word(sp):gsub("^%l", string.upper) or sp.name) or species.word(b.species)
 	out.kind = level > 0 and string.format("%s, level %d", kind, level) or kind
 	local title = deeds.title(b)
 	if title then out.kind = title.name .. " - " .. out.kind end

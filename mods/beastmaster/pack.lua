@@ -259,7 +259,7 @@ end
 -- Why a pack beast cannot come: the game has no such creature (its pack is not installed, or its content was not built
 -- at the game's start).
 local function no_pack(sp)
-	return string.format("%s come with Beastmaster's creature packs (in its download)", sp.plural or (sp.id .. "s"))
+	return string.format("%s come with Beastmaster's creature packs (in its download)", sp.plural or (species.word(sp) .. "s"))
 end
 local TAKEN = " is at home: it lost its way to you. Call it again."
 local INSTALL = "Install Beastmaster's download with Kiln, leave its creature packs switched on and restart the game."
@@ -402,7 +402,7 @@ end
 -- optional): there instead.
 function P:spawn(world, owner, account, beast, at)
 	local sp = species.by_id(beast.species)
-	if not sp then return nil, "unknown species " .. tostring(beast.species) end
+	if not sp then return nil, "this version of Beastmaster does not know its kind (" .. species.word(beast.species) .. ")" end
 	local post = self.posts[beast]
 	local x, y, z
 	if at then
