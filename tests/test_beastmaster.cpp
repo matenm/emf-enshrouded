@@ -18677,6 +18677,32 @@ TEST_CASE("texts: the whistle for two beasts, for two that keep their spots, and
     CHECK(r.reply("beastmaster.whistle") == "Your beasts out cannot come now: they rest.");
 }
 
+// Its message is told at the next check, up to a second after the fall.
+TEST_CASE("fell: a script reload in the second after a beast fell does not lose the message") {
+    BeastRig b;
+    b.reply("beastmaster.give wolf");
+    b.spawnable(3);
+    REQUIRE(says(b.reply("beastmaster.call Wolf"), "comes"));
+    b.seconds(3);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;
+    deliver(b.r.fake, "EntityDiedEvent", died_event(1234));
+    CHECK(says(b.saved(), "\nx " + kMine + " Wolf fell; it comes back in "));
+    SUBCASE("a reload") {
+        b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+        b.seconds(20);
+        CHECK(noted(b, "While you were away: Wolf fell; it comes back in 1:00."));
+    }
+    SUBCASE("no reload: told once, and nothing is left in the save") {
+        b.seconds(20);
+        CHECK(noted(b, "Wolf fell; it comes back in 0:5"));
+        CHECK_FALSE(noted(b, "While you were away"));
+    }
+    CHECK_FALSE(says(b.saved(), "\nx "));
+    int told = 0;
+    for (const auto& n : b.r.fake.notes) told += says(n, "Wolf fell");
+    CHECK(told == 1);
+}
+
 TEST_CASE("translated: kinds, food, the wheel, the beast line and the orders come in the game's language") {
     BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});  // the fake's game is German
     std::filesystem::create_directories(std::filesystem::path(b.folder) / "languages");

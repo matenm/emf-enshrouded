@@ -1192,6 +1192,11 @@ function P:gain(world, e)
 	end
 end
 
+local function fell_text(say, b, back)
+	local t = { name = b.name, time = mmss(b.rest) }
+	return back and say("{name} fell; it comes back in {time}.", t) or say("{name} fell; it rests for {time}. Call it again then.", t)
+end
+
 function P:on_died(id, world)
 	local hitters, boss = self.hits[id], self.bosses[id]
 	self.hits[id], self.bosses[id] = nil, nil
@@ -1240,6 +1245,9 @@ function P:on_died(id, world)
 	self.back[e.beast] = e.beast.out or nil
 	if body then self.bodies[id] = true end
 	self.fallen[#self.fallen + 1] = e
+	-- told at the next check; kept with the world until then, for a reload before it (welcome.lua tells it)
+	local falls, owner = self.env.beasts().falls, self.present and self.present[e.account]
+	falls[#falls + 1] = { account = e.account, text = fell_text(words.of(owner, e.account), e.beast, e.beast.out) }
 	self.env.deed(world, e.account, e.beast, { falls = 1 })
 	self.env.save()
 	return e.beast
@@ -1653,13 +1661,14 @@ function P:step(world)
 	for _, e in ipairs(self.fallen) do
 		local owner = present[e.account]
 		if owner then
-			local back = self.back[e.beast]
-			local say, t = words.of(owner, e.account), { name = e.beast.name, time = mmss(e.beast.rest) }
-			self.env.tell(world, owner, back and say("{name} fell; it comes back in {time}.", t)
-				or say("{name} fell; it rests for {time}. Call it again then.", t))
+			self.env.tell(world, owner, fell_text(words.of(owner, e.account), e.beast, self.back[e.beast]))
 		end
 	end
 	self.fallen = {}
+	if #beasts.falls > 0 then
+		beasts.falls = {}
+		self.env.save()
+	end
 	for _, account in ipairs(beasts:accounts()) do
 		if present[account] then self:fit_slots(world, account, present[account]) end
 	end

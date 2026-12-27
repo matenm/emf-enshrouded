@@ -42,7 +42,7 @@ M.MODES = modes.LIST
 local JOB = { hunt = true, forage = true, gather = true }  -- finds.lua's
 
 function M.new()
-	return setmetatable({ by = {}, modes = {}, tips = {}, missed = {}, had = {}, has_stable = false }, R)
+	return setmetatable({ by = {}, modes = {}, tips = {}, missed = {}, falls = {}, had = {}, has_stable = false }, R)
 end
 
 -- Whether the world has had a stable (it stays so).
@@ -232,6 +232,7 @@ function R:serialize()
 	for account in pairs(self.tips) do tipped[#tipped + 1] = account end
 	table.sort(tipped)
 	for _, account in ipairs(tipped) do lines[#lines + 1] = string.format("i %s %s", account, self.tips[account]) end
+	for _, f in ipairs(self.falls) do lines[#lines + 1] = string.format("x %s %s", f.account, f.text) end
 	local away = {}
 	for account in pairs(self.missed) do away[#away + 1] = account end
 	table.sort(away)
