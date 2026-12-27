@@ -6233,7 +6233,7 @@ TEST_CASE("idle: building or the idle setting off end it; a beast not guarding i
     b.seconds(11);
     REQUIRE(asleep(b, 1234));
     CHECK(awake(b, 1235));
-    CHECK(ai_now(b, 1235).state == AiState::Roaming);
+    CHECK(ai_now(b, 1235).state == AiState::Idle);  // this far its stroll ends: it is to follow
     place(b.r.fake, 1235, 0, 10, -4);  // it comes within 15 m
     a_tenth(b);
     REQUIRE(asleep(b, 1235));
@@ -13548,6 +13548,169 @@ struct RideRig : BeastRig {
     }
 };
 }  // namespace
+
+// ---- 1.39.0: a beast on a stroll follows an owner who went away ----
+namespace {
+constexpr int64_t kNextStroll = 123456789;  // the game's time of the next stroll: past while it strolls
+ecs::DynamicEnemy01BehaviorState& ai_of(BeastRig& b, uint32_t id) { return live_of<ecs::DynamicEnemy01BehaviorState>(b, id); }
+int state_of(BeastRig& b, uint32_t id) { return static_cast<int>(ai_of(b, id).state); }
+int walker_of(BeastRig& b, uint32_t id) { return static_cast<int>(live_of<ecs::DynamicPathWalker>(b, id).state); }
+// The beast walks a path on a stroll of its own, `m` metres from its owner.
+void strolls_from(BeastRig& b, uint32_t id, double m) {
+    follows_from(b, id, m, kStrollState);
+    auto& ai = ai_of(b, id);
+    ai.movementTargetIsValid = true;
+    ai.nextAllowedRoamingTime.value = kNextStroll;
+    ai.nextCheckGuardTime.value = kNextStroll;
+    component<ecs::DynamicPathWalker>(b.r.fake, id).state = static_cast<ecs::PathWalkerState>(2);  // walking
+}
+// The wolf out for longer than a fight (or its call) counts as lately.
+void stroller_out(BeastRig& b) {
+    wolf_out(b, "calm");
+    b.seconds(6);
+}
+}  // namespace
+
+TEST_CASE("stroll: one more than 12 m from its owner ends as the game ends it, without a path, and no new one starts before the follow") {
+    BeastRig b(kNatures);
+    stroller_out(b);
+    strolls_from(b, 1234, 11);
+    b.seconds(1);
+    CHECK(state_of(b, 1234) == kStrollState);
+    CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == kNextStroll);
+    strolls_from(b, 1234, 16);
+    a_tenth(b);
+    CHECK(state_of(b, 1234) == kIdleState);
+    CHECK_FALSE(ai_of(b, 1234).movementTargetIsValid);
+    CHECK(walker_of(b, 1234) == 15);
+    CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == 0);
+    CHECK(ai_of(b, 1234).nextCheckGuardTime.value == 0);
+    SUBCASE("it follows: the time of its next stroll is the game's again") {
+        ai_of(b, 1234).state = static_cast<emf::gen::enemy01::State>(kGuardState);
+        a_tenth(b);
+        CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == kNextStroll);
+    }
+    SUBCASE("the game set a time of its own: that one stays") {
+        ai_of(b, 1234).nextAllowedRoamingTime.value = 77;
+        ai_of(b, 1234).state = static_cast<emf::gen::enemy01::State>(kGuardState);
+        a_tenth(b);
+        CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == 77);
+    }
+    SUBCASE("no follow within 3 s: it may stroll again") {
+        b.seconds(2);
+        CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == 0);
+        b.seconds(2);
+        CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == kNextStroll);
+        CHECK(state_of(b, 1234) == kIdleState);
+    }
+    SUBCASE("not ours any more: the time is back all the same") {
+        component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
+        b.reply("beastmaster.dismiss Wolf");
+        b.seconds(2);
+        CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == kNextStroll);
+    }
+}
+
+TEST_CASE("stroll: ended once in 3 s, and after three that no follow came of not again until the beast has followed") {
+    BeastRig b(kNatures);
+    stroller_out(b);
+    strolls_from(b, 1234, 20);
+    a_tenth(b);
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        REQUIRE(state_of(b, 1234) == kIdleState);
+        strolls_from(b, 1234, 20);
+        b.seconds(1);
+        CHECK(state_of(b, 1234) == kStrollState);
+        if (i < 2) b.seconds(3);
+    }
+    b.seconds(10);
+    CHECK(state_of(b, 1234) == kStrollState);
+    CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == kNextStroll);
+    follows_from(b, 1234, 20);
+    a_tenth(b);
+    strolls_from(b, 1234, 20);
+    a_tenth(b);
+    CHECK(state_of(b, 1234) == kIdleState);
+}
+
+TEST_CASE("stroll: a beast in a fight, asleep, standing or guarding something else is left as it is") {
+    BeastRig b(kNatures);
+    stroller_out(b);
+    for (const uint8_t state : {uint8_t{25}, kCombatState, kIdleState}) {
+        CAPTURE(state);
+        strolls_from(b, 1234, 20);
+        ai_of(b, 1234).state = static_cast<emf::gen::enemy01::State>(state);
+        b.seconds(1);
+        CHECK(state_of(b, 1234) == state);
+        CHECK(ai_of(b, 1234).movementTargetIsValid);
+        CHECK(ai_of(b, 1234).nextAllowedRoamingTime.value == kNextStroll);
+    }
+    strolls_from(b, 1234, 20);
+    ai_of(b, 1234).guardEntityId.id = 999;  // another mod's waypoint
+    a_tenth(b);
+    CHECK(state_of(b, 1234) == kStrollState);
+}
+
+TEST_CASE("stroll: not within 5 s of a hit") {
+    BeastRig b(kNatures);
+    stroller_out(b);
+    creature(b, 70, 0, 25, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(1234, 70));
+    strolls_from(b, 1234, 20);
+    b.seconds(3);
+    CHECK(state_of(b, 1234) == kStrollState);
+    b.seconds(3);
+    CHECK(state_of(b, 1234) == kIdleState);
+}
+
+TEST_CASE("stroll: not on Stay or Guard, nor while an order sends it at a foe") {
+    BeastRig b(kNatures);
+    stroller_out(b);
+    SUBCASE("stay") { b.reply("beastmaster.stay Wolf"); }
+    SUBCASE("guard") { b.reply("beastmaster.guard Wolf"); }
+    SUBCASE("attack") {
+        creature(b, 70, 0, 6, kSkeletonFoe);
+        b.look(1, 0, 11, 0, 0);
+        b.reply("beastmaster.attack");
+    }
+    strolls_from(b, 1234, 13);
+    ai_of(b, 1234).guardEntityId.id = 1;
+    a_tenth(b);
+    CHECK(state_of(b, 1234) == kStrollState);
+}
+
+TEST_CASE("stroll: not while it is ridden") {
+    RideRig b;
+    b.mounted();
+    b.seconds(6);
+    strolls_from(b, 1234, 13);
+    a_tenth(b);
+    CHECK(state_of(b, 1234) == kStrollState);
+}
+
+TEST_CASE("stroll: a wild creature is left alone") {
+    BeastRig b(kNatures);
+    stroller_out(b);
+    b.beast(700, kWolfGraph, 12, 0, kWildBeast, 50, 50);
+    strolls_from(b, 700, 20);
+    b.seconds(1);
+    CHECK(state_of(b, 700) == kStrollState);
+}
+
+TEST_CASE("stroll: a test can turn the ending off") {
+    BeastRig b(kNatures);
+    b.edit_main("\tas_player = nil\n\tif not ok then error(err, 0) end\nend)\n",
+                "\nemf.command(\"keep_strolls\", \"test\", function(_, a) pack.keep_strolls = a[1] == \"on\" end)\n");
+    stroller_out(b);
+    b.reply("beastmaster.keep_strolls on");
+    strolls_from(b, 1234, 20);
+    b.seconds(1);
+    CHECK(state_of(b, 1234) == kStrollState);
+    b.reply("beastmaster.keep_strolls off");
+    a_tenth(b);
+    CHECK(state_of(b, 1234) == kIdleState);
+}
 
 TEST_CASE("riding: /beastmaster ride asks for a seat on the wolf at its saddle height; ride again gets off") {
     RideRig b;
