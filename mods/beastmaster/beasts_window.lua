@@ -222,7 +222,7 @@ function W:guide_topics()
 end
 
 function W:journal_lines(had)
-	local lines = self.env.milestones and self.env.milestones:lines(self.account) or {}
+	local lines = self.env.milestones and self.env.milestones:lines(self:say(), self.account) or {}
 	for _, l in ipairs(journal.lines(had)) do lines[#lines + 1] = l end
 	return lines
 end
@@ -452,7 +452,7 @@ function W:rows(world)
 	local tab = self.tab == "beast" and not sel and "stable" or self.tab
 	tabs(rows, sel, tab)
 	if tab == "journal" then
-		for _, row in ipairs(env.milestones and env.milestones:rows(self.account) or {}) do rows[#rows + 1] = row end
+		for _, row in ipairs(env.milestones and env.milestones:rows(self:say(), self.account) or {}) do rows[#rows + 1] = row end
 		for _, row in ipairs(journal.rows(env.beasts():kinds(self.account))) do rows[#rows + 1] = row end
 		return rows
 	end

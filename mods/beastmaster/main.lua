@@ -948,11 +948,12 @@ command("guide", "[topic]: how it works, in short", function(world, args)
 end)
 
 command("journal", "[kind or milestones]: the kinds of beast you have had; with a kind (journal wolf), all its coats", function(world, args)
-	local _, account = who(world)
+	local player, account = who(world)
 	if not account then emf.reply("Your account is not known yet.") return end
+	local say = require("words").of(player, account)
 	local had, word = beasts:kinds(account), table.concat(args, " ")
-	reply_text(word == "" and journal.text(had, milestones:text(account))
-		or word:lower() == "milestones" and milestones:page(account) or journal.page(had, word))
+	reply_text(word == "" and journal.text(had, milestones:text(say, account))
+		or word:lower() == "milestones" and milestones:page(say, account) or journal.page(had, word))
 end)
 
 emf.command("species", "<animation graph guid> <faction number> [scale]: which beast a creature is (for modders)",

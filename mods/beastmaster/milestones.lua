@@ -10,6 +10,8 @@
 local species = require("species")
 local loyalty = require("loyalty")
 local journal = require("journal")
+local words = require("words")
+local mark = words.mark
 
 local M = {}
 local G = {}
@@ -22,25 +24,26 @@ M.NAMED = 3        -- so many milestones are named in one message; the rest is c
 
 -- `need` nil: every kind. `what`: the fact it counts (facts below).
 M.LIST = {
-	{ id = "friend", name = "Beast Friend", goal = "Have had 5 kinds of beast", what = "kinds", need = 5, reward = "treats" },
-	{ id = "alpha", name = "Alpha Tamer", goal = "Tame an alpha", what = "alpha", need = 1, reward = "treats" },
-	{ id = "collector", name = "Collector", goal = "Have had 15 kinds of beast", what = "kinds", need = 15, reward = "places" },
-	{ id = "breeder", name = "Breeder", goal = "Breed a young one", what = "bred", need = 1, reward = "rest" },
-	{ id = "bond", name = "Sworn Friend", goal = "Bring a beast of your own to loyalty 10", what = "loyalty", need = loyalty.MAX, reward = "treats" },
-	{ id = "keeper", name = "Beast Keeper", goal = "Have had 30 kinds of beast", what = "kinds", need = 30, reward = "places" },
-	{ id = "legend", name = "Legend Seeker", goal = "Have had a legendary beast", what = "legend", need = 1, reward = "places" },
-	{ id = "bloodline", name = "Bloodline", goal = "Have had every coat of one family", what = "coats", reward = "rest" },
-	{ id = "trials", name = "Trial Champion", goal = "Win every trial at a Training Grounds", what = "trials", need = 3, reward = "treats" },
-	{ id = "master", name = "Beastmaster", goal = "Have had every kind of beast", what = "kinds", reward = "places" },
+	{ id = "friend", name = mark("Beast Friend"), goal = mark("Have had 5 kinds of beast"), what = "kinds", need = 5, reward = "treats" },
+	{ id = "alpha", name = mark("Alpha Tamer"), goal = mark("Tame an alpha"), what = "alpha", need = 1, reward = "treats" },
+	{ id = "collector", name = mark("Collector"), goal = mark("Have had 15 kinds of beast"), what = "kinds", need = 15, reward = "places" },
+	{ id = "breeder", name = mark("Breeder"), goal = mark("Breed a young one"), what = "bred", need = 1, reward = "rest" },
+	{ id = "bond", name = mark("Sworn Friend"), goal = mark("Bring a beast of your own to loyalty 10"), what = "loyalty", need = loyalty.MAX, reward = "treats" },
+	{ id = "keeper", name = mark("Beast Keeper"), goal = mark("Have had 30 kinds of beast"), what = "kinds", need = 30, reward = "places" },
+	{ id = "legend", name = mark("Legend Seeker"), goal = mark("Have had a legendary beast"), what = "legend", need = 1, reward = "places" },
+	{ id = "bloodline", name = mark("Bloodline"), goal = mark("Have had every coat of one family"), what = "coats", reward = "rest" },
+	{ id = "trials", name = mark("Trial Champion"), goal = mark("Win every trial at a Training Grounds"), what = "trials", need = 3, reward = "treats" },
+	{ id = "master", name = mark("Beastmaster"), goal = mark("Have had every kind of beast"), what = "kinds", reward = "places" },
 }
 
 -- Each reward: the setting with its size, the setting that turns off what it is about (optional), and its words.
 M.REWARDS = {
-	places = { size = "milestone_places", one = "1 more place in your stable", many = "%d more places in your stable" },
-	treats = { size = "milestone_treat_min", on = "happiness", one = "a treat's happy time is 1 min longer",
-		many = "a treat's happy time is %d min longer" },
-	rest = { size = "milestone_rest_h", on = "breeding", one = "parents rest 1 game hour less from pairing",
-		many = "parents rest %d game hours less from pairing" },
+	places = { size = "milestone_places",
+		text = function(say, n) return say.n(n, "1 more place in your stable", "{n} more places in your stable") end },
+	treats = { size = "milestone_treat_min", on = "happiness",
+		text = function(say, n) return say.n(n, "a treat's happy time is 1 min longer", "a treat's happy time is {n} min longer") end },
+	rest = { size = "milestone_rest_h", on = "breeding",
+		text = function(say, n) return say.n(n, "parents rest 1 game hour less from pairing", "parents rest {n} game hours less from pairing") end },
 }
 local ORDER = { "places", "treats", "rest" }
 
@@ -144,15 +147,14 @@ function G:sum(account, kind)
 	return n > 0 and n * size(self, kind) or 0
 end
 
-local function words(kind, n)
-	if n <= 0 then return nil end
-	return n == 1 and M.REWARDS[kind].one or string.format(M.REWARDS[kind].many, n)
+local function reward_words(say, kind, n)
+	return n > 0 and M.REWARDS[kind].text(say, n) or nil
 end
 
 -- "2 more places in your stable; a treat's happy time is 10 min longer", or nil.
-function G:rewards_text(account)
+function G:rewards_text(say, account)
 	local out = {}
-	for _, kind in ipairs(ORDER) do out[#out + 1] = words(kind, self:sum(account, kind)) end
+	for _, kind in ipairs(ORDER) do out[#out + 1] = reward_words(say, kind, self:sum(account, kind)) end
 	return #out > 0 and table.concat(out, "; ") or nil
 end
 
@@ -161,91 +163,94 @@ function G:places(account)
 	return self.env.setting("collection_max") + self:sum(account, "places")
 end
 
--- ---- what a player sees ----
+-- ---- what a player sees (`say`: words.lua's, of that player) ----
 
 -- "7/15", or "done"
-local function mark(m, done, facts)
-	if done[m.id] then return "done" end
+local function how_far(say, m, done, facts)
+	if done[m.id] then return say("done") end
 	local have, need = progress(m, facts)
 	return string.format("%d/%d", math.min(have, need), need)
 end
 
-local function tip(self, m, done, facts)
+local function tip(self, say, m, done, facts)
 	local _, _, note = progress(m, facts)
-	local reward = words(m.reward, size(self, m.reward))
-	return m.goal .. (note and not done[m.id] and " (nearest: " .. note .. ")" or "") .. "." .. (reward and " Reward: " .. reward .. "." or "")
+	local reward = reward_words(say, m.reward, size(self, m.reward))
+	local goal = say.known(m.goal)
+	return (note and not done[m.id] and say("{goal} (nearest: {family}).", { goal = goal, family = note }) or goal .. ".") ..
+		(reward and " " .. say("Reward: {reward}.", { reward = reward }) or "")
 end
 
-local function head(self, account)
+local function head(self, say, account)
 	local title = self:title(account)
-	return string.format("%d of %d", self:count(account), #M.LIST), title
+	return say("{n} of {all}", { n = self:count(account), all = #M.LIST }), title and say.known(title)
 end
 
 -- For the chat, in the journal: "Milestones: 2 of 9, your title: Collector. ...", with how far the others are.
-function G:text(account)
-	local n, title = head(self, account)
+function G:text(say, account)
+	local n, title = head(self, say, account)
 	local done, facts, open = done_of(self, account), self:facts(account), {}
 	for _, m in ipairs(M.LIST) do
-		if not done[m.id] then open[#open + 1] = m.name .. " " .. mark(m, done, facts) end
+		if not done[m.id] then open[#open + 1] = say.known(m.name) .. " " .. how_far(say, m, done, facts) end
 	end
-	return "Milestones: " .. n .. (title and ", your title: " .. title or "") .. ". /beastmaster journal milestones shows them." ..
-		(#open > 0 and "\nTo reach: " .. table.concat(open, ", ") or "")
+	return (title and say("Milestones: {n}, your title: {title}. /beastmaster journal milestones shows them.", { n = n, title = title })
+		or say("Milestones: {n}. /beastmaster journal milestones shows them.", { n = n })) ..
+		(#open > 0 and "\n" .. say("To reach: {milestones}", { milestones = table.concat(open, ", ") }) or "")
 end
 
 -- /beastmaster journal milestones.
-function G:page(account)
-	local n, title = head(self, account)
+function G:page(say, account)
+	local n, title = head(self, say, account)
 	local done, facts = done_of(self, account), self:facts(account)
-	local rewards = self:rewards_text(account)
-	local lines = { "Milestones: " .. n .. (title and ", your title: " .. title or "") .. (rewards and ". Yours so far: " .. rewards .. "." or "") }
+	local rewards = self:rewards_text(say, account)
+	local lines = { title and say("Milestones: {n}, your title: {title}", { n = n, title = title }) or say("Milestones: {n}", { n = n }) }
+	if rewards then lines[1] = lines[1] .. ". " .. say("Yours so far: {rewards}.", { rewards = rewards }) end
 	for _, m in ipairs(M.LIST) do
-		lines[#lines + 1] = string.format("%s %s%s: %s", done[m.id] and "[x]" or "[ ]", m.name,
-			done[m.id] and "" or " " .. mark(m, done, facts), tip(self, m, done, facts))
+		lines[#lines + 1] = string.format("%s %s%s: %s", done[m.id] and "[x]" or "[ ]", say.known(m.name),
+			done[m.id] and "" or " " .. how_far(say, m, done, facts), tip(self, say, m, done, facts))
 	end
 	return table.concat(lines, "\n")
 end
 
 -- For the Beasts window, over the journal's rows.
-function G:rows(account)
-	local n, title = head(self, account)
+function G:rows(say, account)
+	local n, title = head(self, say, account)
 	local done, facts = done_of(self, account), self:facts(account)
-	local rows = { { heading = "Milestones: " .. n .. (title and " (" .. title .. ")" or "") } }
+	local rows = { { heading = say("Milestones: {n}", { n = n }) .. (title and " (" .. title .. ")" or "") } }
 	for _, m in ipairs(M.LIST) do
-		rows[#rows + 1] = { text = m.name .. " " .. mark(m, done, facts), tooltip = tip(self, m, done, facts), dim = not done[m.id] or nil }
+		rows[#rows + 1] = { text = say.known(m.name) .. " " .. how_far(say, m, done, facts), tooltip = tip(self, say, m, done, facts), dim = not done[m.id] or nil }
 	end
 	rows[#rows + 1] = { separator = true }
 	return rows
 end
 
 -- For the window in the game's look, over the journal's lines ({k, v, tip}; `head`: a part's name).
-function G:lines(account)
-	local n, title = head(self, account)
+function G:lines(say, account)
+	local n, title = head(self, say, account)
 	local done, facts = done_of(self, account), self:facts(account)
-	local lines = { { k = "Milestones", v = n, head = true } }
-	if title then lines[2] = { k = "Your title", v = title, tip = self:rewards_text(account) } end
+	local lines = { { k = say("Milestones"), v = n, head = true } }
+	if title then lines[2] = { k = say("Your title"), v = title, tip = self:rewards_text(say, account) } end
 	for _, m in ipairs(M.LIST) do
-		lines[#lines + 1] = { k = m.name, v = mark(m, done, facts), tip = tip(self, m, done, facts) }
+		lines[#lines + 1] = { k = say.known(m.name), v = how_far(say, m, done, facts), tip = tip(self, say, m, done, facts) }
 	end
-	lines[#lines + 1] = { k = "Kinds", v = journal.short(self.env.beasts():kinds(account)), head = true }
+	lines[#lines + 1] = { k = say("Kinds"), v = journal.short(self.env.beasts():kinds(account)), head = true }
 	return lines
 end
 
 -- ---- reaching them ----
 
 -- What a player hears when they reached `new` (milestones, at least one).
-function G:told(account, new)
+function G:told(say, account, new)
 	if #new == 1 then
-		local reward = words(new[1].reward, size(self, new[1].reward))
-		return "Milestone reached: " .. new[1].name .. "." .. (reward and " Your reward: " .. reward .. "." or "")
+		local reward = reward_words(say, new[1].reward, size(self, new[1].reward))
+		return say("Milestone reached: {milestone}.", { milestone = say.known(new[1].name) }) ..
+			(reward and " " .. say("Your reward: {reward}.", { reward = reward }) or "")
 	end
 	local names = {}
-	for i = 1, math.min(M.NAMED, #new) do names[i] = new[i].name end
-	local more = #new - #names
-	local listed = more > 0 and table.concat(names, ", ") .. " and " .. more .. " more"
-		or table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
-	local rewards = self:rewards_text(account)
-	return string.format("You reached %d milestones with what you did so far: %s.%s See your Journal.", #new, listed,
-		rewards and " Your rewards: " .. rewards .. "." or "")
+	for i = 1, math.min(M.NAMED, #new) do names[i] = say.known(new[i].name) end
+	if #new > #names then names[#names + 1] = say("{n} more", { n = #new - #names }) end
+	local rewards = self:rewards_text(say, account)
+	return say("You reached {n} milestones with what you did so far: {names}.", { n = #new, names = say.list(names) }) .. " " ..
+		(rewards and say("Your rewards: {rewards}.", { rewards = rewards }) .. " " or "") .. say("See your Journal.")
 end
 
 -- Every step of the server world; every EVERY_S for the players in it.
@@ -268,7 +273,7 @@ function G:step(world, now)
 				self.done[account] = done
 				for _, m in ipairs(new) do done[m.id] = true end
 				self.env.save()
-				self.env.tell(world, player, self:told(account, new))
+				self.env.tell(world, player, self:told(words.of(player, account), account, new))
 			end
 		end
 	end
