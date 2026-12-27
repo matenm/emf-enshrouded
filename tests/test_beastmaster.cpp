@@ -12612,6 +12612,7 @@ TEST_CASE("ability: every ability's line fits the card, also before its loyalty"
     REQUIRE(f);
     int n = 0;
     for (std::string line; std::getline(f, line);) {
+        for (size_t m; (m = line.find("mark(\"")) != std::string::npos;) line.erase(m, 5);  // marked for translators
         const auto name = line.find("{ name = \""), text = line.find("text = \"");
         if (name == std::string::npos || text == std::string::npos) continue;
         const std::string who = line.substr(name + 10, line.find('"', name + 10) - name - 10);

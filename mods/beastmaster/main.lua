@@ -616,19 +616,19 @@ local function loyalty_of(b)
 	return loyalty.level(b.points, setting("loyalty_pace"))
 end
 
-local function state_text(b, aside)
-	local rest = b.rest > 0 and string.format("rests %d:%02d", math.floor(b.rest / 60), math.floor(b.rest % 60))
-	if b.out and rest then return rest .. ", then comes back" end  -- it fell and comes back by itself (back_after_rest)
-	if b.out and aside then return "aside" end
+local function state_text(b, aside, say)
+	local rest = b.rest > 0 and { time = string.format("%d:%02d", math.floor(b.rest / 60), math.floor(b.rest % 60)) }
+	if b.out and rest then return say("rests {time}, then comes back", rest) end  -- it fell and comes back by itself (back_after_rest)
+	if b.out and aside then return say("aside") end
 	if b.out then
-		if b.entity and riding:has(b.entity) then return "out, ridden" end
+		if b.entity and riding:has(b.entity) then return say("out, ridden") end
 		local post = pack:posted(b)
-		return post == "stay" and "out, stays" or post == "guard" and "out, guards" or "out"
+		return post == "stay" and say("out, stays") or post == "guard" and say("out, guards") or say("out")
 	end
-	local bred = breeding:state(b)
+	local bred = breeding:state(b, say)
 	if bred then return bred end
-	if b.training then return rest and (rest .. ", training") or "training" end
-	return rest or "at home"
+	if b.training then return rest and say("rests {time}, training", rest) or say("training") end
+	return rest and say("rests {time}", rest) or say("at home")
 end
 
 -- The pack beasts (species carrier) an account has: outside the collection's count, a slot of their own.
@@ -803,7 +803,7 @@ local window_env = {
 	host = function(player) return player == emf.local_player() end,
 	beasts = function() return beasts end,
 	level = level_of,
-	state = function(b, account) return state_text(b, pack:is_aside(account)) end,
+	state = function(b, account, say) return state_text(b, pack:is_aside(account), say) end,
 	mode = function(account, beast) return beasts:mode(account, beast) end,
 	teams = function(say, world, account, b) return pack.tactics:lines(say, world, account, b) end,
 	team_hint = function(say, account, b) return pack.tactics:hint(say, account, b) end,
@@ -825,16 +825,16 @@ local window_env = {
 		return said
 	end,
 	next_job = function(say, b) return finds:send(say, b) end,
-	mode_button = function(account, b) return modes.button(b, beasts:mode(account)) end,
+	mode_button = function(say, account, b) return modes.button(say, b, beasts:mode(account)) end,
 	next_mode = function(world, account, b) return actions.own_mode(world, account, b, modes.next(b.mode)) end,
 	share_button = sharing_mod.button,
 	live_button = live_mod.button,
 	live_back = function(say, b) return stable_do.live:back(say, b) end,
 	share = function(world, account, b, on) return sharing:set(world, account, b, on) end,
 	can_breed = function() return setting("breeding") ~= false and #breeding:dens() > 0 end,
-	busy = function(b) return breeding:busy_text(b) end,
+	busy = function(b, say) return breeding:busy_text(b, say) end,
 	den_of = function(b) return breeding:den_of(b) end,
-	pair_refused = function(b) return breeding:refused(b) end,
+	pair_refused = function(b, say) return breeding:refused(b, say) end,
 	partners = function(account, b) return breeding:partners(account, b) end,
 	-- a pair begun is told as a message: a line on the card would still stand there after it
 	pair = function(world, player, account, a, b) return breeding:pair(world, player, account, a, b) end,
@@ -932,7 +932,7 @@ command("list", ": your beasts", function(world, args)
 	for i, b in ipairs(list) do
 		local off = pack:off_post(world, b)  -- on Stay or Guard: how far from its spot it is now
 		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, stable_do.deeds.name(say, b), species.word(b.species), loyalty_of(b),
-			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
+			state_text(b, aside, say), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
 			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or "") .. (b.shared and ", shared" or ""))
 	end
 	for _, l in ipairs(pack.tactics:working(say, world, account)) do lines[#lines + 1] = l end
@@ -1649,7 +1649,7 @@ function actions.mode(world, player, account, word)
 	beasts:set_mode(account, m)
 	pack:end_orders(world, account)
 	save()
-	return modes.all_text(m, beasts:list(account))
+	return modes.all_text(require("words").of(player, account), m, beasts:list(account))
 end
 
 local NO_BEAST = "No such beast (/beastmaster list shows yours)."
@@ -1661,7 +1661,7 @@ function actions.own_mode(world, account, b, mode)
 		if b.entity then pack:end_order(world, b.entity) end
 		save()
 	end
-	return modes.text(b, beasts:mode(account))
+	return modes.text(require("words").of(pack:owner(world, account), account), b, beasts:mode(account))
 end
 
 -- The wheel's entry for the beast looked at: `key` = "<mode or pack> <its name>".
@@ -1678,13 +1678,13 @@ command("mode", "[name or number] [passive, assist, defending or aggressive]: ho
 	if not account then
 		emf.reply("Your account is not known yet.")
 	elseif not word then
-		emf.reply(modes.all_text(beasts:mode(account), beasts:list(account)))
+		emf.reply(modes.all_text(require("words").of(player, account), beasts:mode(account), beasts:list(account)))
 	elseif #args == 1 and modes.IS[word] then
 		emf.reply(actions.mode(world, player, account, word))
 	else
 		local b = beasts:find(account, all)  -- a name may end in a mode
 		if b then
-			emf.reply(modes.text(b, beasts:mode(account)) .. (b.mode and "" or " Its own mode: " .. modes.WORDS .. "."))
+			emf.reply(modes.text(require("words").of(player, account), b, beasts:mode(account)) .. (b.mode and "" or " Its own mode: " .. modes.WORDS .. "."))
 			return
 		end
 		b = (modes.IS[word] or word == "pack") and #args > 1 and beasts:find(account, table.concat(args, " ", 1, #args - 1))

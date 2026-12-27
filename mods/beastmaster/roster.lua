@@ -32,6 +32,7 @@ local care = require("care")
 local breeding = require("breeding")
 local deeds = require("deeds")
 local cut = require("text").cut
+local words = require("words")
 
 local M = {}
 local R = {}
@@ -161,12 +162,14 @@ function R:hand_over(from, to, beast)
 end
 
 -- Where `beast` of `account` comes from, for its card; nil for one of an older save.
-function M.origin_text(beast, account)
+function M.origin_text(beast, account, say)
 	local o = beast.origin
 	if not o then return nil end
-	local made = o.how == "b" and "bred" or "tamed"
-	if o.by ~= account then return "A gift, " .. made .. " by a friend" end
-	return made:sub(1, 1):upper() .. made:sub(2) .. " by you"
+	say = say or words.speaker()
+	if o.by ~= account then
+		return o.how == "b" and say("A gift, bred by a friend") or say("A gift, tamed by a friend")
+	end
+	return o.how == "b" and say("Bred by you") or say("Tamed by you")
 end
 
 function R:accounts()

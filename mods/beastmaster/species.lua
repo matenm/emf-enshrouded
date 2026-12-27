@@ -31,6 +31,7 @@
 --   armoured:   { [tier of armour] = template }: its bodies with armour on, on the same graph at the same scale (look.lua)
 -- Baits are settings ("bait_<id>"), read when used.
 local words = require("words")
+local mark = words.mark
 
 local M = {}
 
@@ -98,13 +99,13 @@ M.list = {
 	-- called in a line. The order is the order /beastmaster pack tries the items in.
 	{ id = "packllama", name = "Pack llama", plural = "pack llamas", carrier = true, template = "d9da8d97-981f-4e72-86ac-ec81ff70b6d2",
 		model = "ebb344e5-9619-471d-a7dd-ee75ddc7ec65", pack = "the wilds pack (emf_beastmaster_wilds)", scale = 1.5,
-		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Llama_Harness", harness_word = "harness" },
+		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Llama_Harness", harness_word = mark("harness") },
 	{ id = "packcamel", name = "Pack camel", plural = "pack camels", carrier = true, template = "c692014d-0902-47b2-b885-dd2a8727b32d",
 		model = "0fbee1de-3576-4a82-bf43-feb9c007b4b1", pack = "the wilds pack (emf_beastmaster_wilds)", scale = 1.3,
-		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Camel_Saddle", harness_word = "saddle" },
+		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Camel_Saddle", harness_word = mark("saddle") },
 	{ id = "packmule", name = "Pack mule", plural = "pack mules", carrier = true, template = "05b4e00f-ad29-4826-859f-ac8b8ec270cf",
 		model = "4eb407c2-8b8f-4ace-910d-3052a90843f1", pack = "the wilds pack (emf_beastmaster_wilds)", scale = 1.3,
-		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Mule_Harness", harness_word = "harness" },
+		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Mule_Harness", harness_word = mark("harness") },
 }
 
 -- The wilds pack's fighting animals (species_wilds.lua): beasts like the ones above, known by replace.lua's list of the

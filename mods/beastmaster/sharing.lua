@@ -9,6 +9,7 @@
 -- orders), riding() (riding.lua's), setting(key), now(world), tell(world, player, text), creatures(world, x, z, range) (census.lua's), save().
 local aim = require("aim")
 local cut = require("text").cut
+local words = require("words")
 local riding_mod = require("riding")
 
 local M = {}
@@ -25,9 +26,9 @@ end
 
 function S:reset() self.told = setmetatable({}, { __mode = "k" }) end
 
-function M.button(b)
-	return { key = "share", line = 10, text = "Shared: " .. (b.shared and "yes" or "no"),
-		tip = "Shared: other players may ride it and tell it to Stay or Follow. It stays yours" }
+function M.button(say, b)
+	return { key = "share", line = 10, text = b.shared and say("Shared: yes") or say("Shared: no"),
+		tip = say("Shared: other players may ride it and tell it to Stay or Follow. It stays yours") }
 end
 
 local function apart(world, a, b)
@@ -42,13 +43,14 @@ local function lent_to(e, account) return e ~= nil and e.beast.shared and accoun
 function S:set(world, account, b, on)
 	b.shared = on or nil
 	self.env.save()
-	if on then return b.name .. " is shared: other players may ride it and tell it to Stay or Follow." end
 	local pack, riding = self.env.pack(), self.env.riding()
 	local owner = pack:owner(world, account)
+	local say = words.of(owner, account)
+	if on then return say("{name} is shared: other players may ride it and tell it to Stay or Follow.", { name = b.name }) end
 	local rider = b.entity and riding:rider(b.entity)
 	if rider and rider ~= owner then riding:finish(world, rider) end
 	if pack:lent(b) and owner then pack:follow(world, owner, b) end
-	return b.name .. " is yours alone again."
+	return say("{name} is yours alone again.", { name = b.name })
 end
 
 -- The entries {account, beast} of the beasts shared with `player` within `range` m of them, the nearest first.
@@ -92,14 +94,15 @@ end
 function S:order(world, account, e, word)
 	local pack, b = self.env.pack(), e.beast
 	local owner = pack:owner(world, e.account)
-	if not owner then return b.name .. "'s owner is not here." end
-	if pack:ridden(b.entity) then return b.name .. " is being ridden." end
+	local say, t = words.of(pack:owner(world, account), account), { name = b.name }
+	if not owner then return say("{name}'s owner is not here.", t) end
+	if pack:ridden(b.entity) then return say("{name} is being ridden.", t) end
 	if word == "follow" then
-		return pack:follow(world, owner, b) and b.name .. " goes back to its owner." or b.name .. " follows its owner already."
+		return pack:follow(world, owner, b) and say("{name} goes back to its owner.", t) or say("{name} follows its owner already.", t)
 	end
 	local ok, why = pack:post(world, e.account, b, "stay", nil, account)
-	if not ok then return "That did not work: " .. tostring(why) .. "." end
-	return b.name .. " stays here. Follow sends it back to its owner."
+	if not ok then return say("That did not work: {why}.", { why = tostring(why) }) end
+	return say("{name} stays here. Follow sends it back to its owner.", t)
 end
 
 -- A friend sits on it: its owner hears who.
@@ -108,9 +111,11 @@ function S:began(world, id, ride)
 	local owner = e and self.env.pack():owner(world, e.account)
 	if not owner or now - (self.told[e.beast] or -math.huge) < TOLD_S then return end
 	self.told[e.beast] = now
+	local say = words.of(owner, e.account)
 	local name = world.character_name and world:character_name(ride.rider)
 	name = name and cut(tostring(name):gsub("%c", ""), 24)
-	self.env.tell(world, owner, string.format("%s rides %s.", name and name ~= "" and name or "Another player", e.beast.name))
+	self.env.tell(world, owner, name and name ~= "" and say("{player} rides {name}.", { player = name, name = e.beast.name })
+		or say("Another player rides {name}.", { name = e.beast.name }))
 end
 
 -- A friend got off.
@@ -121,7 +126,8 @@ function S:ended(world, id, ride)
 	local owner = pack:owner(world, e.account)
 	if not owner or apart(world, owner, id) <= self.env.setting("leash_m") then return end
 	if pack:post(world, e.account, e.beast, "stay", nil, ride.lent) then
-		self.env.tell(world, ride.rider, e.beast.name .. " waits here for you. Follow sends it back to its owner.")
+		self.env.tell(world, ride.rider, words.of(ride.rider, ride.lent)(
+			"{name} waits here for you. Follow sends it back to its owner.", { name = e.beast.name }))
 	end
 end
 
