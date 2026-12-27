@@ -1565,7 +1565,7 @@ command("train", "<name or number>: send a beast to train at the nearest Trainin
 	.. "game's clock); nothing: where your beasts train", function(world, args)
 	local player, account = who(world)
 	if #args == 0 then
-		emf.reply(account and training:text(account) or "Your account is not known yet.")
+		emf.reply(account and training:text(require("words").of(player, account), account) or "Your account is not known yet.")
 		return
 	end
 	emf.reply(actions.train(world, player, account, table.concat(args, " ")))
