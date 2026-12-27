@@ -7,6 +7,7 @@
 -- owns(id, account): `id` is still that account's pack beast out in the world; players(world) (optional, census.lua's:
 -- account -> player entity; without it every entity of the world is looked at).
 local species = require("species")
+local words = require("words")
 
 local M = {}
 local B = {}
@@ -179,8 +180,8 @@ function B:opened(world, player, entity)
 	if not l then return end
 	local acct = world:account(player)
 	if acct and acct ~= l.account then
-		local name = l.owner and world.character_name and world:character_name(l.owner)
-		self.env.tell(world, player, "Only " .. (name or "its owner") .. " opens this bag.")
+		local name, say = l.owner and world.character_name and world:character_name(l.owner), words.of(player, acct)
+		self.env.tell(world, player, name and say("Only {name} opens this bag.", { name = name }) or say("Only its owner opens this bag."))
 	end
 end
 
@@ -269,7 +270,7 @@ function B:hand(world, account, owner, st)
 		self.left[account] = left
 		left[#left + 1] = { item = st.item, count = rest, level = st.level, rarity = st.rarity }
 		self.env.save()
-		self.env.tell(w, owner, "Your bag is full: some gear stays in the pack bag. Your next pack beast brings it.")
+		self.env.tell(w, owner, words.of(owner, account)("Your bag is full: some gear stays in the pack bag. Your next pack beast brings it."))
 	end, gear and { level = st.level, rarity = st.rarity } or nil)
 end
 
