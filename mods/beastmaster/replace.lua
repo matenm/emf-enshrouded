@@ -26,6 +26,7 @@
 -- alpha_near(world, player, species, x, z) (a player is near an alpha or a legend for the first time), and
 -- creatures_since(world, since) with players(world) (census.lua's: the creatures as a pass begun since then saw them, nil
 -- while there is none; without them a walk copies every entity of the world).
+local added = require("added")
 local species = require("species")
 local wilds = require("species_wilds")
 local health_mod = require("health")
@@ -175,14 +176,13 @@ function R:on_died(id)
 	self.seen[id] = nil
 end
 
--- A colour version's damage bonus on top of the DamageMod value the game holds now (it writes its own when it rescales
--- the creature to a level).
+-- A colour version's damage bonus on top of the game's part of its DamageMod value (added.lua).
 local function keep_damage(world, id, e)
 	local dm = get(world, "DamageMod", id)
 	local v = dm and dm.dataStorage and dm.dataStorage[3]
-	if not v or (e.wrote and math.abs(v - e.wrote) <= 1e-4) then return end
-	e.wrote = v * e.bonus
-	dm.dataStorage[3] = e.wrote
+	if not v or (e.wrote and not added.changed(e, v)) then return end
+	local game = added.damage(world, id, e, v)
+	added.put(e, dm.dataStorage, 3, game * e.bonus, game)
 end
 
 -- The colour versions' damage, each while it is that wild animal (tamed or gone: no more).
@@ -207,8 +207,9 @@ function R:tamed(world, id)
 	self.ours[id] = nil
 	if not e or not e.wrote then return end
 	local dm = get(world, "DamageMod", id)
-	local v = dm and dm.dataStorage and dm.dataStorage[3]
-	if v and math.abs(v - e.wrote) <= 1e-4 then dm.dataStorage[3] = v / e.bonus end
+	if not (dm and dm.dataStorage) then return end
+	added.damage(world, id, e, dm.dataStorage[3])  -- rescaled this moment: nothing of ours is on it
+	added.off(e, dm.dataStorage, 3)
 end
 
 -- Whether a roll `r` of the `p` that an animal of ours comes at is an alpha's.

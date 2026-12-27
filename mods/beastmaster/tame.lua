@@ -8,6 +8,7 @@
 -- multiplier at 0, given back when the channel ends any way, and a teleport back to where it was held when it still
 -- gets more than HOLD_M away from there (a player who walks away does not drag it along: the channel breaks).
 local aim = require("aim")
+local added = require("added")
 local species = require("species")
 local food_word = require("care").food_word  -- a bait as players know it
 local words = require("words")
@@ -136,23 +137,27 @@ local function distance(world, a, b)
 	return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2 + (az - bz) ^ 2)
 end
 
--- Holds the channel's beast still: Movement's multiplier (storage [2]) at 0, the old value kept in ch.held, and its
--- place in ch.spot.
+-- Movement's multiplier (storage [2]) of the channel's beast at 0; what that took off it is in ch.held (added.lua), so a
+-- slow or a path that begins or ends meanwhile is as the game has it afterwards.
+local function still(world, ch)
+	local m = world:get("Movement", ch.id)
+	if not (m and m.dataStorage) then return end
+	ch.held = ch.held or {}
+	added.put(ch.held, m.dataStorage, 2, 0, added.game(ch.held, m.dataStorage[2]))
+end
+
+-- Holds the channel's beast still, its place in ch.spot.
 local function hold(world, ch)
 	local x, y, z = world:position(ch.id)
 	if x then ch.spot = { x, y, z } end
-	local m = world:get("Movement", ch.id)
-	if m and m.dataStorage then
-		ch.held = m.dataStorage[2]
-		m.dataStorage[2] = 0
-	end
+	still(world, ch)
 end
 
 -- Gives the beast its movement back (once; only while it is still there).
 local function release(world, ch)
 	if ch.held == nil then return end
 	local m = world:position(ch.id) and world:get("Movement", ch.id)
-	if m and m.dataStorage then m.dataStorage[2] = ch.held end
+	if m and m.dataStorage then added.off(ch.held, m.dataStorage, 2) end
 	ch.held = nil
 end
 
@@ -331,6 +336,7 @@ function T:step(world)
 	guard(self, world, now)
 	for player, ch in pairs(self.channels) do
 		local bx, by, bz = world:position(ch.id)
+		if bx and ch.held then still(world, ch) end
 		local spot = ch.spot
 		if spot and bx and math.sqrt((bx - spot[1]) ^ 2 + (by - spot[2]) ^ 2 + (bz - spot[3]) ^ 2) > HOLD_M
 			and emf.teleport and alive(world, ch.id) and not self.dead[ch.id]
