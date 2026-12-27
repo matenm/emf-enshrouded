@@ -8,7 +8,7 @@
  "authors": [
   "EMF contributors"
  ],
- "notes": "Each creature is one of the wilds pack's (same name without wilds_ and with _hide) with armour on: the plain body with the armour as a second material (more_textures), on the same skeleton, clips, graph and scale. beastmaster_bear_hide is the bear pack's bear (1.4 times the size), in the brown bear's coat. The coats of a body share its mesh and its armour texture. The bears have the wilds pack's front paws, made from their hind paws (analysis/models/hind_paws). A pack of its own, so that an armour set is a small download and the wilds pack stays as it is. Template and model GUIDs are fixed: mods/beastmaster/species_wilds.lua and species.lua name them (armoured). 1.1.0: the same ten creatures in bone and in metal armour (_bone, _metal), each family's armour one mesh and one set of textures for all its coats, a coat's texture shared with its body in hide (texture_of). The wolf's hide lies closer to its body (wolf_barding_2, hide_wolf_2). The place of a rider on the back is free of horns and spikes in every tier. The wolves have the wilds pack's mouth, painted into a free square of each armour texture (analysis/models/mouths, armoured.py).",
+ "notes": "Each creature is one of the wilds pack's (same name without wilds_ and with _hide) with armour on: the plain body with the armour as a second material (more_textures), on the same skeleton, clips, graph and scale. beastmaster_bear_hide is the bear pack's bear (1.4 times the size), in the brown bear's coat. The coats of a body share its mesh and its armour texture. The bears have the wilds pack's front paws, made from their hind paws (analysis/models/hind_paws); no fur shows through any armour (analysis/models/mouths, armoured.py, armour_fit.py). A pack of its own, so that an armour set is a small download and the wilds pack stays as it is. Template and model GUIDs are fixed: mods/beastmaster/species_wilds.lua and species.lua name them (armoured). 1.1.0: the same ten creatures in bone and in metal armour (_bone, _metal), each family's armour one mesh and one set of textures for all its coats, a coat's texture shared with its body in hide (texture_of). The wolf's hide lies closer to its body (wolf_barding_2, hide_wolf_2). The place of a rider on the back is free of horns and spikes in every tier. The wolves have the wilds pack's mouth, painted into a free square of each armour texture (analysis/models/mouths, armoured.py).",
  "creatures": [
   {
    "name": "wolf_white_hide",
@@ -143,7 +143,7 @@
   },
   {
    "name": "bear_hide",
-   "glb": "../../../analysis/models/hind_paws/bear_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -178,7 +178,7 @@
   },
   {
    "name": "bear_black_hide",
-   "glb": "../../../analysis/models/hind_paws/bear_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -210,7 +210,7 @@
   },
   {
    "name": "bear_snow_hide",
-   "glb": "../../../analysis/models/hind_paws/bear_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -242,7 +242,7 @@
   },
   {
    "name": "bear_cinnamon_hide",
-   "glb": "../../../analysis/models/hind_paws/bear_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -274,7 +274,7 @@
   },
   {
    "name": "bear_honey_hide",
-   "glb": "../../../analysis/models/hind_paws/bear_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -306,7 +306,7 @@
   },
   {
    "name": "beastmaster_bear_hide",
-   "glb": "../../../analysis/models/hind_paws/bear_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -439,7 +439,7 @@
   },
   {
    "name": "bear_bone",
-   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -468,7 +468,7 @@
   },
   {
    "name": "bear_black_bone",
-   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -494,7 +494,7 @@
   },
   {
    "name": "bear_snow_bone",
-   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -520,7 +520,7 @@
   },
   {
    "name": "bear_cinnamon_bone",
-   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -546,7 +546,7 @@
   },
   {
    "name": "bear_honey_bone",
-   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -572,7 +572,7 @@
   },
   {
    "name": "beastmaster_bear_bone",
-   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_bone_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -705,7 +705,7 @@
   },
   {
    "name": "bear_metal",
-   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -734,7 +734,7 @@
   },
   {
    "name": "bear_black_metal",
-   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -760,7 +760,7 @@
   },
   {
    "name": "bear_snow_metal",
-   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -786,7 +786,7 @@
   },
   {
    "name": "bear_cinnamon_metal",
-   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -812,7 +812,7 @@
   },
   {
    "name": "bear_honey_metal",
-   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
@@ -838,7 +838,7 @@
   },
   {
    "name": "beastmaster_bear_metal",
-   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "glb": "../../../analysis/models/mouths/bear_metal_barding.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
    "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
