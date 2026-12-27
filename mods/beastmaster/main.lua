@@ -1574,7 +1574,7 @@ end)
 -- Trials (trials.lua). `key`: a level, "day", "stop", or nothing: how they stand.
 function actions.trial(world, player, account, key)
 	if not account then return "Your account is not known yet." end
-	if not key or key == "" then return training.trials:text(account) end
+	if not key or key == "" then return training.trials:text(require("words").of(player, account), account) end
 	if tostring(key):lower() == "stop" then return training.trials:stop(world, account) end
 	return training.trials:start(world, player, account, key)
 end
