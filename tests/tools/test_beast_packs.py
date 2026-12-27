@@ -22,16 +22,23 @@ class Textures(unittest.TestCase):
             pack = json.loads((PACKS / f"{name}.json").read_text(encoding="utf-8"))
             self.assertIs(pack.get("binary"), True, name)
 
-    def test_the_bears_and_cats_have_the_flat_paws(self):
+    def test_everything_on_the_sabretooth_has_front_paws_made_from_its_hind_paws(self):
         used = []
-        for name in ("beastmaster_bear", "beastmaster_wilds"):
+        for name in ("beastmaster_armour", "beastmaster_bear", "beastmaster_wilds"):
             for c in json.loads((PACKS / f"{name}.json").read_text(encoding="utf-8"))["creatures"]:
-                body = Path(c["glb"]).name
-                if body in ("bear.glb", "panther.glb", "lynx.glb", "lion.glb", "lioness.glb",
-                            "bear_cub.glb", "lioness_cub.glb"):
-                    self.assertEqual(Path(c["glb"]).parent.name, "flat_paws", c["name"])
+                if "sabretooth" in c["source_model_json"]:
+                    self.assertEqual(Path(c["glb"]).parent.name, "hind_paws", c["name"])
                     used.append(c["name"])
-        self.assertEqual(len(used), 34)  # 25 grown ones, the young of five bears and four lions
+        self.assertEqual(len(used), 54)  # 25 grown ones, 20 young, three legends, six bears in armour
+
+    def test_lynx_lioness_and_spotted_panther_coats_are_the_ones_painted_toward_the_paw(self):
+        painted = []
+        for c in json.loads((PACKS / "beastmaster_wilds.json").read_text(encoding="utf-8"))["creatures"]:
+            seam = Path(c.get("glb", "")).name in ("lynx.glb", "lioness.glb") or c["name"] in ("wilds_panther_golden", "wilds_panther_snow")
+            if c.get("texture") and seam:
+                self.assertIn("/hind_paws/tex/", c["texture"]["albedo_dir"], c["name"])
+                painted.append(c["name"])
+        self.assertEqual(len(painted), 11)
 
 
 if __name__ == "__main__":

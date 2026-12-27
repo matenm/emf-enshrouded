@@ -184,6 +184,19 @@ local function fill(list, items)
 	for _, item in ipairs(items) do table.insert(list, item) end
 end
 
+-- a resource of ours: a copy of `source` that write(data) changes, then read back from its own bytes. EML holds a Lua
+-- reference for every struct a script puts in a list, and all packs together have a million of them; a record that was
+-- read holds none. Lua does not collect the lists by itself in time, and each pass frees one level of them (record,
+-- list, struct, its array).
+local function make_record(kind, source, guid, write)
+	local resource = game.assets.create_resource(source, kind, guid, 0)
+	write(resource.data)
+	local buf = buffer.create()
+	buf:write_resource(kind, resource.data)
+	resource.data = buf:read_resource(kind)
+	for _ = 1, 4 do collectgarbage() end
+end
+
 -- a generated module whose data is copied: let Lua free it (EML's Lua has no global package table: then it stays)
 local function unload(name)
 	if package and package.loaded then package.loaded[name] = nil end
@@ -415,18 +428,19 @@ for _, c in ipairs(require("creatures")) do
 		local shape_h = tostring(m and m.hierarchy or gd.hierarchy)
 		local src_h = game.assets.get_resource(shape_h, HIER)
 		assert(src_h, c.name .. ": the game skeleton " .. shape_h .. " was not found")
-		local h = game.assets.create_resource(src_h.data, HIER, sk.guid, 0).data
-		h.hierarchyId = sk.guid
-		fill(h.jointNames, sk.jointNames)
-		fill(h.jointParentIndices, sk.jointParentIndices)
-		fill(h.unbendableJoints, {})
-		fill(h.skinToJointMatrices, sk.skinToJointMatrices)
-		fill(h.defaultPoseJoints, sk.defaultPoseJoints)
-		local units = {}
-		for i = 1, #sk.pose, 16 do units[#units + 1] = { data = { sk.pose:byte(i, i + 15) } } end
-		fill(h.defaultPose.data, units)
-		h.defaultPose.alignedJointCount = sk.alignedJointCount
-		h.jointCount = sk.jointCount
+		make_record(HIER, src_h.data, sk.guid, function(h)
+			h.hierarchyId = sk.guid
+			fill(h.jointNames, sk.jointNames)
+			fill(h.jointParentIndices, sk.jointParentIndices)
+			fill(h.unbendableJoints, {})
+			fill(h.skinToJointMatrices, sk.skinToJointMatrices)
+			fill(h.defaultPoseJoints, sk.defaultPoseJoints)
+			local units = {}
+			for i = 1, #sk.pose, 16 do units[#units + 1] = { data = { sk.pose:byte(i, i + 15) } } end
+			fill(h.defaultPose.data, units)
+			h.defaultPose.alignedJointCount = sk.alignedJointCount
+			h.jointCount = sk.jointCount
+		end)
 		if m then
 			m.hierarchy = sk.guid
 			m.hierarchyJointCount = sk.jointCount
@@ -451,15 +465,16 @@ for _, c in ipairs(require("creatures")) do
 		assert(shape, c.name .. ": none of the game clips the pack names was found (the game changed?)")
 		local seconds, made = {}, 0
 		for _, cl in ipairs(require(c.name .. "_clips")) do
-			local anim = game.assets.create_resource(shape.data, CLIP, cl.guid, 0).data
-			anim.hierarchyHash, anim.jointCount = cl.hierarchyHash, cl.jointCount
-			anim.positionFactor, anim.positionTangent, anim.scaleFactor = cl.positionFactor, cl.positionTangent,
-				cl.scaleFactor
-			anim.fps, anim.frameCount, anim.flags = cl.fps, cl.frameCount, cl.flags
-			fill(anim.headers, cl.headers)
-			local bytes = {}
-			for i = 1, #cl.bytes, 16 do bytes[#bytes + 1] = { data = { cl.bytes:byte(i, i + 15) } } end
-			fill(anim.data, bytes)
+			make_record(CLIP, shape.data, cl.guid, function(anim)
+				anim.hierarchyHash, anim.jointCount = cl.hierarchyHash, cl.jointCount
+				anim.positionFactor, anim.positionTangent, anim.scaleFactor = cl.positionFactor, cl.positionTangent,
+					cl.scaleFactor
+				anim.fps, anim.frameCount, anim.flags = cl.fps, cl.frameCount, cl.flags
+				fill(anim.headers, cl.headers)
+				local bytes = {}
+				for i = 1, #cl.bytes, 16 do bytes[#bytes + 1] = { data = { cl.bytes:byte(i, i + 15) } } end
+				fill(anim.data, bytes)
+			end)
 			seconds[cl.guid] = cl.frameCount / cl.fps
 			made = made + 1
 		end
@@ -523,24 +538,25 @@ for _, c in ipairs(require("creatures")) do
 		local sk = require(c.name .. "_skeleton")
 		local src_h = game.assets.get_resource(sk.source, "keen::ModelHierarchyResource")
 		assert(src_h, c.name .. ": the game skeleton " .. sk.source .. " was not found (the game changed?)")
-		local h = game.assets.create_resource(src_h.data, "keen::ModelHierarchyResource", sk.guid, 0).data
-		h.hierarchyId = sk.guid
 		local n = #sk.joints
-		assert(h.jointCount == n, c.name .. ": the game skeleton has " .. tostring(h.jointCount) .. " joints, ours " .. n)
-		-- the default pose vectors: rotations, then positions, then scales, each padded to a multiple of 4 joints
-		local a = h.defaultPose.alignedJointCount
-		for i, j in ipairs(sk.joints) do
-			local d = h.defaultPoseJoints[i]
-			d.orientation.x, d.orientation.y, d.orientation.z, d.orientation.w = j.q[1], j.q[2], j.q[3], j.q[4]
-			d.position.x, d.position.y, d.position.z = j.t[1], j.t[2], j.t[3]
-			h.defaultPose.data[i] = { data = j.qb }
-			h.defaultPose.data[a + i] = { data = j.tb }
-			local b = h.skinToJointMatrices[i]
-			for _, col in ipairs({ "x", "y", "z" }) do
-				for _, k in ipairs({ "x", "y", "z" }) do b.rot[col][k] = j.ibm.rot[col][k] end
+		make_record("keen::ModelHierarchyResource", src_h.data, sk.guid, function(h)
+			h.hierarchyId = sk.guid
+			assert(h.jointCount == n, c.name .. ": the game skeleton has " .. tostring(h.jointCount) .. " joints, ours " .. n)
+			-- the default pose vectors: rotations, then positions, then scales, each padded to a multiple of 4 joints
+			local a = h.defaultPose.alignedJointCount
+			for i, j in ipairs(sk.joints) do
+				local d = h.defaultPoseJoints[i]
+				d.orientation.x, d.orientation.y, d.orientation.z, d.orientation.w = j.q[1], j.q[2], j.q[3], j.q[4]
+				d.position.x, d.position.y, d.position.z = j.t[1], j.t[2], j.t[3]
+				h.defaultPose.data[i] = { data = j.qb }
+				h.defaultPose.data[a + i] = { data = j.tb }
+				local b = h.skinToJointMatrices[i]
+				for _, col in ipairs({ "x", "y", "z" }) do
+					for _, k in ipairs({ "x", "y", "z" }) do b.rot[col][k] = j.ibm.rot[col][k] end
+				end
+				b.pos.x, b.pos.y, b.pos.z = j.ibm.pos.x, j.ibm.pos.y, j.ibm.pos.z
 			end
-			b.pos.x, b.pos.y, b.pos.z = j.ibm.pos.x, j.ibm.pos.y, j.ibm.pos.z
-		end
+		end)
 		if m then m.hierarchy = sk.guid end
 		local map, made = {}, 0
 		for _, cl in ipairs(require(c.name .. "_clips")) do
@@ -548,14 +564,15 @@ for _, c in ipairs(require("creatures")) do
 			if not src_c then  -- a game update removed it: the graph copy keeps the game's (same skeleton hash)
 				log(string.format("%%s: the game clip %%s is gone: it stays the game's", c.name, cl.source))
 			else
-				local anim = game.assets.create_resource(src_c.data, "keen::JointAnimation", cl.guid, 0).data
-				anim.positionFactor, anim.positionTangent, anim.scaleFactor = cl.positionFactor, cl.positionTangent,
-					cl.scaleFactor
-				anim.fps, anim.frameCount, anim.flags = cl.fps, cl.frameCount, cl.flags
-				fill(anim.headers, cl.headers)
-				local units = {}
-				for i = 1, #cl.bytes, 16 do units[#units + 1] = { data = { cl.bytes:byte(i, i + 15) } } end
-				fill(anim.data, units)
+				make_record("keen::JointAnimation", src_c.data, cl.guid, function(anim)
+					anim.positionFactor, anim.positionTangent, anim.scaleFactor = cl.positionFactor, cl.positionTangent,
+						cl.scaleFactor
+					anim.fps, anim.frameCount, anim.flags = cl.fps, cl.frameCount, cl.flags
+					fill(anim.headers, cl.headers)
+					local units = {}
+					for i = 1, #cl.bytes, 16 do units[#units + 1] = { data = { cl.bytes:byte(i, i + 15) } } end
+					fill(anim.data, units)
+				end)
 				map[cl.source] = cl.guid
 				made = made + 1
 			end

@@ -12,6 +12,12 @@ end
 -- EML's warn goes to its log as a warning (and into the build's reply); here: a line that says so
 warn = function(...) print("warning:", ...) end
 
+local collected, collect = 0, collectgarbage
+collectgarbage = function(...)
+	if select("#", ...) == 0 then collected = collected + 1 end
+	return collect(...)
+end
+
 local function deepcopy(v)
 	if type(v) ~= "table" then return v end
 	local t = {}
@@ -227,6 +233,14 @@ local Buf = {}
 Buf.__index = Buf
 function Buf:to_string() return self.s end
 function Buf:write_string(x) self.s = self.s .. x end
+-- a record written and read back is the same record, `raw`: it holds no Lua references in EML
+function Buf:write_resource(kind, value) self.kind, self.value = kind, deepcopy(value) end
+function Buf:read_resource(kind)
+	assert(self.kind == kind, "read_resource: the buffer holds " .. tostring(self.kind) .. ", not " .. tostring(kind))
+	local value = deepcopy(self.value)
+	value.raw = true
+	return value
+end
 buffer = {
 	create = function() return setmetatable({ s = "" }, Buf) end,
 	wrap = function(s) assert(type(s) == "string", "buffer.wrap needs a string") return setmetatable({ s = s }, Buf) end,
@@ -330,8 +344,27 @@ for g, r in pairs(resources["keen::ModelHierarchyResource"]) do
 		end
 	end
 end
+local function crc32(units)
+	local c = 0xFFFFFFFF
+	for _, u in ipairs(units) do
+		for _, b in ipairs(u.data) do
+			c = c ~ b
+			for _ = 1, 8 do c = (c >> 1) ~ (0xEDB88320 & -(c & 1)) end
+		end
+	end
+	return c ~ 0xFFFFFFFF
+end
+print(string.format("collected %d times", collected))
+local function read_back(g, record, units)
+	print(record.raw and string.format("record %s read back, %d units, crc %d", g, #units, crc32(units))
+		or "record " .. g .. " still holds its lists")
+end
+for g, r in pairs(resources["keen::ModelHierarchyResource"]) do
+	if copies[g] then read_back(g, r.data, r.data.defaultPose.data) end
+end
 for g, r in pairs(resources["keen::JointAnimation"]) do
 	if copies[g] then
+		read_back(g, r.data, r.data.data)
 		print(string.format("clip copy %s hash %s joints %s frames %s", g, tostring(r.data.hierarchyHash),
 			tostring(r.data.jointCount), tostring(r.data.frameCount)))
 	end
