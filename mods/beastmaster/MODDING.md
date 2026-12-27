@@ -128,7 +128,8 @@ tells a bear from a sabretooth). The health (x2.5) comes from Beastmaster when i
 
 - **The Aurochs**, `Beastmaster_Aurochs` (template `d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f02`), made with Meshy and fitted to the
   boar's skeleton (its animations and AI): size (`ScaleComponent`) 1.3, damage x1.4, speeds x0.9; the health (x3) comes from
-  Beastmaster. Its tail follows its hips.
+  Beastmaster. Its tail follows its hips. A creature made slower in `Movement` needs its `ClientLocomotion` `runSpeed` down by
+  as much: the game plays the run only from 0.99 x that speed on, below it the creature walks at a run's speed.
 - **The Snake**, `Beastmaster_Snake` (template `d4c87337-8c53-41df-8488-8079046e1502`): a heavy 5 m snake, its body, skin,
   spine and animations made for this mod from nothing, played by a copy of the wolf's animation graph (the wolf's AI); damage
   x1.3, walk 1.6 and run 4.5 m/s; the health (x2) comes from Beastmaster. Older packs had other snakes.

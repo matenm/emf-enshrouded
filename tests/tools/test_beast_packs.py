@@ -47,6 +47,19 @@ class Textures(unittest.TestCase):
         self.assertTrue(aurochs["texture"]["albedo_dir"].endswith("/aurochs2/tex"), aurochs["texture"]["albedo_dir"])
         self.assertEqual((aurochs["model_guid"][-2:], aurochs["template_guid"][-2:], aurochs["texture"]["material_guid"][-2:]), ("01", "02", "03"))
 
+    def test_a_beast_that_runs_slower_than_its_game_creature_still_plays_its_run(self):
+        """The game plays the run from 0.99 x ClientLocomotion's runSpeed on: one slowed without it only ever walks."""
+        slowed = []
+        for path in sorted(PACKS.glob("beastmaster_*.json")):
+            for c in json.loads(path.read_text(encoding="utf-8")).get("creatures", ()):
+                own = c.get("template_set", {})
+                run = own.get("Movement", {}).get("dataStorage[4]", {"mul": 1})["mul"]
+                limit = own.get("ClientLocomotion", {}).get("runSpeed", {"mul": 1})["mul"]
+                if run < 1:
+                    slowed.append(c["name"])
+                self.assertLessEqual(limit, run, c["name"])
+        self.assertEqual(len(slowed), 5)  # the aurochs and the four snakes
+
 
 if __name__ == "__main__":
     unittest.main()
