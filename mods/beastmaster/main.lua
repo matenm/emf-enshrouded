@@ -455,6 +455,8 @@ denned = home_mod.new({
 -- what a reload of this script would leave in the world
 saving.left = require("left").new({ log = emf.log,
 	homes = function() return { home, trainees, denned } end,
+	out = function() return pack.ids end,
+	let_go = function(world, gone) pack:let_go(world, gone) end,
 	marks = function()
 		local out = {}
 		local function mark(id, p) out[#out + 1] = { id = id, x = p.x, y = p.y, z = p.z } end
@@ -1513,7 +1515,7 @@ function actions.inspect(world, player, account)
 		end
 		local post = pack:posted(b)
 		local does = post == "stay" and "stays here" or post == "guard" and "guards this spot" or "follows you"
-		return string.format("%s: your %s, loyalty %d, %s.%s", stable_do.deeds.name(b), species.word(b.species), loyalty_of(b), does, health)
+		return string.format("%s: your %s, loyalty %d, %s.%s", stable_do.deeds.name(b), b.species, loyalty_of(b), does, health)
 	end
 	local f = world:get("Faction", id)
 	if f and f.faction == 11 then return "A tamed creature (not one of Beastmaster's beasts out)." .. health end

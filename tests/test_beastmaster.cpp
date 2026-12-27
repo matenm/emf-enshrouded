@@ -18241,3 +18241,130 @@ TEST_CASE("armour look: the health of the body a beast had is not kept up on the
         CHECK(now_of<ecs::Health>(b, 1234).dataStorage[3] == 0);
     }
 }
+
+// ---- 1.37.0: a script reload within a second of a spawn; the words for a kind; who is sent home is told ----
+namespace {
+// Creature `id` as the game has it a moment after its spawn: the wolf's graph, guarding `guard`.
+void newborn(BeastRig& b, uint32_t id, uint32_t guard) {
+    auto g = guid_bytes(kWolfGraph);
+    g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
+    b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, id}] = g;
+    component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, id).guardEntityId.id = guard;
+}
+}  // namespace
+
+TEST_CASE("reload: a beast called or changed a moment before the script loads anew leaves no second creature") {
+    for (const bool look : {false, true}) {
+        CAPTURE(look);
+        ArmourLook b;
+        uint32_t body = 1234;
+        if (look) {
+            b.out("");
+            b.seconds(6);
+            b.reply("beastmaster.armour hide Fang");
+            const EmfItemsRequest t = b.r.fake.takes.back();
+            t.cb(kServer, t.entity, t.item, t.count, t.count, t.user);
+            for (int i = 0; i < 90 && b.spawns() < 2; ++i) one_step(b);
+            REQUIRE(b.spawns() == 2u);
+            body = 1235;
+        } else {
+            write(b.data, "b " + kMine + " white_wolf 0 0 Fang\n");
+            b.r.fake.session = 2;
+            fire_load(1);
+            b.seconds(1);
+            next_beast(b, 1234);
+            REQUIRE(says(b.reply("beastmaster.call Fang"), "comes"));
+        }
+        CHECK_FALSE(says(b.saved(), "v " + kMine + " " + std::to_string(body) + " "));  // its SpawnTime was not read yet
+        CHECK(says(b.saved(), " " + std::to_string(body) + " new,white_wolf,"));
+        newborn(b, body, 1);
+        std::smatch at;  // spawned when the game says it was, if that was known
+        const std::string kept = b.saved();
+        REQUIRE(std::regex_search(kept, at, std::regex(" new,white_wolf,.*,(\\d+)")));
+        if (at[1] != "0") live_of<ecs::SpawnTime>(b, body).spawnTime.value = std::stoll(at[1]);
+        next_beast(b, b.r.fake.next_spawn_id);
+        b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+        b.seconds(5);
+        CHECK(std::count(b.r.fake.destroyed.begin(), b.r.fake.destroyed.end(), body) == 1);
+        CHECK(says(b.reply("beastmaster.list"), "loyalty 1, out"));
+        CHECK_FALSE(says(b.saved(), " new,"));
+        CHECK(says(b.saved(), "v " + kMine + " "));
+    }
+}
+
+TEST_CASE("reload: a creature on the id of a beast just called stays when anything says that it is not that beast") {
+    BeastRig b({{"home_beasts", "0"}, {"call_cooldown_s", "0"}, {"call_mana_pct", "0"}, {"slot2_level", "1"}});
+    b.reply("beastmaster.give wolf");
+    b.reply("beastmaster.give wolf");
+    bool ours = false;
+    const auto call = [&](uint32_t id) {
+        next_beast(b, id);
+        REQUIRE(says(b.reply("beastmaster.call Wolf"), "comes"));
+        newborn(b, id, 1);
+    };
+    uint32_t id = 1234;
+    SUBCASE("it is that beast") {
+        call(id);
+        ours = true;
+    }
+    SUBCASE("it guards another player") {
+        call(id);
+        newborn(b, id, 2);
+    }
+    SUBCASE("it guards nobody") {
+        call(id);
+        newborn(b, id, 0);
+    }
+    SUBCASE("a wild one") {
+        call(id);
+        component<ecs::Faction>(b.r.fake, id).faction = static_cast<emf::gen::FactionType>(kWildBeast);
+    }
+    SUBCASE("another kind") {
+        call(id);
+        auto g = guid_bytes(kBoarGraph);
+        g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
+        b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, id}] = g;
+    }
+    SUBCASE("far from the place") {
+        call(id);
+        place(b.r.fake, id, 40, 10, 0);
+    }
+    SUBCASE("a player") {
+        call(id);
+        component<ecs::PlayerState>(b.r.fake, id);
+    }
+    SUBCASE("the game's time is known: spawned at another time") {
+        call(id);
+        b.seconds(3);  // the first beast's SpawnTime gives the clock
+        id = b.r.fake.next_spawn_id;
+        next_beast(b, id);
+        REQUIRE(says(b.reply("beastmaster.call 2"), "comes"));
+        newborn(b, id, 1);
+        REQUIRE_FALSE(says(b.saved(), ",0\n"));
+        live_of<ecs::SpawnTime>(b, id).spawnTime.value = kSpawnNs + 60000000000LL;
+    }
+    SUBCASE("another load of the world") {
+        call(id);
+        b.r.fake.session = 9;
+    }
+    REQUIRE(says(b.saved(), " " + std::to_string(id) + " new,wolf,"));
+    b.spawnable(3);
+    if (b.r.fake.session == 9) {
+        fire_load(1);
+    } else {
+        b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+    }
+    b.seconds(3);
+    CHECK(destroyed(b, id) == ours);
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("reload: a beast tamed a moment before the script loads anew is known by its SpawnTime at once") {
+    BeastRig b({{"home_beasts", "0"}});
+    b.look(1, 0, 10.5, 0, 0);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+    component<ecs::SpawnTime>(b.r.fake, 50).spawnTime.value = kSpawnNs;
+    REQUIRE(says(b.reply("beastmaster.tame"), "Taming"));
+    for (int i = 0; i < 300 && !says(b.saved(), "wolf 0 1 Wolf"); ++i) one_step(b);
+    CHECK(says(b.saved(), "v " + kMine + " 50 " + std::to_string(kSpawnNs) + " Wolf"));
+}

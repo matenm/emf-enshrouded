@@ -440,7 +440,10 @@ function P:spawn(world, owner, account, beast, at)
 	beast.entity = id
 	beast.out = true
 	self.limits:place(beast)
-	self.ids[id] = { account = account, beast = beast }
+	-- until its SpawnTime is known (the next check) the save knows it by this: left.lua
+	self.ids[id] = { account = account, beast = beast, born = { species = sp.id, x = x, y = y, z = z,
+		guard = post and post.mark or owner, at = self.idle:game_now(world) or 0 } }
+	self.env.save()
 	if self.env.bag and species.is_carrier(beast.species) then self.env.bag:spawned(world, account, id, owner) end
 	return id
 end
@@ -653,8 +656,20 @@ function P:adopt(account, beast, id, world)
 	if world then
 		self:fresh(id)
 		self.fought[id] = self.env.now(world)
+		self:stamped(world, beast)
 		self:strengthen(world, id, beast)
 	end
+end
+
+-- The SpawnTime of `beast`'s creature is read, once it has one: saved, so that a reload of the script knows it again.
+function P:stamped(world, beast)
+	local id = beast.entity
+	local st = not self.stamp[id] and world:get("SpawnTime", id)
+	if not st or st.spawnTime <= 0 then return end
+	self.stamp[id] = st.spawnTime
+	beast.body = { id = id, stamp = st.spawnTime }
+	if self.ids[id] then self.ids[id].born = nil end
+	self.env.save()
 end
 
 -- The entity ids of `account`'s beasts in the world (where another player's building counts).
@@ -1490,8 +1505,12 @@ function P:clear_left(world)
 			end
 		end
 	end
+	self:let_go(world, gone)
+end
+
+-- A monster held on one of `gone` (entity id -> true; threat.lua) before a reload picks for itself again.
+function P:let_go(world, gone)
 	if next(gone) == nil then return end
-	-- a monster held on one of them (threat.lua) before the reload picks for itself again
 	for _, id in ipairs(world:entities()) do
 		local a = world:get("DynamicAggro", id)
 		local t = a and not a.allowTargetSwitches and world:get("SelectedTargets", id)
@@ -1718,14 +1737,7 @@ function P:step(world)
 					b.entity = nil
 					stepped = stepped or away
 				else
-					if not self.stamp[b.entity] then
-						local st = world:get("SpawnTime", b.entity)
-						if st and st.spawnTime > 0 then
-							self.stamp[b.entity] = st.spawnTime
-							b.body = { id = b.entity, stamp = st.spawnTime }
-							self.env.save()
-						end
-					end
+					self:stamped(world, b)
 					local ai = world:get("DynamicEnemy01BehaviorState", b.entity)
 					local guard = ai and ai.guardEntityId or 0
 					-- another mod walks it somewhere (EMF move orders, Lua 1.33): it guards the move's waypoint meanwhile; it is
