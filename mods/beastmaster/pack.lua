@@ -526,10 +526,33 @@ function P:tidy(now)
 	end
 end
 
+-- Whether the creature on `id` is still the one `kept` is about, by its SpawnTime once it has one: the game gives ids out
+-- again, and on a new creature there is nothing of ours.
+local function same_creature(world, id, kept)
+	local s = world:get("SpawnTime", id)
+	local t = s and s.spawnTime or 0
+	if t <= 0 then return true end
+	kept.born = kept.born or t
+	return kept.born == t
+end
+
+-- What was added to `id`'s damage (its role, loyalty, talents and quirks) comes off, whatever the game changed since;
+-- nothing more is kept for it.
+function P:give_back_damage(world, id)
+	local base = self.base[id]
+	self.base[id] = nil
+	if not (base and same_creature(world, id, base)) then return end
+	local dm = world:get("DamageMod", id)
+	if not (dm and dm.dataStorage) then return end
+	added.damage(world, id, base, dm.dataStorage[3])  -- rescaled this moment: nothing of ours is on it
+	added.off(base, dm.dataStorage, 3)
+end
+
 -- When the game changes a beast's damage multiplier (its rescale to a level, an effect), its role and loyalty go on top
 -- of the game's part of it (added.lua).
 function P:keep_damage(world, id, beast)
 	local base = self.base[id]
+	if base then same_creature(world, id, base) end  -- its SpawnTime is noted once it has one
 	local dm = base and world:get("DamageMod", id)
 	if dm and dm.dataStorage and added.changed(base, dm.dataStorage[3]) then self:strengthen(world, id, beast) end
 end
@@ -561,16 +584,6 @@ function P:set_run(world, id, kept, factor)
 		self.no_run = true
 		emf.log("a slow beast may walk at a run's speed: ClientLocomotion's runSpeed can't be set: " .. tostring(why))
 	end
-end
-
--- Whether the creature on `id` is still the one `kept` is about, by its SpawnTime once it has one: the game gives ids out
--- again, and on a new creature there is nothing of ours.
-local function same_creature(world, id, kept)
-	local s = world:get("SpawnTime", id)
-	local t = s and s.spawnTime or 0
-	if t <= 0 then return true end
-	kept.born = kept.born or t
-	return kept.born == t
 end
 
 -- What was added to `id`'s speeds (Swiftness, its nature, catching up) comes off, whatever the game changed since;
@@ -971,11 +984,11 @@ function P:dismiss(world, account, beast)
 	if beast.entity and self.env.bag then self.env.bag:gone(world, beast.entity) end  -- a pack beast's bag is kept
 	if beast.entity and ours(world, beast.entity) then
 		health_mod.destroy(world, beast.entity)
-		self.speeds[beast.entity] = nil  -- gone with it; one left alive has it taken off at the next step
+		self.speeds[beast.entity], self.base[beast.entity] = nil, nil  -- gone with it; one left alive has them taken off at the next step
 	end
 	if beast.entity then
 		self.ids[beast.entity] = nil
-		self.sent[beast.entity], self.recall[beast.entity], self.base[beast.entity], self.orders[beast.entity] = nil, nil, nil, nil
+		self.sent[beast.entity], self.recall[beast.entity], self.orders[beast.entity] = nil, nil, nil
 		self.hunts[beast.entity] = nil
 		self.fought[beast.entity] = nil
 	end
@@ -1775,7 +1788,10 @@ function P:step(world)
 		if self:catch_up(world, id, owner, d) or self.speeds[id] then self:set_speed(world, id, e.beast) end
 		::next_beast::
 	end
-	-- ids that left (sent home, fallen, aside, not ours): the game's speeds and minimum health back
+	-- ids that left (sent home, fallen, aside, not ours): the game's speeds, damage and minimum health back
+	for id in pairs(self.base) do
+		if not self.ids[id] then self:give_back_damage(world, id) end
+	end
 	for id in pairs(self.speeds) do
 		if not self.ids[id] then self:give_back_speed(world, id) end
 	end

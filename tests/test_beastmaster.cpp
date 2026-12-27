@@ -20341,3 +20341,14 @@ TEST_CASE("damage: a rescale to a level and an effect that starts in the same se
     b.seconds(2);
     CHECK(damage_of(b, 1234) == doctest::Approx(2 * own));
 }
+
+TEST_CASE("damage: a beast that is not ours any more has the game's damage again, also when it is sent home in that moment") {
+    BeastRig b(kNatures);
+    slow_out(b, "fierce");
+    REQUIRE(damage_of(b, 1234) == doctest::Approx(1.15 * 1.1));
+    component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
+    SUBCASE("noticed") {}
+    SUBCASE("sent home") { b.reply("beastmaster.dismiss Wolf"); }
+    b.seconds(3);
+    CHECK(damage_of(b, 1234) == doctest::Approx(1.0));
+}
