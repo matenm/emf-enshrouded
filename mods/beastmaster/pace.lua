@@ -4,6 +4,7 @@
 -- With slow steps (longer than EVERY_S) everything has its turn at every step.
 -- M.slice(n, before, now, most): of a work that takes `n` things in a step of 1/60 s, how many in this one, `now` - `before`
 -- seconds long: more in a slower one, at most `most` times as many. In a world's first step (`before` 0) `n`.
+-- M.wait(n): s until the next try of what the game refused `n` times in a row (each refusal is a line in its log).
 local M = {}
 local P = {}
 P.__index = P
@@ -11,6 +12,9 @@ P.__index = P
 M.EVERY_S = 0.095  -- six steps
 M.BUSY_S = 2
 local TURNS = 6
+
+local WAITS = { 1, 5, 30, 60 }
+function M.wait(n) return WAITS[math.max(1, math.min(n, #WAITS))] end
 
 function M.new()
 	return setmetatable({ at = {}, hot = {} }, P)

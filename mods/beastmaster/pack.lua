@@ -227,6 +227,7 @@ function P:reset()
 	self.speeds = {}     -- entity id -> {base, wrote} by Movement entry: the game's values and Swiftness's (talents.lua)
 	self.present = nil   -- account -> player entity, for the players in the world (as of the last check)
 	self.looks = {}      -- entity id -> the template it was spawned from, when that is not its kind's plain one (look.lua)
+	self.unlooked = {}   -- entity id -> its refused change of look, when it is tried again (look.lua's M.later)
 	look.reset()
 	self.called = {}     -- entity id -> when Beastmaster spawned it (idle.lua's clock: its SpawnTime is the game's then)
 	self.back = {}       -- beast -> true: it fell and comes back after its rest (its owner hears when it is back)
@@ -454,7 +455,7 @@ function P:fresh(id)
 	self.walked[id] = nil
 	self.speeds[id], self.called[id] = nil, nil
 	self.stamp[id] = nil
-	self.looks[id] = nil
+	self.looks[id], self.unlooked[id] = nil, nil
 	self.fight:forget(id)
 end
 
@@ -472,7 +473,8 @@ end
 function P:dress(world, owner, account, b, now)
 	local id = b.entity
 	local sp = species.by_id(b.species)
-	if not (sp and sp.armoured) or look.template(b, sp, self.env.setting) == (self.looks[id] or sp.template) then return end
+	local want = sp and sp.armoured and look.template(b, sp, self.env.setting)
+	if not want or want == (self.looks[id] or sp.template) or look.waits(self.unlooked[id], want, now) then return end
 	if self:ridden(id) or self.walked[id] or self.orders[id] or now - (self.fought[id] or now) < DRESS_S
 		or now < (self.recall[id] or 0) or self.env.trial and self.env.trial(account) then return end
 	local s = world:get("SelectedTargets", id)
@@ -482,7 +484,10 @@ function P:dress(world, owner, account, b, now)
 	local x, y, z = world:position(id)
 	if not (x and cur and max and cur >= max) then return end
 	-- the new one first: when the game refuses it the beast keeps the creature it has
-	if not self:spawn(world, owner, account, b, { x = x, y = y, z = z, yaw = yaw_of(world, id) }) then return end
+	if not self:spawn(world, owner, account, b, { x = x, y = y, z = z, yaw = yaw_of(world, id) }) then
+		self.unlooked[id] = look.later(self.unlooked[id], want, now)
+		return
+	end
 	self.sidestep:stop(id)
 	self.ids[id] = nil
 	self.idle:forget(id)
@@ -493,7 +498,7 @@ function P:dress(world, owner, account, b, now)
 end
 
 -- What is kept by the entity of a beast out goes with it, however it went (once a second).
-local BY_BEAST = { "base", "called", "far", "fought", "hunts", "hurt", "looks", "moved", "orders", "recall", "sent", "stamp", "strays", "walked" }
+local BY_BEAST = { "base", "called", "far", "fought", "hunts", "hurt", "looks", "moved", "orders", "recall", "sent", "stamp", "strays", "unlooked", "walked" }
 function P:tidy(now)
 	for _, name in ipairs(BY_BEAST) do
 		local t = self[name]

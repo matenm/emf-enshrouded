@@ -24,6 +24,7 @@
 -- tell(world, player, text), missed(account, text) (for an owner who is not in the world), save(), log(text), changed(world, beast) (it moved or grew: shown again), random (optional),
 -- rest_less(account) (optional: game hours their parents rest less).
 local species = require("species")
+local pace_mod = require("pace")
 local nature = require("nature")
 local loyalty = require("loyalty")
 local known_mod = require("known")
@@ -44,6 +45,7 @@ M.BRED_COAT = 1 / 12  -- of parents in two different coats: a coat that is only 
 M.PARENT_NATURE = 0.7
 M.DEPTH = 2        -- how far back a beast's family tree goes: parents and grandparents
 local SAVE_S = 60  -- s: hours that passed are saved at most this often
+local MOST_OWED = 999  -- treats for one kind owed to a player at most
 local PAY_AFTER_S = 10  -- s after a character is loaded: the treats it is owed are given (welcome.lua tells the news then)
 local SIZES = { 0.5, 0.62, 0.75, 0.87 }  -- of its grown size, in each quarter of its growing
 
@@ -239,6 +241,7 @@ function B:reset()
 	self.pairs = {}     -- each {account, a, b (roster entries), key (the Den's), left (game hours)}
 	self.owed = {}      -- account -> kind -> the treats for that kind its player gets back
 	self.came = {}      -- account -> since when its player is there, loaded
+	self.untaken = {}   -- account -> {n, at}: the game refused its treats n times in a row; the next try
 	self.asking = {}    -- account -> true: the treats for a pair are being taken from the bag
 	self.known:reset()
 	self.clock:reset()
@@ -295,30 +298,38 @@ function B:serialize()
 	return table.concat(lines, "\n")
 end
 
--- `count` treats for a beast of `kind` are owed to `account`.
+-- `count` treats for a beast of `kind` are owed to `account` (from the save too: any number may stand there).
 function B:owe(account, kind, count)
+	count = math.floor(math.min(count, MOST_OWED))
+	if count < 1 then return end
 	local kinds = self.owed[account] or {}
 	self.owed[account] = kinds
-	kinds[kind] = (kinds[kind] or 0) + count
+	kinds[kind] = math.min((kinds[kind] or 0) + count, MOST_OWED)
 end
 
 -- The treats owed to players in the world, PAY_AFTER_S after their character is loaded (their screen shows the world by
--- then). What the game does not take stays owed.
+-- then). What the game does not take stays owed and is tried again later and later (pace.lua's M.wait).
 function B:pay_back(world, now)
 	local present = self.env.present() or {}
 	for account in pairs(self.came) do
-		if not present[account] then self.came[account] = nil end
+		if not present[account] then self.came[account], self.untaken[account] = nil, nil end
 	end
 	for account, player in pairs(present) do
 		if not self.came[account] and self.env.ready(world, player) then self.came[account] = now end
 		local kinds = self.owed[account]
-		if kinds and self.came[account] and now - self.came[account] >= PAY_AFTER_S then
+		local late = self.untaken[account]
+		if kinds and self.came[account] and now - self.came[account] >= PAY_AFTER_S and not (late and now < late.at) then
+			local refused = false
 			for kind, count in pairs(kinds) do
 				if self.env.refund(world, player, { species = kind }, count) then
 					kinds[kind] = nil
 					self.dirty_at = now - SAVE_S  -- saved at this step
+				else
+					refused = true
 				end
 			end
+			local n = refused and (late and late.n or 0) + 1
+			self.untaken[account] = n and { n = n, at = now + pace_mod.wait(n) } or nil
 			if next(kinds) == nil then self.owed[account] = nil end
 		end
 	end

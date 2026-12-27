@@ -12207,7 +12207,7 @@ TEST_CASE("armour look: every coloured wolf and every bear has a body in hide in
     }
 }
 
-TEST_CASE("armour look: without the body in the game the beast is plain, asked for once, and never spawned anew") {
+TEST_CASE("armour look: without the body in the game the beast is plain, and never spawned anew") {
     ArmourLook b;
     b.r.fake.missing_templates.insert(guid_bytes(kWhiteWolfHide));
     b.out("0 1 1.0000");
@@ -12904,7 +12904,7 @@ TEST_CASE("breeding: the treats of a pair whose player is away are kept with the
     b.seconds(20);  // the game refuses: still owed
     CHECK(says(b.saved(), "bt " + who + " wolf 3"));
     b.r.fake.give_fails.clear();
-    b.seconds(20);
+    b.seconds(35);  // refused three times: the next try is 30 s after the last
     uint32_t count = 0;
     for (const auto& g : b.r.fake.gives) {
         CHECK(g.player == 3u);
@@ -18088,6 +18088,111 @@ TEST_CASE("deeds: a foe that gets its boss bar only in the fight is a boss all t
     deliver(b.r.fake, "EntityDiedEvent", died_event(70));
     b.seconds(1);
     CHECK(says(b.saved(), "foes:1,boss:1,run:1,best:1 Fang"));
+}
+
+TEST_CASE("breeding: a damaged count of owed treats does not stop the mod, stay in the save or give more than 999") {
+    for (const std::string count : {"99999999999999999999", "0", "3000000000", "600"}) {
+        CAPTURE(count);
+        CareRig b({{"breeding", "1"}});
+        const std::string away = "bt 0x00000000000000cc wolf " + count + "\n", mine = "bt " + kMine + " wolf " + count + "\n";
+        write(b.data, "b " + kMine + " wolf 0 0 Rex\n" + away + away + mine + mine + "s 1\n");
+        b.r.fake.session = 2;
+        fire_load(1);
+        b.seconds(15);
+        b.reply("beastmaster.rename Rex Max");
+        b.seconds(2);
+        REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+        CHECK(says(b.saved(), " Max"));
+        CHECK_FALSE(says(b.saved(), "bt " + kMine));
+        if (count == "0") {
+            CHECK(b.r.fake.gives.empty());
+            CHECK_FALSE(says(b.saved(), "bt "));
+        } else {
+            REQUIRE(b.r.fake.gives.size() == 1u);
+            CHECK(b.r.fake.gives[0].count == 999u);
+            CHECK_MESSAGE(says(b.saved() + "\n", "bt 0x00000000000000cc wolf 999\n"), b.saved());
+        }
+    }
+}
+
+TEST_CASE("breeding: owed treats the game refuses are tried again after 1, 5, 30 and then every 60 s, and stay owed") {
+    CareRig b({{"breeding", "1"}});
+    b.edit_main("local wild_mod = require(\"wild\")\n", "do local real = emf.give\n"
+        "emf.give = function(...) emf.log(\"treats tried\") return real(...) end end\nlocal wild_mod = require(\"wild\")\n");
+    write(b.data, "b " + kMine + " wolf 0 0 Rex\nbt " + kMine + " wolf 3\ns 1\n");
+    b.r.fake.session = 2;
+    b.r.fake.give_fails.insert(1);
+    fire_load(1);
+    const auto tries = [&] {
+        return std::count_if(b.r.fake.log.begin(), b.r.fake.log.end(),
+                             [](const std::string& l) { return l.find("treats tried") != std::string::npos; });
+    };
+    b.seconds(25);
+    CHECK(tries() == 3);
+    b.seconds(30);
+    CHECK(tries() == 4);
+    b.seconds(120);
+    CHECK(tries() == 6);
+    CHECK(says(b.saved(), "bt " + kMine + " wolf 3"));
+    b.r.fake.give_fails.clear();
+    b.seconds(65);
+    REQUIRE(b.r.fake.gives.size() == 1u);
+    CHECK(b.r.fake.gives[0].count == 3u);
+    CHECK_FALSE(says(b.saved(), "bt "));
+}
+
+TEST_CASE("armour look: one refused change is tried again and takes the look from no other beast") {
+    ArmourLook b;
+    const std::string mine = " " + kMine + " ";
+    write(b.data, "b" + mine + "white_wolf 0 0 Fang\nh" + mine + "0 1 1.0000 Fang\nb" + mine + "white_wolf 0 0 Snow\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    next_beast(b, 1234);
+    REQUIRE(says(b.reply("beastmaster.call Fang"), "comes"));
+    b.seconds(11);
+    b.well(1234);
+    next_beast(b, 1235);
+    REQUIRE(says(b.reply("beastmaster.call Snow"), "comes"));
+    b.seconds(6);
+    for (uint32_t id : {1234u, 1235u}) b.well(id);
+    b.spawnable(4);
+    b.reply("beastmaster.armour hide Snow");
+    b.r.fake.spawn_fails = true;
+    b.paid(kFur, 10);
+    SUBCASE("for a moment") {}
+    SUBCASE("for a while") { b.seconds(30); }
+    b.r.fake.spawn_fails = false;
+    b.seconds(65);
+    CHECK_FALSE(destroyed(b, 1234));  // Fang keeps its armour
+    CHECK(destroyed(b, 1235));
+    CHECK(b.last(kWhiteWolfHide));    // Snow has its
+    CHECK(b.spawns() == 3u);
+}
+
+TEST_CASE("armour look: a body the game does not have is asked for three times, out and at home") {
+    for (const bool home : {false, true}) {
+        CAPTURE(home);
+        ArmourLook b;
+        b.edit_main("local wild_mod = require(\"wild\")\n", "do local real = emf.spawn\n"
+            "emf.spawn = function(w, t, ...) if t == \"" + std::string(kWhiteWolfHide) + "\" then emf.log(\"hide tried\") end "
+            "return real(w, t, ...) end end\nlocal wild_mod = require(\"wild\")\n");
+        b.r.fake.missing_templates.insert(guid_bytes(kWhiteWolfHide));
+        if (home) {
+            home_save(b, "b " + kMine + " white_wolf 0 0 Fang\nh " + kMine + " 0 1 1.0000 Fang\n");
+            large_stable(b, 950, 10, 0);
+            homes_ready(b, 2);
+            b.seconds(32);
+        } else {
+            b.out("0 1 1.0000");
+        }
+        b.seconds(30);
+        CHECK(std::count_if(b.r.fake.log.begin(), b.r.fake.log.end(),
+                            [](const std::string& l) { return l.find("hide tried") != std::string::npos; }) == 3);
+        CHECK(b.spawns() == 1u);
+        CHECK(b.last(kWhiteWolf));
+        CHECK(b.host->status(b.id) == "running");
+    }
 }
 
 TEST_CASE("armour look: a foe the beast bit before it changed its look counts for its loyalty and its deeds") {

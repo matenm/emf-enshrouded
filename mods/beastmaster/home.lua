@@ -557,10 +557,12 @@ function H:strength_changed()
 end
 
 -- Whether entry `e`'s beast looks another way now than it was spawned: its armour changed (look.lua). Not while it fights
--- or is in a scene with another.
-function H:changed(e)
+-- or is in a scene with another, and not soon after the game refused it. The look it is to have, or nil.
+function H:changed(e, now)
 	local sp = species.by_id(e.beast.species)
-	return e.body ~= nil and sp ~= nil and not (e.foe or e.ordered or e.trip) and look.template(e.beast, sp, self.env.setting) ~= e.body
+	if not (e.body and sp) or e.foe or e.ordered or e.trip then return nil end
+	local want = look.template(e.beast, sp, self.env.setting)
+	return want ~= e.body and not look.waits(e.unlooked, want, now) and want or nil
 end
 
 -- Whether beast `b` may be shown now.
@@ -856,10 +858,11 @@ function H:check(world, now)
 	end
 	for _, w in ipairs(want) do  -- one whose armour changed: shown anew, then the creature it had goes
 		local e = self.at[w.beast]
-		if e and self:changed(e) then
+		local body = e and self:changed(e, now)
+		if body then
 			self.at[w.beast] = nil
 			local new = self:show(world, w.beast, w.account, w.owner, by_key[w.key], w.spot, now, true)
-			if new then self:remove(world, e) end
+			if new then self:remove(world, e) else e.unlooked = look.later(e.unlooked, body, now) end
 			self.at[w.beast] = new or e
 		end
 	end
