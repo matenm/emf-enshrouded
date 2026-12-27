@@ -26,9 +26,10 @@ function M.put(s, store, i, want, game)
 	s.added = s.wrote - game
 end
 
--- Our amount comes off entry `i`, whatever the game changed since; what is there is the game's then.
+-- Our amount comes off entry `i`, whatever the game changed since; what is there is the game's then: also below 0 (slow
+-- ground and an effect at once), since the game puts back exactly what it took off.
 function M.off(s, store, i)
-	if math.abs(s.added or 0) > SAME then store[i] = math.max(0, store[i] - s.added) end
+	if math.abs(s.added or 0) > SAME then store[i] = store[i] - s.added end
 	s.added, s.wrote = nil, nil
 end
 

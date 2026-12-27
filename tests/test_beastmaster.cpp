@@ -20302,3 +20302,27 @@ TEST_CASE("go for: an animal that is being tamed leaves the lists of the beasts 
     CHECK(ordered(b, 1234) == 71u);
     CHECK(alarmed_at(b, 1234, 71));
 }
+
+TEST_CASE("speed: what holds a creature below a standstill while ours comes off is not forgotten") {
+    SUBCASE("tamed") {
+        BeastRig b;
+        b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+        set_move_mul(b.r.fake, 50, -0.1f);  // held by the game: 1.1 taken off
+        b.look(1, 0, 10.5, 0, 0);
+        REQUIRE(says(b.reply("beastmaster.tame"), "Taming"));
+        b.seconds(5);
+        REQUIRE(b.noted("You tamed a wolf"));
+        set_move_mul(b.r.fake, 50, move_mul(b.r.fake, 50) + 1.1f);  // over
+        b.seconds(1);
+        CHECK(move_mul(b.r.fake, 50) == doctest::Approx(1.0));
+    }
+    SUBCASE("a quick beast that is not ours any more") {
+        BeastRig b(kNatures);
+        at_factor(b, 1.1);
+        ground(b, 1234, -1.1f);
+        component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
+        a_tenth(b);
+        ground(b, 1234, 1.1f);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    }
+}
