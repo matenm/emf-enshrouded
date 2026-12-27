@@ -6,9 +6,12 @@ Runs the tests twice, with the mod as it is in <commit> and as it is here, each 
 markers and network messages to a file (EMF_SAID, tests/lua_test_fake.h), and shows the first differences. Then it lists the texts written
 out in say(...), say.n(...) and mark(...) that no test ever said: those are not proven by this. The exit code is 1 when
 something differs.
+
+Lines are compared test by test without their order: Lua goes through a table in another order in every run. The mod's
+timings are left out. A line that still differs now and then without a change is chosen by such an order: run it again.
 """
 import argparse
-import difflib
+import collections
 import io
 import os
 import pathlib
@@ -37,6 +40,26 @@ def unsaid(texts, said):
     return [(where, t) for text, (one, where) in texts.items() for t in ([one] if one else []) + [text] if not found(t)]
 
 
+def by_test(said):
+    """{test: its lines, counted}"""
+    out, now = {}, None
+    for line in said.split("\n"):
+        if line.startswith("== "):
+            now = out.setdefault(line[3:], collections.Counter())
+        elif now is not None and line and "Beastmaster's timings over" not in line:
+            now[line] += 1
+    return out
+
+
+def differences(before, after):
+    a, b, out = by_test(before), by_test(after), []
+    for test in sorted(a.keys() | b.keys()):
+        old, new = a.get(test, collections.Counter()), b.get(test, collections.Counter())
+        if old != new:
+            out += [f"== {test}"] + [f"- {x}" for x in (old - new)] + [f"+ {x}" for x in (new - old)]
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("commit")
@@ -55,7 +78,7 @@ def main(argv=None):
     if not before or not after:
         print("nothing was said: is the test program built with this version of tests/lua_test_fake.h?")
         return 1
-    diff = [] if before == after else [d for d in difflib.unified_diff(before.split("\n"), after.split("\n"), "before", "after", n=0, lineterm="")]
+    diff = differences(before, after)
     for line in diff[:60]:
         print(line[:300])
     print(f"{before.count(chr(10))} lines before, {after.count(chr(10))} after: {'the same' if not diff else 'NOT the same'}"

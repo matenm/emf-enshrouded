@@ -220,6 +220,10 @@ struct ModRig {
         for (const auto& e : std::filesystem::directory_iterator(src))
             if (e.is_regular_file()) std::filesystem::copy_file(e.path(), std::filesystem::path(to) / e.path().filename(),
                                                                  std::filesystem::copy_options::overwrite_existing);
+        if (std::getenv("EMF_SAID")) {  // the same luck in both versions that are compared
+            const std::string main = slurp(to + L"\\main.lua");
+            std::ofstream(std::filesystem::path(to) / "main.lua", std::ios::binary) << "math.randomseed(1) " << main;
+        }
         const auto m = emf::core::parse_manifest(slurp((src / "mod.json").wstring()));
         REQUIRE_MESSAGE(m.manifest, m.error);
         for (const auto& d : m.manifest->settings) r.fake.settings[mid + "." + d.key] = d.default_value;
