@@ -292,6 +292,28 @@ struct Fake {
 };
 Fake* g = nullptr;
 
+// With EMF_SAID=<file> in the environment, all that a mod says is written there, a line each under the test's name:
+// tools/beastmaster_said.py compares the messages of two versions of a mod.
+void said(const char* how, const std::string& text) {
+    static std::FILE* out = [] {
+        const char* path = std::getenv("EMF_SAID");
+        return path && *path ? std::fopen(path, "wb") : nullptr;
+    }();
+    if (!out) return;
+    static std::string at;
+    const auto* test = doctest::getContextOptions()->currentTest;
+    if (test && at != test->m_name) {
+        at = test->m_name;
+        std::fprintf(out, "== %s\n", at.c_str());
+    }
+    std::fprintf(out, "%s\t", how);
+    for (const unsigned char c : text) {
+        if (c < 32 || c == 92) std::fprintf(out, "\\x%02x", c);
+        else std::fputc(c, out);
+    }
+    std::fputc(10, out);
+}
+
 void* f_get_component(EmfWorld*, uint32_t hash, uint32_t entity, uint64_t* size) {
     auto it = g->components.find({hash, entity});
     if (it == g->components.end()) {
@@ -496,6 +518,8 @@ void* f_emit(void*, const char* name, uint32_t size) {
 bool f_wheel(const EmfWheel* w) {
     Fake::Wheel x{w->title ? w->title : "", {}, w->hold_key, w->cb, w->user};
     for (uint32_t i = 0; i < w->count; ++i) x.items.push_back(w->items[i]);
+    said("wheel", x.title);
+    for (const auto& i : x.items) said("wheel", i);
     g->wheels.push_back(x);
     return true;
 }
@@ -515,6 +539,7 @@ void f_notify(const char* fmt, ...) {
     va_start(ap, fmt);
     std::vsnprintf(b, sizeof b, fmt, ap);
     va_end(ap);
+    said("note", b);
     g->notes.push_back(b);
 }
 void f_reply(const char* fmt, ...) {
@@ -523,11 +548,13 @@ void f_reply(const char* fmt, ...) {
     va_start(ap, fmt);
     std::vsnprintf(b, sizeof b, fmt, ap);
     va_end(ap);
+    said("reply", b);
     g->replies.push_back(b);
 }
 bool f_hud(const char* id, const char* text, uint32_t place, uint32_t rgba) {
     if (!text || !*text) g->hud.erase(id);
     else g->hud[id] = text;
+    if (text && *text) said("hud", text);
     g->hud_style[id] = {place, rgba};
     return true;
 }
@@ -656,7 +683,9 @@ Fake::Win copy_window(const EmfWindowDef* d) {
         w.keys.emplace_back(x.key ? x.key : "");
         w.texts.emplace_back(x.text ? x.text : "");
         w.tips.emplace_back(x.tooltip ? x.tooltip : "");
+        said("window", w.texts.back() + " | " + w.tips.back());
     }
+    said("window", w.title);
     return w;
 }
 bool f_window_open(const EmfWindowDef* d) {
@@ -675,11 +704,13 @@ uint32_t f_spawn_offer(EmfWorld* w, const uint8_t*, double, double, double, cons
                        void* user) {
     if (!g->offer_ok) return 0;
     const uint32_t id = g->next_offer_spawn++;
+    said("offer", o->text ? o->text : "");
     g->offers.push_back({w, id, *o, o->text ? o->text : "", cb, user});
     return id;
 }
 bool f_offer(EmfWorld* w, uint32_t entity, const EmfOffer* o, EmfOfferCallback cb, void* user) {
     if (!g->offer_ok) return false;
+    said("offer", o->text ? o->text : "");
     g->offers.push_back({w, entity, *o, o->text ? o->text : "", cb, user});
     return true;
 }
@@ -697,14 +728,17 @@ bool f_net_channel(const EmfNetChannel* d) {
     return true;
 }
 bool f_net_to_server(const char* ch, const void* data, uint32_t n) {
+    said("net", std::string(static_cast<const char*>(data), n));
     g->net_sent.push_back({ch, std::string(static_cast<const char*>(data), n), 0});
     return g->net_ok;
 }
 bool f_net_to_player(EmfWorld*, uint32_t player, const char* ch, const void* data, uint32_t n) {
+    said("net", std::string(static_cast<const char*>(data), n));
     g->net_sent.push_back({ch, std::string(static_cast<const char*>(data), n), player});
     return g->net_ok;
 }
 uint32_t f_net_to_players(EmfWorld*, const char* ch, const void* data, uint32_t n) {
+    said("net", std::string(static_cast<const char*>(data), n));
     g->net_sent.push_back({ch, std::string(static_cast<const char*>(data), n), 0xFFFFFFFFu});
     return 2;
 }
@@ -792,6 +826,7 @@ uint32_t f_session() { return g->session; }
 uint32_t f_tick(EmfWorld*) { return g->tick; }
 bool f_chat_tell(EmfWorld*, uint32_t player, const char* text) {
     if (!g->chat_ok) return false;
+    said("tell", text ? text : "");
     g->tells.emplace_back(player, text ? text : "");
     return true;
 }
@@ -809,6 +844,7 @@ bool f_player_name(EmfWorld*, uint32_t player, char* buf, uint32_t size) {
 }
 bool f_chat_tell_ex(EmfWorld*, uint32_t player, const char* text, uint32_t flags) {
     if (!g->chat_ok) return false;
+    said("tell", text ? text : "");
     g->tells.emplace_back(player, text ? text : "");
     g->tell_flags.push_back(flags);
     return true;
@@ -955,6 +991,7 @@ Fake::MarkerCopy copy_marker(const EmfMarker* m) {
     c.m = *m;
     c.id = m->id ? m->id : "";
     c.text = m->text ? m->text : "";
+    said("marker", c.text);
     return c;
 }
 bool f_marker_set(const EmfMarker* m) {
@@ -1049,6 +1086,8 @@ bool f_canvas_draw(const char* id, const EmfCanvasCmd* cmds, uint32_t n) {
     auto& v = g->canvas_cmds[id];
     v.clear();
     for (uint32_t i = 0; i < n; ++i) v.push_back({cmds[i], cmds[i].s ? cmds[i].s : ""});
+    for (const auto& c : v)
+        if (!c.s.empty()) said("canvas", c.s);
     return true;
 }
 // A click on the map screen (the render thread in the game).

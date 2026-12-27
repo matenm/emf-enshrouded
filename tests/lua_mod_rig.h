@@ -213,7 +213,10 @@ struct ModRig {
         std::error_code gone;
         std::filesystem::remove_all(to, gone);
         CreateDirectoryW(to.c_str(), nullptr);
-        const std::filesystem::path src = std::filesystem::path(EMF_SOURCE_DIR) / "mods" / mid;
+        std::filesystem::path src = std::filesystem::path(EMF_SOURCE_DIR) / "mods" / mid;
+        // EMF_MODS=<folder>: another version of the mod from there (tools/beastmaster_said.py)
+        if (const char* other = std::getenv("EMF_MODS"); other && *other && std::filesystem::exists(std::filesystem::path(other) / mid))
+            src = std::filesystem::path(other) / mid;
         for (const auto& e : std::filesystem::directory_iterator(src))
             if (e.is_regular_file()) std::filesystem::copy_file(e.path(), std::filesystem::path(to) / e.path().filename(),
                                                                  std::filesystem::copy_options::overwrite_existing);
