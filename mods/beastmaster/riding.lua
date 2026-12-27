@@ -1,5 +1,6 @@
--- Riding your own beasts, and those a friend shares: who may ride which, and what the rest of the mod leaves alone meanwhile. Beastmaster Rides, a
--- small C# mod for Kiln, holds the rider and steers the beast (emf.libraries is Kiln's bridge to C# mods); without it, or
+-- Riding your own beasts, and those a friend shares: who may ride which, and what the rest of the mod leaves alone meanwhile.
+-- OFF since 1.37.3 (M.ON): nobody rides, and no choice, key, command or text of the mod speaks of it. A Kiln mod, the
+-- Beastmaster Rides that came with 1.31 to 1.37.2, holds the rider and steers the beast (emf.libraries is Kiln's bridge to C# mods); without it, or
 -- on a core without the bridge, nobody rides.
 --   "beastmaster-rides:ride.begin" v1 {entity, rider, height, forward, strike} and "ride.end" v1 {entity} answer
 --   {ok, error}; `strike` is the attack the beast makes when its rider presses Jump (a game sequence's GUID);
@@ -14,6 +15,7 @@ local M = {}
 local R = {}
 R.__index = R
 
+M.ON = false
 M.MOD = "beastmaster-rides"
 M.FROM_LOYALTY = 3
 M.REACH_M = 6    -- the rider stands this close (the C# mod's own limit too)
@@ -54,7 +56,7 @@ local WHY = {  -- Kiln's reasons a ride did not begin, in the player's words
 
 function M.new(env)
 	local r = setmetatable({ env = env, rides = {} }, R)
-	if env.api then
+	if M.ON and env.api then
 		r.token = env.api.subscribe(M.MOD .. ":ride.changed", 1, function(world, ev, err)
 			if not err and type(ev) == "table" then r:changed(world, ev) end
 		end, "server")

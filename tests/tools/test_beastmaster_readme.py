@@ -26,6 +26,7 @@ def commands():
     # stay, guard and follow are made in a loop
     loop = re.search(r"for _, w in ipairs\(\{ (.*?) \}\) do\n\s*local help", main)
     found.update({w: "" for w in re.findall(r'"(\w+)"', loop.group(1))})
+    found.pop("ride", None)  # off (riding.lua, M.ON)
     return found
 
 
@@ -98,8 +99,15 @@ def test_the_readme_stays_short_and_names_the_keys():
     readme = text("README.md")
     assert len(readme.split()) <= README_WORDS
     defaults = settings()
-    for key in ("wheel_key", "whistle_key", "ride_key"):
+    for key in ("wheel_key", "whistle_key"):
         assert re.search(rf"\b{defaults[key]['default']}\b", readme), key
+
+
+def test_no_page_offers_riding():
+    for path in (MOD / "README.md", MOD / "MANUAL.md", MOD / "mod.json",
+                 *(MOD.parents[1] / "kiln" / "beastmaster-controller").rglob("*.*")):
+        left = path.read_text(encoding="utf-8").replace("Beastmaster Rides", "").replace("beastmaster-rides", "")
+        assert not re.search(r"\b(?:rid(?:e|es|den|ing|ers?)|get off)\b", left, re.I), path.name
 
 
 def anchors(name):

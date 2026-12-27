@@ -2352,7 +2352,13 @@ to:
 en: Shared: other players may ride it and tell it to Stay or Follow. It stays yours
 to:
 
+en: Shared: other players may tell it to Stay or Follow. It stays yours
+to:
+
 en: {name} is shared: other players may ride it and tell it to Stay or Follow.
+to:
+
+en: {name} is shared: other players may tell it to Stay or Follow.
 to:
 
 en: {name} is yours alone again.

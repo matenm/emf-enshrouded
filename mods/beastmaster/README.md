@@ -1,6 +1,6 @@
 # Beastmaster
 
-Tame the wild animals of Enshrouded and take them with you. They fight beside you, learn talents, carry you and your
+Tame the wild animals of Enshrouded and take them with you. They fight beside you, learn talents, carry your
 things, live in a stable you build, and have young ones. Everything is kept with your world.
 
 **Your first beast, in five minutes**
@@ -10,7 +10,7 @@ things, live in a stable you build, and have young ones. Everything is kept with
    times, with its bait in your bag (raw lean meat for a wolf or a boar).
 3. It is yours. Next time hold **F3** and choose **Call Wolf**, wherever you are.
 4. It guards you by itself. **Attack** on the wheel sends it at what you look at; **Mode** changes how it fights.
-5. Fight together and its loyalty grows: at loyalty 2 it earns its first talent point, at 3 you can ride the big ones.
+5. Fight together and its loyalty grows: at loyalty 2 it earns its first talent point.
 
 If it falls it rests for a minute and comes back. You cannot lose it.
 
@@ -30,6 +30,9 @@ the host once what is missing (not the bear pack: that cannot be seen from the m
 
 **Coming from EMF?** Your beasts and stables are in the world save and stay. Kiln takes over Beastmaster's settings at its
 first start.
+
+**Updating from 1.37.2 or older?** Remove **Beastmaster Rides** from the mods in the Kiln Launcher: Beastmaster does not use
+it any more, and an update leaves it there ([more](MANUAL.md#for-server-owners)).
 
 **More to read:** the [manual](MANUAL.md) explains everything below in full, with all [commands](MANUAL.md#commands) and
 all [settings](MANUAL.md#settings). In the game, `/beastmaster guide` in the chat tells how things work in short.
@@ -61,8 +64,6 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
 
 **On the road**
 
-- **[Riding](MANUAL.md#riding)** (End, or on the wheel): the big beasts carry you from loyalty 3. This needs the Beastmaster
-  Rides mod, which comes in the same download.
 - **[Pack beasts](MANUAL.md#pack-beasts):** a llama, a camel or a mule with a bag of 16 slots. Craft a harness or a saddle at the
   Workbench, then choose **Call** in the Beasts window or type `/beastmaster pack`.
 - **[Track](MANUAL.md#track) and [Inspect](MANUAL.md#inspect):** your beast finds a rare animal near you; a look tells you what a
@@ -84,7 +85,7 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
 
 **With friends**
 
-- **[Sharing and gifts](MANUAL.md#sharing-and-gifts):** let others ride a beast of yours, or give it to a friend for good.
+- **[Sharing and gifts](MANUAL.md#sharing-and-gifts):** let others tell a beast of yours to stay or follow, or give it to a friend for good.
 - **[On a server](MANUAL.md#playing-on-a-server):** Beastmaster has to be on the server. Players who have it too get the wheel and
   the window; the others use chat commands. With the packs on the server, every player needs Kiln and the same packs.
 - **[Server owners](MANUAL.md#for-server-owners)** can limit how many beasts are out.
@@ -107,7 +108,6 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
   than 4 m and press E.
 - **There is no Stable at the Workbench, or no bears and foxes.** A pack is switched off or missing. Switch all three on in
   the launcher and start the game again.
-- **There is no Ride.** The beast needs loyalty 3 and a big enough kind, and the Beastmaster Rides mod must be on.
 - **A friend has no wheel or window.** They need Kiln and Beastmaster in their own game, in the same version as the server.
   `/beastmaster` in the chat always works.
 - **F3 or another key clashes.** Change it in the settings, group Controls.

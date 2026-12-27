@@ -95,15 +95,13 @@ Beastmaster has no functions for other mods to call. What works together with it
 - **Move orders:** a beast that another mod walks somewhere (EMF move orders) is left alone until that walk ends. One that is
   out is not brought back to its owner meanwhile; one at home in a Large Stable is not put back on its spot until after the
   walk. A beast out that such a walk takes out of the world (too far away) comes back beside its owner.
-- **Two small C# mods for Kiln** belong to it, over Kiln's bridge to C# mods (`emf.libraries`). Without them, or on a loader
+- **A small C# mod for Kiln** belongs to it, over Kiln's bridge to C# mods (`emf.libraries`). Without it, or on a loader
   without the bridge, the rest works.
   - *Beastmaster Window* (`kiln\mods\beastmaster-window`) draws the Beasts window in the game's look:
     `beastmaster-window:ui.show` v1 takes the window's model, `beastmaster-window:ui.action` v1 tells what was clicked. It only
     draws; every rule is Beastmaster's. It is built on Kiln's game-look kit, which Kiln still marks experimental: a new Kiln
     may need a new Beastmaster Window (the plain window opens instead). On Kiln 1.0 the loader draws the same window itself
     (`emf.window` with `look = "game"`), without this mod, and for joined players too.
-  - *Beastmaster Rides* holds the rider and steers the beast: `beastmaster-rides:ride.begin` v1 and `ride.end` v1 are asked,
-    `ride.changed` v1 tells.
 - **The channel `beastmaster/ui`** between a server's Beastmaster and a joined player's is its own; its messages can change.
 
 ## The content packs
@@ -205,8 +203,8 @@ file is read when Beastmaster loads: start the game again, or save `main.lua` on
 
 ```
 # a line for yourself
-en: You are riding {name}.
-to: Du reitest auf {name}.
+en: {name} stays here.
+to: {name} bleibt hier.
 
 en: You whistle: {names} comes to you.
 en: You whistle: {names} come to you.

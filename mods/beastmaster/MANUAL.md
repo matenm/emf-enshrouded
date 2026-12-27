@@ -3,7 +3,7 @@
 Everything Beastmaster does, to look things up in. New here? Read [README.md](README.md) first: it takes five minutes.
 How to add beasts of your own, and what happens inside, is in [MODDING.md](MODDING.md).
 
-The numbers are the defaults of version 1.37.2. Many of them are settings: see [Settings](#settings). "The wheel" is the
+The numbers are the defaults of version 1.37.3. Many of them are settings: see [Settings](#settings). "The wheel" is the
 beast wheel (hold **F3**). A word like `/beastmaster call` is typed in the chat, and works for every player.
 
 ## Contents
@@ -18,7 +18,7 @@ beast wheel (hold **F3**). A word like `/beastmaster call` is typed in the chat,
   [Inspect](#inspect) - [Track](#track) - [Markers](#markers) - [Journal and milestones](#journal-and-milestones)
 - **At home:** [Active slots and the stable](#active-slots-and-the-stable) - [The Large Stable](#the-large-stable) -
   [The Training Grounds](#the-training-grounds) - [Trials](#trials) - [The Breeding Den](#the-breeding-den)
-- **More to do:** [Riding](#riding) - [Pack beasts](#pack-beasts) - [Sharing and gifts](#sharing-and-gifts) -
+- **More to do:** [Pack beasts](#pack-beasts) - [Sharing and gifts](#sharing-and-gifts) -
   [Beasts in the wild](#beasts-in-the-wild)
 - **Together:** [Playing on a server](#playing-on-a-server) - [For server owners](#for-server-owners)
 - **Tables:** [Commands](#commands) - [Settings](#settings)
@@ -113,8 +113,8 @@ follow you come to your side at once.
 
 **Out of your way.** A beast that stands close in front of you (1.5 m) while you want to walk goes behind you. If it is
 still in the way 1.5 seconds later it is put there. A beast on Stay or Guard moves only when you push against it for a
-moment and get nowhere, and goes back to its spot after. This does not happen in a fight or to a beast you ride, and at
-most once every 5 seconds for each beast. The setting **Beasts go out of your way** turns it off.
+moment and get nowhere, and goes back to its spot after. This does not happen in a fight, and at most
+once every 5 seconds for each beast. The setting **Beasts go out of your way** turns it off.
 
 **While you build.** The game most likely does not let you build next to creatures like your beasts. So when you hold
 something to build or place for a second, your beasts **step aside**: they leave the world, and come back behind you, free,
@@ -170,7 +170,7 @@ the order is for every beast that is out.
   the spot, whatever your mode. It drops one that leads it more than twice that far away.
 - **Go there** (`/beastmaster go`): your beasts walk to the ground you look at, up to 30 m away, and guard that spot. On
   the wheel only when it has rings.
-- **Follow:** it comes along again. Dismissing it or riding it ends its order too.
+- **Follow:** it comes along again. Dismissing it ends its order too.
 
 A beast on Stay or Guard keeps its active slot, and Attack and the aggressive mode leave it on its spot. It goes home by
 itself when you are more than 100 m from the spot. It is back beside you, following, after it fell or after you left the
@@ -420,7 +420,7 @@ price, by how worn it is. A blow bigger than the beast's health still fells it. 
 
 With the armour pack (Beastmaster Armour, an optional download on Beastmaster's page; `emf_beastmaster_armour`) you see hide, bone and metal armour on the wilds pack's coloured wolves and on all bears, each in its own coat.
 An older armour pack has hide only: bone and metal look like hide then. Every other beast looks plain, and its armour works all the same. Broken armour stays on it for all to see: its card says when it needs a repair. A beast that is out changes its look a few
-seconds after a fight, once it has healed, and not while you ride it. The setting **Show beast armour** turns the look off.
+seconds after a fight, once it has healed. The setting **Show beast armour** turns the look off.
 
 | Armour | Takes | Price | Repair, at most |
 |---|---|---|---|
@@ -444,7 +444,6 @@ Tame and, while your world uses no stable, what to build.
 | **Mode** | the same; Passive, Assist, Defending, Aggressive; the one in use says "now" |
 | **Stable: Workbench** or **Stable: animal bed** | while your world uses no stable: says what to build, or to press E at the bed you have |
 | **Come back** | while your beasts stepped aside by command |
-| **Ride** or **Get off** | with a beast out that can carry you, or a shared one beside you |
 | **Orders** | Stay, Guard here (not for a pack beast alone), Go there, Follow, Whistle |
 | **Trial** or **End the trial** | at a Training Grounds with your beasts out: the [trials](#trials) open to you; while one runs, its end |
 | **Call** | every beast you can call, and All |
@@ -470,16 +469,16 @@ The wheel follows the mouse only. The **Orders page** has the same choices as a 
 
 - **What it is for** is what you looked at when you opened it: a creature to attack, tame, feed or inspect, a beast of yours, the
   ground for **Go there**. The page names the creature.
-- **The most useful choice comes first:** Attack with a beast out, Tame for a weak animal, Ride or Stay for the beast you look at,
+- **The most useful choice comes first:** Attack with a beast out, Tame for a weak animal, Stay for the beast you look at,
   Call when none is out.
 - **It closes** after a choice. Inspect and the modes leave it open and show the answer.
 
 **Open it with a button.** Key settings of a mod like this one take a keyboard key only (Page Down for this page). So either:
 
 - switch on **Beastmaster Controller**, the small extra mod in the same download: **LB + Back** opens the page. In Kiln's menu
-  under **Keys**, in the Controller column, you can choose another button, and one for the whistle and for riding. The server you
+  under **Keys**, in the Controller column, you can choose another button, and one for the whistle. The server you
   play on needs Kiln too; or
-- let Steam's controller layout for the game press **Page Down** with a button of your choice. Whistle, Ride and Inspect have
+- let Steam's controller layout for the game press **Page Down** with a button of your choice. Whistle and Inspect have
   keys for that too.
 
 `/beastmaster orders` in the chat opens the page as well. Closed three times without a choice, it then stays shut for a minute
@@ -536,8 +535,8 @@ ones, milestones) comes one long message at a time, each when the one before was
 - **How things stand at home:** about 10 seconds after you come into the world one message says which finds wait, which
   pairs and young ones there are and how many hours they need, and who is training. `/beastmaster news` says it any time.
 - **Tips for new players:** each told once to a player in a world: how to tame, when you have no beast and one is within
-  25 m; what to do with your first beast, when it was out 30 seconds; and that a beast lets you ride it.
-- **What is not installed:** the host is told once which of the packs (beasts, wilds) or the Rides mod is missing, and what
+  25 m; and what to do with your first beast, when it was out 30 seconds.
+- **What is not installed:** the host is told once which of the packs (beasts, wilds) is missing, and what
   it would give. On a dedicated server the first player there is told. The bear pack cannot be seen from the mod, so it is
   not named.
 - **While you were away:** if somebody took your beasts' Training Grounds or Breeding Den down, you are told when you come
@@ -800,21 +799,6 @@ When a Den is taken down its pair ends and you get their treats back (when you w
 Its young ones grow up in the stable. The settings **Beasts can breed**, **A young one is born after** and **It is grown
 after** change this. The coats that are only born and the cubs' bodies need the wilds pack 1.2.0 or newer.
 
-## Riding
-
-Stand within 6 m of a beast that is out and press **End**, choose **Ride** on the wheel, or type
-`/beastmaster ride [name or number]`. This needs Kiln and the **Beastmaster Rides** mod from the download, in the game of
-every player who joins too.
-
-- **Which:** wolves, hounds, boars, sabretooths, bears, aurochs, panthers and lions, in every coat, from loyalty 3. Pack beasts
-  from the start. Smaller animals and young ones do not carry you.
-- **Steering:** like a horse. Forward and back go where it faces, left and right turn it, and Sprint makes it gallop.
-- **Getting off:** hold **Sneak** for a second, choose **Get off**, or press End again.
-- **Attacking:** press **Jump** and it attacks what is in front of it with its own lunge, at most every 2.5 seconds. Pack
-  beasts have no attack.
-- While you ride, it picks no fights of its own and does not wander, and your other beasts follow.
-- You are drawn at the beast's size: on a big one you are bigger too.
-
 ## Pack beasts
 
 A llama, a camel or a mule that carries your things. It follows you like your beasts but never fights, and monsters are never
@@ -848,19 +832,15 @@ All three work the same. A mule you meet in the wild is another creature and sta
 ## Sharing and gifts
 
 **Share a beast.** `/beastmaster share <beast>`, or the **Shared** button on its card, lets every other player in the world
-ride it and tell it to Stay or to Follow. `/beastmaster share <beast> off` ends that, and a friend on it gets off. It is off
-at the start, for each beast by itself.
+tell it to Stay or to Follow. `/beastmaster share <beast> off` ends that. It is off at the start, for each beast by itself.
 
-- **Riding:** your friend stands beside it and rides as you do, by the same rules. A beast of their own comes first, unless
-  they look at yours. You get a note who rides it.
-- **When they get off** within 60 m of you it goes to you. Farther off it waits where it stands. It comes back to you once
-  they are more than 100 m from it, or leave the world. Until then it waits, also when your other beasts step aside.
-  A ride ends its Stay or Guard: when they get off beside you it follows you.
 - **Orders:** Stay and Follow for the shared beast they look at, or for the one beside them (within 8 m) when none of their own
   is out, or by name within 40 m. Follow sends it back to you.
+- **Told to Stay by a friend** it waits there, also when your other beasts step aside. It comes back to you once they are
+  more than 100 m from it, or leave the world.
 - **It stays yours:** only you call it, dismiss it, send it at a monster, give it away or change anything about it. Its
-  kills count as yours, also when a friend rides it. A pack beast can be shared too: its bag still opens only for you.
-- To have it back at once, dismiss it and call it. When you leave the world it leaves with you, also from under a friend.
+  kills count as yours. A pack beast can be shared too: its bag still opens only for you.
+- To have it back at once, dismiss it and call it. When you leave the world it leaves with you.
 
 **Give a beast away.** `/beastmaster gift <name or number>` offers it to the player beside you (within 8 m). It is theirs, with
 its loyalty, talents and quirks, when they type `/beastmaster accept` within a minute and have room. You cannot give away a
@@ -952,8 +932,7 @@ it there by hand, with the server stopped and Kiln installed on it:
 
 1. Copy the folder `emf/mods/beastmaster` from the download into the server's folder, so that
    `<server>/emf/mods/beastmaster/mod.json` is there.
-2. If they are not there yet, copy the folders in the download's `mods` (the packs) into `<server>/mods`, and the folder
-   `kiln/mods/beastmaster-rides` into `<server>/kiln/mods`, so that players can ride.
+2. If they are not there yet, copy the folders in the download's `mods` (the packs) into `<server>/mods`.
 3. Make the file `<server>/kiln/config/emf/beastmaster.ini` with these two lines or, if it is there already, change its
    `enabled=0` to `enabled=1` (Beastmaster is off without that):
 
@@ -964,6 +943,11 @@ it there by hand, with the server stopped and Kiln installed on it:
 4. Start the server. `<server>/kiln/logs/kiln.log` then says `[emf:beastmaster] running (main.lua)`.
 
 Use the same version on the server and in every player's game. For an update, replace the folder; the ini stays.
+
+**Updating from 1.37.2 or older.** Those downloads had a mod named **Beastmaster Rides**, which Beastmaster does not use any
+more. An update leaves it where it is, and it does nothing there. To remove it, take it out of the mods in the Kiln Launcher;
+where it was copied by hand, also on a server, delete the folder `kiln/mods/beastmaster-rides` while the game or the server is
+not running.
 
 **Stables.** A dedicated server cannot see buildings' looks. The games of players with Beastmaster tell it where the stables
 are that they see (within 80 m of a flame altar). Those stables count for everyone, are kept with the world, and stop
@@ -986,8 +970,7 @@ What a limit does:
 - A beast that rests after a fall, or stepped aside, keeps its place and comes back by itself.
 - A player who leaves gives their places up. If the world is full when they come back, their beasts wait at home.
 - Lower a limit while beasts are out and those over it go home, with a note to their owner: the last in a player's list, or,
-  for the whole world, one after another from whoever has most out, pack beasts last. A ridden beast stays until its rider is
-  off.
+  for the whole world, one after another from whoever has most out, pack beasts last.
 - Going home costs nothing: loyalty, talents and what is in a pack beast's bag are kept.
 
 `/beastmaster slots` says what the limits are.
@@ -1023,9 +1006,8 @@ means within 10 m of one.
 | `/beastmaster go [name or number]` | your beasts out, or the one named, go to the ground you look at, up to 30 m away, and guard it |
 | `/beastmaster follow [name or number]` | it follows you again |
 | `/beastmaster aside` | your beasts leave for now, or come back |
-| `/beastmaster ride [name or number]` | ride a beast that is out, within 6 m; again: get off |
 | `/beastmaster pack` | call your pack beast, or dismiss it; with none, a harness or saddle from your bag makes one, and it comes |
-| `/beastmaster share <name or number> [on or off]` | other players may ride that beast and tell it to stay or follow; `off`: only you |
+| `/beastmaster share <name or number> [on or off]` | other players may tell that beast to stay or follow; `off`: only you |
 | `/beastmaster gift <name or number>` | offer a beast to the player beside you (within 8 m) |
 | `/beastmaster accept` | take the beast a player beside you offers, within a minute |
 | `/beastmaster rename <name or number> <new name>` | rename a beast (1 to 20 characters) |
@@ -1084,7 +1066,6 @@ keys, they are the world's: on a server, the server's.
 | Beast wheel (hold) (`wheel_key`) | F3 | a key | any key the game does not use (B is its backpack key) |
 | Orders page (the wheel as a list) (`orders_key`) | PageDown | a key | a keyboard key only; for a controller see [Playing with a controller](#playing-with-a-controller) |
 | Beasts window (at a stable without the E prompt) (`stable_key`) | E | a key | opens the window only at a stable without the game's prompt, under your crosshair within 4 m; elsewhere E does what the game does |
-| Ride the beast beside you, or get off (`ride_key`) | End | a key | as Ride on the wheel; for players who joined too |
 | Whistle: your beasts come to you (`whistle_key`) | NumpadMultiply | a key | as Whistle on the wheel; for players who joined too |
 | Inspect the creature you look at (`inspect_key`) | Home | a key | a note about the creature under your crosshair; the host's game only |
 | One wheel with Necromancer's undead (when both are installed) (`shared_wheel`) | on | on, off | off: Beastmaster's own wheel |

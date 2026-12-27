@@ -13864,13 +13864,22 @@ TEST_CASE("forecast: a joined player gets it as far as one message has room; a f
     }
 }
 
-// ---- riding (1.31): Beastmaster Rides, a C# mod on Kiln, seats the player; the rules are here ----
+// ---- riding (1.31), off since 1.37.3 (riding.lua's M.ON): a Kiln mod seats the player; the rules are here ----
 namespace {
 // Beastmaster with a stand-in for Kiln's bridge: ride.begin and ride.end calls are kept, answered by `rides answer`, and
 // ride.changed is told by `rides tell <entity> <state> [reason]`. `rides absent`: the C# mod is not there.
+// Riding switched on, with the key setting it had.
 struct RideRig : BeastRig {
-    explicit RideRig(const std::map<std::string, std::string>& settings = {}) : BeastRig(settings) {
+    explicit RideRig(const std::map<std::string, std::string>& settings = {}, bool net = false, bool on = true)
+        : BeastRig(settings, net) {
+        if (on) {
+            r.fake.settings["beastmaster.ride_key"] = "End";
+            std::string m = slurp(folder + L"\\mod.json");
+            m.insert(m.find("{\"key\": \"whistle_key\""), "{\"key\": \"ride_key\", \"type\": \"keybind\", \"default\": \"End\", \"label\": \"Ride\"},");
+            write(folder + L"\\mod.json", m);
+        }
         edit_main("local wild_mod = require(\"wild\")\n",
+                  std::string(on ? "require(\"riding\").ON = true\n" : "") +
                   "RIDES = { log = {}, absent = false }\n"
                   "emf.libraries = {\n"
                   "  subscribe = function(name, v, fn, side) if name:find('ride%.changed') then RIDES.fn = fn; RIDES.sub = name .. ' ' .. side end return 1 end,\n"
@@ -14116,7 +14125,7 @@ TEST_CASE("tips: the first beast that lets its owner ride it is told once, with 
 }
 
 TEST_CASE("riding: the ride key climbs on the beast beside you, and again gets off; the game leaves the key free") {
-    CHECK_FALSE(game_bindings::is_game_key(game_bindings::manifest_default("mods/beastmaster/mod.json", "ride_key")));
+    CHECK_FALSE(game_bindings::is_game_key("End"));
     RideRig b;
     b.wolf();
     press(b, VK_END);
@@ -14129,15 +14138,90 @@ TEST_CASE("riding: the ride key climbs on the beast beside you, and again gets o
 }
 
 TEST_CASE("riding: a joined player's ride key asks the server, which answers for their own beasts") {
-    BeastRig b({}, true);
+    RideRig b({}, true);
     wolf_out(b);  // the host's
     b.seconds(1);
     from_player(b, 2, 0xBB, R"({"t":"ride"})");
     b.seconds(1);
-    bool told = false;
-    for (const auto& m : take_sent(b, 2)) told = told || m.find("Riding needs the Beastmaster Rides mod") != std::string::npos;
-    for (const auto& [player, text] : b.r.fake.tells) told = told || (player == 2 && text.find("Riding needs") != std::string::npos);
-    CHECK(told);
+    CHECK(told(b, 2, "No beast of yours that can carry you is near."));
+}
+
+namespace {
+// The mod as it ships, with a Rides mod left in kiln/mods; Wolf (1234) out beside its owner at loyalty 3.
+struct NoRideRig : RideRig {
+    explicit NoRideRig(const std::map<std::string, std::string>& settings = {}, bool net = false) : RideRig(settings, net, false) {
+        wolf();
+    }
+    bool untouched() { return rides() == "nil|"; }  // the Rides mod was never asked for anything
+};
+}  // namespace
+
+TEST_CASE("no riding: no command, no key, and nothing on the wheel or the Orders page; a Rides mod left there is not asked") {
+    NoRideRig b;
+    press(b, VK_F3);
+    REQUIRE(b.r.fake.wheels.size() == 1);
+    CHECK(index_of(b.r.fake.wheels[0].items, "Stay") >= 0);
+    CHECK(index_of(b.r.fake.wheels[0].items, "Ride") < 0);
+    b.r.fake.notes.clear();
+    press(b, VK_END);
+    b.seconds(1);
+    CHECK_FALSE(noted(b, "Wolf"));
+    CHECK_FALSE(says(b.reply("beastmaster.ride Wolf"), "climb"));
+    const std::string words = b.reply("beastmaster ride");
+    CHECK(says(words, "stay"));
+    CHECK_FALSE(says(words, "ride"));
+    CHECK(b.untouched());
+}
+
+TEST_CASE("no riding: a 1.37.2 game's ride key gets no answer") {
+    NoRideRig b({}, true);
+    b.r.fake.tells.clear();
+    from_player(b, 2, 0xBB, R"({"t":"ride"})");
+    from_player(b, 1, 0xAA, R"({"t":"ride"})");
+    b.seconds(1);
+    for (const auto& [player, text] : b.r.fake.tells) CHECK_FALSE(says(text, "rid"));
+    CHECK(b.untouched());
+}
+
+TEST_CASE("no riding: no tip, no word of the Rides mod, and nothing in the guide") {
+    NoRideRig b({{"tips", "1"}});
+    b.seconds(130);
+    CHECK_FALSE(noted(b, "ride"));
+    CHECK_FALSE(noted(b, "Rides"));
+    CHECK(b.untouched());
+
+    BeastRig c;
+    three_beasts(c);
+    at_stable(c);
+    press(c, kE);
+    click(c, "tab.guide");
+    CHECK(shows(shown(c), "Pack beasts"));
+    CHECK_FALSE(shows(shown(c), "Riding"));
+    CHECK_FALSE(shows(shown(c), "Ride"));
+    CHECK_FALSE(shows(shown(c), "ride"));
+}
+
+TEST_CASE("no riding: sharing lends a beast for Stay and Follow, and says no more; what 1.37.2 saved is kept") {
+    NoRideRig b;
+    CHECK(b.reply("beastmaster.share Wolf") == "Wolf is shared: other players may tell it to Stay or Follow.");
+    place(b.r.fake, 1234, 28, 10, 0);
+    b.look(2, 30, 10.5, 0, 270);
+    CHECK(says(b.reply("beastmaster.inspect", 2, 0xBB), "It is shared: you may tell it to stay."));
+    CHECK(b.reply("beastmaster.stay", 2, 0xBB) == "Wolf stays here. Follow sends it back to its owner.");
+
+    BeastRig c;
+    write(c.data, "b 0x00000000000000aa wolf 0 0 Fang\nsh 0x00000000000000aa Fang\n");
+    c.r.fake.session = 2;
+    fire_load(1);
+    c.seconds(1);
+    CHECK(says(c.reply("beastmaster.list"), ", shared"));
+    c.reply("beastmaster.rename Fang Rex");
+    CHECK(says(c.saved(), "sh 0x00000000000000aa Rex"));
+    at_stable(c);
+    press(c, kE);
+    click(c, "beast.Rex");
+    CHECK(shows(shown(c), "Shared: yes"));
+    CHECK_FALSE(shows(shown(c), "ride"));
 }
 
 TEST_CASE("riding: every kind with a saddle but the pack beasts has an attack of its own body") {
@@ -15279,7 +15363,7 @@ TEST_CASE("sharing: the button on a beast's card shares it, and again ends that"
     CHECK(shows(shown(b), "Shared: no"));
     click(b, "share");
     CHECK(shows(shown(b), "Shared: yes"));
-    CHECK(shows(shown(b), "Fang is shared: other players may ride it"));
+    CHECK(shows(shown(b), "Fang is shared: other players may tell it to Stay or Follow."));
     click(b, "share");
     CHECK(shows(shown(b), "Shared: no"));
     CHECK(shows(shown(b), "Fang is yours alone again."));
@@ -16119,7 +16203,7 @@ TEST_CASE("missing parts: on a dedicated server the first player there hears it;
     CHECK(n == 1u);
 }
 
-TEST_CASE("missing parts: on Kiln the Rides mod is asked for too") {
+TEST_CASE("missing parts: on Kiln, with riding on, the Rides mod is asked for too") {
     for (const bool there : {false, true}) {
         RideRig b({{"tips", "1"}});
         if (!there) b.rides("absent");

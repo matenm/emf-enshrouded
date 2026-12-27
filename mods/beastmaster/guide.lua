@@ -67,11 +67,14 @@ function M.topics(say, setting, host)
 			say("The young one comes after {n} game hours and grows for {m}.", { n = setting("breeding_hours"), m = setting("growing_hours") }),
 		})
 	end
-	topic("riding", say("Riding"), {
-		say("From loyalty {n} the big beasts carry you: stand beside one and choose Ride.", { n = require("riding").FROM_LOYALTY }),
-		say("Pack beasts carry you at once, and a bag of things."),
-		say("Shared on a beast's card: your friends may ride it too."),
-	})
+	local riding = require("riding")
+	if riding.ON then
+		topic("riding", say("Riding"), {
+			say("From loyalty {n} the big beasts carry you: stand beside one and choose Ride.", { n = riding.FROM_LOYALTY }),
+			say("Pack beasts carry you at once, and a bag of things."),
+			say("Shared on a beast's card: your friends may ride it too."),
+		})
+	end
 	topic("pack", say("Pack beasts"), {
 		say("A llama, camel or mule carries a bag of 16 slots. It never fights and takes no active slot."),
 		say("Craft a Llama Harness, Camel Saddle or Mule Harness at the Workbench (the wilds pack's)."),

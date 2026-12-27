@@ -1,5 +1,5 @@
 -- A beast its owner shares (beast.shared, off at the start; kept with the world: roster.lua's sh lines): any other
--- player in the world may ride it, with the rules the owner has (riding.lua), and tell it to Stay or to Follow. It stays
+-- player in the world may (with riding on: ride it, with the rules the owner has, riding.lua, and) tell it to Stay or to Follow. It stays
 -- its owner's: it is called, sent home, sent to fight and looked after by them alone, its kills are theirs, and a pack
 -- beast's bag opens for them only (bag.lua).
 --   Follow, from a friend, sends it back to its owner. A friend who gets off farther than leash_m from the owner leaves it
@@ -28,7 +28,8 @@ function S:reset() self.told = setmetatable({}, { __mode = "k" }) end
 
 function M.button(say, b)
 	return { key = "share", line = 10, text = b.shared and say("Shared: yes") or say("Shared: no"),
-		tip = say("Shared: other players may ride it and tell it to Stay or Follow. It stays yours") }
+		tip = riding_mod.ON and say("Shared: other players may ride it and tell it to Stay or Follow. It stays yours")
+			or say("Shared: other players may tell it to Stay or Follow. It stays yours") }
 end
 
 local function apart(world, a, b)
@@ -46,7 +47,10 @@ function S:set(world, account, b, on)
 	local pack, riding = self.env.pack(), self.env.riding()
 	local owner = pack:owner(world, account)
 	local say = words.of(owner, account)
-	if on then return say("{name} is shared: other players may ride it and tell it to Stay or Follow.", { name = b.name }) end
+	if on then
+		return riding_mod.ON and say("{name} is shared: other players may ride it and tell it to Stay or Follow.", { name = b.name })
+			or say("{name} is shared: other players may tell it to Stay or Follow.", { name = b.name })
+	end
 	local rider = b.entity and riding:rider(b.entity)
 	if rider and rider ~= owner then riding:finish(world, rider) end
 	if pack:lent(b) and owner then pack:follow(world, owner, b) end

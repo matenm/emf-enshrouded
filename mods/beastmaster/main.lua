@@ -1435,6 +1435,7 @@ end
 -- Gets off, or climbs on the beast named, the one looked at, or the nearest one that can carry its owner; their own
 -- before one a friend shares.
 function actions.ride(world, player, account, name)
+	if not riding_mod.ON then return nil end
 	local say = require("words").of(player, account)
 	if not account then return say("Your account is not known yet.") end
 	local off = riding:finish(world, player)
@@ -1468,13 +1469,15 @@ function actions.ride(world, player, account, name)
 		pack:end_order(world, b.entity)
 	end, lent and account or nil))
 end
-command("ride", "[name or number]: ride the beast you stand beside (the one you look at, or named); again: get off",
-	function(world, args)
-		local player, account = who(world)
-		emf.reply(actions.ride(world, player, account, table.concat(args, " ")))
-	end)
+if riding_mod.ON then
+	command("ride", "[name or number]: ride the beast you stand beside (the one you look at, or named); again: get off",
+		function(world, args)
+			local player, account = who(world)
+			emf.reply(actions.ride(world, player, account, table.concat(args, " ")))
+		end)
+end
 
-command("share", "<name or number> [on|off]: other players may ride that beast and tell it to stay or follow; off: only you",
+command("share", "<name or number> [on|off]: other players may tell that beast to stay or follow; off: only you",
 	function(world, args)
 		local _, account, say = who(world)
 		local b, on = account and beasts:find(account, table.concat(args, " ")), true  -- a name may end in "off"
@@ -1550,7 +1553,7 @@ function actions.inspect(world, player, account)
 		if own.account ~= account then
 			local text = stable_do.deeds.title(b) and say("{name}: another player's {kind}.", it) or say("Another player's {kind}.", it)
 			if b.shared then
-				text = text .. " " .. (riding_mod.saddle(b.species) and not b.young and say("It is shared: you may ride it and tell it to stay.")
+				text = text .. " " .. (riding_mod.ON and riding_mod.saddle(b.species) and not b.young and say("It is shared: you may ride it and tell it to stay.")
 					or say("It is shared: you may tell it to stay."))
 			end
 			return text .. health
@@ -2359,16 +2362,18 @@ local function publish(world)
 end
 
 -- The ride key: on the beast beside you, or off it. Without the Rides mod it does nothing.
-emf.on_key("ride_key", function(world)
-	if not world:is_server() then
-		if wire.server_peer() then wire.send({ t = "ride" }) end
-		return
-	end
-	local player = emf.local_player()
-	if not loaded or not player or player == 0 or not riding:available() then return end
-	local text = actions.ride(world, player, world:account(player))
-	if text then tell(world, player, text) end
-end)
+if riding_mod.ON then
+	emf.on_key("ride_key", function(world)
+		if not world:is_server() then
+			if wire.server_peer() then wire.send({ t = "ride" }) end
+			return
+		end
+		local player = emf.local_player()
+		if not loaded or not player or player == 0 or not riding:available() then return end
+		local text = actions.ride(world, player, world:account(player))
+		if text then tell(world, player, text) end
+	end)
+end
 
 emf.on_key("wheel_key", function(world)
 	if not world:is_server() then  -- someone else's game: the server sends the items

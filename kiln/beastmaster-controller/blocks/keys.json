@@ -13,12 +13,6 @@
       "additionalKeys": { "controller": "None" },
       "description": "Whistle: your beasts come to you",
       "does": { "command": "beastmaster whistle", "commandTarget": "server" }
-    },
-    "ride": {
-      "key": "None",
-      "additionalKeys": { "controller": "None" },
-      "description": "Ride the beast beside you, or get off",
-      "does": { "command": "beastmaster ride", "commandTarget": "server" }
     }
   }
 }
