@@ -41,6 +41,9 @@ SHAPE = {
     "canine_low": 0.040,   # and of the lower ones
     "bare": "",            # "up" or "low": that jaw's canines lie outside the other lip when the mouth is shut (the jaw
                            # that is wider there); all others are tucked in
+    "stout": 1.0,          # the upper canines this much thicker for their length
+    "slide": 0.0,          # and follow the jaw with this share: short with the mouth shut, they come out as it opens
+    "root": 0.25,          # and go on into the gum by this share of their length
     "lean": 1.2,           # the other teeth lean inward by at most this share of their height
     "tooth": 0.0165,       # height of the biggest cheek teeth
     "palate": 0.020, "floor": 0.017,
@@ -256,8 +259,9 @@ def facing(p, f, way):
     return f
 
 
-def tooth(b, at, down, along, height, wide, thick, w, lean=(0, 0, 0), sides=6, rows=3, blade=0.):
-    """a tooth standing on `at`, pointing `down`; `along` the jaw; blade: the share of its length its edge keeps"""
+def tooth(b, at, down, along, height, wide, thick, w, lean=(0, 0, 0), sides=6, rows=3, blade=0., root=.25):
+    """a tooth standing on `at`, pointing `down`; `along` the jaw; blade: the share of its length its edge keeps;
+    root: how far it goes on into the gum, as a share of its height"""
     down, along = unit(down), unit(along - down * (along @ down))
     out = np.cross(down, along)
     lean = np.asarray(lean, float)
@@ -267,7 +271,7 @@ def tooth(b, at, down, along, height, wide, thick, w, lean=(0, 0, 0), sides=6, r
         s = r / rows
         fat = (1 - s ** 1.6) * (1 if r else .92)
         fat_l = fat * (1 - blade) + blade * (1 - .25 * s)
-        c = at + down * height * (s * 1.25 - .25) + lean * height * s * s
+        c = at + down * height * (s * (1 + root) - root) + lean * height * s * s
         a = np.arange(sides) * 2 * np.pi / sides + np.pi / sides
         p = c + np.outer(np.cos(a), along) * wide / 2 * fat_l + np.outer(np.sin(a), out) * thick / 2 * fat
         rings.append(b.add(p, [box(TEETH, i / (sides - 1), s * .9) for i in range(sides)], [w] * sides))
@@ -405,9 +409,11 @@ def inside(upper, lower, joints, conf):
                 tooth(b, at(x), -J.h + J.f * .18, way(x), hgt * k, wd * s, .0042 * s, wj, J.f * -.08, 4, 2, .75)
             can = conf["canine_at"][0 if name == "up" else 1] * s
             big = conf["canine" if name == "up" else "canine_low"]
+            fat = big * (conf["stout"] if name == "up" else 1)
+            bones = {head: 1 - conf["slide"], jaw: conf["slide"]} if name == "up" and conf["slide"] else wj
             tooth(b, at(can), -J.h + J.f * (.22 if name == "up" else .16) + lat * (.03 if name == "up" else .12), way(can),
-                  big * s, .42 * big * s, .33 * big * s, wj,
-                  -J.f * (.42 if name == "up" else .34), 7, 5)
+                  big * s, .42 * fat * s, .33 * fat * s, bones,
+                  -J.f * (.42 if name == "up" else .34), 7, 5, root=conf["root"] if name == "up" else .25)
             b.teeth[-1]["canine"] = unit(lat - way(can) * (lat @ way(can)))
             start, stop = can + .0125 * s, d[-1] - .026 * s
             cheek = conf["cheek"] if name == "up" else conf["cheek"]
@@ -487,6 +493,7 @@ def tuck(P, teeth, jaws, q, f, share, hinge, conf):
     leans = (0, .003, .006, .009, .012, .015, .018, .022, .026)
     if conf["meet"]:                                            # lips that meet in the model's own pose hide the teeth there too
         turns, sizes, leans = ((0, 1),) + turns, sizes + (.4,), leans + (.031, .037)
+    pair = {}                                                   # both upper or both lower canines are shortened alike
     tri = share[f]
     for t in teeth:
         low = t["bone"] == conf["jaw"]
@@ -534,13 +541,25 @@ def tuck(P, teeth, jaws, q, f, share, hinge, conf):
             continue
         n += 1
         best = (9e9,)
-        for size in sizes:
-            for lean in [x for x in leans if x <= conf["lean"] * t["height"] or "canine" in t]:
+        for size in [x for x in sizes if x <= pair.get(low, 1) or "canine" not in t]:
+            for lean in leans:
+                if lean > conf["lean"] * t["height"] and "canine" not in t:
+                    break
                 p = p0 - np.outer((far * t["height"]) * (1 - size), t["down"]) + np.outer(.35 + .65 * far ** 1.5, inward) * lean
                 cost = out(p) + t["height"] * .25 * (1 - size) + lean * .06
                 if cost < best[0]:
                     best = (cost, size, lean, p)
         t["size"], t["lean"], P[t["from"]:t["to"]] = best[1:]
+        if "canine" in t:
+            other_side = [u for u in teeth if "canine" in u and u["bone"] == t["bone"] and u is not t][0]
+            if best[1] < other_side.get("size", 1):
+                p = P[other_side["from"]:other_side["to"]]
+                far = np.clip((p - other_side["at"]) @ other_side["down"] / other_side["height"], 0, None)
+                keep = best[1] / other_side.get("size", 1)
+                shorter = far * other_side["height"] * (1 - keep)
+                P[other_side["from"]:other_side["to"]] = p - np.outer(shorter, other_side["down"])
+                other_side["size"] = best[1]
+            pair[low] = best[1]
         if conf.get("tell"):
             print(t["bone"], "tooth %.3f long at" % t["height"], other.local(t["at"])[:2].round(3), *best[1:3], "still out %.4f" % out(best[3]))
     return n

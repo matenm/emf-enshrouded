@@ -37,7 +37,9 @@ class Textures(unittest.TestCase):
         for c in json.loads((PACKS / "beastmaster_wilds.json").read_text(encoding="utf-8"))["creatures"]:
             seam = Path(c.get("glb", "")).name in ("lynx.glb", "lioness.glb") or c["name"] in ("wilds_panther_golden", "wilds_panther_snow")
             if c.get("texture") and seam:
-                self.assertIn("/hind_paws/tex/", c["texture"]["albedo_dir"], c["name"])
+                # the lynx's pictures in mouths2 are those of hind_paws with the line between the lips
+                folder = "mouths2" if "lynx" in c["name"] else "hind_paws"
+                self.assertIn(f"/{folder}/tex/", c["texture"]["albedo_dir"], c["name"])
                 painted.append(c["name"])
         self.assertEqual(len(painted), 11)
 
