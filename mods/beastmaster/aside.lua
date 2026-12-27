@@ -54,13 +54,30 @@ function A:reset()
 	                   -- last step and whether it was one of the air states
 end
 
--- The player holds something to build or place: the game's building cursor has an item (ServerCursor, which the
--- building programs write on the server; NetworkCursor is its copy for the clients).
+-- Ammunition and bait by the game's item names (Ammo_T1_Arrow_..., Ammo_T1_Spell_..., _Ammo_..., Material_..._FishingBait):
+-- the game puts them in the building cursor too, while a bow, a staff or a rod is used.
+local ammo = {}  -- item id -> whether it is one (ids are a hash of the item's GUID: the same in every world)
+local function is_ammo(id)
+	if ammo[id] == nil then
+		local info = emf.item_info(id)
+		if not info then return false end
+		ammo[id] = info.name:find("^_?Ammo_") ~= nil or info.name:find("FishingBait", 1, true) ~= nil
+	end
+	return ammo[id]
+end
+
+local function piece(id)
+	return id ~= 0 and not is_ammo(id)
+end
+
+-- The player holds something to build or place: the game's building cursor has an item that is no ammunition
+-- (ServerCursor on the server; NetworkCursor is its copy for the clients). Seen in the game: a block or a chest in hand is
+-- in both, an aimed staff's spell too, an aimed bow's arrow in NetworkCursor only; a sword is in neither.
 function M.building(world, player)
 	local c = world:get("ServerCursor", player)
-	if c and c.currentBuildingItemInstance.itemId ~= 0 then return true end
+	if c and piece(c.currentBuildingItemInstance.itemId) then return true end
 	local n = world:get("NetworkCursor", player)
-	return n ~= nil and n.currentBuildingItemId ~= 0
+	return n ~= nil and piece(n.currentBuildingItemId)
 end
 
 -- The player builds: their cursor has held an item for BUILD_HOLD_S.

@@ -3866,6 +3866,33 @@ TEST_CASE("beastmaster (1.23): a building item held for a moment (the hotbar scr
     CHECK(contains(b.r.fake.destroyed, 1234));
 }
 
+// Players' reports (1.25): beasts stepped aside "building" while their owner used a bow or a staff. Seen in the game: an
+// aimed staff's spell is in both cursors, an aimed bow's arrow only in NetworkCursor.
+TEST_CASE("beastmaster (1.37.2): aiming a bow or a staff, or a rod's bait, is not building; a block in hand still is") {
+    BeastRig b;
+    b.r.fake.item_names[0x2001] = "Ammo_T1_Arrow_Scrap_lvl10";
+    b.r.fake.item_names[0x2002] = "Ammo_T1_Spell_Fire_Ball_lvl10";
+    b.r.fake.item_names[0x2003] = "Material_T0_simple_FishingBait";
+    b.r.fake.item_names[0x2004] = "_Ammo_Consumable_Fireworks_01_Purple_Projectile";
+    b.r.fake.item_names[0x2005] = "Block_T4_Stone_HighlyPolished_REWARD";
+    wolf_out(b);
+    b.seconds(1);
+    auto& server = component<ecs::ServerCursor>(b.r.fake, 1).currentBuildingItemInstance.itemId.value;
+    auto& network = component<ecs::NetworkCursor>(b.r.fake, 1).currentBuildingItemId.value;
+    network = 0x2001;  // the bow: only the copy has the arrow
+    b.seconds(5);
+    CHECK(!contains(b.r.fake.destroyed, 1234));
+    for (uint32_t ammo : {0x2002u, 0x2003u, 0x2004u}) {
+        CAPTURE(ammo);
+        server = network = ammo;
+        b.seconds(5);
+        CHECK(!contains(b.r.fake.destroyed, 1234));
+    }
+    server = network = 0x2005;
+    b.seconds(2);
+    CHECK(contains(b.r.fake.destroyed, 1234));
+}
+
 TEST_CASE("beastmaster (1.23): a glider state for a moment (one step) does not send the beasts aside; half a second does") {
     BeastRig b;
     wolf_out(b);

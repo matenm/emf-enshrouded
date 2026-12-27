@@ -764,7 +764,10 @@ Full details and 52 verified signatures: [`engine_parts/world_building_daytime.m
   traced. Both mods make their summons step aside while a player near them builds (`mods/beastmaster/aside.lua`: 10 m,
   the cursor held for 1 s; Necromancer's copy: 20 m, at once). A
   player holds something to build or place while `ServerCursor.currentBuildingItemInstance.itemId` (written by the
-  building programs) or `NetworkCursor.currentBuildingItemId` (its copy) is non-zero (Medium, from the program table).
+  building programs) or `NetworkCursor.currentBuildingItemId` (its copy) is non-zero **and is no ammunition** (High, read
+  in a hosted world on build 1326332, 2026-12-27): a block and a chest in hand are in both, a pickaxe too; an aimed staff's
+  spell is in both; an aimed bow's arrow is in `ServerCursor.desiredBuildingItemInstance` and `NetworkCursor` only; with a
+  sword, torch, hammer or rake both are 0. Fishing bait not seen (it shares the arrows' and spells' item category).
 - Not found: the "may I build here" check, the exact arguments for calling `VoxelWorld_placeBlueprint` without a building context, where the flame-altar level is stored.
 
 ### 2.6 Day/night and weather
