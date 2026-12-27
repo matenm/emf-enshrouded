@@ -17528,7 +17528,12 @@ TEST_CASE("together: a parent at home stays by the Breeding Den while its young 
     CHECK(moves_to(b, rex, b.r.fake.spawns[0].x, b.r.fake.spawns[0].z) == 0);
     b.seconds(130);  // it strolls by the Den, and lies down there again
     CHECK(walks_of(b, rex).size() >= 2);
-    CHECK(says(b.reply("beastmaster.home"), "with its young one"));
+    bool with = false;  // the walks are at random: it may be on one just now
+    for (int i = 0; i < 90 && !with; ++i) {
+        with = says(b.reply("beastmaster.home"), "with its young one");
+        if (!with) b.seconds(1);
+    }
+    CHECK(with);
 }
 
 // ---- 1.35.0, reviewed: live here and the scenes ----
