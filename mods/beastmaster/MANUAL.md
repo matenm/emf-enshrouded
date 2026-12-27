@@ -100,6 +100,8 @@ name another of your beasts has.
 **They stay close.** A beast that chases something more than 45 m from you drops the chase and runs back. One more than
 60 m away for 3 seconds, or 120 m away at once, is brought to you. One that the game took out of the world (after a long
 glide or a fast travel) comes back beside you by itself.
+A slow beast (a snake, or one that is Stubborn) that follows you from more than 12 m behind runs faster, as fast as a wolf, until it is
+within 8 m. One on a stroll ends that at a walk first.
 
 **Whistle.** Press **NumpadMultiply**, choose **Whistle** on the wheel, or type `/beastmaster whistle`: the beasts that
 follow you come to your side at once.
