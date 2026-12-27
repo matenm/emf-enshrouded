@@ -115,8 +115,8 @@ try {
                 "- $title is by $by, under the MIT licence (LICENSE.txt), as EMF itself.")
     if ($found) {
         $lines += @("- The creature models and textures in the packs are by EMF contributors: most made with Meshy",
-                    "  (meshy.ai), the others our own. They are licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/): you may share and adapt",
-                    "  them, also in your own mods, with the credit ""EMF contributors, made with Meshy"".",
+                    "  (meshy.ai), the others our own. They are licensed under CC BY 4.0",
+                    "  (https://creativecommons.org/licenses/by/4.0/): you may share and adapt them, also in your own mods, with the credit ""EMF contributors, made with Meshy"".",
                     "- The packs contain no game files: they reuse the skeletons and animations of your installed game.")
     }
     Assert-PlayerFiles $root

@@ -57,7 +57,7 @@ Most numbers can be changed in Kiln's settings (Settings, Beastmaster).
 - **[Abilities](MANUAL.md#abilities):** from loyalty 2 its bite does more: it slows, bleeds, poisons or pins a foe. Some breathe
   frost, fire or poison.
 - **[Treats and armour](MANUAL.md#treats-and-armour):** a treat heals it and makes it happy; hide, bone or metal armour takes
-  hits for it.
+  hits for it. With Beastmaster Armour, an optional download on the same page, you see it on wolves and bears.
 
 **On the road**
 
