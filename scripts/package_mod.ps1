@@ -31,7 +31,7 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "-Mod: $Mod's version must be 
 $title = if ($m.name) { "$($m.name)" } else { $Mod }
 $by = (@($m.authors) | Where-Object { $_ }) -join ", "
 if (-not $by) { $by = "EMF contributors" }
-$kilnMin = "1.0"  # the Kiln the README asks for: kiln.nexus's "Install with Kiln" and Kiln's own Lua host (EMF's 1.43.0)
+$kilnMin = "0.2.0-dev.33.38"  # the Kiln the README asks for: kiln.nexus's "Install with Kiln" and Kiln's own Lua host (EMF's 1.43.0)
 
 $found = @()
 foreach ($pack in @($Packs | ForEach-Object { $_ -split "," })) {  # powershell -File passes a list as one string

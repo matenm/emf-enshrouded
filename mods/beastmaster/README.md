@@ -23,8 +23,8 @@ If it falls it rests for a minute and comes back. You cannot lose it.
 | **Training Grounds** | a beast at home learns while you are out exploring; [trials](MANUAL.md#trials) for the beasts you have out |
 | **Breeding Den** | two beasts of one family have a young one, with their nature and sometimes a coat of its own |
 
-**What you need:** Kiln 1.0 or newer. Add the zip in the Kiln Launcher (**Add mods**), leave Beastmaster and its three
-packs switched on, and press Play: Kiln applies the packs when the game starts. You do not need EMF. Without the packs
+**What you need:** Kiln 0.2.0-dev.33.38 or newer. Add the zip in the Kiln Launcher (**Add mods**), leave Beastmaster and
+its three packs switched on, and press Play: Kiln applies the packs when the game starts. You do not need EMF. Without the packs
 the mod works, but the buildings, the bear, the aurochs, the snakes and most rare animals are not there; a message tells
 the host once what is missing (not the bear pack: that cannot be seen from the mod).
 

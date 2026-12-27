@@ -32,7 +32,7 @@ foreach ($pack in @($Packs | ForEach-Object { $_ -split "," })) {  # powershell 
 }
 if (-not $found) { throw "-Packs: no pack named" }
 
-$kilnMin = "1.0"  # as in package_mod.ps1
+$kilnMin = "0.2.0-dev.33.38"  # as in package_mod.ps1
 $file = (($Name -replace '[^A-Za-z0-9]+', '-').Trim('-')) + "-$Version"  # not $name: PowerShell takes it for $Name
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("emf_packs_" + [guid]::NewGuid().ToString("N"))
 $root = Join-Path $stage $name

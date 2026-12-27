@@ -432,9 +432,10 @@ The settings **Beasts can be happy (treats)** and **Beasts can wear armour** tur
 
 ## The wheel
 
-Hold **F3**. Kiln 1.0 has a wheel with rings: point at an entry to open its ring, then click the choice or let go of F3 on
-it. Tame is always there, the others only when they can be used: until you have a beast of your own you see just Tame and,
-while your world uses no stable, what to build.
+Hold **F3**. The wheel with rings comes with Kiln 1.0. Until then the wheel is flat: it has most of the same choices, on
+pages (see "A loader without rings" below). With rings, point at an entry to open its ring, then click the choice or let go
+of F3 on it. Tame is always there, the others only when they can be used: until you have a beast of your own you see just
+Tame and, while your world uses no stable, what to build.
 
 | Entry | What is in it |
 |---|---|
@@ -506,9 +507,9 @@ the stable's chat commands instead.
 - **Guide:** how everything works in short lines, with the numbers of your settings. In the chat: `/beastmaster guide` names
   the topics, `/beastmaster guide tame` tells one.
 
-**How it looks.** Kiln 1.0 draws the window in the game's own look: your beasts in a list on the left, the selected beast's
-card on the right, with a box to **rename** it. On an older Kiln a small second mod, **Beastmaster Window**, can draw it for
-the host. Otherwise you get a plain window with the same rules.
+**How it looks.** Until Kiln 1.0 it is a plain window with the same rules. Kiln 1.0 brings the game's own look: your beasts in
+a list on the left, the selected beast's card on the right, with a box to **rename** it. `/beastmaster rename` works on every
+Kiln.
 
 ## Messages and the beast line
 
