@@ -154,6 +154,38 @@ class Mouth(unittest.TestCase):
         tip, tip2 = (np.abs(x[(x[:, 2] > .94) & (x[:, 1] > .985)][:, 0]).max() for x in (inside, inside2))
         self.assertGreater(tip2, tip)
 
+    def built(self, **more):
+        """the snout's skin and inside: (places, share of the jaw bone) of each, made with other values"""
+        out = os.path.join(self.d, "other.glb")
+        told = mouth.make(dict(self.conf, **more), self.src, out, log=lambda *a: None)
+        self.assertEqual(told["sewn"][1], 0)
+        g, b = gltf_in.read_glb(out)
+        parts = []
+        for prim in g["meshes"][0]["primitives"]:
+            p, j, w = (np.array(gltf_in.accessor(g, b, prim["attributes"][k])) for k in ("POSITION", "JOINTS_0", "WEIGHTS_0"))
+            parts.append((p, (w * (j == list(BONES).index("j016"))).sum(1)))
+        return parts
+
+    def test_thicker_lips_put_the_teeth_further_in(self):
+        (_, (thin, _)), (_, (thick, _)) = self.built(), self.built(lip_up=2., lip_low=2.)
+        teeth = slice(len(thin) // 2, None)   # the lips and gums come first, the teeth after them
+        self.assertLess(thick[teeth, 2].max(), thin[teeth, 2].max())
+
+    def test_the_lower_lip_can_come_up_to_the_upper_one(self):
+        (apart, _), _ = self.built()
+        (near, jaw), _ = self.built(meet=.001)
+        self.assertEqual(len(apart), len(near))
+        rise = near[:, 1] - apart[:, 1]
+        self.assertGreaterEqual(rise.min(), -1e-6)
+        self.assertGreater(rise.max(), .002)
+        self.assertLess(np.abs(rise[jaw < .05]).max(), 1e-6)   # the upper lip stays
+
+    def test_skin_that_hangs_under_the_jaw_goes_with_it(self):
+        (p, still), _ = self.built(neck=["j015"], behind=.03)
+        (_, moved), _ = self.built(neck=["j015"], behind=.03, under=70)
+        under = p[:, 1] < 1.0
+        self.assertGreater(moved[under].sum(), still[under].sum())
+
     def test_a_square_of_a_texture_the_model_has(self):
         g, b = gltf_in.read_glb(self.src)
         out = os.path.join(self.d, "square.glb")

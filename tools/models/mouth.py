@@ -5,9 +5,10 @@
 The mesh is cut along a lip line: a closed path of edges from the left corner of the mouth over the upper lip to the
 right corner and back over the lower lip. What the line encloses (the crude teeth and the skin between the lips) goes;
 an inside comes in its place: lips, gums, palate, floor, throat, a tongue and teeth, as a second primitive with the
-material game_material_1 (or, with --uv, in a square of a texture the model has already). Nothing outside the line
-moves. The skin around the mouth is shared anew between head and jaw: the upper lip follows the head, the lower the jaw,
-and over a few centimetres at the corner the one runs into the other.
+material game_material_1 (the slot the skin does not wear; or, with --uv, in a square of a texture the model has
+already). Nothing outside the line moves, unless "meet" or "chin" says so. The skin around the mouth is shared anew between
+head and jaw: the upper lip follows the head, the lower the jaw, and over a few centimetres at the corner the one runs into
+the other.
 
 mouth.json (places in game space: x to the creature's left, y up, z forward, metres, each snapped to the nearest vertex):
   "upper", "lower": [[x, y, z], ...]  points of the lip line, both from the left corner to the right one
@@ -32,6 +33,7 @@ import gltf_in  # noqa: E402
 # lengths are for a mouth SIZE long from corner to front, and grow with it
 SIZE = 0.15
 SHAPE = {
+    "soft": 0.045,         # over this length from the corner the lips grow to their thickness
     "corner": 0.05,        # over this length of lip from the corner, head and jaw share the skin
     "columns": 21,         # points along each jaw
     "gum": 0.0,            # the gums this much higher (the teeth stand further out)
@@ -48,6 +50,12 @@ SHAPE = {
     "narrow": 0.0,         # and its front made narrower by this share, so that the upper canines pass outside it
     "follow": 1.0,         # the jaw turns with this share of its bone: less than 1 opens and shuts less
     "behind": 0.10,        # the skin further than this from the mouth keeps its weights
+    "slot": 0,             # the material slot of the skin (1 on the sabretooth); the mouth gets the other one
+    "under": 0.,           # degrees: what hangs below the chin (a mane) goes along with the jaw, less and less over these
+    "neck": [],            # bones whose hold on it the jaw then takes over
+    "lip_up": 1., "lip_low": 1.,    # thickness of the lips: the teeth of a jaw stand this much further in
+    "meet": 0.,            # the lower lip comes up to the upper one where the model's lips stand apart, and this much
+    "meet_over": 0.35,     # further, behind it; the skin below follows, less and less over this length
 }
 # where things lie in the square texture: left, top, width, height
 UPPER, LOWER, THROAT, TONGUE, TEETH = (0, 0, 1, .34), (0, .34, 1, .24), (0, .58, 1, .10), (0, .68, .6, .32), (.62, .68, .38, .32)
@@ -198,10 +206,10 @@ class Jaw:
         q = np.asarray(q, float)
         return self.o + q[..., :1] * self.x + q[..., 1:2] * self.f + q[..., 2:3] * self.h
 
-    def rings(self, spec, middle, gum):
+    def rings(self, spec, middle, gum, lip=1., soft=.045):
         """local rows of points from the lip to the middle line"""
         s, c, n = self.size, self.c, len(self.c)
-        fade = smooth(self.gap / (.045 * s))[:, None]
+        fade = smooth(self.gap / (soft * s))[:, None]
         mid_x = (c[:, 0] + c[::-1, 0]) / 2
         mid_a = np.minimum((c[:, 1] + c[::-1, 1]) / 2, self.front - .036 * s)
         mids = np.stack([mid_x * 0, mid_a, np.full(n, middle * s)], 1)
@@ -213,7 +221,7 @@ class Jaw:
                 q = last * .45 + mids * .55
                 q[:, 2] = last[:, 2] + (mids[:, 2] - last[:, 2]) * .82
             else:
-                q = np.c_[c[:, :2] + self.n * d * s, c[:, 2] + h * s + (gum * s if d > .004 else 0)]
+                q = np.c_[c[:, :2] + self.n * d * lip * s, c[:, 2] + h * s + (gum * s if d > .004 else 0)]
                 last = q
             rows.append(arch * (1 - fade) + q * fade)
         return rows, mids
@@ -288,6 +296,32 @@ def tooth(b, at, down, along, height, wide, thick, w, lean=(0, 0, 0), sides=6, r
     b.teeth.append({"at": at, "down": down, "height": height, "from": k0, "to": len(b.p), "bone": next(iter(w))})
 
 
+def give_way(q, w, inv, m, lower, conf):
+    """what hangs below the chin and behind it turns with the jaw, or the open jaw would pass through it"""
+    o = m.places[conf["jaw"]]
+    lip = q[lower[len(lower) // 2]]
+    deg = lambda p: np.degrees(np.arctan2(o[1] - p[..., 1], p[..., 2] - o[2]))        # down from straight ahead
+    half, reach = np.ptp(q[lower, 0]) / 2, np.linalg.norm((lip - o)[1:])
+    a = deg(q) - deg(lip)
+    far = np.linalg.norm((q - o)[:, 1:], axis=1) / reach
+    share = (1 - smooth((a - 18) / conf["under"])) * smooth((a - 4) / 10) * (1 - smooth((np.abs(q[:, 0] - lip[0]) / half - 1) / .8))
+    share = (share * (1 - smooth((far - 1.3) / .5)))[inv]
+    bones = [m.names.index(b) for b in [conf["head"]] + list(conf["neck"])]
+    ij = m.names.index(conf["jaw"])
+    has = w[:, bones].sum(1) + w[:, ij]
+    more = np.maximum(share * has - w[:, ij], 0)
+    left = w[:, bones].sum(1)
+    for b in bones:
+        w[:, b] -= more * w[:, b] / np.maximum(left, 1e-9)
+    w[:, ij] += more
+
+
+def mouth_size(upper, n):
+    """1 for a mouth SIZE long and .18 wide"""
+    probe = Jaw(upper, np.array([0, 1., 0]), n, 1)
+    return probe.front / SIZE * .5 + np.ptp(probe.c[:, 0]) / 2 / .09 * .5
+
+
 def inside(upper, lower, joints, conf):
     """The mouth's inside between the two lip lines (glTF space, left corner to right): (places, uvs, weights, faces,
     smooth groups). joints: {name: place}."""
@@ -295,8 +329,7 @@ def inside(upper, lower, joints, conf):
     head, jaw = conf["head"], conf["jaw"]
     up = np.array([0, 1., 0])
     n = int(conf["columns"]) | 1
-    probe = Jaw(upper, up, n, 1)
-    s = s or probe.front / SIZE * .5 + np.ptp(probe.c[:, 0]) / 2 / .09 * .5
+    s = s or mouth_size(upper, n)
     U, L = Jaw(upper, up, n, s), Jaw(lower, -up, n, s)
     b = Builder()
     corner = conf["corner"] * s
@@ -308,7 +341,7 @@ def inside(upper, lower, joints, conf):
         turn = (lambda j: j) if name == "up" else (lambda j: 1 - j)
         gap0 = np.minimum(own, 1 - own) * J.length
         r0 = b.add(line, [box(area, t, 0) for t in own], [both(turn(share_u(g))) for g in gap0])
-        rs, mids = J.rings(spec, middle, conf["gum"])
+        rs, mids = J.rings(spec, middle, conf["gum"], conf["lip_" + name], conf["soft"])
         ids, taus = [], [x[2] for x in spec]
         for k, (r, tau) in enumerate(zip(rs, taus)):
             ids.append(b.add(J.world(r), [box(area, t, (k + 1) / 6) for t in J.t],
@@ -449,6 +482,11 @@ def tuck(P, teeth, jaws, q, f, share, hinge, conf):
     upper, lower = jaws
     o = np.array(hinge)
     n = 0
+    tight = conf["shut"] * conf["follow"]
+    turns, sizes = ((tight * .63, 3), (tight, 1)), (1, .9, .8, .7, .6, .5)
+    leans = (0, .003, .006, .009, .012, .015, .018, .022, .026)
+    if conf["meet"]:                                            # lips that meet in the model's own pose hide the teeth there too
+        turns, sizes, leans = ((0, 1),) + turns, sizes + (.4,), leans + (.031, .037)
     tri = share[f]
     for t in teeth:
         low = t["bone"] == conf["jaw"]
@@ -464,7 +502,7 @@ def tuck(P, teeth, jaws, q, f, share, hinge, conf):
         def shut(p):
             """the tooth against the other jaw, the mouth held as in most clips and shut tight: (weight, for each point past
             the other lip how far it is outside the skin)"""
-            for deg, weight in ((conf["shut"] * conf["follow"] * .63, 3), (conf["shut"] * conf["follow"], 1)):
+            for deg, weight in turns:
                 x = np.radians(deg) * (-1 if low else 1)        # the jaw comes up; seen from the jaw, the head comes down
                 y, z = p[:, 1] - o[1], p[:, 2] - o[2]
                 r = np.stack([p[:, 0], o[1] + y * np.cos(x) - z * np.sin(x), o[2] + y * np.sin(x) + z * np.cos(x)], 1)
@@ -496,8 +534,8 @@ def tuck(P, teeth, jaws, q, f, share, hinge, conf):
             continue
         n += 1
         best = (9e9,)
-        for size in (1, .9, .8, .7, .6, .5):
-            for lean in [x for x in (0, .003, .006, .009, .012, .015, .018, .022, .026) if x <= conf["lean"] * t["height"] or "canine" in t]:
+        for size in sizes:
+            for lean in [x for x in leans if x <= conf["lean"] * t["height"] or "canine" in t]:
                 p = p0 - np.outer((far * t["height"]) * (1 - size), t["down"]) + np.outer(.35 + .65 * far ** 1.5, inward) * lean
                 cost = out(p) + t["height"] * .25 * (1 - size) + lean * .06
                 if cost < best[0]:
@@ -577,14 +615,14 @@ def shares(q, f, keep, w_head, w_jaw, upper, lower, conf, size):
 # ---- the file ----
 
 class Glb:
-    def __init__(self, path):
+    def __init__(self, path, slot=0):
         self.g, self.b = gltf_in.read_glb(path)
         self.b = bytearray(self.b)
         g = self.g
         for node in g["nodes"]:
             if "mesh" in node and "skin" in node:
                 for pr in g["meshes"][node["mesh"]]["primitives"]:
-                    if g["materials"][pr["material"]]["name"].startswith("game_material_0"):
+                    if g["materials"][pr["material"]]["name"].startswith("game_material_%d" % slot):
                         self.node, self.prim = node, pr
         skin = g["skins"][self.node["skin"]]
         self.names = [g["nodes"][j]["name"].split("_")[0] for j in skin["joints"]]
@@ -708,13 +746,39 @@ def lip_line(q, f, conf):
     return up, path_through(g, [snap(p) for p in conf["lower"]])
 
 
+def meet(q, f, keep, upper, lower, conf, size):
+    """how far up each place of the skin goes for the lower lip to reach the upper one"""
+    dl = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q[lower], axis=0), axis=1))]
+    # the upper lip's height right over it: found across the front of the mouth, lengthwise at its sides
+    top = np.interp(q[lower, 0], *zip(*sorted(zip(q[upper, 0], q[upper, 1]))))
+    tip = np.argmax(q[upper, 2])
+    left = np.interp(q[lower, 2], *zip(*sorted(zip(q[upper[:tip + 1], 2], q[upper[:tip + 1], 1]))))
+    right = np.interp(q[lower, 2], *zip(*sorted(zip(q[upper[tip:], 2], q[upper[tip:], 1]))))
+    t = dl / dl[-1]
+    side = 1 - smooth((np.minimum(t, 1 - t) - .22) / .12)
+    top = top * (1 - side) + np.where(t < .5, left, right) * side
+    rise = np.maximum(top + conf["meet"] * size - q[lower, 1], 0)
+    rise = np.minimum(rise, .05 * size) * smooth(np.minimum(dl, dl[-1] - dl) / (.03 * size))
+    for _ in range(2):
+        rise[1:-1] = (rise[:-2] + 2 * rise[1:-1] + rise[2:]) / 4
+    g, up = graph(q, f[keep]), np.zeros(len(q))
+    near, first = distances(g, lower, limit=conf["meet_over"] * SIZE * size, blocked=set(upper))
+    of = dict(zip(lower, rise))
+    for i, d in near.items():
+        k = i
+        while k in first:
+            k = first[k]
+        up[i] = of[k] * (1 - smooth(d / (conf["meet_over"] * SIZE * size)))
+    return up
+
+
 def make(conf, src, dst, uv=None, like=None, log=print):
     conf = dict({**SHAPE, **conf})
-    m = Glb(src)
+    m = Glb(src, conf["slot"])
     w = dense(m)
     marks = m.at["POSITION"].astype(float)
     if like:                                                    # the lip line is found on the model it was picked on
-        o = Glb(like)
+        o = Glb(like, conf["slot"])
         if len(o.f) != len(m.f):
             raise ValueError("%s and %s are not the same mesh" % (src, like))
         marks = o.at["POSITION"].astype(float)
@@ -754,6 +818,11 @@ def make(conf, src, dst, uv=None, like=None, log=print):
         q = q - np.outer(ahead * s * conf["chin"], J.f) - np.outer(aside * s * conf["narrow"], J.x)
         p = q[inv]
         m.at["POSITION"] = p
+    if conf["meet"]:
+        rise = meet(q, f, ~gone, up, lo, conf, conf.get("size") or mouth_size(q[up], int(conf["columns"]) | 1))
+        q = q + np.outer(rise, [0, 1, 0])
+        p = q[inv]
+        m.at["POSITION"] = p
     P, UV, W, F, soft, size, teeth, jaws = inside(q[up], q[lo], m.places, conf)
     s = shares(q, f, ~gone, wq[:, ih], wq[:, ij], up, lo, conf, size)
     tucked = tuck(P, teeth, jaws, q, f[~gone], np.nan_to_num(s, nan=.5), m.places[conf["jaw"]], conf)
@@ -762,6 +831,8 @@ def make(conf, src, dst, uv=None, like=None, log=print):
     tot = w[:, ih] + w[:, ij]
     old = w.copy()
     w[ch, ih], w[ch, ij] = (tot * (1 - np.nan_to_num(sv)))[ch], (tot * np.nan_to_num(sv))[ch]
+    if conf["under"]:
+        give_way(q, w, inv, m, lo, conf)
     follow(w, ih, [ij], conf["follow"])
     J, V = four(w)
     same = np.abs(w - old).max(1) < 1e-4
@@ -802,10 +873,10 @@ def make(conf, src, dst, uv=None, like=None, log=print):
     N2 = normals(P, F2, group)
     if uv is not None:
         UV = np.array(uv[:2]) + UV * uv[2]
-        mats = [i for i, x in enumerate(m.g["materials"]) if x["name"].startswith("game_material_1")]
-        mat = mats[0]
+        mats = [i for i, x in enumerate(m.g["materials"]) if x["name"].startswith("game_material_%d" % (1 - conf["slot"]))]
+        mat = mats[0] if mats else m.prim["material"]           # or its own only one
     else:
-        m.g["materials"].append({"name": "game_material_1", "doubleSided": True})
+        m.g["materials"].append({"name": "game_material_%d" % (1 - conf["slot"]), "doubleSided": True})
         mat = len(m.g["materials"]) - 1
     m.g["meshes"][m.node["mesh"]]["primitives"].append(
         m.primitive({"POSITION": P, "NORMAL": N2, "TEXCOORD_0": UV, "JOINTS_0": J2, "WEIGHTS_0": V2}, F2, mat))
