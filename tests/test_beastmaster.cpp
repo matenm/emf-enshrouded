@@ -14954,7 +14954,9 @@ std::string first_choice(const Fake::Win& w) {
 }
 void open_page(BeastRig& b) {
     b.r.fake.window_updates.clear();
+    const size_t before = b.r.fake.windows.size();
     press(b, VK_NEXT);
+    if (b.r.fake.windows.size() == before) press(b, VK_NEXT);  // the first closed the one open before
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     REQUIRE(!b.r.fake.windows.empty());
 }
@@ -14997,6 +14999,58 @@ TEST_CASE("orders page: its key opens a window with every entry of the ring whee
         choose(b, "Back");
     }
     CHECK(page == wheel);
+}
+
+TEST_CASE("orders page: its key closes it again, whether the window or the mod hears the key first") {
+    BeastRig b;
+    wolf_out(b);
+    open_page(b);
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    b.seconds(1);
+    press(b, VK_NEXT);  // the mod first, then the window
+    click(b, "", EMF_UI_CLOSED);
+    CHECK(b.r.fake.windows.size() == 1u);
+    CHECK(b.r.fake.windows_closed.size() == 1u);
+    b.seconds(1);
+    press(b, VK_NEXT);
+    REQUIRE(b.r.fake.windows.size() == 2u);
+    b.seconds(1);
+    click(b, "", EMF_UI_CLOSED);  // the window first
+    press(b, VK_NEXT);
+    CHECK(b.r.fake.windows.size() == 2u);
+    b.seconds(1);
+    press(b, VK_NEXT);
+    CHECK(b.r.fake.windows.size() == 3u);
+}
+
+TEST_CASE("orders page net: a joined player's key closes it again, whether the window or the mod hears the key first") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    const auto open = [&] {
+        press_client(b, VK_NEXT);
+        relay_up(b, 2, 0xBB);
+        relay_down(b, 2);
+    };
+    open();
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    b.seconds(1);
+    press_client(b, VK_NEXT);
+    client_click(b, "", EMF_UI_CLOSED);
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    CHECK(b.r.fake.windows.size() == 1u);
+    CHECK(b.r.fake.windows_closed.size() == 1u);
+    b.seconds(2);
+    open();
+    REQUIRE(b.r.fake.windows.size() == 2u);
+    b.seconds(1);
+    client_click(b, "", EMF_UI_CLOSED);
+    open();
+    CHECK(b.r.fake.windows.size() == 2u);
+    b.seconds(2);
+    open();
+    CHECK(b.r.fake.windows.size() == 3u);
 }
 
 TEST_CASE("orders page: a choice closes it and is for the creature looked at when it opened, wherever that and the camera went") {
@@ -15110,6 +15164,7 @@ TEST_CASE("orders page: in the game's look it is the list, with what is looked a
     CHECK(kiln_has(s, "=Call Wolf*,o.1."));
     CHECK(kiln_has(s, "|detail H=Orders,-=You look at no creature.|actions "));
     b.look("hide");
+    press(b, VK_NEXT);  // it closes
     press(b, VK_NEXT);
     REQUIRE(b.r.fake.windows.size() == 1u);  // the drawing is off: the plain window
     CHECK(b.r.fake.windows.back().id == "beastmaster.orders");
@@ -15216,6 +15271,7 @@ TEST_CASE("orders page net: /beastmaster orders opens it too; a game that does n
     b.reply("beastmaster.orders", 2, 0xBB);  // at once after a close: no
     relay_down(b, 2);
     CHECK(b.r.fake.windows.size() == 5u);
+    b.r.fake.tick += 30;
     press_client(b, VK_NEXT);  // the key always
     relay_up(b, 2, 0xBB);
     relay_down(b, 2);

@@ -28,6 +28,7 @@ local ORDERS_REST_S = 60
 local NO_ORDERS = "The server's Beastmaster has no Orders page (it needs 1.35 or newer)."
 local ORDERS_FAILED = "The Orders page did not open: try again in a moment."
 local ORDERS_NOT_SHOWN = "The Orders page was not shown: press its key, or try again in a minute."
+local SAME_PRESS_S = 0.3  -- as in orders.lua
 local LINE_STATES = { out = true, aside = true, rest = true }
 
 
@@ -117,8 +118,15 @@ function C:may_open_orders(world)
 	return true
 end
 
--- The Orders key (on the client world): the server is asked for the page.
+-- The Orders key (on the client world): the server is asked for the page, or the one open here goes. The press that closed
+-- it (close_key) asks for none.
 function C:on_orders_key(world)
+	if self.win_open and self.win_page then
+		self:drop_window(world)
+		return
+	end
+	local since = self.win_page and self.closed_at and self.env.now(world) - self.closed_at
+	if since and since >= 0 and since < SAME_PRESS_S then return end
 	if not wire.server_peer() then
 		self.env.note(NO_SERVER_WHEEL)
 		return
