@@ -10,6 +10,7 @@
 local aim = require("aim")
 local species = require("species")
 local food_word = require("care").food_word  -- a bait as players know it
+local words = require("words")
 
 local M = {}
 local T = {}
@@ -77,13 +78,13 @@ end
 
 -- The kinds a player can tame, for a message: "wolf, boar, ..., or snake" (the game's and the packs' own, not the rare
 -- ones or the wilds pack's, which are told apart only when met).
-local function kinds_text()
+local function kinds_text(say)
 	local names = {}
 	for _, sp in ipairs(species.list) do
-		if not sp.rare_of and not sp.wilds and not sp.carrier then names[#names + 1] = sp.name:lower() end
+		if not sp.rare_of and not sp.wilds and not sp.carrier then names[#names + 1] = species.word(sp, say) end
 	end
 	if #names < 2 then return names[1] or "" end
-	return table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]
+	return say("{names} or {last}", { names = table.concat(names, ", ", 1, #names - 1), last = names[#names] })
 end
 
 -- The tameable beast the player looks at; with none under the crosshair, the nearest one within range (in a fight
@@ -231,23 +232,25 @@ end
 
 -- beastmaster.tame: start the channel on the beast in front of the player. Returns the reply text.
 function T:tame(world, player)
-	local id = self:target(world, player, true)
-	if not id then return "There is no beast to tame near you (" .. kinds_text() .. ", within "
-		.. self.env.setting("tame_range_m") .. " m)." end
+	local id, say = self:target(world, player, true), words.of(player, world:account(player))
+	if not id then
+		return say("There is no beast to tame near you ({kinds}, within {n} m).",
+			{ kinds = kinds_text(say), n = self.env.setting("tame_range_m") })
+	end
 	local sp = M.species_of(world, id)
 	local other = holder(self, id)
-	if other and other ~= player then return "Someone else is taming " .. species.the(sp) .. "." end
+	if other and other ~= player then return say("Someone else is taming {beast}.", { beast = species.the(sp, say) }) end
 	if sp.legend then
-		return string.format("%s is a legend: only food wins it over. Choose Feed with %s in your bag (%d times).", sp.name,
-			food_word(bait_of(self, sp)), self:feeds(sp))
+		return say("{beast} is a legend: only food wins it over. Choose Feed with {item} in your bag ({n} times).",
+			{ beast = species.name(sp, say), item = food_word(bait_of(self, sp), say), n = self:feeds(sp) })
 	end
 	local cur, max = emf.health(world, id)
 	local pct = self.env.setting("tame_health_pct")
 	if not max or max <= 0 or cur * 100 > max * pct then
 		local bait = bait_of(self, sp)
-		if not bait then return string.format("The %s is too strong: beat it below %d %% health.", species.word(sp), pct) end
-		return string.format("The %s is too strong: beat it below %d %% health, or feed it: choose Feed with %s in "
-			.. "your bag.", species.word(sp), pct, food_word(bait))
+		local t = { beast = species.The(sp, say), n = pct, item = bait and food_word(bait, say) }
+		if not bait then return say("{beast} is too strong: beat it below {n} % health.", t) end
+		return say("{beast} is too strong: beat it below {n} % health, or feed it: choose Feed with {item} in your bag.", t)
 	end
 	local secs = self.env.setting("tame_channel_s")
 	local ch = { id = id, sp = sp, mode = "defeat", ends = self.env.now(world) + secs }
@@ -263,20 +266,21 @@ function T:tame(world, player)
 	end
 	self.channels[player] = ch
 	hold(world, ch)
-	return string.format("Taming %s... stay within %d m for %d s.", species.the(sp), self.env.setting("tame_range_m"), secs)
+	return say("Taming {beast}... stay within {m} m for {n} s.",
+		{ beast = species.the(sp, say), m = self.env.setting("tame_range_m"), n = secs })
 end
 
 -- beastmaster.feed: one bait into the beast in front of the player. Returns the reply text.
 function T:feed(world, player)
-	local id = self:target(world, player, false)
-	if not id then return "There is no beast to feed near you: look at one and go closer." end
+	local id, say = self:target(world, player, false), words.of(player, world:account(player))
+	if not id then return say("There is no beast to feed near you: look at one and go closer.") end
 	local sp = M.species_of(world, id)
 	local other = holder(self, id)
-	if other and other ~= player then return "Someone else is taming " .. species.the(sp) .. "." end
+	if other and other ~= player then return say("Someone else is taming {beast}.", { beast = species.the(sp, say) }) end
 	local bait = bait_of(self, sp)
 	if not bait then
-		return string.format("The %s takes no bait: beat it below %d %% health to tame it.", species.word(sp),
-			self.env.setting("tame_health_pct"))
+		return say("{beast} takes no bait: beat it below {n} % health to tame it.",
+			{ beast = species.The(sp, say), n = self.env.setting("tame_health_pct") })
 	end
 	local now = self.env.now(world)
 	local ch = self.channels[player]
@@ -293,25 +297,26 @@ function T:feed(world, player)
 	local called, ok = pcall(emf.take, world, player, bait, 1, function(w, taken)
 		if self.channels[player] ~= ch then return end  -- broken off meanwhile
 		if (taken or 0) < 1 then
-			self:stop(w, player, "You have no " .. food_word(bait) .. " to feed " .. species.the(sp) .. ".")
+			self:stop(w, player, say("You have no {item} to feed {beast}.", { item = food_word(bait, say), beast = species.the(sp, say) }))
 			return
 		end
 		ch.feeds = ch.feeds + 1
 		if ch.feeds >= need then
 			self:succeed(w, player, ch)
 		else
-			self.env.tell(w, player, string.format("%s eats (%d/%d).", (species.the(sp):gsub("^t", "T")), ch.feeds, need))
+			self.env.tell(w, player, say("{beast} eats ({n}/{m}).", { beast = species.The(sp, say), n = ch.feeds, m = need }))
 		end
 	end)
 	if not called then
 		if fresh then self:drop(world, player) end  -- lets the beast go (its hold) too
 		if self.env.setting("bait_" .. sp.id) == nil and not sp.bait_like then
-			return string.format("The game has no item named %s: check its bait in species_extra.lua.", tostring(bait))
+			return say("The game has no item named {item}: check its bait in species_extra.lua.", { item = tostring(bait) })
 		end
-		return string.format("The game has no item named %s: check the setting bait_%s.", tostring(bait), sp.bait_like or sp.id)
+		return say("The game has no item named {item}: check the setting {setting}.",
+			{ item = tostring(bait), setting = "bait_" .. (sp.bait_like or sp.id) })
 	end
-	if not ok then return "Feeding did not work just now: try again." end
-	return string.format("You offer %s some %s.", species.the(sp), food_word(bait))
+	if not ok then return say("Feeding did not work just now: try again.") end
+	return say("You offer {beast} some {item}.", { beast = species.the(sp, say), item = food_word(bait, say) })
 end
 
 function T:on_died(id)
@@ -325,8 +330,6 @@ function T:step(world)
 	local now = self.env.now(world)
 	guard(self, world, now)
 	for player, ch in pairs(self.channels) do
-		local what = species.the(ch.sp)
-		local What = what:gsub("^t", "T")
 		local bx, by, bz = world:position(ch.id)
 		local spot = ch.spot
 		if spot and bx and math.sqrt((bx - spot[1]) ^ 2 + (by - spot[2]) ^ 2 + (bz - spot[3]) ^ 2) > HOLD_M
@@ -338,16 +341,19 @@ function T:step(world)
 		local far = distance(world, player, ch.id) > self.env.setting("tame_range_m")
 		if far then ch.far_since = ch.far_since or now else ch.far_since = nil end
 		if self.dead[ch.id] or not alive(world, ch.id) then
-			self:stop(world, player, What .. " died: taming stopped.")
+			local say = words.of(player, world:account(player))
+			self:stop(world, player, say("{beast} died: taming stopped.", { beast = species.The(ch.sp, say) }))
 		elseif far and now - ch.far_since >= FAR_GRACE_S then
-			self:stop(world, player, "You went too far from " .. what .. ": taming stopped.")
+			local say = words.of(player, world:account(player))
+			self:stop(world, player, say("You went too far from {beast}: taming stopped.", { beast = species.the(ch.sp, say) }))
 		elseif far then
 			-- waits: it may still come back
 		elseif ch.mode == "defeat" and now >= ch.ends then
 			self:succeed(world, player, ch)
 		elseif ch.mode == "bait" and now - ch.first > self.env.setting("feed_window_s") * (ch.sp.legend and 2 or 1)
 			* (self.env.window and self.env.window(world, player) or 1) then
-			self:stop(world, player, What .. " lost interest: feed it faster.")
+			local say = words.of(player, world:account(player))
+			self:stop(world, player, say("{beast} lost interest: feed it faster.", { beast = species.The(ch.sp, say) }))
 		end
 	end
 	self.dead = {}

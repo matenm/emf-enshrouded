@@ -193,6 +193,9 @@ function M.the(sp, say)
 	return sp.legend and say.known(sp.name) or say("the {kind}", { kind = M.word(sp, say) })
 end
 
+-- The same at the start of a sentence: "The wolf".
+function M.The(sp, say) return (M.the(sp, say):gsub("^%l", string.upper)) end
+
 -- "a wolf", "an aurochs", "an albino snake".
 function M.a(sp, say)
 	say = say or words.speaker()
