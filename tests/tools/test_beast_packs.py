@@ -27,16 +27,19 @@ class Textures(unittest.TestCase):
         for name in ("beastmaster_armour", "beastmaster_bear", "beastmaster_wilds"):
             for c in json.loads((PACKS / f"{name}.json").read_text(encoding="utf-8"))["creatures"]:
                 if "sabretooth" in c["source_model_json"]:
-                    self.assertEqual(Path(c["glb"]).parent.name, "mouths" if name.endswith("armour") else "hind_paws", c["name"])
+                    # the models in mouths2 are those of hind_paws with a mouth, the bears in armour those with no fur through it
+                    self.assertIn(Path(c["glb"]).parent.name, ("mouths",) if name.endswith("armour") else ("hind_paws", "mouths2"), c["name"])
                     used.append(c["name"])
-        self.assertEqual(len(used), 66)  # 25 grown ones, 20 young, three legends; six bears in three armours, made in mouths from the bears of hind_paws
+        self.assertEqual(len(used), 66)  # 25 grown ones, 20 young, three legends; six bears in three armours
 
     def test_lynx_lioness_and_spotted_panther_coats_are_the_ones_painted_toward_the_paw(self):
         painted = []
         for c in json.loads((PACKS / "beastmaster_wilds.json").read_text(encoding="utf-8"))["creatures"]:
             seam = Path(c.get("glb", "")).name in ("lynx.glb", "lioness.glb") or c["name"] in ("wilds_panther_golden", "wilds_panther_snow")
             if c.get("texture") and seam:
-                self.assertIn("/hind_paws/tex/", c["texture"]["albedo_dir"], c["name"])
+                # the lynx's pictures in mouths2 are those of hind_paws with the line between the lips
+                folder = "mouths2" if "lynx" in c["name"] else "hind_paws"
+                self.assertIn(f"/{folder}/tex/", c["texture"]["albedo_dir"], c["name"])
                 painted.append(c["name"])
         self.assertEqual(len(painted), 11)
 
@@ -103,6 +106,22 @@ class Textures(unittest.TestCase):
                            "wilds_legend_thornveil": (1.15, 1)}.items():
             self.assertEqual(fast[name], pace, name)
         self.assertEqual(fast["wilds_legend_mossback"], (1.4, 1.15))  # no faster: a player has to get away from it
+
+    def test_every_cat_fox_and_monitor_lizard_has_the_mouth_with_an_inside(self):
+        used = []
+        for c in json.loads((PACKS / "beastmaster_wilds.json").read_text(encoding="utf-8"))["creatures"]:
+            kind = next((k for k in ("fox", "panther", "lynx", "lion", "lizard", "sunmane", "thornveil") if k in c["name"]), None)
+            self.assertEqual(Path(c["glb"]).parent.name == "mouths2", kind is not None, c["name"])
+            if kind == "lizard":  # one material: the mouth is in the lizard's own picture, in every coat
+                self.assertNotIn("more_textures", c)
+                self.assertIn("/mouths2/tex/lizard", c["texture"]["albedo_dir"])
+            elif kind:
+                (inside,) = c["more_textures"]
+                self.assertEqual(inside["slot"], 1 if kind == "fox" else 0, c["name"])  # a cat's skin wears slot 1
+                self.assertEqual("albedo_dir" in inside, c["name"] in ("wilds_fox", "wilds_panther"), c["name"])
+            if kind:
+                used.append(c["name"])
+        self.assertEqual(len(used), 50)
 
 
 if __name__ == "__main__":
