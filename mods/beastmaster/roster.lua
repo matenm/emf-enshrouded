@@ -93,9 +93,9 @@ function R:kinds(account)
 end
 
 -- Adds a beast (its `first`: the first of its kind that `account` has); nil and why when the collection holds `max` already.
-function R:add(account, species_id, base_name, max)
+function R:add(account, species_id, base_name, max, say)
 	local list = self.by[account] or {}
-	if #list >= max then return nil, string.format("the collection is full (%d beasts)", max) end
+	if #list >= max then return nil, (say or words.speaker())("the collection is full ({n} beasts)", { n = max }) end
 	local name, n = base_name, 1
 	while taken(list, name) do
 		n = n + 1
@@ -122,12 +122,13 @@ end
 
 -- Renames a beast: 1-20 printable characters (trimmed), not a number or "all" (commands take a beast's number, and
 -- dismiss takes all), not a name the collection has (any case). Nil and why when not.
-function R:rename(account, beast, new_name)
+function R:rename(account, beast, new_name, say)
+	say = say or words.speaker()
 	local name = tostring(new_name or ""):match("^%s*(.-)%s*$")
-	if #name < 1 or #name > 20 or name:find("%c") then return nil, "A name is 1-20 characters." end
-	if tonumber(name) or name:lower() == "all" then return nil, "A name cannot be a number or \"all\"." end
+	if #name < 1 or #name > 20 or name:find("%c") then return nil, say("A name is 1-20 characters.") end
+	if tonumber(name) or name:lower() == "all" then return nil, say("A name cannot be a number or \"all\".") end
 	for _, b in ipairs(self.by[account] or {}) do
-		if b ~= beast and b.name:lower() == name:lower() then return nil, "The name " .. name .. " is taken." end
+		if b ~= beast and b.name:lower() == name:lower() then return nil, say("The name {name} is taken.", { name = name }) end
 	end
 	beast.name = name
 	return true
