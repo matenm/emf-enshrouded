@@ -6,6 +6,8 @@
 local wire = require("wire")
 local rings = require("rings")
 local window_mod = require("beasts_window")
+local words = require("words")
+local mark = words.mark
 local game_screen = require("game_screen")
 local stable_mod = require("stable")
 local beast_line = require("beast_line")
@@ -17,17 +19,17 @@ local OPEN_WAIT_S = 5   -- s: a window the server opens shows this long after a 
 local OPEN_AT_STABLE_M = 10  -- m: or while this game's player is this close to a stable it shows (the game's prompt,
                              -- by any key or a controller) ...
 local REOPEN_S = 3           -- s: ... but not this soon after a window closed here
-local NOT_SHOWN = "The Beasts window could not open just now: press E at a stable to open it."
+local NOT_SHOWN = mark("The Beasts window could not open just now: press E at a stable to open it.")
 local JUMP_M = 100      -- m: moved this far between two searches (fast travel): the world streams in again, wait again
-local NO_SERVER_WHEEL = "No Beastmaster answers on this server: your beasts wait in your own world. (An old version answers to " ..
-	"/beastmaster in the chat.)"
+local NO_SERVER_WHEEL = mark("No Beastmaster answers on this server: your beasts wait in your own world. (An old version answers to " ..
+	"/beastmaster in the chat.)")
 local ORDERS_WAIT_S = 3     -- s: the server's answer to the Orders key takes at most this long
 local ORDERS_UNASKED = 3    -- this many Orders pages the server opened with no key press here (the chat command, a controller's
                             -- button) can be closed without a choice in a row; then none for ORDERS_REST_S
 local ORDERS_REST_S = 60
-local NO_ORDERS = "The server's Beastmaster has no Orders page (it needs 1.35 or newer)."
-local ORDERS_FAILED = "The Orders page did not open: try again in a moment."
-local ORDERS_NOT_SHOWN = "The Orders page was not shown: press its key, or try again in a minute."
+local NO_ORDERS = mark("The server's Beastmaster has no Orders page (it needs 1.35 or newer).")
+local ORDERS_FAILED = mark("The Orders page did not open: try again in a moment.")
+local ORDERS_NOT_SHOWN = mark("The Orders page was not shown: press its key, or try again in a minute.")
 local SAME_PRESS_S = 0.3  -- as in orders.lua
 local LINE_STATES = { out = true, aside = true, rest = true }
 
@@ -39,6 +41,9 @@ C.__index = C
 
 -- What each kind of message from the server does: fn(self, world, msg).
 local on = {}
+
+-- One of the texts above, in the language of this game.
+local function note(self, text) self.env.note(words.of(emf.local_player()).known(text)) end
 
 function M.new(env)
 	-- portraits: species id -> picture handle (0: none); reporter: the client world's stables (stable.lua); opening:
@@ -128,7 +133,7 @@ function C:on_orders_key(world)
 	local since = self.win_page and self.closed_at and self.env.now(world) - self.closed_at
 	if since and since >= 0 and since < SAME_PRESS_S then return end
 	if not wire.server_peer() then
-		self.env.note(NO_SERVER_WHEEL)
+		note(self, NO_SERVER_WHEEL)
 		return
 	end
 	if self.orders_at then return end  -- its answer is on the way
@@ -205,7 +210,7 @@ end
 -- the way: a pick must be from the wheel it answers last).
 function C:on_wheel_key(world)
 	if not wire.server_peer() then
-		self.env.note(NO_SERVER_WHEEL)
+		note(self, NO_SERVER_WHEEL)
 		return
 	end
 	local t = self.env.now(world)
@@ -237,7 +242,7 @@ function C:step(world)
 	local asked = self.orders_at
 	if asked and (t < asked or t - asked > ORDERS_WAIT_S) then
 		self.orders_at = nil
-		if up and t > asked then self.env.note(NO_ORDERS) end
+		if up and t > asked then note(self, NO_ORDERS) end
 	end
 	local me = emf.local_player()
 	local list = up and self.reporter:step(world, t, me) or nil  -- no search while the server's Beastmaster is silent
@@ -325,7 +330,7 @@ function on.win(self, world, msg)
 	local page = msg.page == "orders"
 	if page then self.orders_at = nil end
 	local def = {
-		title = type(msg.title) == "string" and msg.title or "Beasts",
+		title = type(msg.title) == "string" and msg.title or words.of(emf.local_player())("Beasts"),
 		width = type(msg.width) == "number" and msg.width or nil,
 		place = type(msg.place) == "string" and msg.place or nil,
 		close_key = emf.setting(page and "orders_key" or "stable_key") or "",
@@ -344,7 +349,7 @@ function on.win(self, world, msg)
 	end
 	if msg.open ~= true then return end
 	if page and not self:may_open_orders(world) then
-		self.env.note(ORDERS_NOT_SHOWN)
+		note(self, ORDERS_NOT_SHOWN)
 		wire.send({ t = "closed", n = msg.n })
 		return
 	end
@@ -352,7 +357,7 @@ function on.win(self, world, msg)
 		wire.log_once("unasked window", "a window the server opened without a key press here was not shown")
 		if not self.told_not_shown then
 			self.told_not_shown = true
-			self.env.note(NOT_SHOWN)
+			note(self, NOT_SHOWN)
 		end
 		wire.send({ t = "closed", n = msg.n })
 		return
@@ -394,14 +399,14 @@ function on.wheel(self, world, msg)
 	if not emf.key_down("wheel_key") then return end
 	local seq = msg.seq
 	if tree then
-		emf.wheel("Beasts", tree, emf.setting("wheel_key"), function(w, choice, path)
+		emf.wheel(words.of(emf.local_player())("Beasts"), tree, emf.setting("wheel_key"), function(w, choice, path)
 			local p = path and table.concat(path, ",") or choice and tostring(choice)
 			if p and at[p] then wire.send({ t = "pick", seq = seq, path = p, label = at[p] }) end
 		end)
 		return
 	end
 	if #labels == 0 then return end
-	emf.wheel("Beasts", labels, emf.setting("wheel_key"), function(w, choice)
+	emf.wheel(words.of(emf.local_player())("Beasts"), labels, emf.setting("wheel_key"), function(w, choice)
 		if choice and labels[choice] then wire.send({ t = "pick", seq = seq, i = choice, label = labels[choice] }) end
 	end)
 end
@@ -431,7 +436,7 @@ end
 function on.orders(self, world, msg)
 	if not self.orders_at then return end
 	self.orders_at = nil
-	self.env.note(ORDERS_FAILED)
+	note(self, ORDERS_FAILED)
 end
 
 -- The server closes window n (its update did not go there).
