@@ -309,7 +309,8 @@ stable_do.live = live_mod.new({ setting = setting, now = now, tell = tell, misse
 	narrow = function(world, player) return pack.sidestep:narrow(world, player, player) end,
 	on_ground = function(world, player) return not pack.aside:in_air(player, now(world)) end,
 	away = function(b)
-		return breeding:den_of(b) and "the Breeding Den" or b.training and "the Training Grounds" or nil
+		local mark = require("words").mark
+		return breeding:den_of(b) and mark("the Breeding Den") or b.training and mark("the Training Grounds") or nil
 	end,
 })
 
@@ -828,7 +829,7 @@ local window_env = {
 	next_mode = function(world, account, b) return actions.own_mode(world, account, b, modes.next(b.mode)) end,
 	share_button = sharing_mod.button,
 	live_button = live_mod.button,
-	live_back = function(b) return stable_do.live:back(b) end,
+	live_back = function(say, b) return stable_do.live:back(say, b) end,
 	share = function(world, account, b, on) return sharing:set(world, account, b, on) end,
 	can_breed = function() return setting("breeding") ~= false and #breeding:dens() > 0 end,
 	busy = function(b) return breeding:busy_text(b) end,

@@ -12,12 +12,13 @@
 -- pack.lua's posts have; there only while it is shown), account.
 -- M.new(env) where env has: setting(key), now(world), beasts() (the roster), altars() (stable.lua's), present(),
 -- tell(world, player, text), missed(account, text), save() (also for a new mark: left.lua), narrow(world, player), on_ground(world, player),
--- away(b) (where it is instead for now: "the Breeding Den", or nil).
+-- away(b) (where it is instead for now: "the Breeding Den", in English, or nil).
 local aim = require("aim")
 local species = require("species")
 local pack_mod = require("pack")
 local stable_mod = require("stable")
 local health_mod = require("health")
+local words_mod = require("words")
 
 local M = {}
 local L = {}
@@ -109,15 +110,15 @@ function L:tidy(world, shown)
 end
 
 -- Why `b` cannot live at (x, y, z), or nil.
-function L:refused(world, player, b, x, y, z)
-	if not self.env.setting("home_beasts") then return "Beasts at home are not shown in this world (the setting is off)." end
-	if species.is_carrier(b.species) then return b.name .. " carries your things: a pack beast has no place at home." end
-	if not x then return "Your place is not known yet." end
-	if not self.env.on_ground(world, player) then return "Stand on the ground where it shall live." end
-	if not self:altar(x, z) then return string.format("Stand in your base (within %d m of its flame altar).", stable_mod.BASE_M) end
+function L:refused(say, world, player, b, x, y, z)
+	if not self.env.setting("home_beasts") then return say("Beasts at home are not shown in this world (the setting is off).") end
+	if species.is_carrier(b.species) then return say("{name} carries your things: a pack beast has no place at home.", { name = b.name }) end
+	if not x then return say("Your place is not known yet.") end
+	if not self.env.on_ground(world, player) then return say("Stand on the ground where it shall live.") end
+	if not self:altar(x, z) then return say("Stand in your base (within {n} m of its flame altar).", { n = stable_mod.BASE_M }) end
 	for _, h in ipairs(self:homes()) do
 		if h.own ~= b and (h.x - x) ^ 2 + (h.y - y) ^ 2 + (h.z - z) ^ 2 < M.SIDE_M ^ 2 then
-			return h.own.name .. " lives here: go a step aside."
+			return say("{name} lives here: go a step aside.", { name = h.own.name })
 		end
 	end
 end
@@ -130,8 +131,9 @@ function L:give(world, player, account, b)
 end
 
 function L:try(world, player, account, b)
+	local say = words_mod.of(player, account)
 	local x, y, z = world:position(player)
-	local why = self:refused(world, player, b, x, y, z)
+	local why = self:refused(say, world, player, b, x, y, z)
 	if why then return why end
 	local now, asked = self.env.now(world), self.asked[account]
 	local narrow = self.env.narrow(world, player)
@@ -142,12 +144,14 @@ function L:try(world, player, account, b)
 			return nil
 		end
 	end
-	if narrow then return "It would block the way here: choose a place with room to walk past." end
+	if narrow then return say("It would block the way here: choose a place with room to walk past.") end
 	local ray, a = aim.ray(world, player), self:altar(x, z)
 	b.place = { x = x, y = y, z = z, yaw = ray and math.deg(math.atan(ray.dx, ray.dz)) or 0, ax = a.x, az = a.z }
 	self.env.save()
-	local away = b.out and "you dismiss it" or self.env.away(b)
-	return b.name .. " lives here now" .. (away and (b.out and ": it comes when " .. away or ": it comes when it leaves " .. away) or "") .. "."
+	if b.out then return say("{name} lives here now: it comes when you dismiss it.", { name = b.name }) end
+	local away = self.env.away(b)
+	return away and say("{name} lives here now: it comes when it leaves {place}.", { name = b.name, place = say.known(away) })
+		or say("{name} lives here now.", { name = b.name })
 end
 
 -- Whoever waits for an answer about a place for `b` gets none.
@@ -158,39 +162,40 @@ function L:forget(b)
 end
 
 -- `b` lives in the stable again: the text to show.
-function L:back(b)
-	if not b.place then return b.name .. " has no place of its own." end
+function L:back(say, b)
+	if not b.place then return say("{name} has no place of its own.", { name = b.name }) end
 	self:forget(b)
 	b.place = nil
 	self.env.save()
-	return b.name .. " lives in the stable again."
+	return say("{name} lives in the stable again.", { name = b.name })
 end
 
 -- "live" with `words` after it: a beast's name or number, "stable" after it to send it back; nothing: who lives where.
 function L:order(world, player, account, words)
-	if not account then return "Your account is not known yet." end
+	local say = words_mod.of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	if words == "" then return self:text(world, player, account) end
 	local roster = self.env.beasts()
 	local b = roster:find(account, words)
 	if b then return self:give(world, player, account, b) end
 	local name = words:match("^(.+) [Ss][Tt][Aa][Bb][Ll][Ee]$")  -- a name may end in "stable"
 	b = name and roster:find(account, name)
-	return b and self:back(b) or "No such beast (/beastmaster list shows yours)."
+	return b and self:back(say, b) or say("No such beast (/beastmaster list shows yours).")
 end
 
 function L:text(world, player, account)
-	local lines = {}
+	local lines, say = {}, words_mod.of(player, account)
 	local x, y, z = world:position(player or 0)
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		local p = b.place
 		if p then
-			lines[#lines + 1] = string.format("%s has its place at %d, %d, %d%s", b.name, math.floor(p.x + 0.5), math.floor(p.y + 0.5),
-				math.floor(p.z + 0.5), x and string.format(" (%d m from you)",
-				math.floor(math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2 + (p.z - z) ^ 2) + 0.5)) or "")
+			local at = { name = b.name, spot = string.format("%d, %d, %d", math.floor(p.x + 0.5), math.floor(p.y + 0.5), math.floor(p.z + 0.5)),
+				n = x and math.floor(math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2 + (p.z - z) ^ 2) + 0.5) }
+			lines[#lines + 1] = x and say("{name} has its place at {spot} ({n} m from you)", at) or say("{name} has its place at {spot}", at)
 		end
 	end
 	if #lines == 0 then
-		return "None of your beasts has a place of its own: stand where one shall live and type /beastmaster live and its name."
+		return say("None of your beasts has a place of its own: stand where one shall live and type /beastmaster live and its name.")
 	end
 	return table.concat(lines, "\n")
 end
@@ -216,9 +221,9 @@ function L:choices(world, player, account)
 end
 
 -- The button on the card of one that has a place (beasts_window.lua), or nil.
-function M.button(b)
-	return b.place and { key = "live", line = 11, text = "Back to the stable",
-		tip = "It has a place of its own in your base. Click: it lives in the stable again" } or nil
+function M.button(say, b)
+	return b.place and { key = "live", line = 11, text = say("Back to the stable"),
+		tip = say("It has a place of its own in your base. Click: it lives in the stable again") } or nil
 end
 
 -- Whether a player is within SEE_M of (x, z).
@@ -238,10 +243,10 @@ function L:let_go(world, account, list, present)
 		b.place = nil
 		if i <= NAMED then names[i] = b.name end
 	end
-	if #list > NAMED then names[#names + 1] = #list - NAMED .. " more" end
-	local last = table.remove(names)
-	local text = "The base " .. (#names > 0 and table.concat(names, ", ") .. " and " or "") .. last .. " lived in is gone: "
-		.. (#list == 1 and "it lives" or "they live") .. " in the stable again."
+	local say = words_mod.of(present[account], account)
+	if #list > NAMED then names[#names + 1] = say("{n} more", { n = #list - NAMED }) end
+	local text = say.n(#list, "The base {names} lived in is gone: it lives in the stable again.",
+		"The base {names} lived in is gone: they live in the stable again.", { names = say.list(names) })
 	if present[account] then self.env.tell(world, present[account], text) else self.env.missed(account, text) end
 	self.env.save()
 end
