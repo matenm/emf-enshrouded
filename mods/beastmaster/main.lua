@@ -681,7 +681,7 @@ end
 function stable_do.make_active(world, account, player, b)
 	if species.is_carrier(b.species) then return b.name .. " has a slot of its own: call it any time." end
 	if b.active then return b.name .. " is active already." end
-	local busy = breeding:busy_text(b)
+	local busy = breeding:busy_text(b, require("words").of(player, account))
 	if busy then return busy end
 	if active_count(account) >= (open_slots(world, player) or 1) then return "No free active slot: store a beast first." end
 	b.active = true
@@ -1082,7 +1082,7 @@ function actions.call(world, player, account, key)
 	if account and tostring(key):lower() == "all" then return pack:call_all(world, player, account) end
 	local b = account and beasts:find(account, key)
 	if not b then return "No such beast (/beastmaster list shows yours)." end
-	local busy = breeding:busy_text(b)
+	local busy = breeding:busy_text(b, require("words").of(player, account))
 	if busy then return busy end
 	return pack:call(world, player, account, b)
 end
@@ -1173,7 +1173,7 @@ function actions.train(world, player, account, key)
 	local b = beasts:find(account, key)
 	if not b then return "No such beast (/beastmaster list shows yours)." end
 	if species.is_carrier(b.species) then return b.name .. " carries your things: it does not train." end
-	local busy = breeding:busy_text(b)
+	local busy = breeding:busy_text(b, require("words").of(player, account))
 	if busy then return busy end
 	if b.training then return b.name .. " is training already (/beastmaster untrain ends that)." end
 	if b.out then return b.name .. " is out: dismiss it first." end
@@ -1597,7 +1597,7 @@ command("pair", "<name or number> with <name or number>: pair two beasts of one 
 		return
 	end
 	if #args == 0 then
-		emf.reply(breeding:text(account))
+		emf.reply(breeding:text(require("words").of(player, account), account))
 		return
 	end
 	local a, b, odds = forecast.asked(table.concat(args, " "), function(name) return beasts:find(account, name) end)
@@ -1606,7 +1606,9 @@ command("pair", "<name or number> with <name or number>: pair two beasts of one 
 		return
 	end
 	if odds then
-		reply_text(forecast.text(require("words").of(player, account), a, b, function(x) return breeding:refused(x) end))
+		reply_text(forecast.text(require("words").of(player, account), a, b, function(x)
+			return breeding:refused(x, require("words").of(player, account))
+		end))
 		return
 	end
 	emf.reply(breeding:pair(world, player, account, a, b) or "You look for treats in your bag.")
