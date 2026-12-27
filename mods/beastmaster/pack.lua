@@ -466,7 +466,7 @@ local function yaw_of(world, id)
 	return math.deg(math.atan(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)))
 end
 
--- A beast out whose armour changed (put on, worn through, repaired, or shown no more) gets its other look: spawned anew
+-- A beast out whose armour changed (put on, a better one, or shown no more) gets its other look: spawned anew
 -- where it stands, the creature it had taken out. Not in a fight or a trial, not while it is ridden or another mod walks
 -- it, and only once it is whole again (it heals between fights): a new creature has full health.
 function P:dress(world, owner, account, b, now)

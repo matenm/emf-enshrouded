@@ -12099,7 +12099,7 @@ struct ArmourLook : CareRig {
 };
 }  // namespace
 
-TEST_CASE("armour look: a beast in hide armour comes in its armoured body; bare, broken, another tier or the setting off: plain") {
+TEST_CASE("armour look: a beast in hide armour comes in its armoured body, also broken; bare, in another tier or with the setting off: plain") {
     const auto comes_as = [](const std::string& h, const char* guid, std::map<std::string, std::string> settings = kCare) {
         CAPTURE(h);
         ArmourLook b(settings);
@@ -12113,7 +12113,7 @@ TEST_CASE("armour look: a beast in hide armour comes in its armoured body; bare,
     comes_as("0 1 1.0000", kWhiteWolfHide);
     comes_as("0 1 0.0100", kWhiteWolfHide);
     comes_as("", kWhiteWolf);
-    comes_as("0 1 0.0000", kWhiteWolf);
+    comes_as("0 1 0.0000", kWhiteWolfHide);
     comes_as("0 2 1.0000", kWhiteWolf);
     auto off = kCare;
     off["armour_shows"] = "0";
@@ -12175,7 +12175,7 @@ TEST_CASE("armour look: without the body in the game the beast is plain, asked f
     CHECK_FALSE(destroyed(c, 1234));
 }
 
-TEST_CASE("armour look: put on, broken and repaired while the beast is out: it changes on its spot, once, after the fight and healed") {
+TEST_CASE("armour look: put on while the beast is out it changes on its spot, once; broken and repaired it keeps that look") {
     ArmourLook b;
     b.out("");
     b.seconds(6);
@@ -12193,24 +12193,19 @@ TEST_CASE("armour look: put on, broken and repaired while the beast is out: it c
     b.well(1235);
     b.seconds(10);
     CHECK(b.spawns() == 2u);
-    // worn through in a fight: plain, but not in the fight and not while hurt
+    // worn through in a fight: it stays on
     creature(b, 900, 0, 8, kSkeletonFoe);
     b.r.fake.attrs[{1235, EMF_ATTR_HEALTH}] = 60;
     auto e = hit_event(900, 1235);
     const int32_t change = -40;
     std::memcpy(&e[offsetof(ecs::HitEvent, healthChange)], &change, 4);
     deliver(b.r.fake, "HitEvent", e);
-    CHECK(b.noted("Fang's armour is broken"));
-    b.seconds(3);
-    CHECK(b.spawns() == 2u);
-    b.r.fake.attrs[{1235, EMF_ATTR_HEALTH}] = 10;
-    b.seconds(4);
-    CHECK(b.spawns() == 2u);  // still healing
+    CHECK(b.noted("Fang's armour is broken: repair it on its card at a stable."));
     b.well(1235);
-    b.seconds(2);
-    REQUIRE(b.spawns() == 3u);
-    CHECK(b.last(kWhiteWolf));
-    CHECK(destroyed(b, 1235));
+    b.seconds(20);
+    CHECK(b.spawns() == 2u);
+    CHECK_FALSE(destroyed(b, 1235));
+    CHECK(b.reply("beastmaster.talents Fang").find("Hide, broken") != std::string::npos);
     REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
 }
 
@@ -12224,6 +12219,25 @@ TEST_CASE("armour look: the setting Show beast armour changes a beast that is ou
     CHECK_FALSE(destroyed(b, 1234));
     b.r.fake.spawn_fails = false;
     b.seconds(1);
+    REQUIRE(b.spawns() == 2u);
+    CHECK(b.last(kWhiteWolf));
+    CHECK(destroyed(b, 1234));
+}
+
+TEST_CASE("armour look: a beast that is out changes its look after the fight and healed, not before") {
+    ArmourLook b;
+    b.out("0 1 1.0000");
+    b.seconds(6);
+    creature(b, 900, 0, 8, kSkeletonFoe);
+    deliver(b.r.fake, "HitEvent", hit_event(900, 1234));
+    b.set("armour_shows", "0");
+    b.seconds(3);
+    CHECK(b.spawns() == 1u);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 10;
+    b.seconds(4);
+    CHECK(b.spawns() == 1u);  // still healing
+    b.well(1234);
+    b.seconds(2);
     REQUIRE(b.spawns() == 2u);
     CHECK(b.last(kWhiteWolf));
     CHECK(destroyed(b, 1234));

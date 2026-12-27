@@ -1,7 +1,8 @@
 -- How a beast looks in its armour: a kind may have a body of its own for a tier of armour (`armoured` of its entry in
 -- species.lua's lists: { [care.lua's tier] = template GUID }), the same creature on the same animation graph and at the
--- same size, with the armour on it. A beast that wears that tier is put into the world as that body, a bare one, one
--- whose armour is broken and one of a kind (or a game) without it as its plain one. The body is chosen at the spawn, so
+-- same size, with the armour on it. A beast that wears that tier is put into the world as that body, whole or broken
+-- (hide on a young beast breaks after a few bites); a bare one and one of a kind (or a game) without it as its plain one.
+-- The body is chosen at the spawn, so
 -- a beast whose armour changed while it is in the world is spawned anew (pack.lua's P:dress, home.lua's check).
 -- The setting armour_shows turns it off. A body the game does not have (its pack is not installed) is not asked for again
 -- until the next world load.
@@ -16,8 +17,7 @@ function M.reset() absent = {} end
 
 -- The template beast `b` of species `sp` is spawned from now.
 function M.template(b, sp, setting)
-	local t = sp.armoured and setting("armour_shows") ~= false and not b.young and care.tier(b) and (b.plate or 0) > 0
-		and sp.armoured[b.armour]
+	local t = sp.armoured and setting("armour_shows") ~= false and not b.young and care.tier(b) and sp.armoured[b.armour]
 	return t and not absent[t] and t or sp.template
 end
 
