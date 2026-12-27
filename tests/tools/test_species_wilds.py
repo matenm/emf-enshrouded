@@ -66,6 +66,22 @@ class SpeciesWildsTests(unittest.TestCase):
                 self.assertAlmostEqual(float(scale), self.pack[creature][1], places=4)
                 self.assertEqual(wilds, "true")
 
+    def test_a_beast_on_a_graph_copy_of_its_own_is_no_other_kind(self):
+        """`also`: the pack's own copy of the game's graph. By graph and size a wilds beast is nothing (replace.lua knows
+        them), on the copy as on the game's graph; another beast on that graph at another size still is what it is."""
+        code = """package.path = "%s/?.lua;" .. package.path
+local w = require("species_wilds")
+local fox
+for _, b in ipairs(w.beasts) do if b.id == "fox" then fox = b end end
+fox.also = "c0b1"
+local sp = require("species")
+sp.list[#sp.list + 1] = { id = "other", name = "Other", graph = "c0b1", factions = { [6] = true } }
+local function of(graph, scale, has) local s = sp.of(graph, 6, scale, has) return s and s.id or "none" end
+print(of(fox.graph, fox.scale, true), of("C0B1", fox.scale, true), of("C0B1", fox.scale * sp.ALPHA, true), of("C0B1", 1, false))
+""" % (REPO / "mods" / "beastmaster").as_posix()
+        out = subprocess.run(["lua", "-e", code], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual(out.stdout.split(), ["none", "none", "none", "other"], out.stderr)
+
     def test_every_beast_has_a_young_one_in_its_own_coat(self):
         pack = json.loads((REPO / "tools" / "models" / "packs" / "beastmaster_wilds.json").read_text(encoding="utf-8"))
         by_template = {c["template_guid"]: c for c in pack["creatures"]}

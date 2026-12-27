@@ -7033,7 +7033,7 @@ TEST_CASE("home: after a reload of the script the beasts it had at home are take
     component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 1300).guardEntityId.id = 1;
     creature(b, 1301, 9.5, 0.5, kPlayerAlly);  // a player-side creature that is no beast (another graph): a villager
     for (uint32_t id : {1234u, 1235u, 1236u, 1300u}) {  // beasts: they run a beast's animation graph
-        auto g = guid_bytes(kWolfGraph);
+        auto g = guid_bytes(id == 1236 ? "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f05" : kWolfGraph);  // or a pack's copy of one
         g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
         b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, id}] = g;
     }
