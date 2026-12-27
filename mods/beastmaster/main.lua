@@ -402,7 +402,11 @@ breeding = breeding_mod.new({
 		return looks_after:pay(world, player, account, b, food, care.food_word(food), count, done, failed)
 	end,
 	rest_less = function(account) return milestones:sum(account, "rest") end,
-	refund = function(world, player, b, count) pcall(emf.give, world, player, stable_do.treat_food(b), count) end,
+	refund = function(world, player, b, count)
+		local ok, drop = pcall(emf.give, world, player, stable_do.treat_food(b), count)
+		return ok and drop ~= 0
+	end,
+	ready = function(world, player) return level_of(world, player) > 0 end,
 	tell = tell,
 	missed = missed,
 	save = function() save() end,

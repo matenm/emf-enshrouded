@@ -3,7 +3,7 @@
 --   After breeding_hours game hours with their owner in the world a young one is born: it takes a place in the
 --   collection (with no free place it waits until there is one) and its parents rest from pairing for REST_H game hours.
 --   A Den holds one pair, all players together, and YOUNG_ROOM young ones; the pair stays there, and cannot be called,
---   until the birth or until it is parted (the treats are gone).
+--   until the birth or until it is parted (the treats are gone; when its Den is taken down its player gets them back).
 --   What it inherits (M.inherit; forecast.lua tells the chances before): its kind is one parent's, half and half,
 --   or 1 time in 20 another coat of the family;
 --   of parents in two different coats, 1 time in 12 a coat that is only born (species_wilds.lua's `bred`);
@@ -15,10 +15,12 @@
 --   The game hours are game_clock.lua's. The setting `breeding` off: no new pairs; what has begun goes on.
 -- Kept on a beast (roster.lua's w, j and f lines): young (game hours until it is grown), den (its Den's key), tired (game
 -- hours until it can pair again), family_tree (its parents: two of {species, name, family_tree}, M.DEPTH deep). Kept by
--- this module: the pairs (e lines) and the known Dens (d lines, known.lua).
+-- this module: the pairs (e lines), the treats owed to players ("bt <account> <kind they were for> <count>") and the known
+-- Dens (d lines, known.lua).
 -- M.new(env) where env has: now(world), setting(key), beasts() (the roster), dens() (the Dens found now), present()
 -- (account -> player entity), place_free(world, account, player) (room for one more beast), pay(world, player, account,
--- beast, count, done, refused) (treats for a beast; nil, or why not), refund(world, player, beast, count),
+-- beast, count, done, refused) (treats for a beast; nil, or why not), refund(world, player, beast, count) (true
+-- when they were given), ready(world, player) (their character is loaded),
 -- tell(world, player, text), missed(account, text) (for an owner who is not in the world), save(), log(text), changed(world, beast) (it moved or grew: shown again), random (optional),
 -- rest_less(account) (optional: game hours their parents rest less).
 local species = require("species")
@@ -42,6 +44,7 @@ M.BRED_COAT = 1 / 12  -- of parents in two different coats: a coat that is only 
 M.PARENT_NATURE = 0.7
 M.DEPTH = 2        -- how far back a beast's family tree goes: parents and grandparents
 local SAVE_S = 60  -- s: hours that passed are saved at most this often
+local PAY_AFTER_S = 10  -- s after a character is loaded: the treats it is owed are given (welcome.lua tells the news then)
 local SIZES = { 0.5, 0.62, 0.75, 0.87 }  -- of its grown size, in each quarter of its growing
 
 -- ---- families and inheritance ----
@@ -234,6 +237,8 @@ end
 
 function B:reset()
 	self.pairs = {}     -- each {account, a, b (roster entries), key (the Den's), left (game hours)}
+	self.owed = {}      -- account -> kind -> the treats for that kind its player gets back
+	self.came = {}      -- account -> since when its player is there, loaded
 	self.asking = {}    -- account -> true: the treats for a pair are being taken from the bag
 	self.known:reset()
 	self.clock:reset()
@@ -258,6 +263,8 @@ function B:load(text)
 	self:reset()
 	self.known:load(text)
 	for line in (text or ""):gmatch("[^\r\n]+") do
+		local owner, kind, count = line:match("^bt (%S+) (%S+) (%d+)$")
+		if owner then self:owe(owner, kind, tonumber(count)) end
 		local account, left, key, len, names = line:match("^e (%S+) ([%d.]+) (%S+) (%d+) (.+)$")
 		left, len = tonumber(left), tonumber(len)
 		if account and left and len and len >= 1 and len < #names then
@@ -282,7 +289,39 @@ function B:serialize()
 	for _, p in ipairs(self.pairs) do
 		lines[#lines + 1] = string.format("e %s %.2f %s %d %s %s", p.account, p.left, p.key, #p.a.name, p.a.name, p.b.name)
 	end
+	for account, kinds in pairs(self.owed) do
+		for kind, count in pairs(kinds) do lines[#lines + 1] = string.format("bt %s %s %d", account, kind, count) end
+	end
 	return table.concat(lines, "\n")
+end
+
+-- `count` treats for a beast of `kind` are owed to `account`.
+function B:owe(account, kind, count)
+	local kinds = self.owed[account] or {}
+	self.owed[account] = kinds
+	kinds[kind] = (kinds[kind] or 0) + count
+end
+
+-- The treats owed to players in the world, PAY_AFTER_S after their character is loaded (their screen shows the world by
+-- then). What the game does not take stays owed.
+function B:pay_back(world, now)
+	local present = self.env.present() or {}
+	for account in pairs(self.came) do
+		if not present[account] then self.came[account] = nil end
+	end
+	for account, player in pairs(present) do
+		if not self.came[account] and self.env.ready(world, player) then self.came[account] = now end
+		local kinds = self.owed[account]
+		if kinds and self.came[account] and now - self.came[account] >= PAY_AFTER_S then
+			for kind, count in pairs(kinds) do
+				if self.env.refund(world, player, { species = kind }, count) then
+					kinds[kind] = nil
+					self.dirty_at = now - SAVE_S  -- saved at this step
+				end
+			end
+			if next(kinds) == nil then self.owed[account] = nil end
+		end
+	end
 end
 
 function B:dens() return self.known:list() end
@@ -526,7 +565,8 @@ function B:pass(world, hours, now)
 	end
 end
 
--- The Den `key` was taken down: its pair parts, its young ones live in the stable.
+-- The Den `key` was taken down: its pair parts, its player gets the treats back (B:pay_back), its young ones live in the
+-- stable.
 function B:gone(world, key)
 	local present = self.env.present() or {}
 	for i = #self.pairs, 1, -1 do
@@ -534,7 +574,10 @@ function B:gone(world, key)
 		if p.key == key then
 			table.remove(self.pairs, i)
 			local player = present[p.account]
-			local text = string.format("The Breeding Den is gone: %s and %s went back to the stable.", p.a.name, p.b.name)
+			self:owe(p.account, p.a.species, M.TREATS)
+			self:owe(p.account, p.b.species, M.TREATS)
+			local text = string.format("The Breeding Den is gone: %s and %s went back to the stable, and you get their treats back.",
+				p.a.name, p.b.name)
 			if player then self.env.tell(world, player, text) else self.env.missed(p.account, text) end
 		end
 	end
@@ -549,6 +592,7 @@ function B:step(world)
 	local hours = self.clock:hours(world)
 	if self.known:refresh(world, now, function(key) self:gone(world, key) end) then self.env.save() end
 	self:pass(world, hours, now)
+	self:pay_back(world, now)
 	if self.dirty_at and now - self.dirty_at >= SAVE_S then
 		self.dirty_at = nil
 		self.env.save()

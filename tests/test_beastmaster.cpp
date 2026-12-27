@@ -12606,7 +12606,7 @@ TEST_CASE("breeding: a full stable makes the young one wait; one let go ends the
     d.pair();
     remove_entity(d.r.fake, 970);
     d.seconds(100);
-    CHECK(d.noted("The Breeding Den is gone: Rex and Luna the Grey went back to the stable."));
+    CHECK(d.noted("The Breeding Den is gone: Rex and Luna the Grey went back to the stable, and you get their treats back."));
     CHECK_FALSE(says(d.saved(), "\ne "));
 }
 
@@ -12628,6 +12628,70 @@ TEST_CASE("breeding: a pair goes to a Den that is there, not to a nearer one tha
         b.pair();
         CHECK(says(b.saved(), std::string("e ") + kAcc + (other ? " 24.00 12.0,10.0,0.0" : " 24.00 4.0,10.0,0.0")));
     }
+}
+
+TEST_CASE("breeding: a pair's treats come back when its Den is taken down, once; not when its player parts it") {
+    BreedRig b;
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    size_t gives = b.r.fake.gives.size();
+    REQUIRE(says(b.reply("beastmaster.part Rex"), "not paired any more"));
+    b.seconds(30);
+    CHECK(b.r.fake.gives.size() == gives);
+    b.pair();
+    gives = b.r.fake.gives.size();
+    remove_entity(b.r.fake, 970);
+    b.seconds(100);
+    REQUIRE(b.r.fake.gives.size() == gives + 1);
+    CHECK(b.r.fake.gives.back().player == 1u);
+    CHECK(b.r.fake.gives.back().item == kLeanMeat);
+    CHECK(b.r.fake.gives.back().count == 6u);
+    CHECK_FALSE(says(b.saved(), "\nbt "));
+    b.r.fake.session = 3;
+    fire_load(1);
+    b.seconds(60);
+    CHECK(b.r.fake.gives.size() == gives + 1);
+}
+
+TEST_CASE("breeding: the treats of a pair whose player is away are kept with the world and given when they come") {
+    CareRig b({{"breeding", "1"}});
+    const std::string who = "0x00000000000000cc";
+    write(b.data, "b " + who + " wolf 0 0 Rex\nb " + who + " white_wolf 0 0 Luna\nd 10.0 10.0 0.0 -\ne " + who +
+                      " 20.00 10.0,10.0,0.0 3 Rex Luna\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(85);  // player 1, 10 m from it, sees no Den there: 45 s to load, 30 s unseen
+    CHECK(says(b.saved(), "bt " + who + " wolf 3"));
+    CHECK(says(b.saved(), "bt " + who + " white_wolf 3"));
+    CHECK_FALSE(says(b.saved(), "\ne "));
+    CHECK(b.r.fake.gives.empty());
+    b.r.fake.session = 3;  // the world is loaded again meanwhile
+    fire_load(1);
+    b.seconds(20);
+    CHECK(says(b.saved(), "bt " + who + " wolf 3"));
+    add_player(b.r.fake, 3, 0xCC, 5, 10, 0);
+    component<ecs::Level>(b.r.fake, 3).dataStorage[0] = 10;
+    add_entity(b.r.fake, 3);
+    b.r.fake.give_fails.insert(3);
+    b.seconds(5);
+    CHECK(b.r.fake.gives.empty());
+    b.seconds(20);  // the game refuses: still owed
+    CHECK(says(b.saved(), "bt " + who + " wolf 3"));
+    b.r.fake.give_fails.clear();
+    b.seconds(20);
+    uint32_t count = 0;
+    for (const auto& g : b.r.fake.gives) {
+        CHECK(g.player == 3u);
+        CHECK(g.item == kLeanMeat);
+        count += g.count;
+    }
+    CHECK(count == 6u);
+    CHECK_FALSE(says(b.saved(), "bt "));
+    int heard = 0;
+    for (const auto& [player, text] : b.r.fake.tells)
+        heard += player == 3 && text == "While you were away: The Breeding Den is gone: Rex and Luna went back to the stable, and you get their treats back.";
+    CHECK(heard == 1);
 }
 
 TEST_CASE("breeding: the pair shows up at the Den; the young one is half size there and gets bigger in steps") {

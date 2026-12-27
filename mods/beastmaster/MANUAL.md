@@ -763,9 +763,9 @@ call it. Grown, it starts at loyalty 2 and is a beast like the others. Young fox
 jackals and lions have a cub's body; the others are a smaller one of their kind. Its card names its parents; point at them
 for its grandparents.
 
-When a Den is taken down its pair ends, and its young ones grow up in the stable. The settings **Beasts can breed**, **A young
-one is born after** and **It is grown after** change this. The coats that are only born and the cubs' bodies need the wilds
-pack 1.2.0 or newer.
+When a Den is taken down its pair ends and you get their treats back (when you were away, once you are in the world again).
+Its young ones grow up in the stable. The settings **Beasts can breed**, **A young one is born after** and **It is grown
+after** change this. The coats that are only born and the cubs' bodies need the wilds pack 1.2.0 or newer.
 
 ## Riding
 
