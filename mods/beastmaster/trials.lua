@@ -26,6 +26,8 @@
 -- an order go for it), gain(world, account, beast) (a loyalty point), level(world, player), altars() ({x, z} each),
 -- deed(world, account, beast, what) (deeds.lua's), spawned(world, id, health multiplier), show(world, what, id) (effects.lua's: a beaten foe goes with one).
 local species = require("species")
+local words = require("words")
+local mark = words.mark
 local loyalty = require("loyalty")
 local clock_mod = require("game_clock")
 local day_mod = require("trial_day")
@@ -38,9 +40,9 @@ T.__index = T
 -- waves: foes for each beast that began it; alone: foes when one beast did (a wolf falls to two at once), alone_health: times
 -- their health then. share: times trial_points.
 M.LEVELS = {
-	{ name = "Novice", waves = { 1, 1.5 }, alone = { 1, 1 }, alone_health = 0.75, limit_s = 180, share = 1 },
-	{ name = "Veteran", waves = { 1, 1.5, 1.5 }, limit_s = 240, share = 2 },
-	{ name = "Champion", waves = { 1, 1.5, 0.5 }, limit_s = 300, share = 3, leader = true },
+	{ name = mark("Novice"), waves = { 1, 1.5 }, alone = { 1, 1 }, alone_health = 0.75, limit_s = 180, share = 1 },
+	{ name = mark("Veteran"), waves = { 1, 1.5, 1.5 }, limit_s = 240, share = 2 },
+	{ name = mark("Champion"), waves = { 1, 1.5, 0.5 }, limit_s = 300, share = 3, leader = true },
 }
 M.KINDS = { { "wolf", 1 }, { "boar", 1 }, { "sabretooth", 10 }, { "snake", 20 }, { "aurochs", 20 } }  -- from this level
 M.LEADERS = { "aurochs", "boar" }  -- the first the game has: LEADER_SIZE and LEADER_HEALTH times its kind's
@@ -155,14 +157,12 @@ end
 -- ---- words ----
 
 local function clock(s) return string.format("%d:%02d", math.floor(s / 60), math.floor(s % 60)) end
-local function minutes(s) return string.format("%d min", math.floor(s / 60)) end
-local function count(n, one, many) return n .. " " .. (n == 1 and one or many) end
+local function minutes(say, s) return say("{n} min", { n = math.floor(s / 60) }) end
 
-local function names(list)
+local function names(say, list)
 	local out = {}
 	for i, b in ipairs(list) do out[i] = b.name end
-	if #out < 2 then return out[1] or "" end
-	return table.concat(out, ", ", 1, #out - 1) .. " and " .. out[#out]
+	return say.list(out) or ""
 end
 
 -- How many trials `account` won (milestones.lua).
@@ -190,23 +190,29 @@ function T:of(account)
 	end
 end
 
+local function trial_name(say, t)
+	return t.rule and say("Today's trial, {trial}", { trial = say.known(t.rule.name) })
+		or say("{trial} trial", { trial = say.known(t.level.name) })
+end
+
 -- /beastmaster trial alone.
-function T:text(account)
-	local lines = { "Trials, at a Training Grounds with your beasts out (/beastmaster trial <1-" .. #M.LEVELS .. "> or day, stop ends one):" }
+function T:text(say, account)
+	local lines = { say("Trials, at a Training Grounds with your beasts out (/beastmaster trial <1-{n}> or day, stop ends one):", { n = #M.LEVELS }) }
+	local function first(i) return say("Win {trial} first.", { trial = say.known(M.LEVELS[i].name) }) end
 	for i, l in ipairs(M.LEVELS) do
 		local best = self.best[account] and self.best[account][i]
-		lines[#lines + 1] = string.format("%d. %s: %d waves, %s. %s", i, l.name, #l.waves, minutes(l.limit_s),
-			best and "Won, your best time is " .. clock(best) .. "." or open(self, account, i) and "Open."
-				or "Win " .. M.LEVELS[i - 1].name .. " first.")
+		lines[#lines + 1] = say("{i}. {trial}: {n} waves, {time}.", { i = i, trial = say.known(l.name), n = #l.waves,
+			time = minutes(say, l.limit_s) }) .. " " .. (best and say("Won, your best time is {time}.", { time = clock(best) })
+			or open(self, account, i) and say("Open.") or first(i - 1))
 	end
 	local rule, top = self.day:rule(), highest(self, account)
-	lines[#lines + 1] = string.format("day. Today: %s: %s. %s", rule.name, rule.text,
-		top and "At your " .. M.LEVELS[top].name .. " strength, a third more points." or "Win " .. M.LEVELS[1].name .. " first.")
+	lines[#lines + 1] = say("day. Today: {trial}: {rule}.", { trial = say.known(rule.name), rule = say.known(rule.text) }) .. " "
+		.. (top and say("At your {trial} strength, a third more points.", { trial = say.known(M.LEVELS[top].name) }) or first(1))
 	local had = {}
 	for _, b in ipairs(self.env.beasts():list(account)) do
-		if self.had[b] then had[#had + 1] = string.format("%s in %d h", b.name, math.ceil(self.had[b])) end
+		if self.had[b] then had[#had + 1] = say("{name} in {n} h", { name = b.name, n = math.ceil(self.had[b]) }) end
 	end
-	if #had > 0 then lines[#lines + 1] = "A trial's reward again (game hours): " .. table.concat(had, ", ") .. "." end
+	if #had > 0 then lines[#lines + 1] = say("A trial's reward again (game hours): {beasts}.", { beasts = table.concat(had, ", ") }) end
 	return table.concat(lines, "\n")
 end
 
@@ -245,11 +251,11 @@ function T:choices(world, player, account)
 	if not key or self.running[key] then return nil end
 	local list, posted = fighters(self, world, account, self.env.grounds():at(key))
 	if #list + posted == 0 then return nil end
-	local out = {}
+	local out, say = {}, words.of(player, account)
 	for i, l in ipairs(M.LEVELS) do
-		if open(self, account, i) then out[#out + 1] = { i = i, name = l.name } end
+		if open(self, account, i) then out[#out + 1] = { i = i, name = say.known(l.name) } end
 	end
-	if highest(self, account) then out[#out + 1] = { i = "day", name = self.day:rule().name .. " (today)" } end
+	if highest(self, account) then out[#out + 1] = { i = "day", name = say("{trial} (today)", { trial = say.known(self.day:rule().name) }) } end
 	return out
 end
 
@@ -271,16 +277,18 @@ end
 
 -- Every spot of trial `t` is answered (or ASK_S is over): the first wave, or no trial.
 local function spots_known(self, world, t, now)
+	local say = words.of(t.player, t.account)
 	if #t.spots < LEAST_SPOTS then
-		self:finish(world, t, false, "No trial here: the animals need open, level ground round the Training Grounds. No roof, water " ..
-			"or steep slope.")
+		self:finish(world, t, false, say("No trial here: the animals need open, level ground round the Training Grounds. No roof, water " ..
+			"or steep slope."))
 		return
 	end
 	table.sort(t.spots, function(a, b) return a.altar > b.altar end)
 	for i = #t.spots, math.max(LEAST_SPOTS, math.ceil(#t.spots / 2)) + 1, -1 do t.spots[i] = nil end
 	t.wave_at = now + FIRST_S
-	self.env.tell(world, t.player, string.format("%s: %d waves in %s. The first comes in %d s.%s", t.name, #t.level.waves,
-		minutes(t.level.limit_s), FIRST_S, t.rule and t.rule.hands_off and "" or " You may help your beasts."))
+	self.env.tell(world, t.player, say("{trial}: {n} waves in {time}. The first comes in {s} s.", { trial = trial_name(say, t),
+		n = #t.level.waves, time = minutes(say, t.level.limit_s), s = FIRST_S })
+		.. (t.rule and t.rule.hands_off and "" or " " .. say("You may help your beasts.")))
 end
 
 -- Whether somebody else than `account` waits at Training Grounds `g`: there, with a beast that can go at the animals.
@@ -297,33 +305,34 @@ end
 
 -- Begins trial `word` for `player`. What it says.
 function T:start(world, player, account, word)
-	if self.env.setting("trials") == false then return "Trials are off on this world." end
+	local say = words.of(player, account)
+	if self.env.setting("trials") == false then return say("Trials are off on this world.") end
 	local today = tostring(word):lower()
 	local rule = (today == "day" or today == "today") and self.day:rule() or nil
 	local i = rule and (highest(self, account) or 2) or level_named(word)
-	if not i then return "Trials are 1 to " .. #M.LEVELS .. " and day: /beastmaster trial shows them." end
-	if self:of(account) then return "Your trial is under way (/beastmaster trial stop ends it)." end
-	if not open(self, account, i) then return "Win the " .. M.LEVELS[i - 1].name .. " trial first." end
+	if not i then return say("Trials are 1 to {n} and day: /beastmaster trial shows them.", { n = #M.LEVELS }) end
+	if self:of(account) then return say("Your trial is under way (/beastmaster trial stop ends it).") end
+	if not open(self, account, i) then return say("Win the {trial} trial first.", { trial = say.known(M.LEVELS[i - 1].name) }) end
 	local key = here(self, world, player)
-	if not key then return string.format("Trials are at a Training Grounds: go within %d m of one.", M.START_M) end
-	if self.running[key] then return "Another player's trial is under way at this Training Grounds." end
-	if self.env.level(world, player) <= 0 then return "Your level is not known yet: try again in a moment." end
+	if not key then return say("Trials are at a Training Grounds: go within {n} m of one.", { n = M.START_M }) end
+	if self.running[key] then return say("Another player's trial is under way at this Training Grounds.") end
+	if self.env.level(world, player) <= 0 then return say("Your level is not known yet: try again in a moment.") end
 	local g = self.env.grounds():at(key)
 	local list, posted, far = fighters(self, world, account, g)
-	if #list == 0 and posted > 0 then return "Your beasts here are told to stay: tell them to follow you first." end
-	if #list == 0 and far > 0 then return "Your beasts are not here yet: wait until they are at the Training Grounds." end
-	if #list == 0 then return "Call your beasts first: a trial is for the ones that are out beside you." end
+	if #list == 0 and posted > 0 then return say("Your beasts here are told to stay: tell them to follow you first.") end
+	if #list == 0 and far > 0 then return say("Your beasts are not here yet: wait until they are at the Training Grounds.") end
+	if #list == 0 then return say("Call your beasts first: a trial is for the ones that are out beside you.") end
 	local last = self.last[key]
 	local wait = last and last.account == account and last.at + TURN_S - self.env.now(world) or 0
 	if wait > 0 and others_wait(self, world, account, g) then
-		return string.format("Another player waits here with their beasts: it is their turn for %d s.", math.ceil(wait))
+		return say("Another player waits here with their beasts: it is their turn for {n} s.", { n = math.ceil(wait) })
 	end
 	if rule and rule.alone and #list > 1 then
-		return "Today one beast fights alone: send the others home or tell them to stay."
+		return say("Today one beast fights alone: send the others home or tell them to stay.")
 	end
-	if not emf.ground_at then return "Trials need a newer mod loader." end
+	if not emf.ground_at then return say("Trials need a newer mod loader.") end
 	local t = { key = key, g = { x = g.x, y = g.y, z = g.z }, account = account, player = player, i = i, level = M.LEVELS[i],
-		rule = rule, name = rule and "Today's trial, " .. rule.name or M.LEVELS[i].name .. " trial",
+		rule = rule,
 		list = list, hit = {}, down = {}, spots = {}, wave = 0, asked = 0, ask_until = self.env.now(world) + ASK_S }
 	self.running[key] = t
 	local turn = math.random() * 2 * math.pi
@@ -339,15 +348,17 @@ function T:start(world, player, account, word)
 		end)
 		if asked then t.asked = t.asked + 1 end
 	end
-	return string.format("%s trial for %s: a look at the ground, then it begins.", rule and "Today's" or t.level.name, names(list))
+	return rule and say("Today's trial for {names}: a look at the ground, then it begins.", { names = names(say, list) })
+		or say("{trial} trial for {names}: a look at the ground, then it begins.", { trial = say.known(t.level.name), names = names(say, list) })
 end
 
 -- The player ends their trial. What it says.
 function T:stop(world, account)
 	local t = self:of(account)
-	if not t then return "No trial of yours is under way." end
+	local say = words.of((self.env.present() or {})[account], account)
+	if not t then return say("No trial of yours is under way.") end
 	self:finish(world, t, false)
-	return "You ended the trial."
+	return say("You ended the trial.")
 end
 
 -- ---- the foes ----
@@ -429,7 +440,7 @@ end
 local function wave(self, world, t, now)
 	t.wave, t.wave_at = t.wave + 1, nil
 	t.began = t.began or now
-	local l, rule = t.level, t.rule or {}
+	local l, rule, say = t.level, t.rule or {}, words.of(t.player, t.account)
 	local waves = #t.list == 1 and l.alone or l.waves
 	local function so_many(part) return math.min(M.MOST, math.max(1, math.ceil(#t.list * waves[t.wave] * part - 0.01))) end
 	local n = rule.alone and 1 or so_many(rule.part or 1)
@@ -440,15 +451,16 @@ local function wave(self, world, t, now)
 	local leader = l.leader and not rule.alone and t.wave == #l.waves
 		and spawn(self, world, t, M.LEADERS, spots[n % #spots + 1], now, LEADER_HEALTH, true)
 	if not sp then
-		self:finish(world, t, false, "The trial ends: no animals can come here. Try another Training Grounds.")
+		self:finish(world, t, false, say("The trial ends: no animals can come here. Try another Training Grounds."))
 		return
 	end
 	self.env.save()
-	local huge = rule.size and "huge " or ""
-	self.env.tell(world, t.player, string.format("Wave %d of %d: %s%s. %s left.", t.wave, #l.waves,
-		n == 1 and (rule.size and "a huge " .. species.word(sp) or species.a(sp)) or n .. " " .. huge .. (sp.plural or species.word(sp) .. "s"),
-		leader and " and a huge " .. species.word(leader) or "",
-		clock(l.limit_s - (now - t.began))))
+	local function huge(x) return say("a huge {kind}", { kind = species.word(x, say) }) end
+	local kinds_of = { n = n, kinds = species.many(sp, say) }
+	local foes = n == 1 and (rule.size and huge(sp) or species.a(sp, say))
+		or rule.size and say("{n} huge {kinds}", kinds_of) or say("{n} {kinds}", kinds_of)
+	self.env.tell(world, t.player, say("Wave {n} of {m}: {foes}. {time} left.", { n = t.wave, m = #l.waves,
+		foes = leader and say("{a} and {b}", { a = foes, b = huge(leader) }) or foes, time = clock(l.limit_s - (now - t.began)) }))
 end
 
 -- The standing beasts' entities of trial `t`.
@@ -531,10 +543,11 @@ function T:on_hit(world, source, target)
 	if own then t.hit[own] = true end
 	if t.rule and not t.spoiled and self.foes[target] then
 		local post = own and self.env.posted(own)
-		local why = day_mod.spoils(t.rule, source == t.player, own and own ~= t.list[1] and not (post and post.kind == "stay") and own)
+		local say = words.of(t.player, t.account)
+		local why = day_mod.spoils(say, t.rule, source == t.player, own and own ~= t.list[1] and not (post and post.kind == "stay") and own)
 		if why then
 			t.spoiled = true
-			self.env.tell(world, t.player, why .. ": no extra from this trial.")
+			self.env.tell(world, t.player, say("{why}: no extra from this trial.", { why = why }))
 		end
 	end
 	if f.order and emf.enemy_order_cancel then emf.enemy_order_cancel(f.order) end
@@ -550,7 +563,7 @@ end
 -- ---- the end ----
 
 -- The reward of a won trial. What to say of it.
-local function reward(self, world, t)
+local function reward(say, self, world, t)
 	local points = math.floor((tonumber(self.env.setting("trial_points")) or 3) * t.level.share)
 	if t.rule and not t.spoiled then points = points + day_mod.extra(points) end
 	local pace = self.env.setting("loyalty_pace")
@@ -562,9 +575,11 @@ local function reward(self, world, t)
 	end
 	local said = ""
 	if #earned > 0 then
-		said = string.format(" %s: %s%s.", names(earned), count(points, "loyalty point", "loyalty points"), #earned > 1 and " each" or "")
+		local many = { names = names(say, earned) }
+		said = " " .. (#earned > 1 and say.n(points, "{names}: {n} loyalty point each.", "{names}: {n} loyalty points each.", many)
+			or say.n(points, "{names}: {n} loyalty point.", "{names}: {n} loyalty points.", many))
 	end
-	if #waits > 0 then said = said .. " " .. names(waits) .. " had a reward today." end
+	if #waits > 0 then said = said .. " " .. say("{names} had a reward today.", { names = names(say, waits) }) end
 	return said, function()
 		for _, b in ipairs(earned) do
 			self.had[b] = M.REST_H
@@ -598,46 +613,49 @@ function T:finish(world, t, won, text)
 		return
 	end
 	local took = math.max(1, math.floor(now - t.began + 0.5))
+	local say = words.of(player, t.account)
 	if t.rule then
-		local said, pay = reward(self, world, t)
-		if player then self.env.tell(world, player, string.format("%s, won in %s.%s", t.name, clock(took), said)) end
+		local said, pay = reward(say, self, world, t)
+		if player then self.env.tell(world, player, say("{trial}, won in {time}.", { trial = trial_name(say, t), time = clock(took) }) .. said) end
 		return pay()
 	end
 	local best = self.best[t.account] or {}
 	self.best[t.account] = best
 	local first, better = best[t.i] == nil, best[t.i] ~= nil and took < best[t.i]
 	if first or better then best[t.i] = took end
-	local said, pay = reward(self, world, t)
+	local said, pay = reward(say, self, world, t)
 	local up = first and M.LEVELS[t.i + 1]
 	if player then
-		self.env.tell(world, player, string.format("%s trial won in %s%s.%s%s", t.level.name, clock(took),
-			better and ", your best time" or not first and " (your best: " .. clock(best[t.i]) .. ")" or "", said,
-			up and " The " .. up.name .. " trial is open now." or ""))
+		local v = { trial = say.known(t.level.name), time = clock(took), best = clock(best[t.i]) }
+		self.env.tell(world, player, (better and say("{trial} trial won in {time}, your best time.", v)
+			or first and say("{trial} trial won in {time}.", v) or say("{trial} trial won in {time} (your best: {best}).", v)) .. said
+			.. (up and " " .. say("The {trial} trial is open now.", { trial = say.known(up.name) }) or ""))
 	end
 	pay()
 end
 
 -- Why trial `t` is lost now, or nil.
 local function lost(self, world, t, now)
-	if self.env.setting("trials") == false then return "The trial ends: trials were turned off." end
-	if not self.env.grounds():at(t.key) then return "The trial ends: its Training Grounds is gone." end
+	local say = words.of(t.player, t.account)
+	if self.env.setting("trials") == false then return say("The trial ends: trials were turned off.") end
+	if not self.env.grounds():at(t.key) then return say("The trial ends: its Training Grounds is gone.") end
 	local x, _, z = world:position(t.player)
 	local cur = emf.health(world, t.player)
-	if cur and cur <= 0 then return "Trial lost: you fell." end
+	if cur and cur <= 0 then return say("Trial lost: you fell.") end
 	local up = 0
 	for _, b in ipairs(t.list) do
 		if b.rest > 0 or not b.out then t.down[b] = true end
 		up = up + (t.down[b] and 0 or 1)
 	end
-	if up == 0 then return "Trial lost: none of its beasts is left. They are not harmed for good." end
-	if t.began and now - t.began >= t.level.limit_s then return "Trial lost: the time is up." end
+	if up == 0 then return say("Trial lost: none of its beasts is left. They are not harmed for good.") end
+	if t.began and now - t.began >= t.level.limit_s then return say("Trial lost: the time is up.") end
 	if x and dist(x, z, t.g.x, t.g.z) <= FAR_M then
 		t.far_at = nil
 	elseif not t.far_at then
 		t.far_at = now
-		self.env.tell(world, t.player, string.format("Go back to the Training Grounds: the trial ends in %d s.", FAR_S))
+		self.env.tell(world, t.player, say("Go back to the Training Grounds: the trial ends in {n} s.", { n = FAR_S }))
 	elseif now - t.far_at >= FAR_S then
-		return "Trial lost: you left it."
+		return say("Trial lost: you left it.")
 	end
 end
 
@@ -673,7 +691,8 @@ local function step_trial(self, world, t, now)
 	else
 		local pause = t.rule and t.rule.pause or PAUSE_S
 		t.wave_at = now + pause
-		self.env.tell(world, t.player, string.format("Wave %d is beaten. The next comes in %d s.", t.wave, pause))
+		self.env.tell(world, t.player, words.of(t.player, t.account)("Wave {n} is beaten. The next comes in {s} s.",
+			{ n = t.wave, s = pause }))
 	end
 end
 

@@ -5,6 +5,8 @@
 --   definition), or nil on a host without the look. `side`: the world its events run on, "server" (default) or "client"
 --   (a joined player's game: client.lua, with the model the server sent)
 --   M.def(model, image) -> the emf.window definition (`image(key)`: a portrait's picture handle, or nil)
+local words = require("words")
+
 local M = {}
 M.NAME_MAX = 20  -- roster.lua's rule for a name
 
@@ -14,6 +16,7 @@ end
 
 function M.def(m, image)
 	image = image or function() return nil end
+	local say = words.of(emf.local_player())
 	local def = { title = m.title, look = "game", counter = m.counter, rows = {}, detail = {}, actions = {} }
 	for _, r in ipairs(m.rows) do
 		local row = { text = r.title, subtitle = r.sub, trailing = r.trail, badge = r.badge, icon = r.pic and image(r.pic) or nil,
@@ -22,13 +25,13 @@ function M.def(m, image)
 		def.rows[#def.rows + 1] = row
 	end
 	if m.empty then def.rows[#def.rows + 1] = { text = m.empty, dim = true } end
-	if m.pack then def.rows[#def.rows + 1] = button("pack", "Pack beast: " .. m.pack.text, m.pack.off) end
+	if m.pack then def.rows[#def.rows + 1] = button("pack", say("Pack beast: {button}", { button = m.pack.text }), m.pack.off) end
 	if m.journal then
-		def.rows[#def.rows + 1] = { row = "tab.journal", text = "Journal", subtitle = m.journal.sub, selected = m.journal.sel }
+		def.rows[#def.rows + 1] = { row = "tab.journal", text = say("Journal"), subtitle = m.journal.sub, selected = m.journal.sel }
 	end
-	if m.guide then def.rows[#def.rows + 1] = { row = "tab.guide", text = "Guide", subtitle = "How it works", selected = m.guide.sel } end
+	if m.guide then def.rows[#def.rows + 1] = { row = "tab.guide", text = say("Guide"), subtitle = say("How it works"), selected = m.guide.sel } end
 	if m.page == "orders" then  -- the Orders page (orders.lua): its list, and what was looked at or answered beside it
-		def.detail = { { heading = "Orders" }, { text = m.note } }
+		def.detail = { { heading = say("Orders") }, { text = m.note } }
 		return def
 	end
 	local d = def.detail
@@ -37,7 +40,7 @@ function M.def(m, image)
 	local function note()
 		if m.note and m.note ~= "" then d[#d + 1] = { text = m.note } end
 	end
-	local page = m.journal and m.journal.sel and { "Journal", m.journal } or m.guide and m.guide.sel and { "Guide", m.guide }
+	local page = m.journal and m.journal.sel and { say("Journal"), m.journal } or m.guide and m.guide.sel and { say("Guide"), m.guide }
 	if page then
 		d[#d + 1] = { heading = page[1], subtitle = page[2].sub }
 		note()
@@ -57,18 +60,18 @@ function M.def(m, image)
 			d[#d + 1] = row
 		end
 		if c.retrain then d[#d + 1] = button("retrain", c.retrain.text, c.retrain.off, c.retrain.tip) end  -- rare, and it costs a loyalty
-		d[#d + 1] = { separator = true, text = "Talents", trailing = c.talents_head and (c.talents_head:gsub("^Talents: ", "")) }
+		d[#d + 1] = { separator = true, text = say("Talents"), trailing = c.talents_head and (c.talents_head:gsub("^[^:]*: ", "")) }
 		for _, t in ipairs(c.talents) do
 			d[#d + 1] = { text = t.text, tooltip = t.tip }
 			d[#d + 1] = { button = t.key, text = "+", same_line = true, disabled = t.off or nil, tooltip = t.tip }
 		end
-		d[#d + 1] = button("reset_talents", "Reset talents", c.reset_off)
-		d[#d + 1] = { separator = true, text = "Name" }
-		d[#d + 1] = { input = "name", text = c.name, hint = "A new name, then Enter", max = M.NAME_MAX }
+		d[#d + 1] = button("reset_talents", say("Reset talents"), c.reset_off)
+		d[#d + 1] = { separator = true, text = say("Name") }
+		d[#d + 1] = { input = "name", text = c.name, hint = say("A new name, then Enter"), max = M.NAME_MAX }
 	else
-		d[#d + 1] = { heading = m.title, subtitle = "No beast selected" }
+		d[#d + 1] = { heading = m.title, subtitle = say("No beast selected") }
 		note()
-		d[#d + 1] = { text = "Select a beast in the list.", dim = true }
+		d[#d + 1] = { text = say("Select a beast in the list."), dim = true }
 	end
 	for _, a in ipairs(m.actions) do def.actions[#def.actions + 1] = button(a.key, a.text, a.off, a.tip) end
 	return def

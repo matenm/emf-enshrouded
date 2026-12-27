@@ -29,7 +29,7 @@ class Textures(unittest.TestCase):
                 if "sabretooth" in c["source_model_json"]:
                     self.assertEqual(Path(c["glb"]).parent.name, "hind_paws", c["name"])
                     used.append(c["name"])
-        self.assertEqual(len(used), 54)  # 25 grown ones, 20 young, three legends, six bears in armour
+        self.assertEqual(len(used), 66)  # 25 grown ones, 20 young, three legends, six bears in three armours
 
     def test_lynx_lioness_and_spotted_panther_coats_are_the_ones_painted_toward_the_paw(self):
         painted = []
@@ -39,6 +39,13 @@ class Textures(unittest.TestCase):
                 self.assertIn("/hind_paws/tex/", c["texture"]["albedo_dir"], c["name"])
                 painted.append(c["name"])
         self.assertEqual(len(painted), 11)
+
+    def test_the_aurochs_wears_the_body_whose_legs_stand_on_the_boars_bones(self):
+        beasts = json.loads((PACKS / "beastmaster_beasts.json").read_text(encoding="utf-8"))["creatures"]
+        aurochs = next(c for c in beasts if c["name"] == "beastmaster_aurochs")
+        self.assertTrue(aurochs["glb"].endswith("/aurochs2/aurochs_2.glb"), aurochs["glb"])
+        self.assertTrue(aurochs["texture"]["albedo_dir"].endswith("/aurochs2/tex"), aurochs["texture"]["albedo_dir"])
+        self.assertEqual((aurochs["model_guid"][-2:], aurochs["template_guid"][-2:], aurochs["texture"]["material_guid"][-2:]), ("01", "02", "03"))
 
 
 if __name__ == "__main__":

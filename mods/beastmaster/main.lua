@@ -123,11 +123,13 @@ end
 
 local newcomer = {}  -- a new player's first hour: first (first_tame.lua), parts (missing.lua), rules_news (made below)
 
--- Why one more beast cannot stay: "you can have 1 beast out, 2 from level 10". `what`: how many of what they can have.
-function newcomer.room(world, player, what)
+-- Why one more beast cannot stay: "you can have 1 beast out, 2 from level 10". `active`: how many active ones.
+function newcomer.room(say, world, player, active)
 	local level = level_of(world, player)
 	local n, _, more = slots.unlocked(level, setting), slots.next(level, setting)
-	return "you can have " .. what:format(n, n == 1 and "" or "s") .. (more and string.format(", %d from level %d", n + 1, more) or "")
+	local room = active and say.n(n, "you can have {n} active beast", "you can have {n} active beasts")
+		or say.n(n, "you can have {n} beast out", "you can have {n} beasts out")
+	return more and say("{room}, {n} from level {level}", { room = room, n = n + 1, level = more }) or room
 end
 
 local training  -- the beasts in training at a Training Grounds (made below; save() writes its lines)
@@ -276,9 +278,9 @@ local tips = tips_mod.new({ setting = setting, tell = newcomer.tell, save = func
 			end
 		end
 	end,
-	bait = function(sp)
+	bait = function(sp, say)
 		local item = taming:bait(sp)
-		return item and care.food_word(item)
+		return item and care.food_word(item, say)
 	end,
 	carries = function(world, player, b) return riding:refusal(world, player, b) == nil end,
 	host = function(player) return player == emf.local_player() end,
@@ -414,7 +416,7 @@ breeding = breeding_mod.new({
 	place_free = function(world, account, player) return stable_do.place_free(world, account, player) end,
 	pay = function(world, player, account, b, count, done, failed)
 		local food = stable_do.treat_food(b)
-		return looks_after:pay(world, player, account, b, food, care.food_word(food), count, done, failed)
+		return looks_after:pay(world, player, account, b, food, care.food_word(food, require("words").of(player, account)), count, done, failed)
 	end,
 	born = function(world, account, a, b, young)
 		stable_do.deeds.came(young, stable_do.day())
@@ -483,15 +485,16 @@ local replace = replace_mod.new({ setting = setting, now = now, on_spawn = spawn
 	alpha_near = function(world, player, sp, x, z)
 		local px, _, pz = world:position(player)
 		if not px then return end
+		local say = require("words").of(player, world:account(player))
+		local it = { n = math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5), way = say.known(track_mod.way(px, pz, x, z)),
+			kind = species.word(sp, say) }
 		if sp.legend then
-			tell(world, player, string.format("%s is near, %d m to the %s: %s. Only food wins it over (%s).", sp.name,
-				math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5), track_mod.way(px, pz, x, z), species.a(sp),
-				care.food_word(taming:bait(sp))))
+			it.name, it.kind, it.item = species.name(sp, say), species.a(sp, say), care.food_word(taming:bait(sp), say)
+			tell(world, player, say("{name} is near, {n} m to the {way}: {kind}. Only food wins it over ({item}).", it))
 			return
 		end
-		tell(world, player, string.format("An alpha %s is near, %d m to the %s: bigger and tougher than its kind. Tamed, it stays " ..
-			"big and has a good quirk.", species.word(sp), math.floor(math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) + 0.5),
-			track_mod.way(px, pz, x, z)))
+		tell(world, player, say("An alpha {kind} is near, {n} m to the {way}: bigger and tougher than its kind. Tamed, it stays " ..
+			"big and has a good quirk.", it))
 	end })
 tame_mod.known = function(world, id)
 	if training.trials:has(id) then return false end  -- a trial's foe: no beast to tame, track or feed
@@ -531,8 +534,8 @@ local function tell_natures(world)
 		local n = natured[account]
 		if n and welcome:greeted(account) then
 			natured[account] = nil
-			newcomer.tell(world, player, (n == 1 and "Your beast has a nature now" or string.format("Your %d beasts have a nature now", n)) ..
-				": see it on its card at a stable.")
+			newcomer.tell(world, player, require("words").of(player, account).n(n, "Your beast has a nature now: see it on its card at a stable.",
+				"Your {n} beasts have a nature now: see it on its card at a stable."))
 		end
 	end
 end
@@ -595,13 +598,18 @@ if emf.on_player_left then emf.on_player_left(function(world, p) census:on_left(
 local as_player = nil  -- beastmaster.as: the player a word runs as (who answers them while it runs)
 
 -- Who a command is for: the player beastmaster.as names, the player who typed it in the chat, else the host. Returns
--- entity, account text.
+-- entity, account text, and the say (words.lua) for them.
 local function who(world)
-	if as_player then return as_player, world:account(as_player) end
-	local s = emf.sender()
-	if s and s.chat then return s.entity, s.account end
-	local p = emf.local_player()
-	return p, p and world:account(p) or nil
+	local s, player, account = emf.sender(), nil, nil
+	if as_player then
+		player, account = as_player, world:account(as_player)
+	elseif s and s.chat then
+		player, account = s.entity, s.account
+	else
+		player = emf.local_player()
+		account = player and world:account(player) or nil
+	end
+	return player, account, require("words").of(player, account)
 end
 
 -- The players' commands are also words of the bare /beastmaster (players who joined type "/beastmaster call Wolf").
@@ -616,19 +624,19 @@ local function loyalty_of(b)
 	return loyalty.level(b.points, setting("loyalty_pace"))
 end
 
-local function state_text(b, aside)
-	local rest = b.rest > 0 and string.format("rests %d:%02d", math.floor(b.rest / 60), math.floor(b.rest % 60))
-	if b.out and rest then return rest .. ", then comes back" end  -- it fell and comes back by itself (back_after_rest)
-	if b.out and aside then return "aside" end
+local function state_text(b, aside, say)
+	local rest = b.rest > 0 and { time = string.format("%d:%02d", math.floor(b.rest / 60), math.floor(b.rest % 60)) }
+	if b.out and rest then return say("rests {time}, then comes back", rest) end  -- it fell and comes back by itself (back_after_rest)
+	if b.out and aside then return say("aside") end
 	if b.out then
-		if b.entity and riding:has(b.entity) then return "out, ridden" end
+		if b.entity and riding:has(b.entity) then return say("out, ridden") end
 		local post = pack:posted(b)
-		return post == "stay" and "out, stays" or post == "guard" and "out, guards" or "out"
+		return post == "stay" and say("out, stays") or post == "guard" and say("out, guards") or say("out")
 	end
-	local bred = breeding:state(b)
+	local bred = breeding:state(b, say)
 	if bred then return bred end
-	if b.training then return rest and (rest .. ", training") or "training" end
-	return rest or "at home"
+	if b.training then return rest and say("rests {time}, training", rest) or say("training") end
+	return rest and say("rests {time}", rest) or say("at home")
 end
 
 -- The pack beasts (species carrier) an account has: outside the collection's count, a slot of their own.
@@ -671,35 +679,40 @@ function stable_do.place_free(world, account, player)
 	return #beasts:list(account) < collection_cap(world, player, account, false)
 end
 
+-- The say (words.lua) for an account's player.
+function stable_do.say(world, account) return require("words").of(pack:owner(world, account), account) end
+
 -- No room for one more beast: what to do about it.
-function stable_do.full(account)
+function stable_do.full(say, account)
 	local max = milestones:places(account)
-	if beasts:stabled() then return string.format("Your stable is full (%d beasts): release one at a stable first.", max) end
-	return string.format("You have %d beasts, the most without a stable: build one for more room.", max)
+	if beasts:stabled() then return say("Your stable is full ({n} beasts): release one at a stable first.", { n = max }) end
+	return say("You have {n} beasts, the most without a stable: build one for more room.", { n = max })
 end
 
 function stable_do.make_active(world, account, player, b)
-	if species.is_carrier(b.species) then return b.name .. " has a slot of its own: call it any time." end
-	if b.active then return b.name .. " is active already." end
-	local busy = breeding:busy_text(b)
+	local say, it = require("words").of(player, account), { name = b.name }
+	if species.is_carrier(b.species) then return say("{name} has a slot of its own: call it any time.", it) end
+	if b.active then return say("{name} is active already.", it) end
+	local busy = breeding:busy_text(b, say)
 	if busy then return busy end
-	if active_count(account) >= (open_slots(world, player) or 1) then return "No free active slot: store a beast first." end
+	if active_count(account) >= (open_slots(world, player) or 1) then return say("No free active slot: store a beast first.") end
 	b.active = true
 	save()
-	local hint = pack.tactics:hint(require("words").of(player, account), account, b)
-	return b.name .. " is active." .. (hint and " Out together: " .. hint .. "." or "")
+	local hint = pack.tactics:hint(say, account, b)
+	return say("{name} is active.", it) .. (hint and " " .. say("Out together: {tactics}.", { tactics = hint }) or "")
 end
 
 function stable_do.store(world, account, b)
-	if not b.active then return b.name .. " is in the stable already." end
+	local say, it = stable_do.say(world, account), { name = b.name }
+	if not b.active then return say("{name} is in the stable already.", it) end
 	local max = milestones:places(account)
 	if stored_count(account) >= max then
-		return string.format("Your stable is full (%d beasts): release one first.", max)
+		return say("Your stable is full ({n} beasts): release one first.", { n = max })
 	end
 	b.active = false
 	if b.out then pack:dismiss(world, account, b) end
 	save()
-	return b.name .. " goes to the stable."
+	return say("{name} goes to the stable.", it)
 end
 
 function stable_do.release(world, account, b, player)
@@ -707,11 +720,7 @@ function stable_do.release(world, account, b, player)
 	denned:leave(world, b)
 	pack:release(world, account, b)
 	if species.is_carrier(b.species) then bag:release(world, account, player) end  -- what it carried goes to its owner
-	return b.name .. " is gone: you let it go."
-end
-
-local function plural(n, word)
-	return string.format("%d %s%s", n, word, n == 1 and "" or "s")
+	return stable_do.say(world, account)("{name} is gone: you let it go.", { name = b.name })
 end
 
 -- A talent point spent on `b` (talent `t`).
@@ -726,12 +735,13 @@ end
 
 -- Every talent point of `b` back, free.
 function stable_do.reset_talents(world, account, b)
-	if talents.spent(b) == 0 then return b.name .. " has no talent points spent." end
+	local say = stable_do.say(world, account)
+	if talents.spent(b) == 0 then return say("{name} has no talent points spent.", { name = b.name }) end
 	talents.reset(b)
 	pack:retalent(world, b)
 	save()
-	return string.format("%s's talents are reset: %s to spend.", b.name,
-		plural(talents.points(b, setting("loyalty_pace")), "point"))
+	return say.n(talents.points(b, setting("loyalty_pace")), "{name}'s talents are reset: {n} point to spend.",
+		"{name}'s talents are reset: {n} points to spend.", { name = b.name })
 end
 
 -- Treats and armour (care.lua); `key`: "treat", "repair" or "armour.<tier>". Nil: the answer comes as a message.
@@ -765,19 +775,20 @@ function stable_do.care(world, player, account, b, key)
 end
 
 -- Ends the pair `b` is in.
-function stable_do.part(world, b)
-	local other = breeding:part(world, b)
-	return other and string.format("%s and %s are not paired any more.", b.name, other.name) or b.name .. " is not paired."
+function stable_do.part(world, account, b)
+	local other, say = breeding:part(world, b), stable_do.say(world, account)
+	return other and say("{name} and {other} are not paired any more.", { name = b.name, other = other.name })
+		or say("{name} is not paired.", { name = b.name })
 end
 
 -- Why `b` cannot be retrained now, or nil.
 function stable_do.retrain_refused(say, b)
-	if not nature.text(say, b) then return b.name .. " has no nature." end
+	if not nature.text(say, b) then return say("{name} has no nature.", { name = b.name }) end
 	if loyalty.level(b.points, setting("loyalty_pace")) <= 1 then
-		return b.name .. " needs loyalty 2 or more: retraining costs one."
+		return say("{name} needs loyalty 2 or more: retraining costs one.", { name = b.name })
 	end
 	local wait = nature.retrain_wait(b, os.time())
-	if wait > 0 then return string.format("%s was retrained lately: again in %d h.", b.name, math.ceil(wait / 3600)) end
+	if wait > 0 then return say("{name} was retrained lately: again in {n} h.", { name = b.name, n = math.ceil(wait / 3600) }) end
 	return nil
 end
 
@@ -790,7 +801,7 @@ function stable_do.retrain(say, world, account, b)
 	nature.reroll(b, os.time())
 	pack:retalent(world, b)
 	save()
-	return string.format("%s is at loyalty %d now. %s.", b.name, loyalty.level(b.points, pace), nature.text(say, b))
+	return say("{name} is at loyalty {n} now.", { name = b.name, n = loyalty.level(b.points, pace) }) .. " " .. nature.text(say, b) .. "."
 end
 
 -- the Beasts window (the host, at a stable)
@@ -803,7 +814,7 @@ local window_env = {
 	host = function(player) return player == emf.local_player() end,
 	beasts = function() return beasts end,
 	level = level_of,
-	state = function(b, account) return state_text(b, pack:is_aside(account)) end,
+	state = function(b, account, say) return state_text(b, pack:is_aside(account), say) end,
 	mode = function(account, beast) return beasts:mode(account, beast) end,
 	teams = function(say, world, account, b) return pack.tactics:lines(say, world, account, b) end,
 	team_hint = function(say, account, b) return pack.tactics:hint(say, account, b) end,
@@ -825,39 +836,34 @@ local window_env = {
 		return said
 	end,
 	next_job = function(say, b) return finds:send(say, b) end,
-	mode_button = function(account, b) return modes.button(b, beasts:mode(account)) end,
+	mode_button = function(say, account, b) return modes.button(say, b, beasts:mode(account)) end,
 	next_mode = function(world, account, b) return actions.own_mode(world, account, b, modes.next(b.mode)) end,
 	share_button = sharing_mod.button,
 	live_button = live_mod.button,
 	live_back = function(say, b) return stable_do.live:back(say, b) end,
 	share = function(world, account, b, on) return sharing:set(world, account, b, on) end,
 	can_breed = function() return setting("breeding") ~= false and #breeding:dens() > 0 end,
-	busy = function(b) return breeding:busy_text(b) end,
+	busy = function(b, say) return breeding:busy_text(b, say) end,
 	den_of = function(b) return breeding:den_of(b) end,
-	pair_refused = function(b) return breeding:refused(b) end,
+	pair_refused = function(b, say) return breeding:refused(b, say) end,
 	partners = function(account, b) return breeding:partners(account, b) end,
 	-- a pair begun is told as a message: a line on the card would still stand there after it
 	pair = function(world, player, account, a, b) return breeding:pair(world, player, account, a, b) end,
-	part = function(world, account, b) return stable_do.part(world, b) end,
+	part = function(world, account, b) return stable_do.part(world, account, b) end,
 	can_train = function() return #training:grounds() > 0 end,
 	pack = function(world, player, account) return actions.pack(world, player, account) end,
 	harness = function(world, player) return bag:harness(world, player) end,
 	train = function(world, account, player, b) return actions.train(world, player, account, b.name) end,
-	untrain = function(world, account, b) return actions.untrain(world, nil, account, b.name) end,
+	untrain = function(world, account, b) return actions.untrain(world, pack:owner(world, account), account, b.name) end,
 	rename = function(world, account, b, name)
-		local old = b.name
-		local ok, why = beasts:rename(account, b, name)
+		local old, say = b.name, stable_do.say(world, account)
+		local ok, why = beasts:rename(account, b, name, say)
 		if not ok then return why end
 		save()
-		return string.format("%s is now called %s.", old, b.name)
+		return say("{old} is now called {name}.", { old = old, name = b.name })
 	end,
 }
 window = window_mod.new(window_env)
-
--- What a player who joined (no window) can do at a stable, by chat.
-local AT_STABLE_CHAT = "At a stable: /beastmaster active <name or number> (it can be called), /beastmaster store " ..
-	"<name or number>, /beastmaster release <name or number> (twice), /beastmaster talents <name or number> [reset], " ..
-	"/beastmaster talent <name or number> <talent>. /beastmaster list shows your beasts."
 
 -- E at a stable's prompt (on `entity`): the host gets the Beasts window, and so does a player who joined with
 -- Beastmaster on their own game (drawn there); anyone else, the stable's chat commands. An entity that is no stable's
@@ -869,7 +875,11 @@ at_stable_open = function(world, player, entity)
 	if host and host ~= 0 and player == host then
 		if not window:show(world, player) then return end
 	elseif not (remote:is_remote(world, player) and remote:open_window(world, player)) then
-		emf.tell(world, player, AT_STABLE_CHAT)
+		-- what a player who joined (no window) can do at a stable, by chat
+		emf.tell(world, player, require("words").of(player, world:account(player))("At a stable: /beastmaster active <name or number> " ..
+			"(it can be called), /beastmaster store <name or number>, /beastmaster release <name or number> (twice), " ..
+			"/beastmaster talents <name or number> [reset], /beastmaster talent <name or number> <talent>. " ..
+			"/beastmaster list shows your beasts."))
 	end
 	on_first_stable(world)  -- an animal bed is a stable from here on
 end
@@ -915,43 +925,42 @@ local function reply_text(text)
 end
 
 command("list", ": your beasts", function(world, args)
-	local player, account = who(world)
-	local say = require("words").of(player, account)
+	local player, account, say = who(world)
 	local list = account and beasts:list(account) or {}
 	if #list == 0 then
-		emf.reply("You have no beasts yet. Tame one: beat a wild wolf, boar, sabretooth, hound, rat, bear, aurochs or snake down, or feed it its bait.")
+		emf.reply(say("You have no beasts yet. Tame one: beat a wild wolf, boar, sabretooth, hound, rat, bear, aurochs or snake down, or feed it its bait."))
 		return
 	end
-	local head = string.format("Your beasts (%d/%d):", #list, milestones:places(account))
+	local head = say("Your beasts ({n}/{max}):", { n = #list, max = milestones:places(account) })
 	if beasts:stabled() then
-		head = string.format("Your beasts (%d active, %d/%d in the stable):", active_count(account), stored_count(account),
-			milestones:places(account))
+		head = say("Your beasts ({active} active, {n}/{max} in the stable):",
+			{ active = active_count(account), n = stored_count(account), max = milestones:places(account) })
 	end
 	local lines = { head }
 	local aside = pack:is_aside(account)
 	for i, b in ipairs(list) do
 		local off = pack:off_post(world, b)  -- on Stay or Guard: how far from its spot it is now
-		lines[#lines + 1] = string.format("%d. %s - %s, loyalty %d, %s%s%s", i, stable_do.deeds.name(say, b), species.word(b.species), loyalty_of(b),
-			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
-			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or "") .. (b.shared and ", shared" or ""))
+		lines[#lines + 1] = i .. ". " .. say("{name} - {kind}, loyalty {n}, {state}", { name = stable_do.deeds.name(say, b),
+				kind = species.word(b.species, say), n = loyalty_of(b), state = state_text(b, aside, say) })
+			.. (off and " " .. say("({n} m from its spot)", { n = math.floor(off + 0.5) }) or "")
+			.. ((beasts:stabled() and b.active) and ", " .. say("active") or "") .. (b.mode and ", " .. modes.name(say, b.mode) or "")
+			.. (b.shared and ", " .. say("shared") or "")
 	end
 	for _, l in ipairs(pack.tactics:working(say, world, account)) do lines[#lines + 1] = l end
 	if pack:aside_by_command(account) then
-		lines[#lines + 1] = "They stepped aside: Come back on the wheel or /beastmaster aside brings them back."
+		lines[#lines + 1] = say("They stepped aside: Come back on the wheel or /beastmaster aside brings them back.")
 	end
 	reply_lines(lines)
 end)
 
 command("guide", "[topic]: how it works, in short", function(world, args)
-	local player, account = who(world)
-	local say = require("words").of(player, account)
+	local player, account, say = who(world)
 	reply_text(require("guide").text(say, require("guide").topics(say, setting, player == emf.local_player()), args[1]))
 end)
 
 command("journal", "[kind or milestones]: the kinds of beast you have had; with a kind (journal wolf), all its coats", function(world, args)
-	local player, account = who(world)
-	if not account then emf.reply("Your account is not known yet.") return end
-	local say = require("words").of(player, account)
+	local player, account, say = who(world)
+	if not account then emf.reply(say("Your account is not known yet.")) return end
 	local had, word = beasts:kinds(account), table.concat(args, " ")
 	reply_text(word == "" and journal.text(say, had, milestones:text(say, account))
 		or word:lower() == "milestones" and milestones:page(say, account) or journal.page(say, had, word))
@@ -979,39 +988,41 @@ taming = tame_mod.new({
 		local alpha = replace:is_alpha(world, id)
 		replace:tamed(world, id)  -- a wild colour version's damage bonus comes off before the pack gives it its role
 		local account = world:account(player)
+		local say = require("words").of(player, account)
 		local b = account and beasts:add(account, sp.id, sp.name, collection_cap(world, player, account, true))
 		if not b then
-			tell(world, player, (account and stable_do.full(account) .. " " or "") .. "The " .. species.word(sp) ..
-				" follows you until it falls.")
+			tell(world, player, (account and stable_do.full(say, account) .. " " or "") ..
+				say("The {kind} follows you until it falls.", { kind = species.word(sp, say) }))
 			return
 		end
 		b.alpha = alpha or nil
 		b.origin = { how = "t", by = account }
 		stable_do.deeds.came(b, stable_do.day())
-		local character = nature.on and nature.roll(b) and nature.words(require("words").of(player, account), b)
+		local character = nature.on and nature.roll(b) and nature.words(say, b)
 		pack:adopt(account, b, id, world)
 		show(world, "joy", id)
 		-- it takes a free slot; with none free it leaves (to the stable once the world has had one, else home)
-		local said = sp.legend and string.format("You won over %s, %s", b.name, species.a(sp))
-			or string.format("You tamed %s: %s", alpha and "an alpha " .. species.word(sp) or species.a(sp), b.name)
+		local said = sp.legend and say("You won over {name}, {kind}", { name = b.name, kind = species.a(sp, say) })
+			or say("You tamed {kind}: {name}", { name = b.name,
+				kind = alpha and say("an alpha {kind}", { kind = species.word(sp, say) }) or species.a(sp, say) })
 		local open = open_slots(world, player) or math.huge  -- a level not read yet: it stays
 		if beasts:stabled() then
 			if active_count(account) < open then
 				b.active = true
 			else
 				pack:dismiss(world, account, b)
-				said = said .. ". It goes to your stable: " .. newcomer.room(world, player, "%d active beast%s") .. "."
+				said = said .. ". " .. say("It goes to your stable: {why}.", { why = newcomer.room(say, world, player, true) })
 			end
 		elseif pack:out_count(account) > open then
 			pack:dismiss(world, account, b)
-			said = said .. ". It goes home: " .. newcomer.room(world, player, "%d beast%s out") .. "."
+			said = said .. ". " .. say("It goes home: {why}.", { why = newcomer.room(say, world, player) })
 		end
-		local full = b.out and pack.limits:refused(account, b)
+		local full = b.out and pack.limits:refused(say, account, b)
 		if full then
 			pack:dismiss(world, account, b)
-			said = said .. ". It goes home: " .. full .. "."
+			said = said .. ". " .. say("It goes home: {why}.", { why = full })
 		end
-		if character then said = said:gsub("%.$", "") .. ". It is " .. character .. "." end
+		if character then said = said:gsub("%.$", "") .. ". " .. say("It is {nature}.", { nature = character }) end
 		save()
 		tell(world, player, news(said, account, b, player))
 	end,
@@ -1045,8 +1056,8 @@ function newcomer.tell_rules(world)
 	if not newcomer.rules_news then return end
 	for _, player in pairs(players_now(world)) do
 		newcomer.rules_news = nil
-		tell(world, player, "Your world has a stable now: only active beasts can be called, as many as you have slots. " ..
-			"Press E at the stable to choose them.")
+		tell(world, player, require("words").of(player, world:account(player))("Your world has a stable now: only active beasts " ..
+			"can be called, as many as you have slots. Press E at the stable to choose them."))
 	end
 end
 
@@ -1055,7 +1066,7 @@ end
 local function collection_full(world, player)
 	local account = world:account(player)
 	if not account or #beasts:list(account) < collection_cap(world, player, account, true) then return nil end
-	return stable_do.full(account)
+	return stable_do.full(require("words").of(player, account), account)
 end
 
 -- ---- actions (the table is made above the window's env): each returns the text to show ----
@@ -1072,7 +1083,7 @@ function actions.feed(world, player)
 	local own = account and care.happiness and not taming.channels[player] and aim.pick(world, player, setting("tame_range_m"),
 		function(id) return pack.ids[id] ~= nil and pack.ids[id].account == account end, nil,
 		creatures.at(world, player, setting("tame_range_m")))
-	if own then return looks_after:treat(world, player, account, pack.ids[own].beast) or "You look for a treat." end
+	if own then return looks_after:treat(world, player, account, pack.ids[own].beast) or require("words").of(player, account)("You look for a treat.") end
 	local full = collection_full(world, player)
 	if full then return full end
 	return taming:feed(world, player)
@@ -1080,9 +1091,9 @@ end
 
 function actions.call(world, player, account, key)
 	if account and tostring(key):lower() == "all" then return pack:call_all(world, player, account) end
-	local b = account and beasts:find(account, key)
-	if not b then return "No such beast (/beastmaster list shows yours)." end
-	local busy = breeding:busy_text(b)
+	local b, say = account and beasts:find(account, key), require("words").of(player, account)
+	if not b then return say("No such beast (/beastmaster list shows yours).") end
+	local busy = breeding:busy_text(b, say)
 	if busy then return busy end
 	return pack:call(world, player, account, b)
 end
@@ -1092,18 +1103,18 @@ end
 -- order.
 -- Returns called, queued: called false when the game knows no such item (the wilds pack is not installed), queued false
 -- when the core refused the take (no answer comes); else its answer comes later, as a line.
-local WILDS = "the wilds pack (\"Beastmaster: wilds\" in the launcher)"
-local NO_PACK_BEAST = "You have no pack beast: craft a Llama Harness, a Camel Saddle or a Mule Harness at the Workbench (" ..
-	WILDS .. "), then call it in the Beasts window or with /beastmaster pack."
-local BAG_BUSY = "Your bag could not be checked just now; try again."
+local NO_PACK_BEAST = require("words").mark("You have no pack beast: craft a Llama Harness, a Camel Saddle or a Mule Harness at the " ..
+	"Workbench (the wilds pack (\"Beastmaster: wilds\" in the launcher)), then call it in the Beasts window or with /beastmaster pack.")
+local BAG_BUSY = require("words").mark("Your bag could not be checked just now; try again.")
 local function harness_try(world, player, account, i)
+	local say = require("words").of(player, account)
 	local carriers = {}
 	for _, sp in ipairs(species.list) do
 		if sp.carrier and sp.harness then carriers[#carriers + 1] = sp end
 	end
 	local sp = carriers[i]
 	if not sp then
-		tell(world, player, NO_PACK_BEAST)
+		tell(world, player, say.known(NO_PACK_BEAST))
 		return true, true
 	end
 	-- emf.take raises an error for an item name the game does not know: the pack's items are not there
@@ -1112,9 +1123,9 @@ local function harness_try(world, player, account, i)
 			if carrier_count(account) > 0 then return end  -- a second press: the first one made a pack beast meanwhile
 			local c2, q2 = harness_try(w, player, account, i + 1)
 			if not c2 then
-				tell(w, player, NO_PACK_BEAST)
+				tell(w, player, say.known(NO_PACK_BEAST))
 			elseif not q2 then
-				tell(w, player, BAG_BUSY)
+				tell(w, player, say.known(BAG_BUSY))
 			end
 			return
 		end
@@ -1122,22 +1133,23 @@ local function harness_try(world, player, account, i)
 			pcall(emf.give, w, player, sp.harness, 1)
 			return
 		end
-		local b, why = beasts:add(account, sp.id, sp.name, collection_cap(w, nil, account, false) + 1)
+		local b, why = beasts:add(account, sp.id, sp.name, collection_cap(w, nil, account, false) + 1, say)
 		if not b then
 			pcall(emf.give, w, player, sp.harness, 1)
-			tell(w, player, why or "No room for a pack beast.")
+			tell(w, player, why or say("No room for a pack beast."))
 			return
 		end
 		save()
 		local said = pack:call(w, player, account, b)
-		tell(w, player, string.format("You put the %s on a %s. %s%s", sp.harness_word, sp.name:lower(), said,
-			b.out and "" or " Call it in the Beasts window or with /beastmaster pack."))
+		tell(w, player, say("You put the {item} on {kind}.", { item = say.known(sp.harness_word), kind = species.a(sp, say) }) .. " " .. said ..
+			(b.out and "" or " " .. say("Call it in the Beasts window or with /beastmaster pack.")))
 	end)
 	return called, called and queued
 end
 
 function actions.pack(world, player, account)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	for _, b in ipairs(beasts:list(account)) do
 		if species.is_carrier(b.species) then
 			if b.out then return pack:dismiss(world, account, b) end
@@ -1146,93 +1158,99 @@ function actions.pack(world, player, account)
 	end
 	local called, queued = harness_try(world, player, account, 1)
 	if not called then
-		return "Pack beasts come with " .. WILDS .. ": install it, then craft a Llama Harness, a Camel Saddle or a Mule " ..
-			"Harness at the Workbench."
+		return say("Pack beasts come with the wilds pack (\"Beastmaster: wilds\" in the launcher): install it, then craft a Llama " ..
+			"Harness, a Camel Saddle or a Mule Harness at the Workbench.")
 	end
-	if not queued then return BAG_BUSY end
-	return "You look in your bag for a harness or a saddle.", true  -- true: the answer comes later, as a message
+	if not queued then return say.known(BAG_BUSY) end
+	return say("You look in your bag for a harness or a saddle."), true  -- true: the answer comes later, as a message
 end
 
 function actions.dismiss(world, player, account, key)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	if key == "all" or key == "" then
 		local said = {}
 		for _, b in ipairs(beasts:list(account)) do
 			if b.out then said[#said + 1] = pack:dismiss(world, account, b) end
 		end
-		return #said > 0 and table.concat(said, "\n") or "No beast of yours is out."
+		return #said > 0 and table.concat(said, "\n") or say("No beast of yours is out.")
 	end
 	local b = beasts:find(account, key)
-	if not b then return "No such beast (/beastmaster list shows yours)." end
+	if not b then return say("No such beast (/beastmaster list shows yours).") end
 	return pack:dismiss(world, account, b)
 end
 
 -- A beast goes to train at the nearest Training Grounds with room (from the player; 1.21).
 function actions.train(world, player, account, key)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local b = beasts:find(account, key)
-	if not b then return "No such beast (/beastmaster list shows yours)." end
-	if species.is_carrier(b.species) then return b.name .. " carries your things: it does not train." end
-	local busy = breeding:busy_text(b)
+	if not b then return say("No such beast (/beastmaster list shows yours).") end
+	if species.is_carrier(b.species) then return say("{name} carries your things: it does not train.", { name = b.name }) end
+	local busy = breeding:busy_text(b, say)
 	if busy then return busy end
-	if b.training then return b.name .. " is training already (/beastmaster untrain ends that)." end
-	if b.out then return b.name .. " is out: dismiss it first." end
+	if b.training then return say("{name} is training already (/beastmaster untrain ends that).", { name = b.name }) end
+	if b.out then return say("{name} is out: dismiss it first.", { name = b.name }) end
 	if #training:grounds() == 0 then
-		return "No Training Grounds in this world yet: build one in your base (the beasts pack's, crafted at the Workbench)."
+		return say("No Training Grounds in this world yet: build one in your base (the beasts pack's, crafted at the Workbench).")
 	end
 	local x, y, z = world:position(player)
-	if not x then return "Your place is not known yet." end
+	if not x then return say("Your place is not known yet.") end
 	local free, nearest = training:nearest(x, y, z, training_mod.SEND_M)
 	if not nearest then
-		return string.format("No Training Grounds within %d m of you: send it from one (or from a stable near one).",
-			training_mod.SEND_M)
+		return say("No Training Grounds within {n} m of you: send it from one (or from a stable near one).",
+			{ n = training_mod.SEND_M })
 	end
 	if not free then
-		return string.format("The Training Grounds at %s is full (%d of %d): end the training of one there first, or build another.",
-			training:where(nearest), training:count(nearest), training:room())
+		return say("The Training Grounds at {place} is full ({n} of {max}): end the training of one there first, or build another.",
+			{ place = training:where(nearest), n = training:count(nearest), max = training:room() })
 	end
 	local ok, why = training:send(b, free)
-	if not ok then return b.name .. " cannot train now (" .. tostring(why) .. ")." end
+	if not ok then return say("{name} cannot train now ({why}).", { name = b.name, why = tostring(why) }) end
 	home:leave(world, b)
-	return string.format("%s goes to the Training Grounds at %s: it trains there and earns loyalty by the game's clock "
-		.. "while you are in the world.", b.name, training:where(free))
+	return say("{name} goes to the Training Grounds at {place}: it trains there and earns loyalty by the game's clock "
+		.. "while you are in the world.", { name = b.name, place = training:where(free) })
 end
 
 -- A beast in training comes back to the stable (1.21).
 function actions.untrain(world, player, account, key)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local b = beasts:find(account, key)
-	if not b then return "No such beast (/beastmaster list shows yours)." end
-	if not training:back(b) then return b.name .. " is not training." end
+	if not b then return say("No such beast (/beastmaster list shows yours).") end
+	if not training:back(b) then return say("{name} is not training.", { name = b.name }) end
 	trainees:leave(world, b)
-	return b.name .. " is back in the stable."
+	return say("{name} is back in the stable.", { name = b.name })
 end
 
 local ATTACK_RANGE_M, HIT_MEMORY_S = 40, 10
 local ATTACK_CONE_DEG = 30  -- Attack with nothing under the crosshair: a monster at most this far off where you look
 
 function actions.come_back(world, player, account)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	return pack:come_back(world, account, player)
 end
 
 -- The wheel's stable item (while the world has no stable): what to build.
 function actions.stable_hint(world, player, account)
-	local what = stable_mod.what_to_build()
+	local say = require("words").of(player, account)
+	local what = { what = stable_mod.what_to_build(say) }
 	if beasts:stabled() then
-		return "Your world's stables are gone: build " .. what .. " in your base, and press E at it to choose your " ..
-			"active beasts."
+		return say("Your world's stables are gone: build {what} in your base, and press E at it to choose your active beasts.", what)
 	end
 	if stables:count() > 0 and not stable_mod.craftable() then
-		return "Press E at your " .. stables.stables[1].name:lower() .. " to use it as a stable: you choose your active beasts " ..
-			"there, and from then on only those can be called."
+		local name = stables.stables[1].name
+		return say("Press E at your {place} to use it as a stable: you choose your active beasts there, and from then on only " ..
+			"those can be called.", { place = say.known(name) ~= name and say.known(name) or name:lower() })
 	end
-	return "Build " .. what .. " in your base: press E at it to choose your active beasts. Until your world has one, " ..
-		"you can call any beast, as many at once as your active slots."
+	return say("Build {what} in your base: press E at it to choose your active beasts. Until your world has one, " ..
+		"you can call any beast, as many at once as your active slots.", what)
 end
 
 function actions.attack(world, player, account)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local function foe(id) return pack_mod.fightable(world, id) end
 	-- the creature under the crosshair (an animal too); else the nearest monster where you look; else what hit you
 	local ids = creatures.at(world, player, ATTACK_RANGE_M)
@@ -1247,13 +1265,13 @@ function actions.attack(world, player, account)
 		local x, y, z = world:position(h.id)
 		if px and x and math.sqrt((x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2) <= ATTACK_RANGE_M then target = h.id end
 	end
-	if not target then return "No monster where you look (within 40 m): look at the creature to attack." end
+	if not target then return say("No monster where you look (within 40 m): look at the creature to attack.") end
 	local n = pack:attack(world, account, target)
-	if n > 0 then return string.format("Your beasts attack (%d).", n) end
+	if n > 0 then return say("Your beasts attack ({n}).", { n = n }) end
 	for _, b in ipairs(beasts:list(account)) do
-		if b.out and pack:posted(b) then return "Your beasts keep their spots (Stay or Guard here): tell them to Follow first." end
+		if b.out and pack:posted(b) then return say("Your beasts keep their spots (Stay or Guard here): tell them to Follow first.") end
 	end
-	return "No beast of yours is out: call one first."
+	return say("No beast of yours is out: call one first.")
 end
 
 -- ---- orders (1.25): Stay, Guard here and Follow, for the beast you look at or for every beast out ----
@@ -1282,10 +1300,11 @@ end
 -- the player looks at, else every beast of theirs that is out.
 -- `spot` (optional, for guard): they go there and guard it.
 function actions.order(world, player, account, key, spot)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local word, name = tostring(key or ""):match("^(%S*)%s*(.-)%s*$")
 	word = ORDER_WORDS[word:lower()]
-	if not word then return "An order is stay, guard or follow." end
+	if not word then return say("An order is stay, guard or follow.") end
 	local list = {}
 	local one = nil
 	local friends = word ~= "guard"  -- a beast shared with them stays or follows too (sharing.lua)
@@ -1293,7 +1312,7 @@ function actions.order(world, player, account, key, spot)
 		one = beasts:find(account, name)
 		local lent = not one and friends and sharing:named(world, player, account, name)
 		if lent then return sharing:order(world, account, lent, word) end
-		if not one then return "No such beast (/beastmaster list shows yours)." end
+		if not one then return say("No such beast (/beastmaster list shows yours).") end
 	else
 		one = own_beast_aimed(world, player, account)
 		local lent = not one and friends and (sharing:aimed(world, player, account)
@@ -1307,13 +1326,13 @@ function actions.order(world, player, account, key, spot)
 			if b.out then list[#list + 1] = b end
 		end
 	end
-	if #list == 0 then return "No beast of yours is out: call one first." end
-	if word ~= "follow" and pack:is_aside(account) then return "Your beasts stepped aside: give the order when they are back." end
+	if #list == 0 then return say("No beast of yours is out: call one first.") end
+	if word ~= "follow" and pack:is_aside(account) then return say("Your beasts stepped aside: give the order when they are back.") end
 	for i = #list, 1, -1 do  -- the one being ridden goes where its rider steers it
 		if word ~= "follow" and list[i].entity and riding:has(list[i].entity) then
 			if #list == 1 then
-				return riding:rider(list[i].entity) ~= player and "Somebody rides " .. list[i].name .. " now."
-					or "You are riding " .. list[i].name .. ": get off first."
+				return riding:rider(list[i].entity) ~= player and say("Somebody rides {name} now.", { name = list[i].name })
+					or say("You are riding {name}: get off first.", { name = list[i].name })
 			end
 			table.remove(list, i)
 		end
@@ -1333,34 +1352,38 @@ function actions.order(world, player, account, key, spot)
 		end
 	end
 	if #done == 0 then
-		if word == "follow" then return one and one.name .. " follows you already." or "Your beasts follow you already." end
-		return "That did not work: " .. tostring(why) .. "."
+		if word == "follow" then return one and say("{name} follows you already.", { name = one.name }) or say("Your beasts follow you already.") end
+		return say("That did not work: {why}.", { why = tostring(why) })
 	end
 	if #done == 1 then
-		local n = done[1].name
-		if word == "follow" then return n .. " follows you again." end
-		if spot then return n .. (got == "stay" and " goes there and stays." or " goes there and guards the spot.") end
-		if got == "stay" then return n .. " stays here. Follow on the wheel (or /beastmaster follow) brings it along again." end
-		return string.format("%s guards this spot: it goes at monsters within %d m of it.", n, setting("guard_m") or 15)
+		local it = { name = done[1].name, n = setting("guard_m") or 15 }
+		if word == "follow" then return say("{name} follows you again.", it) end
+		if spot then
+			return got == "stay" and say("{name} goes there and stays.", it) or say("{name} goes there and guards the spot.", it)
+		end
+		if got == "stay" then return say("{name} stays here. Follow on the wheel (or /beastmaster follow) brings it along again.", it) end
+		return say("{name} guards this spot: it goes at monsters within {n} m of it.", it)
 	end
-	if word == "follow" then return string.format("Your beasts follow you again (%d).", #done) end
-	if word == "stay" then return string.format("Your beasts stay where they are (%d).", #done) end
-	if spot then return string.format("Your beasts go there and guard the spot (%d).", #done) end
-	return string.format("Your beasts guard where they stand (%d).", #done)
+	local it = { n = #done }
+	if word == "follow" then return say("Your beasts follow you again ({n}).", it) end
+	if word == "stay" then return say("Your beasts stay where they are ({n}).", it) end
+	if spot then return say("Your beasts go there and guard the spot ({n}).", it) end
+	return say("Your beasts guard where they stand ({n}).", it)
 end
 
 -- Go there: every beast out (or the one named) walks to the ground under the crosshair and guards it. The ground's height
 -- is asked for, and once more where the crosshair meets that height (a slope); the answer comes a moment later.
 function actions.go(world, player, account, name)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local out = false
 	for _, b in ipairs(beasts:list(account)) do out = out or b.out end
-	if not out then return "No beast of yours is out: call one first." end
-	if not emf.ground_at then return "Go there needs a newer mod loader." end
+	if not out then return say("No beast of yours is out: call one first.") end
+	if not emf.ground_at then return say("Go there needs a newer mod loader.") end
 	local _, py = world:position(player)
 	local ray = aim.ray(world, player)
 	local x, z = aim.level(world, player, py or 0, GO_RANGE_M, ray)
-	if not x then return "Look at the ground where they should go (within " .. GO_RANGE_M .. " m)." end
+	if not x then return say("Look at the ground where they should go (within {n} m).", { n = GO_RANGE_M }) end
 	local function ask(w, ax, az, last)
 		return emf.ground_at(w, ax, az, function(w2, ok, gx, gy, gz)
 			if not loaded or w2:account(player) ~= account then return end  -- they left meanwhile
@@ -1370,14 +1393,14 @@ function actions.go(world, player, account, name)
 				if nx and ask(w2, nx, nz, true) then return end
 			end
 			if ok then text = actions.order(w2, player, account, "guard " .. (name or ""), { x = gx, y = gy, z = gz }) end
-			tell(w2, player, text or "They cannot go there.")
+			tell(w2, player, text or say("They cannot go there."))
 		end)
 	end
-	if not ask(world, x, z) then return "They cannot go there." end
+	if not ask(world, x, z) then return say("They cannot go there.") end
 end
 command("go", "[name or number]: your beasts out (or the one named) go to the ground you look at and guard it", function(world, args)
-	local player, account = who(world)
-	emf.reply(actions.go(world, player, account, table.concat(args, " ")) or "Go!")
+	local player, account, say = who(world)
+	emf.reply(actions.go(world, player, account, table.concat(args, " ")) or say("Go!"))
 end)
 
 for _, w in ipairs({ "stay", "guard", "follow" }) do
@@ -1391,20 +1414,24 @@ for _, w in ipairs({ "stay", "guard", "follow" }) do
 end
 
 -- ---- riding (1.31) ----
--- "Get off", "Ride" (with a beast out that can carry its owner, or a shared one beside them), or nil: the wheel's entry.
+-- texts: a choice on the beast wheel, or a heading of its rings: keep it short
+-- "Get off" (and true), "Ride" (with a beast out that can carry its owner, or a shared one beside them), or nil: the wheel's entry.
 function actions.ride_label(world, player, account)
 	if not player or not riding:available() then return nil end
-	if riding:of(player) then return "Get off" end
+	local say = require("words").of(player, account)
+	if riding:of(player) then return say("Get off"), true end
 	for _, b in ipairs(account and beasts:list(account) or {}) do
-		if b.out and not b.young and riding_mod.saddle(b.species) then return "Ride" end
+		if b.out and not b.young and riding_mod.saddle(b.species) then return say("Ride") end
 	end
-	return sharing:mount(world, player, account) and "Ride" or nil
+	return sharing:mount(world, player, account) and say("Ride") or nil
 end
 
+-- texts: a message, or the answer to a command
 -- Gets off, or climbs on the beast named, the one looked at, or the nearest one that can carry its owner; their own
 -- before one a friend shares.
 function actions.ride(world, player, account, name)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local off = riding:finish(world, player)
 	if off then return off end
 	local b, lent
@@ -1412,7 +1439,7 @@ function actions.ride(world, player, account, name)
 		b = beasts:find(account, name)
 		lent = not b and sharing:named(world, player, account, name)
 		b = b or lent and lent.beast
-		if not b then return "No such beast (/beastmaster list shows yours)." end
+		if not b then return say("No such beast (/beastmaster list shows yours).") end
 	else
 		b = own_beast_aimed(world, player, account)
 		lent = not b and sharing:aimed(world, player, account)
@@ -1425,8 +1452,8 @@ function actions.ride(world, player, account, name)
 			b = lent and lent.beast
 		end
 		if not b then
-			return riding:available() and "No beast of yours that can carry you is near."
-				or "Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln)."
+			return riding:available() and say("No beast of yours that can carry you is near.")
+				or say("Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln).")
 		end
 	end
 	local of = lent and lent.account or account
@@ -1444,25 +1471,26 @@ command("ride", "[name or number]: ride the beast you stand beside (the one you 
 
 command("share", "<name or number> [on|off]: other players may ride that beast and tell it to stay or follow; off: only you",
 	function(world, args)
-		local _, account = who(world)
+		local _, account, say = who(world)
 		local b, on = account and beasts:find(account, table.concat(args, " ")), true  -- a name may end in "off"
 		local word = args[#args] and args[#args]:lower()
 		if not b and account and #args > 1 and (word == "on" or word == "off") then
 			b, on = beasts:find(account, table.concat(args, " ", 1, #args - 1)), word == "on"
 		end
 		emf.reply(b and sharing:set(world, account, b, on)
-			or account and "No such beast (/beastmaster list shows yours)." or "Your account is not known yet.")
+			or account and say("No such beast (/beastmaster list shows yours).") or say("Your account is not known yet."))
 	end)
 -- ---- the whistle (1.34.0) ----
 -- Nil: they whistled a moment ago.
 function actions.whistle(world, player, account)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	return pack:whistle(world, player, account)
 end
 command("whistle", ": your beasts out come to your side at once and stop fighting; those on Stay or Guard keep their spots",
 	function(world, args)
-		local player, account = who(world)
-		emf.reply(actions.whistle(world, player, account) or "You whistled a moment ago.")
+		local player, account, say = who(world)
+		emf.reply(actions.whistle(world, player, account) or say("You whistled a moment ago."))
 	end)
 -- Its key (a tap of the wheel key opens the wheel for a click: Kiln's and EMF's rule, so the whistle has its own).
 emf.on_key("whistle_key", function(world)
@@ -1479,14 +1507,15 @@ end)
 -- ---- track (1.30): the wild animal your beast smells ----
 -- The nearest beast out smells out a wild animal to tame (track.lua); `kind` (optional): the kind to look for.
 function actions.track(world, player, account, kind)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local out = {}
 	for id, o in pairs(pack.ids) do
 		if o.account == account and o.beast and not species.is_carrier(o.beast.species) then
 			out[#out + 1] = { id = id, beast = o.beast }
 		end
 	end
-	if not species.fighter_in(beasts:list(account)) then return "Tame a beast first: it does the tracking." end
+	if not species.fighter_in(beasts:list(account)) then return say("Tame a beast first: it does the tracking.") end
 	return tracking:start(world, player, account, out, kind)
 end
 
@@ -1505,39 +1534,40 @@ function actions.inspect(world, player, account)
 		local cur = emf.health(world, e)
 		return cur ~= nil and cur > 0
 	end, nil, creatures.at(world, player, INSPECT_RANGE_M))
-	if not id then return "Look at a creature (within 40 m) to inspect it." end
+	local say = require("words").of(player, account)
+	if not id then return say("Look at a creature (within 40 m) to inspect it.") end
 	local cur, max = emf.health(world, id)
-	local health = (cur and max and max > 0) and string.format(" Health %d %%.", math.max(1, math.floor(cur * 100 / max + 0.5))) or ""
+	local health = (cur and max and max > 0) and " " .. say("Health {n} %.", { n = math.max(1, math.floor(cur * 100 / max + 0.5)) }) or ""
 	local own = pack.ids[id]
 	if own then
-		local b, say = own.beast, require("words").of(player, account)
+		local b = own.beast
+		local it = { name = stable_do.deeds.name(say, b), kind = species.word(b.species, say), n = loyalty_of(b) }
 		if own.account ~= account then
-			local may = b.shared and " It is shared: you may " .. (riding_mod.saddle(b.species) and not b.young and "ride it and " or "")
-				.. "tell it to stay." or ""
-			local title = stable_do.deeds.title(b)
-			return string.format("%s %s.%s%s", title and stable_do.deeds.name(say, b) .. ": another player's" or "Another player's",
-				species.word(b.species), may, health)
+			local text = stable_do.deeds.title(b) and say("{name}: another player's {kind}.", it) or say("Another player's {kind}.", it)
+			if b.shared then
+				text = text .. " " .. (riding_mod.saddle(b.species) and not b.young and say("It is shared: you may ride it and tell it to stay.")
+					or say("It is shared: you may tell it to stay."))
+			end
+			return text .. health
 		end
 		local post = pack:posted(b)
-		local does = post == "stay" and "stays here" or post == "guard" and "guards this spot" or "follows you"
-		return string.format("%s: your %s, loyalty %d, %s.%s", stable_do.deeds.name(say, b), species.word(b.species), loyalty_of(b), does, health)
+		it.does = post == "stay" and say("stays here") or post == "guard" and say("guards this spot") or say("follows you")
+		return say("{name}: your {kind}, loyalty {n}, {does}.", it) .. health
 	end
 	local f = world:get("Faction", id)
-	if f and f.faction == 11 then return "A tamed creature (not one of Beastmaster's beasts out)." .. health end
+	if f and f.faction == 11 then return say("A tamed creature (not one of Beastmaster's beasts out).") .. health end
 	local sp = tame_mod.species_of(world, id)
-	if not sp then return "This creature cannot be tamed." .. health end
-	local pct = setting("tame_health_pct")
+	if not sp then return say("This creature cannot be tamed.") .. health end
 	local bait = taming:bait(sp)
+	local it = { kind = species.a(sp, say), item = bait and care.food_word(bait, say), pct = setting("tame_health_pct") }
 	if sp.legend then
-		return string.format("%s: %s. Only food wins it over: Feed it %s (%d times).%s", sp.name, species.a(sp),
-			care.food_word(bait), taming:feeds(sp), health)
+		it.name, it.n = species.name(sp, say), taming:feeds(sp)
+		return say("{name}: {kind}. Only food wins it over: Feed it {item} ({n} times).", it) .. health
 	end
-	local name = replace:is_alpha(world, id) and "Alpha " .. species.word(sp) or sp.name:gsub("^%l", string.upper)
-	if bait then
-		return string.format("%s: can be tamed. Beat it below %d %% health and Tame it, or Feed it %s (%d times).%s", name,
-			pct, care.food_word(bait), setting("feed_count"), health)
-	end
-	return string.format("%s: can be tamed. Beat it below %d %% health and Tame it (it takes no bait).%s", name, pct, health)
+	it.name, it.n = species.name(sp, say):gsub("^%l", string.upper), setting("feed_count")
+	if replace:is_alpha(world, id) then it.name = say("Alpha {kind}", { kind = species.word(sp, say) }) end
+	return (bait and say("{name}: can be tamed. Beat it below {pct} % health and Tame it, or Feed it {item} ({n} times).", it)
+		or say("{name}: can be tamed. Beat it below {pct} % health and Tame it (it takes no bait).", it)) .. health
 end
 
 command("inspect", ": what the creature you look at is, whether it can be tamed and with what bait", function(world, args)
@@ -1563,9 +1593,9 @@ end)
 
 command("train", "<name or number>: send a beast to train at the nearest Training Grounds (it earns loyalty by the "
 	.. "game's clock); nothing: where your beasts train", function(world, args)
-	local player, account = who(world)
+	local player, account, say = who(world)
 	if #args == 0 then
-		emf.reply(account and training:text(account) or "Your account is not known yet.")
+		emf.reply(account and training:text(require("words").of(player, account), account) or say("Your account is not known yet."))
 		return
 	end
 	emf.reply(actions.train(world, player, account, table.concat(args, " ")))
@@ -1573,8 +1603,9 @@ end)
 
 -- Trials (trials.lua). `key`: a level, "day", "stop", or nothing: how they stand.
 function actions.trial(world, player, account, key)
-	if not account then return "Your account is not known yet." end
-	if not key or key == "" then return training.trials:text(account) end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
+	if not key or key == "" then return training.trials:text(require("words").of(player, account), account) end
 	if tostring(key):lower() == "stop" then return training.trials:stop(world, account) end
 	return training.trials:start(world, player, account, key)
 end
@@ -1591,31 +1622,31 @@ end)
 
 command("pair", "<name or number> with <name or number>: pair two beasts of one family at a Breeding Den (3 treats each); "
 	.. "odds at its end: only tells what their young one can be; nothing: your pairs and young ones", function(world, args)
-	local player, account = who(world)
+	local player, account, say = who(world)
 	if not account then
-		emf.reply("Your account is not known yet.")
+		emf.reply(say("Your account is not known yet."))
 		return
 	end
 	if #args == 0 then
-		emf.reply(breeding:text(account))
+		emf.reply(breeding:text(require("words").of(player, account), account))
 		return
 	end
 	local a, b, odds = forecast.asked(table.concat(args, " "), function(name) return beasts:find(account, name) end)
 	if not (a and b) then
-		emf.reply("Say which two: /beastmaster pair Rex with Luna (/beastmaster list shows yours).")
+		emf.reply(say("Say which two: /beastmaster pair Rex with Luna (/beastmaster list shows yours)."))
 		return
 	end
 	if odds then
-		reply_text(forecast.text(require("words").of(player, account), a, b, function(x) return breeding:refused(x) end))
+		reply_text(forecast.text(say, a, b, function(x) return breeding:refused(x, say) end))
 		return
 	end
-	emf.reply(breeding:pair(world, player, account, a, b) or "You look for treats in your bag.")
+	emf.reply(breeding:pair(world, player, account, a, b) or say("You look for treats in your bag."))
 end)
 
 command("part", "<name or number>: end the pair a beast is in (its treats are gone)", function(world, args)
-	local _, account = who(world)
+	local _, account, say = who(world)
 	local b = account and beasts:find(account, table.concat(args, " "))
-	emf.reply(b and stable_do.part(world, b) or "No such beast (/beastmaster list shows yours).")
+	emf.reply(b and stable_do.part(world, account, b) or say("No such beast (/beastmaster list shows yours)."))
 end)
 
 command("call", "<name, number or all>: call a beast of your collection to your side; all: as many as you have free slots", function(world, args)
@@ -1644,15 +1675,14 @@ local NEXT_MODE = { defending = "aggressive", aggressive = "passive", passive = 
 
 -- `word`: the mode to set (the wheel's Mode ring); nothing: the next one in turn.
 function actions.mode(world, player, account, word)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local m = modes.IS[word] and word or NEXT_MODE[beasts:mode(account)]
 	beasts:set_mode(account, m)
 	pack:end_orders(world, account)
 	save()
-	return modes.all_text(m, beasts:list(account))
+	return modes.all_text(require("words").of(player, account), m, beasts:list(account))
 end
-
-local NO_BEAST = "No such beast (/beastmaster list shows yours)."
 
 -- One beast's own way of fighting (`mode`; nil: as the others again).
 function actions.own_mode(world, account, b, mode)
@@ -1661,66 +1691,68 @@ function actions.own_mode(world, account, b, mode)
 		if b.entity then pack:end_order(world, b.entity) end
 		save()
 	end
-	return modes.text(b, beasts:mode(account))
+	return modes.text(require("words").of(pack:owner(world, account), account), b, beasts:mode(account))
 end
 
 -- The wheel's entry for the beast looked at: `key` = "<mode or pack> <its name>".
 function actions.beast_mode(world, player, account, key)
+	local say = require("words").of(player, account)
 	local word, name = key:match("^(%S+) (.+)$")
 	local b = account and beasts:find(account, name)
-	return b and actions.own_mode(world, account, b, modes.IS[word] and word or nil) or NO_BEAST
+	return b and actions.own_mode(world, account, b, modes.IS[word] and word or nil) or say("No such beast (/beastmaster list shows yours).")
 end
 
 command("mode", "[name or number] [passive, assist, defending or aggressive]: how your beasts fight, or the one named "
 	.. "(pack: as the others again); no mode: the mode now", function(world, args)
-	local player, account = who(world)
+	local player, account, say = who(world)
 	local all, word = table.concat(args, " "), #args > 0 and args[#args]:lower() or nil
 	if not account then
-		emf.reply("Your account is not known yet.")
+		emf.reply(say("Your account is not known yet."))
 	elseif not word then
-		emf.reply(modes.all_text(beasts:mode(account), beasts:list(account)))
+		emf.reply(modes.all_text(require("words").of(player, account), beasts:mode(account), beasts:list(account)))
 	elseif #args == 1 and modes.IS[word] then
 		emf.reply(actions.mode(world, player, account, word))
 	else
 		local b = beasts:find(account, all)  -- a name may end in a mode
 		if b then
-			emf.reply(modes.text(b, beasts:mode(account)) .. (b.mode and "" or " Its own mode: " .. modes.WORDS .. "."))
+			emf.reply(modes.text(require("words").of(player, account), b, beasts:mode(account)) .. (b.mode and "" or " " .. say("Its own mode: {modes}.", { modes = modes.WORDS })))
 			return
 		end
 		b = (modes.IS[word] or word == "pack") and #args > 1 and beasts:find(account, table.concat(args, " ", 1, #args - 1))
 		emf.reply(b and actions.own_mode(world, account, b, modes.IS[word] and word or nil)
-			or "A mode is " .. modes.WORDS .. "; for one beast: its name first (then pack: as the others again).")
+			or say("A mode is {modes}; for one beast: its name first (then pack: as the others again).", { modes = modes.WORDS }))
 	end
 end)
 
 command("markers", " on|off: a marker over each of your beasts out, for you (the world's setting otherwise)",
 	function(world, args)
-		local _, account = who(world)
-		emf.reply(account and markers:choose(account, "markers", args[1] and args[1]:lower()) or "Your account is not known yet.")
+		local player, account, say = who(world)
+		emf.reply(account and markers:choose(require("words").of(player, account), account, "markers", args[1] and args[1]:lower()) or say("Your account is not known yet."))
 	end)
 
 command("stable_markers", " on|off: the stables on your map and nearby, for you (the world's setting otherwise)",
 	function(world, args)
-		local _, account = who(world)
-		emf.reply(account and markers:choose(account, "stable_markers", args[1] and args[1]:lower()) or
-			"Your account is not known yet.")
+		local player, account, say = who(world)
+		emf.reply(account and markers:choose(require("words").of(player, account), account, "stable_markers", args[1] and args[1]:lower()) or
+			say("Your account is not known yet."))
 	end)
 
 command("aside", ": your beasts out step aside (leave for now) or come back; while you build they do it on their own",
 	function(world, args)
-		local player, account = who(world)
-		emf.reply(account and pack:toggle_aside(world, account, player) or "Your account is not known yet.")
+		local player, account, say = who(world)
+		emf.reply(account and pack:toggle_aside(world, account, player) or say("Your account is not known yet."))
 	end)
 
 command("slots", ": your active slots (how many beasts can be out) and when the next one opens", function(world, args)
-	local player = who(world)
+	local player, account, say = who(world)
 	local lvl = level_of(world, player)
 	local n = slots.unlocked(lvl, setting)
 	local next_slot, next_level = slots.next(lvl, setting)
 	if next_slot then
-		emf.reply(string.format("Active slots: %d (slot %d at level %d)", n, next_slot, next_level) .. pack.limits:text())
+		emf.reply(say("Active slots: {n} (slot {next} at level {level})", { n = n, next = next_slot, level = next_level })
+			.. pack.limits:text(say))
 	else
-		emf.reply(string.format("Active slots: %d", n) .. pack.limits:text())
+		emf.reply(say("Active slots: {n}", { n = n }) .. pack.limits:text(say))
 	end
 end)
 
@@ -1735,20 +1767,20 @@ local function named_first(account, args)
 end
 
 command("rename", "<name or number> <new name>: rename one of your beasts (1-20 characters)", function(world, args)
-	local _, account = who(world)
+	local _, account, say = who(world)
 	local b, rest = named_first(account, args)
 	if not b then
-		emf.reply("No such beast (/beastmaster list shows yours).")
+		emf.reply(say("No such beast (/beastmaster list shows yours)."))
 		return
 	end
 	local old = b.name
-	local ok, why = beasts:rename(account, b, table.concat(args, " ", rest))
+	local ok, why = beasts:rename(account, b, table.concat(args, " ", rest), say)
 	if not ok then
 		emf.reply(why)
 		return
 	end
 	save()
-	emf.reply(string.format("%s is now called %s.", old, b.name))
+	emf.reply(say("{old} is now called {name}.", { old = old, name = b.name }))
 end)
 
 -- At a stable, by chat (players who joined have no window): active, store, release (asked twice).
@@ -1756,28 +1788,25 @@ local CHAT_STABLE_M = 10    -- within this of a stable
 local CHAT_CONFIRM_S = 10   -- release: the same command again within this
 
 -- Why `player` cannot act at a stable now (none within CHAT_STABLE_M), or nil; `bed`: the text says what a stable is.
-local function away_from_stable(world, player, bed)
+local function away_from_stable(say, world, player, bed)
 	if player and stables:near(world, player, CHAT_STABLE_M) then return nil end
-	if bed then
-		return string.format("Go to a stable %s within %d m to do that.", stable_mod.what_it_is(), CHAT_STABLE_M)
-	end
-	return string.format("Go to a stable (within %d m) to do that.", CHAT_STABLE_M)
+	local it = { n = CHAT_STABLE_M, what = bed and stable_mod.what_it_is(say) }
+	return bed and say("Go to a stable {what} within {n} m to do that.", it) or say("Go to a stable (within {n} m) to do that.", it)
 end
-
 
 local function stable_command(word, help, fn)
 	command(word, help, function(world, args)
-		local player, account = who(world)
+		local player, account, say = who(world)
 		if not account then
-			emf.reply("Your account is not known yet.")
+			emf.reply(say("Your account is not known yet."))
 			return
 		end
 		local b = beasts:find(account, table.concat(args, " "))
 		if not b then
-			emf.reply(NO_BEAST)
+			emf.reply(say("No such beast (/beastmaster list shows yours)."))
 			return
 		end
-		local away = away_from_stable(world, player)
+		local away = away_from_stable(say, world, player)
 		if away then
 			emf.reply(away)
 			return
@@ -1807,7 +1836,8 @@ stable_command("release", "<name or number>: let a beast go for good (at a stabl
 			return stable_do.release(world, account, b, player)
 		end
 		release_asked[account] = { name = b.name, at = t }
-		return string.format("Type the same command again within %d s to let %s go for good.", CHAT_CONFIRM_S, b.name)
+		return require("words").of(player, account)("Type the same command again within {n} s to let {name} go for good.",
+			{ n = CHAT_CONFIRM_S, name = b.name })
 	end)
 
 -- ---- a beast given to another player ----
@@ -1821,45 +1851,49 @@ local function apart(world, a, b)
 end
 
 -- Why `b` cannot be given away now, or nil.
-local function kept(b)
-	if species.is_carrier(b.species) then return b.name .. " carries your things: a pack beast cannot be given away." end
-	if b.rest > 0 then return b.name .. " rests: give it away when it is well again." end
-	if b.training then return b.name .. " is training: end its training first." end
-	if breeding:den_of(b) then return b.name .. " is at a Breeding Den: end the pair first, or wait until it has grown up." end
+local function kept(say, b)
+	local it = { name = b.name }
+	if species.is_carrier(b.species) then return say("{name} carries your things: a pack beast cannot be given away.", it) end
+	if b.rest > 0 then return say("{name} rests: give it away when it is well again.", it) end
+	if b.training then return say("{name} is training: end its training first.", it) end
+	if breeding:den_of(b) then return say("{name} is at a Breeding Den: end the pair first, or wait until it has grown up.", it) end
 	return nil
 end
 
 function actions.give(world, player, account, key)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local b = beasts:find(account, key)
-	if not b then return NO_BEAST end
-	local why = kept(b)
+	if not b then return say("No such beast (/beastmaster list shows yours).") end
+	local why = kept(say, b)
 	if why then return why end
 	local to, near_m, to_account
 	for acc, p in pairs(players_now(world)) do
 		local d = acc ~= account and apart(world, player, p) or math.huge
 		if d <= GIVE_M and (not near_m or d < near_m) then to, near_m, to_account = p, d, acc end
 	end
-	if not to then return string.format("Stand within %d m of the player who should get %s.", GIVE_M, b.name) end
+	if not to then return say("Stand within {n} m of the player who should get {name}.", { n = GIVE_M, name = b.name }) end
 	offered[to_account] = { from = account, beast = b, at = now(world), giver = player }
-	tell(world, to, string.format("The player beside you offers you %s (%s, loyalty %d): type /beastmaster accept within %d s to take it.",
-		b.name, species.word(b.species), loyalty_of(b), OFFER_S))
-	return string.format("You offer %s to the player beside you: it is theirs when they accept.", b.name)
+	local theirs = require("words").of(to, to_account)
+	tell(world, to, require("words").of(to, to_account)("The player beside you offers you {name} ({kind}, loyalty {level}): type /beastmaster accept within {n} s to take it.",
+		{ name = b.name, kind = species.word(b.species, theirs), level = loyalty_of(b), n = OFFER_S }))
+	return say("You offer {name} to the player beside you: it is theirs when they accept.", { name = b.name })
 end
 
 function actions.accept(world, player, account)
-	if not account then return "Your account is not known yet." end
+	local say = require("words").of(player, account)
+	if not account then return say("Your account is not known yet.") end
 	local o = offered[account]
 	offered[account] = nil
-	if not o or now(world) - o.at > OFFER_S then return "Nobody offers you a beast now." end
+	if not o or now(world) - o.at > OFFER_S then return say("Nobody offers you a beast now.") end
 	local b, mine = o.beast, false
 	for _, x in ipairs(beasts:list(o.from)) do mine = mine or x == b end
-	if not mine or kept(b) then return "That beast is not to be had any more." end
+	if not mine or kept(say, b) then return say("That beast is not to be had any more.") end
 	if world:account(o.giver) ~= o.from or apart(world, player, o.giver) > GIVE_M then
-		return string.format("Stand within %d m of the player who offers it.", GIVE_M)
+		return say("Stand within {n} m of the player who offers it.", { n = GIVE_M })
 	end
 	if #beasts:list(account) >= collection_cap(world, player, account, false) then
-		return stable_do.full(account)
+		return stable_do.full(say, account)
 	end
 	local was = b.name
 	if b.out then pack:dismiss(world, o.from, b) end
@@ -1867,8 +1901,9 @@ function actions.accept(world, player, account)
 	beasts:hand_over(o.from, account, b)
 	stable_do.deeds.came(b, stable_do.day())
 	save()
-	tell(world, o.giver, was .. " has a new owner: they accepted.")
-	return news(string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it"), account, b, player)
+	tell(world, o.giver, require("words").of(o.giver, o.from)("{name} has a new owner: they accepted.", { name = was }))
+	return news(beasts:stabled() and say("{name} is yours now and waits in your stable.", { name = b.name })
+		or say("{name} is yours now: call it.", { name = b.name }), account, b, player)
 end
 
 command("gift", "<name or number>: offer a beast to the player beside you (they type /beastmaster accept)", function(world, args)
@@ -1882,14 +1917,13 @@ function actions.live(world, player, account, words)
 end
 command("live", "[name or number] [stable]: that beast has its home where you stand in your base; stable: it lives in the "
 	.. "stable again; no name: which of yours have a place of their own", function(world, args)
-	local player, account = who(world)
-	emf.reply(actions.live(world, player, account, table.concat(args, " ")) or "You look whether there is room.")
+	local player, account, say = who(world)
+	emf.reply(actions.live(world, player, account, table.concat(args, " ")) or say("You look whether there is room."))
 end)
 
 command("title", "<name or number> [title or none]: what that beast did, and the titles it earned and can earn; with a title it wears it",
 	function(world, args)
-		local player, account = who(world)
-		local say = require("words").of(player, account)
+		local player, account, say = who(world)
 		local b, title = account and beasts:find(account, table.concat(args, " ")), nil
 		for i = #args - 1, 1, -1 do
 			if b or not account then break end
@@ -1897,7 +1931,7 @@ command("title", "<name or number> [title or none]: what that beast did, and the
 			b = title and beasts:find(account, table.concat(args, " ", 1, i))
 		end
 		if not b then
-			emf.reply(account and "Say which beast (/beastmaster list shows yours), and a title it earned if you like." or "Your account is not known yet.")
+			emf.reply(account and say("Say which beast (/beastmaster list shows yours), and a title it earned if you like.") or say("Your account is not known yet."))
 		elseif title then
 			emf.reply(stable_do.deeds.wear(say, b, title))
 			save()
@@ -1907,29 +1941,28 @@ command("title", "<name or number> [title or none]: what that beast did, and the
 	end)
 
 command("finds", ": take what your beasts at home found (at a Large Stable)", function(world, args)
-	local player, account = who(world)
-	emf.reply(account and finds:ask(world, player, account) or "Your account is not known yet.")
+	local player, account, say = who(world)
+	emf.reply(account and finds:ask(world, player, account) or say("Your account is not known yet."))
 end)
 
 command("job", "<name or number> [hunt, forage or gather]: what your beast brings when it is at home", function(world, args)
-	local player, account = who(world)
-	local say = require("words").of(player, account)
+	local player, account, say = who(world)
 	local b, job = account and beasts:find(account, table.concat(args, " ")), nil  -- a name may end in "Hunt"
 	if not b and account and #args > 1 then
 		job = finds_mod.job(args[#args]:lower())
 		b = job and beasts:find(account, table.concat(args, " ", 1, #args - 1))
 	end
 	if not b and account and #args > 1 and not job and beasts:find(account, table.concat(args, " ", 1, #args - 1)) then
-		emf.reply("A beast can hunt, forage or gather: " .. args[#args] .. " is none of them.")
+		emf.reply(say("A beast can hunt, forage or gather: {word} is none of them.", { word = args[#args] }))
 		return
 	end
-	emf.reply(not account and "Your account is not known yet." or not b and NO_BEAST
+	emf.reply(not account and say("Your account is not known yet.") or not b and say("No such beast (/beastmaster list shows yours).")
 		or job and finds:send(say, b, job.id) or finds:job_text(say, b))
 end)
 
 command("news", ": how things stand at home: finds, young ones, training", function(world, args)
-	local player, account = who(world)
-	emf.reply(account and welcome:news(require("words").of(player, account), account) or "Your account is not known yet.")
+	local player, account, say = who(world)
+	emf.reply(account and welcome:news(require("words").of(player, account), account) or say("Your account is not known yet."))
 end)
 
 command("accept", ": take the beast a player beside you offers", function(world, args)
@@ -1940,14 +1973,14 @@ end)
 -- Treats and armour by chat, anywhere (the card has them at a stable).
 local function care_command(word, help, key_of)
 	command(word, help, function(world, args)
-		local player, account = who(world)
+		local player, account, say = who(world)
 		local key, first = key_of(args)
 		local b = account and beasts:find(account, table.concat(args, " ", first))
 		if not b then
-			emf.reply(account and NO_BEAST or "Your account is not known yet.")
+			emf.reply(account and say("No such beast (/beastmaster list shows yours).") or say("Your account is not known yet."))
 			return
 		end
-		emf.reply(stable_do.care(world, player, account, b, key) or "You look in your bag.")
+		emf.reply(stable_do.care(world, player, account, b, key) or say("You look in your bag."))
 	end)
 end
 care_command("treat", "<name or number>: give your beast a treat (its kind's bait): it heals and is happy for a while",
@@ -1972,15 +2005,15 @@ stable_command("retrain", "<name or number>: a new nature for one loyalty, once 
 			return stable_do.retrain(say, world, account, b)
 		end
 		release_asked[account] = { name = b.name, at = t, retrain = true }
-		return string.format("Type the same command again within %d s: %s gets a new nature and goes back to loyalty %d.",
-			CHAT_CONFIRM_S, b.name, loyalty_of(b) - 1)
+		return say("Type the same command again within {n} s: {name} gets a new nature and goes back to loyalty {level}.",
+			{ n = CHAT_CONFIRM_S, name = b.name, level = loyalty_of(b) - 1 })
 	end)
 
 -- Talents: listed anywhere; spent and reset at a stable (the Beasts window's beast tab does the same for the host).
 -- The list is one reply a line (a reply holds at most 1023 bytes).
 local function reply_talents(world, player, account, b)
 	local say = require("words").of(player, account)
-	local lines = { string.format("%s's talents: %s", b.name, talents.summary(say, b, setting("loyalty_pace"))) }
+	local lines = { say("{name}'s talents: {talents}", { name = b.name, talents = talents.summary(say, b, setting("loyalty_pace")) }) }
 	for _, t in ipairs(talents.LIST) do lines[#lines + 1] = talents.row_text(say, b, t) end
 	lines[#lines + 1] = nature.text(say, b)
 	for _, q in ipairs(nature.quirk_texts(say, b)) do lines[#lines + 1] = q end
@@ -1993,9 +2026,9 @@ end
 
 command("talents", "<name or number> [reset]: a beast's talents; reset (at a stable): every point back, free",
 	function(world, args)
-		local player, account = who(world)
+		local player, account, say = who(world)
 		if not account then
-			emf.reply("Your account is not known yet.")
+			emf.reply(say("Your account is not known yet."))
 			return
 		end
 		local reset = #args > 1 and args[#args]:lower() == "reset"
@@ -2006,40 +2039,40 @@ command("talents", "<name or number> [reset]: a beast's talents; reset (at a sta
 		end
 		local b = beasts:find(account, key)
 		if not b then
-			emf.reply(NO_BEAST)
+			emf.reply(say("No such beast (/beastmaster list shows yours)."))
 			return
 		end
 		if not reset then
 			reply_talents(world, player, account, b)
 			return
 		end
-		emf.reply(away_from_stable(world, player, true) or stable_do.reset_talents(world, account, b))
+		emf.reply(away_from_stable(say, world, player, true) or stable_do.reset_talents(world, account, b))
 	end)
 
 local TALENT_NAMES = {}
 for _, t in ipairs(talents.LIST) do TALENT_NAMES[#TALENT_NAMES + 1] = t.name end
-local WHICH_TALENT = string.format("A talent is %s or %s: /beastmaster talent <name or number> <talent>",
-	table.concat(TALENT_NAMES, ", ", 1, #TALENT_NAMES - 1), TALENT_NAMES[#TALENT_NAMES])
 
 command("talent", "<name or number> <talent>: spend a talent point (at a stable): " .. table.concat(TALENT_NAMES, ", "):lower(),
 	function(world, args)
-		local player, account = who(world)
+		local player, account, say = who(world)
 		if not account then
-			emf.reply("Your account is not known yet.")
+			emf.reply(say("Your account is not known yet."))
 			return
 		end
-		local say = require("words").of(player, account)
 		local key, t = talents.split(say, table.concat(args, " "))
 		if not t then
-			emf.reply(WHICH_TALENT)
+			local names = {}
+			for i, x in ipairs(talents.LIST) do names[i] = say.known(x.name) end
+			emf.reply(say("A talent is {talents} or {last}: /beastmaster talent <name or number> <talent>",
+				{ talents = table.concat(names, ", ", 1, #names - 1), last = names[#names] }))
 			return
 		end
 		local b = beasts:find(account, key)
 		if not b then
-			emf.reply(NO_BEAST)
+			emf.reply(say("No such beast (/beastmaster list shows yours)."))
 			return
 		end
-		emf.reply(away_from_stable(world, player, true) or stable_do.spend(say, world, account, b, t))
+		emf.reply(away_from_stable(say, world, player, true) or stable_do.spend(say, world, account, b, t))
 	end)
 
 local WORDS_HELP = " (call takes a name or number; dismiss a name, a number, or nothing for all)"
@@ -2092,10 +2125,24 @@ local function picked_own(world, choice, path)
 	pending = choice and own_entries[choice] or nil
 end
 
+-- texts: a choice on the beast wheel, or a heading of its rings: keep it short
+-- Labels: " (rests 1:20)" or ""; a beast's name with what the player wants to know of it (its rest, or its species when
+-- the name does not say it); a mode's name on its own.
+function actions.rests(say, b)
+	return b.rest > 0 and " " .. say("(rests {time})", { time = string.format("%d:%02d", math.floor(b.rest / 60), math.floor(b.rest % 60)) }) or ""
+end
+function actions.named(say, b)
+	local kind = species.word(b.species, say)
+	if b.rest > 0 then return b.name .. actions.rests(say, b) end
+	return b.name:lower():find(kind:lower(), 1, true) == 1 and b.name or string.format("%s (%s)", b.name, kind)
+end
+function actions.mode_label(say, mode) return (modes.name(say, mode):gsub("^%l", string.upper)) end
+
 -- The wheel's items for `player`'s account (the host's, or a joined player's on their own game): labels and what each
 -- does.
 local function wheel_items(world, player)
 	local account = player and world:account(player)
+	local say = require("words").of(player, account)
 	local labels, entries = {}, {}
 	local list = account and beasts:list(account) or {}
 	local fights = species.fighter_in(list)  -- without a beast that does, Attack and Mode are not there
@@ -2104,75 +2151,66 @@ local function wheel_items(world, player)
 		entries[#entries + 1] = entry
 	end
 	-- short labels: a name of at most 20 characters, a detail in brackets of at most 13 (the wheel's slices are narrow)
-	add("Tame (weakened)", { action = "tame" })
-	add("Feed (bait)", { action = "feed" })
-	if fights then add("Attack", { action = "attack" }) end
+	add(say("Tame (weakened)"), { action = "tame" })
+	add(say("Feed (bait)"), { action = "feed" })
+	if fights then add(say("Attack"), { action = "attack" }) end
 	-- on the first page (8 items)
 	local ride = actions.ride_label(world, player, account)
 	if ride then add(ride, { action = "ride" }) end
-	add("Inspect", { action = "inspect" })
-	add("Track", { action = "track" })
-	if fights then add("Mode: " .. beasts:mode(account):gsub("^%l", string.upper), { action = "mode" }) end
+	add(say("Inspect"), { action = "inspect" })
+	add(say("Track"), { action = "track" })
+	if fights then add(say("Mode: {mode}", { mode = actions.mode_label(say, beasts:mode(account)) }), { action = "mode" }) end
 	if stables:count() == 0 or not beasts:stabled() then
-		add(stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
+		add(stable_mod.craftable(now(world)) and say("Stable: Workbench") or say("Stable: animal bed"), { action = "stable_hint" })
 	end
-	if account and pack:aside_by_command(account) then add("Come back", { action = "come_back" }) end
+	if account and pack:aside_by_command(account) then add(say("Come back"), { action = "come_back" }) end
 	-- one entry for the orders: the next of Stay, Guard here and Follow, by what the first beast out does now
 	for _, b in ipairs(list) do
 		if b.out and not pack:is_aside(account) then
 			local post = pack:posted(b)
 			if post == "stay" and species.fighter_in(list, true) then  -- a pack beast does not guard
-				add("Guard here", { action = "order", key = "guard" })
+				add(say("Guard here"), { action = "order", key = "guard" })
 			elseif post then
-				add("Follow", { action = "order", key = "follow" })
+				add(say("Follow"), { action = "order", key = "follow" })
 			else
-				add("Stay", { action = "order", key = "stay" })
+				add(say("Stay"), { action = "order", key = "stay" })
 			end
-			add("Whistle", { action = "whistle" })
+			add(say("Whistle"), { action = "whistle" })
 			break
 		end
 	end
 	local trials = training.trials:choices(world, player, account)
 	if trials == "end" then
-		add("End the trial", { action = "trial", key = "stop" })
+		add(say("End the trial"), { action = "trial", key = "stop" })
 	elseif trials then
-		for _, l in ipairs(trials) do add("Trial: " .. l.name, { action = "trial", key = tostring(l.i) }) end
+		for _, l in ipairs(trials) do add(say("Trial: {name}", { name = l.name }), { action = "trial", key = tostring(l.i) }) end
 	end
 	local lent = account and beside_shared(world, player, account)
 	if lent then  -- a friend's beast beside them
 		local posted = pack:posted(lent.beast)
-		add(posted and "Follow" or "Stay", { action = "order", key = posted and "follow" or "stay" })
+		add(posted and say("Follow") or say("Stay"), { action = "order", key = posted and "follow" or "stay" })
 	end
 	local out = 0
 	for _, b in ipairs(list) do
 		if b.out then
 			out = out + 1
-			local rest = b.rest > 0  -- it fell and comes back after its rest (back_after_rest): dismissing leaves it home
-				and string.format(" (rests %d:%02d)", math.floor(b.rest / 60), math.floor(b.rest % 60)) or ""
-			add("Dismiss " .. b.name .. rest, { action = "dismiss", key = b.name })
+			-- one that rests fell and comes back after its rest (back_after_rest): dismissing leaves it home
+			add(say("Dismiss {name}", { name = b.name .. actions.rests(say, b) }), { action = "dismiss", key = b.name })
 		end
 	end
-	if out > 1 then add("Dismiss all", { action = "dismiss", key = "all" }) end
-	if #pack:ready(world, player, account) > 1 then add("Call all", { action = "call", key = "all" }) end
+	if out > 1 then add(say("Dismiss all"), { action = "dismiss", key = "all" }) end
+	if #pack:ready(world, player, account) > 1 then add(say("Call all"), { action = "call", key = "all" }) end
 	local shown = 0
 	local stabled = beasts:stabled()
 	for _, b in ipairs(list) do
 		if not b.out and shown < WHEEL_CALLS and (b.active or not stabled or species.is_carrier(b.species))
 			and not breeding:busy_text(b) then
 			shown = shown + 1
-			local label
-			if b.rest > 0 then
-				label = string.format("Call %s (rests %d:%02d)", b.name, math.floor(b.rest / 60), math.floor(b.rest % 60))
-			elseif b.name:lower():find(species.word(b.species), 1, true) == 1 then
-				label = "Call " .. b.name  -- "Wolf 2" says it is a wolf
-			else
-				label = string.format("Call %s (%s)", b.name, species.word(b.species))
-			end
-			add(label, { action = "call", key = b.name })
+			add(say("Call {name}", { name = actions.named(say, b) }), { action = "call", key = b.name })
 		end
 	end
 	for i, b in ipairs(stable_do.live:choices(world, player, account)) do  -- in their base, on the last page
-		if i <= WHEEL_LIVES then add(b.name .. " lives here", { action = "live", key = b.name }) end
+		if i <= WHEEL_LIVES then add(say("{name} lives here", { name = b.name }), { action = "live", key = b.name }) end
 	end
 	return labels, entries
 end
@@ -2184,6 +2222,7 @@ local MODES = roster.MODES
 -- `whole`: for a list, which has room for every entry.
 local function wheel_tree(world, player, whole)
 	local account = player and world:account(player)
+	local say = require("words").of(player, account)
 	local tree, does = {}, {}
 	local list = account and beasts:list(account) or {}
 	local fights = species.fighter_in(list)  -- without a beast that does, Attack and Mode are not there
@@ -2197,37 +2236,36 @@ local function wheel_tree(world, player, whole)
 		return g, #tree .. ","
 	end
 	do  -- what you do to a wild creature is one entry, so the first ring stays at eight or fewer (one page)
-		local g, at = group("Tame")
-		leaf(g, at, "Tame (weakened)", { action = "tame" })
-		leaf(g, at, "Feed (bait)", { action = "feed" })
-		leaf(g, at, "Inspect", { action = "inspect" })
-		leaf(g, at, "Track", { action = "track" })
+		local g, at = group(say("Tame"))
+		leaf(g, at, say("Tame (weakened)"), { action = "tame" })
+		leaf(g, at, say("Feed (bait)"), { action = "feed" })
+		leaf(g, at, say("Inspect"), { action = "inspect" })
+		leaf(g, at, say("Track"), { action = "track" })
 	end
 	if fights then
-		leaf(tree, "", "Attack", { action = "attack" })
+		leaf(tree, "", say("Attack"), { action = "attack" })
 		local mode, one = beasts:mode(account), own_beast_aimed(world, player, account)
 		if one and species.is_carrier(one.species) then one = nil end
 		-- looking at a beast of yours: its own mode; else the mode of all
-		local g, at = group(one and string.format("%s's mode (%s)", one.name, one.mode or "as the others") or "Mode (" .. mode .. ")")
+		local g, at = group(one and say("{name}'s mode ({mode})", { name = one.name, mode = one.mode and modes.name(say, one.mode) or say("as the others") })
+			or say("Mode ({mode})", { mode = modes.name(say, mode) }))
 		local now_in = mode
 		if one then
 			now_in = one.mode
 			-- its name on each: the crosshair may leave it while the wheel is open, and then the label tells what was picked
-			leaf(g, at, "As the others: " .. one.name .. (one.mode and "" or " (now)"), { action = "beast_mode", key = "pack " .. one.name })
+			local label = say("As the others: {name}", { name = one.name })
+			leaf(g, at, one.mode and label or say("{choice} (now)", { choice = label }), { action = "beast_mode", key = "pack " .. one.name })
 		end
 		for _, m in ipairs(MODES) do
-			local name = m:gsub("^%l", string.upper) .. (one and ": " .. one.name or "")
-			leaf(g, at, m == now_in and name .. " (now)" or name,
+			local label = actions.mode_label(say, m) .. (one and ": " .. one.name or "")
+			leaf(g, at, m == now_in and say("{choice} (now)", { choice = label }) or label,
 				one and { action = "beast_mode", key = m .. " " .. one.name } or { action = "mode", key = m })
 		end
 	end
 	if stables:count() == 0 or not beasts:stabled() then
-		leaf(tree, "", stable_mod.craftable(now(world)) and "Stable: Workbench" or "Stable: animal bed", { action = "stable_hint" })
+		leaf(tree, "", stable_mod.craftable(now(world)) and say("Stable: Workbench") or say("Stable: animal bed"), { action = "stable_hint" })
 	end
-	if account and pack:aside_by_command(account) then leaf(tree, "", "Come back", { action = "come_back" }) end
-	local function rests(b)
-		return b.rest > 0 and string.format(" (rests %d:%02d)", math.floor(b.rest / 60), math.floor(b.rest % 60)) or nil
-	end
+	if account and pack:aside_by_command(account) then leaf(tree, "", say("Come back"), { action = "come_back" }) end
 	local stabled = beasts:stabled()
 	local out, home = {}, {}
 	for _, b in ipairs(list) do
@@ -2237,51 +2275,45 @@ local function wheel_tree(world, player, whole)
 			home[#home + 1] = b
 		end
 	end
-	-- a beast's name with what the player wants to know of it: its rest, or its species when the name does not say it
-	local function named(b)
-		if rests(b) then return b.name .. rests(b) end
-		if b.name:lower():find(species.word(b.species), 1, true) == 1 then return b.name end
-		return string.format("%s (%s)", b.name, species.word(b.species))
-	end
-	local ride = actions.ride_label(world, player, account)
-	if ride and (ride == "Get off" or not pack:is_aside(account)) then leaf(tree, "", ride, { action = "ride" }) end
+	local ride, off = actions.ride_label(world, player, account)
+	if ride and (off or not pack:is_aside(account)) then leaf(tree, "", ride, { action = "ride" }) end
 	if #out > 0 and not pack:is_aside(account) then
-		local g, at = group("Orders")
-		leaf(g, at, "Stay", { action = "order", key = "stay" })
-		if species.fighter_in(out) then leaf(g, at, "Guard here", { action = "order", key = "guard" }) end
-		leaf(g, at, "Go there", { action = "go" })
-		leaf(g, at, "Follow", { action = "order", key = "follow" })
-		leaf(g, at, "Whistle", { action = "whistle" })
+		local g, at = group(say("Orders"))
+		leaf(g, at, say("Stay"), { action = "order", key = "stay" })
+		if species.fighter_in(out) then leaf(g, at, say("Guard here"), { action = "order", key = "guard" }) end
+		leaf(g, at, say("Go there"), { action = "go" })
+		leaf(g, at, say("Follow"), { action = "order", key = "follow" })
+		leaf(g, at, say("Whistle"), { action = "whistle" })
 	elseif account and beside_shared(world, player, account) then
-		local g, at = group("Orders")  -- a friend's beast beside them
-		leaf(g, at, "Stay", { action = "order", key = "stay" })
-		leaf(g, at, "Follow", { action = "order", key = "follow" })
+		local g, at = group(say("Orders"))  -- a friend's beast beside them
+		leaf(g, at, say("Stay"), { action = "order", key = "stay" })
+		leaf(g, at, say("Follow"), { action = "order", key = "follow" })
 	end
 	local trials = training.trials:choices(world, player, account)
 	if trials == "end" then
-		leaf(tree, "", "End the trial", { action = "trial", key = "stop" })
+		leaf(tree, "", say("End the trial"), { action = "trial", key = "stop" })
 	elseif trials then
-		local g, at = group("Trial")
+		local g, at = group(say("Trial"))
 		for _, l in ipairs(trials) do leaf(g, at, l.name, { action = "trial", key = tostring(l.i) }) end
 	end
 	if #home == 1 then
-		leaf(tree, "", "Call " .. named(home[1]), { action = "call", key = home[1].name })
+		leaf(tree, "", say("Call {name}", { name = actions.named(say, home[1]) }), { action = "call", key = home[1].name })
 	elseif #home > 1 then
-		local g, at = group("Call (" .. #home .. " at home)")
-		for _, b in ipairs(home) do leaf(g, at, named(b), { action = "call", key = b.name }) end
-		if #pack:ready(world, player, account) > 1 then leaf(g, at, "All", { action = "call", key = "all" }) end
+		local g, at = group(say("Call ({n} at home)", { n = #home }))
+		for _, b in ipairs(home) do leaf(g, at, actions.named(say, b), { action = "call", key = b.name }) end
+		if #pack:ready(world, player, account) > 1 then leaf(g, at, say("All"), { action = "call", key = "all" }) end
 	end
 	local settle = (whole or #tree < 7) and stable_do.live:choices(world, player, account) or {}  -- (Dismiss is the eighth)
 	if #settle > 0 then
-		local g, at = group("Live here")
-		for _, b in ipairs(settle) do leaf(g, at, b.name .. " lives here", { action = "live", key = b.name }) end
+		local g, at = group(say("Live here"))
+		for _, b in ipairs(settle) do leaf(g, at, say("{name} lives here", { name = b.name }), { action = "live", key = b.name }) end
 	end
 	if #out == 1 then
-		leaf(tree, "", "Dismiss " .. out[1].name .. (rests(out[1]) or ""), { action = "dismiss", key = out[1].name })
+		leaf(tree, "", say("Dismiss {name}", { name = out[1].name .. actions.rests(say, out[1]) }), { action = "dismiss", key = out[1].name })
 	elseif #out > 1 then
-		local g, at = group("Dismiss (" .. #out .. " out)")
-		for _, b in ipairs(out) do leaf(g, at, b.name .. (rests(b) or ""), { action = "dismiss", key = b.name }) end
-		leaf(g, at, "All", { action = "dismiss", key = "all" })
+		local g, at = group(say("Dismiss ({n} out)", { n = #out }))
+		for _, b in ipairs(out) do leaf(g, at, b.name .. actions.rests(say, b), { action = "dismiss", key = b.name }) end
+		leaf(g, at, say("All"), { action = "dismiss", key = "all" })
 	end
 	return tree, does
 end
@@ -2302,7 +2334,7 @@ local function publish(world)
 		for l, r in pairs(recent) do
 			if t - r.at > 120 or t < r.at then recent[l] = nil end
 		end
-		emf.wheel_section(GROUP, "Beasts", setting("shared_wheel") and tree or nil, picked)
+		emf.wheel_section(GROUP, require("words").of(emf.local_player())("Beasts"), setting("shared_wheel") and tree or nil, picked)
 		return tree
 	end
 	tree_does = {}
@@ -2314,9 +2346,9 @@ local function publish(world)
 		if t - r.at > 120 or t < r.at then recent[l] = nil end  -- old, or the clock restarted
 	end
 	if setting("shared_wheel") then
-		emf.wheel_section(GROUP, "Beasts", labels, picked)
+		emf.wheel_section(GROUP, require("words").of(emf.local_player())("Beasts"), labels, picked)
 	else
-		emf.wheel_section(GROUP, "Beasts", nil)
+		emf.wheel_section(GROUP, require("words").of(emf.local_player())("Beasts"), nil)
 	end
 	return labels
 end
@@ -2340,13 +2372,14 @@ emf.on_key("wheel_key", function(world)
 	end
 	local labels = publish(world)
 	if setting("shared_wheel") then
-		emf.wheel_group(GROUP, "Summons", emf.setting("wheel_key"))
+		emf.wheel_group(GROUP, require("words").of(emf.local_player())("Summons"), emf.setting("wheel_key"))
 	else
 		own_entries, own_does = wheel_entries, tree_does
-		emf.wheel("Beasts", labels, emf.setting("wheel_key"), picked_own)
+		emf.wheel(require("words").of(emf.local_player())("Beasts"), labels, emf.setting("wheel_key"), picked_own)
 	end
 end)
 
+-- texts: a message, or the answer to a command
 -- ---- players who joined: Beastmaster's screens on their own game (mod messages, Lua 1.19) ----
 remote = remote_mod.new({
 	now = now,
@@ -2363,7 +2396,7 @@ remote = remote_mod.new({
 	wheel_items = wheel_items,
 	wheel_tree = wheel_tree,
 	line = function(world, account)
-		return beast_line.head(beasts:mode(account)), beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:line_state(b, account) end)
+		return beast_line.head(beasts:mode(account), require("words").of(pack:owner(world, account), account)), beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:line_state(b, account) end)
 	end,
 	run = function(world, player, account, entry) return actions[entry.action](world, player, account, entry.key) end,
 	tell = function(world, player, text) tell(world, player, text) end,
@@ -2390,17 +2423,17 @@ do  -- ---- the Orders page (orders.lua): the wheel's entries as a list, for a c
 	}
 	remote.env.make_orders = function(screen) return orders_mod.new(page_env, screen) end
 	local page = orders_mod.new(page_env)
-	local NOT_NOW = "The Orders page did not open: close the other window, or try again in a moment."
+	local NOT_NOW = require("words").mark("The Orders page did not open: close the other window, or try again in a moment.")
 	remote.env.orders_page = page
 	command("orders", ": the beast wheel's choices as a list, for a controller, the arrow keys or the mouse", function(world)
-		local player = who(world)
+		local player, _, say = who(world)
 		if player and player ~= 0 and player == emf.local_player() then
-			if not page:show(world, player) then emf.reply(NOT_NOW) end
+			if not page:show(world, player) then emf.reply(say.known(NOT_NOW)) end
 		elseif player and remote:has_orders(world, player) then
-			if not remote:open_orders(world, player) then emf.reply(NOT_NOW) end
+			if not remote:open_orders(world, player) then emf.reply(say.known(NOT_NOW)) end
 		else
-			emf.reply("Your own game needs Beastmaster 1.35 or newer for the Orders page (just joined: try again in half a " ..
-				"minute). Every order works in the chat too: /beastmaster shows them.")
+			emf.reply(say("Your own game needs Beastmaster 1.35 or newer for the Orders page (just joined: try again in half a " ..
+				"minute). Every order works in the chat too: /beastmaster shows them."))
 		end
 	end)
 	emf.on_key("orders_key", function(world)
@@ -2431,7 +2464,8 @@ local function update_hud(world)
 	newcomer.tell_rules(world)
 	local account = world:account(emf.local_player())
 	local parts = account and beast_line.parts(beasts:list(account), pack:aside_why(account), function(b) return pack:line_state(b, account) end) or {}
-	local line = beast_line.text(beast_line.head(account and beasts:mode(account)), parts, 0)
+	local say = require("words").of(emf.local_player())
+	local line = beast_line.text(beast_line.head(account and beasts:mode(account), say), parts, 0, say)
 	emf.hud("out", line, "bottom_left")
 	client.drawn = line  -- in someone else's game this line goes (client.lua)
 	window:refresh(world)
@@ -2609,17 +2643,18 @@ end
 emf.command("stable", "mark | unmark | list: the prop you look at is a stable; the marked prop nearest you is not; " ..
 	"this world's stables (host and admins)", function(world, args)
 	local word = args[1] and args[1]:lower() or "list"
-	local player = who(world)
+	local player, account, say = who(world)
 	if word == "mark" or word == "unmark" then
 		if not loaded then
-			emf.reply("This world's data is not loaded yet; try again in a moment.")
+			emf.reply(say("This world's data is not loaded yet; try again in a moment."))
 			return
 		end
 		local count = #stables.marks
-		emf.reply(word == "mark" and stables:mark(world, player) or stables:unmark(world, player))
+		emf.reply(word == "mark" and stables:mark(require("words").of(player, account), world, player)
+			or stables:unmark(require("words").of(player, account), world, player))
 		if #stables.marks ~= count then save() end
 	elseif word == "list" then
-		emf.reply(stables:list_text(world, player, beasts:stabled()))
+		emf.reply(stables:list_text(require("words").of(player, account), world, player, beasts:stabled()))
 	else
 		emf.reply("beastmaster.stable mark | unmark | list")
 	end

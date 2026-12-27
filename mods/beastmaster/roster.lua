@@ -32,6 +32,7 @@ local care = require("care")
 local breeding = require("breeding")
 local deeds = require("deeds")
 local cut = require("text").cut
+local words = require("words")
 
 local M = {}
 local R = {}
@@ -41,7 +42,7 @@ M.MODES = modes.LIST
 local JOB = { hunt = true, forage = true, gather = true }  -- finds.lua's
 
 function M.new()
-	return setmetatable({ by = {}, modes = {}, tips = {}, missed = {}, had = {}, has_stable = false }, R)
+	return setmetatable({ by = {}, modes = {}, tips = {}, missed = {}, falls = {}, had = {}, has_stable = false }, R)
 end
 
 -- Whether the world has had a stable (it stays so).
@@ -92,9 +93,9 @@ function R:kinds(account)
 end
 
 -- Adds a beast (its `first`: the first of its kind that `account` has); nil and why when the collection holds `max` already.
-function R:add(account, species_id, base_name, max)
+function R:add(account, species_id, base_name, max, say)
 	local list = self.by[account] or {}
-	if #list >= max then return nil, string.format("the collection is full (%d beasts)", max) end
+	if #list >= max then return nil, (say or words.speaker())("the collection is full ({n} beasts)", { n = max }) end
 	local name, n = base_name, 1
 	while taken(list, name) do
 		n = n + 1
@@ -121,12 +122,13 @@ end
 
 -- Renames a beast: 1-20 printable characters (trimmed), not a number or "all" (commands take a beast's number, and
 -- dismiss takes all), not a name the collection has (any case). Nil and why when not.
-function R:rename(account, beast, new_name)
+function R:rename(account, beast, new_name, say)
+	say = say or words.speaker()
 	local name = tostring(new_name or ""):match("^%s*(.-)%s*$")
-	if #name < 1 or #name > 20 or name:find("%c") then return nil, "A name is 1-20 characters." end
-	if tonumber(name) or name:lower() == "all" then return nil, "A name cannot be a number or \"all\"." end
+	if #name < 1 or #name > 20 or name:find("%c") then return nil, say("A name is 1-20 characters.") end
+	if tonumber(name) or name:lower() == "all" then return nil, say("A name cannot be a number or \"all\".") end
 	for _, b in ipairs(self.by[account] or {}) do
-		if b ~= beast and b.name:lower() == name:lower() then return nil, "The name " .. name .. " is taken." end
+		if b ~= beast and b.name:lower() == name:lower() then return nil, say("The name {name} is taken.", { name = name }) end
 	end
 	beast.name = name
 	return true
@@ -161,12 +163,14 @@ function R:hand_over(from, to, beast)
 end
 
 -- Where `beast` of `account` comes from, for its card; nil for one of an older save.
-function M.origin_text(beast, account)
+function M.origin_text(beast, account, say)
 	local o = beast.origin
 	if not o then return nil end
-	local made = o.how == "b" and "bred" or "tamed"
-	if o.by ~= account then return "A gift, " .. made .. " by a friend" end
-	return made:sub(1, 1):upper() .. made:sub(2) .. " by you"
+	say = say or words.speaker()
+	if o.by ~= account then
+		return o.how == "b" and say("A gift, bred by a friend") or say("A gift, tamed by a friend")
+	end
+	return o.how == "b" and say("Bred by you") or say("Tamed by you")
 end
 
 function R:accounts()
@@ -228,6 +232,7 @@ function R:serialize()
 	for account in pairs(self.tips) do tipped[#tipped + 1] = account end
 	table.sort(tipped)
 	for _, account in ipairs(tipped) do lines[#lines + 1] = string.format("i %s %s", account, self.tips[account]) end
+	for _, f in ipairs(self.falls) do lines[#lines + 1] = string.format("x %s %s", f.account, f.text) end
 	local away = {}
 	for account in pairs(self.missed) do away[#away + 1] = account end
 	table.sort(away)

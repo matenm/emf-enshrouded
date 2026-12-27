@@ -17,6 +17,8 @@
 -- its poison lasts longer).
 local species = require("species")
 
+local mark = require("words").mark
+
 local M = {}
 local A = {}
 A.__index = A
@@ -24,16 +26,16 @@ A.__index = A
 M.FROM_LOYALTY = 2
 M.REST_S = 15
 M.LIST = {
-	hamstring = { name = "Hamstring", secs = 6, type = 3354069196, text = "the enemy is slowed, %d s" },
-	pin = { name = "Pin", secs = 2.5, type = 2202972840, no_boss = true, text = "no walking, %.1f s; no bosses" },
-	rend = { name = "Rend", secs = 5, share = 0.6, tick = "bleed", text = "the enemy bleeds, %d s" },
-	venom = { name = "Venom", secs = 6, share = 0.6, tick = "poison", text = "the enemy is poisoned, %d s" },
-	sunder = { name = "Sunder", secs = 5, more = 0.2, text = "+20 %% damage from beasts, %d s" },
-	frost = { name = "Frost Breath", secs = 4, type = 3354069196, text = "enemies slowed, %d s",
+	hamstring = { name = mark("Hamstring"), secs = 6, type = 3354069196, text = mark("the enemy is slowed, {n} s") },
+	pin = { name = mark("Pin"), secs = 2.5, type = 2202972840, no_boss = true, text = mark("no walking, {n} s; no bosses") },
+	rend = { name = mark("Rend"), secs = 5, share = 0.6, tick = "bleed", text = mark("the enemy bleeds, {n} s") },
+	venom = { name = mark("Venom"), secs = 6, share = 0.6, tick = "poison", text = mark("the enemy is poisoned, {n} s") },
+	sunder = { name = mark("Sunder"), secs = 5, more = 0.2, text = mark("+20 % damage from beasts, {n} s") },
+	frost = { name = mark("Frost Breath"), secs = 4, type = 3354069196, text = mark("enemies slowed, {n} s"),
 		fx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e701" },
-	fire = { name = "Fire Breath", secs = 5, share = 0.6, text = "enemies burn, %d s",
+	fire = { name = mark("Fire Breath"), secs = 5, share = 0.6, text = mark("enemies burn, {n} s"),
 		fx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e702" },
-	poison = { name = "Poison Breath", secs = 6, share = 0.6, tick = "poison", text = "enemies poisoned, %d s",
+	poison = { name = mark("Poison Breath"), secs = 6, share = 0.6, tick = "poison", text = mark("enemies poisoned, {n} s"),
 		fx = "7c1f4b52-93de-4c0a-8f36-2b5a90d1e703" },
 }
 M.NEAR_M = 4
@@ -87,11 +89,11 @@ function M.of(id)
 end
 
 -- "Hamstring (the enemy is slowed, 6 s)" for its card, before that "Hamstring, from loyalty 2", or nil.
-function M.text(b, level)
+function M.text(say, b, level)
 	local a = M.on and M.of(b.species)
 	if not a then return nil end
-	if level < M.FROM_LOYALTY then return a.name .. ", from loyalty " .. M.FROM_LOYALTY end  -- the card's line holds 40 letters
-	return string.format("%s (%s)", a.name, a.text:format(a.secs))
+	if level < M.FROM_LOYALTY then return say("{ability}, from loyalty {n}", { ability = say.known(a.name), n = M.FROM_LOYALTY }) end  -- the card's line holds 40 letters
+	return string.format("%s (%s)", say.known(a.name), say.known(a.text, { n = a.secs }))
 end
 
 function M.new(env)

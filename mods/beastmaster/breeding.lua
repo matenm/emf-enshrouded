@@ -195,20 +195,21 @@ end
 local cut = require("text").cut
 
 -- "Rex and Luna", or nil for a beast that was tamed.
-function M.parents_text(b)
+function M.parents_text(b, say)
 	local t = b.family_tree
-	return t and cut(t[1].name, 16) .. " and " .. cut(t[2].name, 16) or nil
+	return t and (say or words_mod.speaker())("{a} and {b}", { a = cut(t[1].name, 16), b = cut(t[2].name, 16) }) or nil
 end
 
 -- "Rex, a wolf (of Fang and Mira); Luna, a white wolf".
-function M.tree_text(b)
+function M.tree_text(b, say)
 	local t = b.family_tree
 	if not t then return nil end
+	say = say or words_mod.speaker()
 	local out = {}
 	for i, n in ipairs(t) do
 		local g = n.family_tree
-		out[i] = string.format("%s, %s%s", n.name, species.a(n.species),
-			g and string.format(" (of %s and %s)", g[1].name, g[2].name) or "")
+		out[i] = n.name .. ", " .. species.a(n.species, say)
+			.. (g and " " .. say("(of {a} and {b})", { a = g[1].name, b = g[2].name }) or "")
 	end
 	return table.concat(out, "; ")
 end
@@ -355,34 +356,37 @@ function B:den_of(b)
 end
 
 -- What it does there, for its state: "paired, 14 h", "young, 30 h", or nil.
-function B:state(b)
+function B:state(b, say)
 	local p = self:pair_of(b)
-	if p then return p.left > 0 and string.format("paired, %d h", math.ceil(p.left)) or "waits for a free place" end
-	if b.young then return string.format("young, %d h", math.max(1, math.ceil(b.young))) end
+	say = say or words_mod.speaker()
+	if p then return p.left > 0 and say("paired, {n} h", { n = math.ceil(p.left) }) or say("waits for a free place") end
+	if b.young then return say("young, {n} h", { n = math.max(1, math.ceil(b.young)) }) end
 	return nil
 end
 
 -- Why beast `b` cannot do what a grown, free one can (be called, train, be made active), or nil.
-function B:busy_text(b)
-	if b.young then return string.format("%s is young: it is grown in %s.", b.name, hours_text(b.young)) end
+function B:busy_text(b, say)
+	say = say or words_mod.speaker()
+	if b.young then return say("{name} is young: it is grown in {time}.", { name = b.name, time = hours_text(b.young, say) }) end
 	local p, other = self:pair_of(b)
-	if p then return string.format("%s is paired with %s at the Breeding Den: end the pair first.", b.name, other.name) end
+	if p then return say("{a} is paired with {b} at the Breeding Den: end the pair first.", { a = b.name, b = other.name }) end
 	return nil
 end
 
 -- Why beast `b` cannot pair with any now, or nil.
-function B:refused(b)
-	if species.is_carrier(b.species) then return "A pack beast does not breed." end
-	local busy = self:busy_text(b)
+function B:refused(b, say)
+	say = say or words_mod.speaker()
+	if species.is_carrier(b.species) then return say("A pack beast does not breed.") end
+	local busy = self:busy_text(b, say)
 	if busy then return busy end
 	local pace = self.env.setting("loyalty_pace")
 	if loyalty.level(b.points, pace) < M.MIN_LOYALTY then
-		return string.format("%s needs loyalty %d or more: fight together, or train it.", b.name, M.MIN_LOYALTY)
+		return say("{name} needs loyalty {n} or more: fight together, or train it.", { name = b.name, n = M.MIN_LOYALTY })
 	end
-	if b.tired then return string.format("%s rests from pairing: again in %s.", b.name, hours_text(b.tired)) end
-	if b.out then return b.name .. " is out: dismiss it first." end
-	if b.training then return b.name .. " is training: end its training first." end
-	if (b.rest or 0) > 0 then return b.name .. " rests after its fall: wait until it is well." end
+	if b.tired then return say("{name} rests from pairing: again in {time}.", { name = b.name, time = hours_text(b.tired, say) }) end
+	if b.out then return say("{name} is out: dismiss it first.", { name = b.name }) end
+	if b.training then return say("{name} is training: end its training first.", { name = b.name }) end
+	if (b.rest or 0) > 0 then return say("{name} rests after its fall: wait until it is well.", { name = b.name }) end
 	return nil
 end
 
@@ -416,24 +420,27 @@ end
 
 -- Why `a` and `b` of `account` cannot be paired by `player` now, or nil and the Den's key.
 function B:why_not(world, player, account, a, b)
-	if self.env.setting("breeding") == false then return "Breeding is off (the setting Beasts can breed)." end
-	if a == b then return "It takes two beasts." end
-	local why = self:refused(a) or self:refused(b)
+	local say = words_mod.of(player, account)
+	if self.env.setting("breeding") == false then return say("Breeding is off (the setting Beasts can breed).") end
+	if a == b then return say("It takes two beasts.") end
+	local why = self:refused(a, say) or self:refused(b, say)
 	if why then return why end
 	if M.family(a.species) ~= M.family(b.species) then
-		return string.format("%s and %s are not of one family.", a.name, b.name)
+		return say("{a} and {b} are not of one family.", { a = a.name, b = b.name })
 	end
 	if #self:dens() == 0 then
-		return "No Breeding Den in this world yet: build one in your base (the beasts pack's, crafted at the Workbench)."
+		return say("No Breeding Den in this world yet: build one in your base (the beasts pack's, crafted at the Workbench).")
 	end
 	local x, y, z = world:position(player)
-	if not x then return "Your place is not known yet." end
+	if not x then return say("Your place is not known yet.") end
 	local free, near = self.known:nearest(x, y, z, M.NEAR_M, function(k) return self:den_free(k) end)
-	if not near then return string.format("No Breeding Den within %d m of you: go to one first.", M.NEAR_M) end
+	if not near then return say("No Breeding Den within {n} m of you: go to one first.", { n = M.NEAR_M }) end
 	if not free then
-		return "The Breeding Den at " .. known_mod.where(near) .. " is taken: its pair or its young ones need it now."
+		return say("The Breeding Den at {place} is taken: its pair or its young ones need it now.", { place = known_mod.where(near) })
 	end
-	if not self.env.place_free(world, account, player) then return "Your stable is full, and the young one needs a place: release a beast first." end
+	if not self.env.place_free(world, account, player) then 
+		return say("Your stable is full, and the young one needs a place: release a beast first.")
+	end
 	return nil, free
 end
 
@@ -441,7 +448,8 @@ end
 function B:pair(world, player, account, a, b)
 	local why = self:why_not(world, player, account, a, b)
 	if why then return why end
-	if self.asking[account] then return "One moment: your bag is being checked." end
+	local say = words_mod.of(player, account)
+	if self.asking[account] then return say("One moment: your bag is being checked.") end
 	self.asking[account] = true
 	local env = self.env
 	local asked = self.asking  -- a world loaded meanwhile has a table of its own
@@ -451,7 +459,7 @@ function B:pair(world, player, account, a, b)
 		local roster = env.beasts()
 		local own = has(roster:list(account), a) and has(roster:list(account), b)
 		local no, key
-		if own then no, key = self:why_not(w, player, account, a, b) else no = "They are not both yours any more." end
+		if own then no, key = self:why_not(w, player, account, a, b) else no = say("They are not both yours any more.") end
 		if no then
 			env.refund(w, player, a, M.TREATS)
 			env.refund(w, player, b, M.TREATS)
@@ -463,8 +471,8 @@ function B:pair(world, player, account, a, b)
 		env.save()
 		env.changed(w, a)
 		env.changed(w, b)
-		env.tell(w, player, string.format("%s and %s are paired: a young one in %s.", a.name, b.name,
-			hours_text(self.pairs[#self.pairs].left)))
+		env.tell(w, player, say("{a} and {b} are paired: a young one in {time}.", { a = a.name, b = b.name,
+			time = hours_text(self.pairs[#self.pairs].left, say) }))
 	end
 	local no = env.pay(world, player, account, a, M.TREATS, function(w)
 		local second = env.pay(w, player, account, b, M.TREATS, start, function(w2)
@@ -493,7 +501,7 @@ function B:part(world, b)
 end
 
 function B:birth(world, player, p, i)
-	local env = self.env
+	local env, say = self.env, words_mod.of(player, p.account)
 	local got = M.inherit(p.a, p.b, env.random)
 	local sp = species.by_id(got.species)
 	if not sp then  -- a kind this game no longer has (its file or its pack's version is gone): the other parent's
@@ -501,7 +509,8 @@ function B:birth(world, player, p, i)
 		if not sp then
 			if not p.told then
 				p.told = true
-				env.tell(world, player, string.format("%s and %s's young one waits: the pack with their kind is not switched on.", p.a.name, p.b.name), true)
+				env.tell(world, player, say("{a} and {b}'s young one waits: the pack with their kind is not switched on.",
+					{ a = p.a.name, b = p.b.name }), true)
 			end
 			return nil
 		end
@@ -519,9 +528,10 @@ function B:birth(world, player, p, i)
 	env.save()
 	env.changed(world, p.a)
 	env.changed(world, p.b)
-	local words = nature.words(words_mod.of(player, p.account), young)
-	env.tell(world, player, env.news(string.format("%s and %s have a young one: %s, %s%s. It is grown in %s.", p.a.name, p.b.name,
-		young.name, species.a(sp), words and " (" .. words .. ")" or "", hours_text(young.young)), p.account, young, player))
+	local words = nature.words(say, young)
+	env.tell(world, player, env.news(say("{a} and {b} have a young one: {name}, {kind}. It is grown in {time}.", { a = p.a.name,
+		b = p.b.name, name = young.name, kind = species.a(sp, say) .. (words and " (" .. words .. ")" or ""),
+		time = hours_text(young.young, say) }), p.account, young, player))
 	return young
 end
 
@@ -547,7 +557,8 @@ function B:pass(world, hours, now)
 					local pace = env.setting("loyalty_pace")
 					b.points = math.max(b.points or 0, loyalty.points_for(M.GROWN_LOYALTY, pace))
 					env.save()
-					env.tell(world, player, string.format("%s is grown: loyalty %d.", b.name, loyalty.level(b.points, pace)), true)
+					env.tell(world, player, words_mod.of(player, account)("{name} is grown: loyalty {n}.",
+						{ name = b.name, n = loyalty.level(b.points, pace) }), true)
 				end
 				if M.size(b, whole) ~= size then env.changed(world, b) end
 			end
@@ -570,7 +581,9 @@ function B:pass(world, hours, now)
 					if self:birth(world, player, p, i) then self.dirty_at = nil end
 				elseif not p.told then
 					p.told = true
-					env.tell(world, player, string.format("%s and %s's young one waits: your stable is full. Release a beast to make room.", p.a.name, p.b.name), true)
+					env.tell(world, player, words_mod.of(player, p.account)(
+						"{a} and {b}'s young one waits: your stable is full. Release a beast to make room.",
+						{ a = p.a.name, b = p.b.name }), true)
 				end
 			end
 		end
@@ -588,8 +601,9 @@ function B:gone(world, key)
 			local player = present[p.account]
 			self:owe(p.account, p.a.species, M.TREATS)
 			self:owe(p.account, p.b.species, M.TREATS)
-			local text = string.format("The Breeding Den is gone: %s and %s went back to the stable, and you get their treats back.",
-				p.a.name, p.b.name)
+			local text = words_mod.of(player, p.account)(
+				"The Breeding Den is gone: {a} and {b} went back to the stable, and you get their treats back.",
+				{ a = p.a.name, b = p.b.name })
 			if player then self.env.tell(world, player, text) else self.env.missed(p.account, text) end
 		end
 	end
@@ -612,18 +626,19 @@ function B:step(world)
 end
 
 -- The pairs and the young ones of `account` (the console's beastmaster.pair with no names).
-function B:text(account)
+function B:text(say, account)
 	local lines = {}
 	for _, p in ipairs(self.pairs) do
 		if p.account == account then
-			lines[#lines + 1] = string.format("%s and %s are paired at %s: %s", p.a.name, p.b.name, known_mod.where(p.key),
-				p.left > 0 and "a young one in " .. hours_text(p.left) or "the young one waits for a free place in your stable")
+			local t = { a = p.a.name, b = p.b.name, place = known_mod.where(p.key), time = hours_text(p.left, say) }
+			lines[#lines + 1] = p.left > 0 and say("{a} and {b} are paired at {place}: a young one in {time}", t)
+				or say("{a} and {b} are paired at {place}: the young one waits for a free place in your stable", t)
 		end
 	end
 	for _, b in ipairs(self.env.beasts():list(account)) do
-		if b.young then lines[#lines + 1] = string.format("%s is young: grown in %s", b.name, hours_text(b.young)) end
+		if b.young then lines[#lines + 1] = say("{name} is young: grown in {time}", { name = b.name, time = hours_text(b.young, say) }) end
 	end
-	return #lines > 0 and table.concat(lines, "\n") or "None of your beasts is paired or young."
+	return #lines > 0 and table.concat(lines, "\n") or say("None of your beasts is paired or young.")
 end
 
 -- The place for home_mod.new (home.lua): the Dens `self` knows are found now, with their pairs and young ones.

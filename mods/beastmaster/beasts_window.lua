@@ -3,7 +3,7 @@
 -- tab; Stable goes back. Both have Make active, Store and Release for the selected beast; Release asks for a second click
 -- within CONFIRM_S. The window is drawn again after every click, and once a second when what it shows changed (a beast
 -- fell, rests, came).
--- M.new(env) where env has: setting(key), now(world), beasts() (the roster), level(world, player), state(beast, account)
+-- M.new(env) where env has: setting(key), now(world), beasts() (the roster), level(world, player), state(beast, account, say)
 -- ("out", "at home", "rests 1:20"), mode(account, beast) (how it fights), wind_left(world, beast) (seconds before Second
 -- Wind works again), and the stable's
 -- actions, each returning what it did: make_active(world, account, player, beast), store(world, account, beast),
@@ -232,32 +232,33 @@ function W:open_slots(world)
 end
 
 -- The tab buttons: Stable, the selected beast's name, and Journal; the `open` one lit.
-local function tabs(rows, sel, open)
-	rows[#rows + 1] = { button = "tab.stable", text = "Stable", selected = open == "stable" }
+local function tabs(say, rows, sel, open)
+	rows[#rows + 1] = { button = "tab.stable", text = say("Stable"), selected = open == "stable" }
 	if sel then
 		rows[#rows + 1] = { button = "tab.beast", text = sel.name, same_line = true, selected = open == "beast" }
 	end
-	rows[#rows + 1] = { button = "tab.journal", text = "Journal", same_line = true, selected = open == "journal" }
-	rows[#rows + 1] = { button = "tab.guide", text = "Guide", same_line = true, selected = open == "guide" }
+	rows[#rows + 1] = { button = "tab.journal", text = say("Journal"), same_line = true, selected = open == "journal" }
+	rows[#rows + 1] = { button = "tab.guide", text = say("Guide"), same_line = true, selected = open == "guide" }
 	rows[#rows + 1] = { separator = true }
 end
 
 -- Make active, Store and Release for the selection, and the line saying what the last click did.
 function W:actions(sel)
-	local out = {}
-	local busy = sel and self.env.busy and self.env.busy(sel)  -- young, or paired
-	out[#out + 1] = { key = "make_active", text = "Make active", off = not (sel and not sel.active) or busy ~= nil,
-		tip = busy or sel and not sel.active and self.env.team_hint and self.env.team_hint(self:say(), self.account, sel) or nil }
-	out[#out + 1] = { key = "store", text = "Store", off = not (sel and sel.active) }
+	local out, say = {}, self:say()
+	local busy = sel and self.env.busy and self.env.busy(sel, say)  -- young, or paired
+	out[#out + 1] = { key = "make_active", text = say("Make active"), off = not (sel and not sel.active) or busy ~= nil,
+		tip = busy or sel and not sel.active and self.env.team_hint and self.env.team_hint(say, self.account, sel) or nil }
+	out[#out + 1] = { key = "store", text = say("Store"), off = not (sel and sel.active) }
 	if self.env.can_train and self.env.can_train() then
 		if sel and sel.training then
-			out[#out + 1] = { key = "untrain", text = "End training", off = false, tip = "It stops training and comes back to the stable" }
+			out[#out + 1] = { key = "untrain", text = say("End training"), off = false,
+				tip = say("It stops training and comes back to the stable") }
 		else
-			out[#out + 1] = { key = "train", text = "Train", off = not sel or sel.out == true or busy ~= nil,  -- four buttons on a line: short words
-				tip = "It trains at the nearest Training Grounds and earns loyalty by the game's clock" }
+			out[#out + 1] = { key = "train", text = say("Train"), off = not sel or sel.out == true or busy ~= nil,  -- four buttons on a line: short words
+				tip = say("It trains at the nearest Training Grounds and earns loyalty by the game's clock") }
 		end
 	end
-	out[#out + 1] = { key = "release", text = "Release", off = not sel, tip = "Let the beast go for good (click twice)" }  -- last: for good
+	out[#out + 1] = { key = "release", text = say("Release"), off = not sel, tip = say("Let the beast go for good (click twice)") }  -- last: for good
 	return out
 end
 
@@ -279,25 +280,25 @@ function W:pair_buttons(b)
 	local env, say = self.env, self:say()
 	if species.is_carrier(b.species) or b.young then return {} end
 	if env.part and env.den_of(b) then  -- also with breeding off: what has begun can end
-		return { { key = "part", text = "End pair", line = PAIR_LINE, tip = "Ends the pair: the treats are gone (click twice)" } }
+		return { { key = "part", text = say("End pair"), line = PAIR_LINE, tip = say("Ends the pair: the treats are gone (click twice)") } }
 	end
 	if not (env.can_breed and env.can_breed()) then return {} end
-	local why = env.pair_refused(b)
+	local why = env.pair_refused(b, say)
 	local partners = why and {} or env.partners(self.account, b)
 	if self.pairing ~= b.name or #partners == 0 then
-		return { { key = "pair", text = "Pair", line = PAIR_LINE, off = #partners == 0,
-			tip = why or #partners == 0 and string.format("It needs another beast of its family, also at loyalty %d", breeding.MIN_LOYALTY)
-				or string.format("Pick a partner: a young one, for %d treats each", breeding.TREATS) } }
+		return { { key = "pair", text = say("Pair"), line = PAIR_LINE, off = #partners == 0,
+			tip = why or #partners == 0 and say("It needs another beast of its family, also at loyalty {n}", { n = breeding.MIN_LOYALTY })
+				or say("Pick a partner: a young one, for {n} treats each", { n = breeding.TREATS }) } }
 	end
 	local out = {}
 	for i, x in ipairs(partners) do
 		out[i] = { key = "pair.with." .. x.name, text = cut(x.name, 12),
 			line = PAIR_LINE + math.floor((i - 1) / PARTNERS_A_LINE),
-			tip = string.format("%s, %s, loyalty %d%s", x.name, species.word(x.species), self:loyalty_of(x),
-				nature.words(say, x) and " (" .. nature.words(say, x) .. ")" or "") ..
+			tip = say("{name}, {kind}, loyalty {n}", { name = x.name, kind = species.word(x.species, say), n = self:loyalty_of(x) }) ..
+				(nature.words(say, x) and " (" .. nature.words(say, x) .. ")" or "") ..
 				"\n" .. forecast.tip(say, b, x) }
 	end
-	out[#out + 1] = { key = "pair.cancel", text = "Cancel", line = PAIR_LINE + math.ceil(#partners / PARTNERS_A_LINE) }
+	out[#out + 1] = { key = "pair.cancel", text = say("Cancel"), line = PAIR_LINE + math.ceil(#partners / PARTNERS_A_LINE) }
 	return out
 end
 
@@ -314,62 +315,65 @@ function W:facts(world, b)
 	local f = loyalty.factor(lvl)
 	local out = {}
 	local level = env.level(world, self.player)
-	local kind = sp and (sp.legend and species.word(sp):gsub("^%l", string.upper) or sp.name) or species.word(b.species)
-	out.kind = level > 0 and string.format("%s, level %d", kind, level) or kind
+	local kind = sp and (sp.legend and species.word(sp, say):gsub("^%l", string.upper) or species.name(sp, say)) or species.word(b.species, say)
+	out.kind = level > 0 and say("{kind}, level {n}", { kind = kind, n = level }) or kind
 	local title = deeds.title(b)
 	if title then out.kind = say.known(title.name) .. " - " .. out.kind end
 	out.deeds = deeds.short(say, b)
 	-- not beside the partners' forecasts: a joined player's window has to fit one message
 	out.deeds_tip = self.pairing ~= b.name and env.day and table.concat(deeds.lines(say, b, env.day()), "\n") or nil
 	if lvl >= loyalty.MAX then
-		out.loyalty = string.format("Loyalty %d (the highest)", lvl)
+		out.loyalty = say("Loyalty {n} (the highest)", { n = lvl })
 	else
 		local kills = loyalty.points_for(lvl + 1, pace) - (b.points or 0)
-		out.loyalty = string.format("Loyalty %d: %d kill%s to loyalty %d", lvl, kills, kills == 1 and "" or "s", lvl + 1)
-		out.loyalty_tip = "A kill counts when an enemy it hit dies within 30 s"
+		out.loyalty = say.n(kills, "Loyalty {a}: {n} kill to loyalty {b}", "Loyalty {a}: {n} kills to loyalty {b}", { a = lvl, b = lvl + 1 })
+		out.loyalty_tip = say("A kill counts when an enemy it hit dies within 30 s")
 	end
 	local health, damage = pack_mod.strength(env.setting)
-	out.strength = string.format("Health x%.2f, damage x%.2f, speed x%.2f", role_health * f * talents.health(b) * nature.health(b) * care.health(b) * health,
-		role_damage * f * talents.damage(b) * nature.damage(b) * care.damage(b) * damage, talents.speed(b) * nature.speed(b))
-	out.strength_tip = "Its role, loyalty, talents and nature together, with the Beast health and Beast damage settings"
+	out.strength = say("Health x{health}, damage x{damage}, speed x{speed}", {
+		health = string.format("%.2f", role_health * f * talents.health(b) * nature.health(b) * care.health(b) * health),
+		damage = string.format("%.2f", role_damage * f * talents.damage(b) * nature.damage(b) * care.damage(b) * damage),
+		speed = string.format("%.2f", talents.speed(b) * nature.speed(b)) })
+	out.strength_tip = say("Its role, loyalty, talents and nature together, with the Beast health and Beast damage settings")
 	if not env.setting("threat") then
-		out.threat = "Draws no monsters (Beasts draw monsters is off)"
+		out.threat = say("Draws no monsters (Beasts draw monsters is off)")
 	elseif env.mode(self.account, b) == "passive" then
-		out.threat = "Draws no monsters (passive mode)"
+		out.threat = say("Draws no monsters (passive mode)")
 	else
-		out.threat = string.format("Draws %d %% of the monsters in a fight", math.floor(threat.share(b, env.setting) * 100 + 0.5))
-		out.threat_tip = "All your beasts together at most " .. env.setting("beasts_share_max_pct") .. " %, of a boss at most " ..
-			env.setting("boss_share_max_pct") .. " %"
+		out.threat = say("Draws {n} % of the monsters in a fight", { n = math.floor(threat.share(b, env.setting) * 100 + 0.5) })
+		out.threat_tip = say("All your beasts together at most {n} %, of a boss at most {m} %",
+			{ n = env.setting("beasts_share_max_pct"), m = env.setting("boss_share_max_pct") })
 	end
-	local state = env.state(b, self.account)
+	local state = env.state(b, self.account, say)
 	local at_den = env.den_of and env.den_of(b)
-	out.state = state:sub(1, 1):upper() .. state:sub(2) ..
-		(at_den and ", at the Breeding Den" or b.active and ", active" or ", in the stable")
-	out.parents, out.tree = breeding.parents_text(b), breeding.tree_text(b)
-	out.origin = roster.origin_text(b, self.account)
+	state = { state = state:sub(1, 1):upper() .. state:sub(2) }
+	out.state = at_den and say("{state}, at the Breeding Den", state) or b.active and say("{state}, active", state)
+		or say("{state}, in the stable", state)
+	out.parents, out.tree = breeding.parents_text(b, say), breeding.tree_text(b, say)
+	out.origin = roster.origin_text(b, self.account, say)
 	out.nature, out.quirks = nature.text(say, b), nature.quirk_texts(say, b)
 	if out.nature and env.retrain then
 		local wait = nature.retrain_wait(b, os.time())
-		out.retrain = { key = "retrain", text = "Retrain", off = lvl <= 1 or wait > 0,
-			tip = lvl <= 1 and "From loyalty 2: a new nature for one loyalty level"
-				or wait > 0 and "Once a day: it was retrained less than a day ago"
-				or string.format("A new nature; it goes back to loyalty %d (click twice)", lvl - 1) }
+		out.retrain = { key = "retrain", text = say("Retrain"), off = lvl <= 1 or wait > 0,
+			tip = lvl <= 1 and say("From loyalty 2: a new nature for one loyalty level")
+				or wait > 0 and say("Once a day: it was retrained less than a day ago")
+				or say("A new nature; it goes back to loyalty {n} (click twice)", { n = lvl - 1 }) }
 	end
-	out.ability = abilities.text(b, lvl)
+	out.ability = abilities.text(say, b, lvl)
 	out.teams = env.teams and env.teams(say, world, self.account, b) or {}
 	out.mood, out.armour = care.mood_text(say, b), care.armour_text(say, b)
 	-- the buttons: what is used every day first, what is rare last
 	local care_for = env.care and care.buttons(say, b, env.treat_food(b), env.milestones and env.milestones:sum(self.account, "treats") * 60) or {}
 	out.care = {}
 	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line == 1 and x or nil end  -- Treat, Repair
-	out.care[#out.care + 1] = env.mode_button and env.mode_button(self.account, b)
+	out.care[#out.care + 1] = env.mode_button and env.mode_button(say, self.account, b)
 	out.care[#out.care + 1] = env.job_button and env.job_button(say, b)
-	out.care[#out.care + 1] = env.share_button and env.share_button(b)
+	out.care[#out.care + 1] = env.share_button and env.share_button(say, b)
 	out.care[#out.care + 1] = env.live_button and env.live_button(say, b)
 	out.care[#out.care + 1] = deeds.button(say, b)
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line ~= 1 and x or nil end  -- new armour
-	out.talents_head = "Talents: " .. talents.summary(say, b, pace)
+	out.talents_head = say("Talents: {talents}", { talents = talents.summary(say, b, pace) })
 	out.talents = {}
 	local left = talents.left(b, pace)
 	for _, t in ipairs(talents.LIST) do
@@ -377,7 +381,7 @@ function W:facts(world, b)
 		local text = talents.row_text(say, b, t)
 		if t.heal and n > 0 and b.out then
 			local wait = env.wind_left(world, b)
-			text = text .. (wait > 0 and string.format(" (again in %s)", mmss(wait)) or " (ready)")
+			text = text .. " " .. (wait > 0 and say("(again in {time})", { time = mmss(wait) }) or say("(ready)"))
 		end
 		out.talents[#out.talents + 1] = { key = "talent." .. t.id, label = talents.label(say, b, t), text = text, off = n >= t.max or left <= 0,
 			spend_tip = say("Spend a point on {talent}", { talent = say.known(t.name) }), tip = say("{talent}: {effect} (at most {n})", { talent = say.known(t.name), effect = talents.effect(say, t, 0), n = t.max }) }
@@ -387,7 +391,7 @@ function W:facts(world, b)
 end
 
 function W:beast_rows(world, rows, b)
-	local f = self:facts(world, b)
+	local f, say = self:facts(world, b), self:say()
 	rows[#rows + 1] = { heading = b.name }
 	local pic = self.screen.picture(species.by_id(b.species))
 	if pic then
@@ -400,20 +404,21 @@ function W:beast_rows(world, rows, b)
 	rows[#rows + 1] = { text = f.strength, tooltip = f.strength_tip }
 	rows[#rows + 1] = { text = f.threat, tooltip = f.threat_tip }
 	rows[#rows + 1] = { text = f.state }
-	if f.ability then rows[#rows + 1] = { text = "Ability: " .. f.ability, tooltip = "It works by itself when the beast bites, then rests " .. abilities.REST_S .. " s" } end
+	if f.ability then rows[#rows + 1] = { text = say("Ability: {ability}", { ability = f.ability }),
+		tooltip = say("It works by itself when the beast bites, then rests {n} s", { n = abilities.REST_S }) } end
 	for _, t in ipairs(f.teams) do rows[#rows + 1] = { text = t.text, tooltip = t.tip } end
 	if f.nature then
-		rows[#rows + 1] = { text = f.nature, tooltip = "Its nature" }
+		rows[#rows + 1] = { text = f.nature, tooltip = say("Its nature") }
 		if f.retrain then
 			rows[#rows + 1] = { button = "retrain", text = f.retrain.text, same_line = true, disabled = f.retrain.off, tooltip = f.retrain.tip }
 		end
 	end
-	for _, q in ipairs(f.quirks) do rows[#rows + 1] = { text = q, tooltip = "A quirk" } end
-	if f.origin then rows[#rows + 1] = { text = "Origin: " .. f.origin } end
-	if f.deeds then rows[#rows + 1] = { text = "Deeds: " .. f.deeds, tooltip = f.deeds_tip } end
-	if f.parents then rows[#rows + 1] = { text = "Parents: " .. f.parents, tooltip = f.tree } end
-	if f.mood then rows[#rows + 1] = { text = f.mood, tooltip = "Its mood" } end
-	if f.armour then rows[#rows + 1] = { text = "Armour: " .. f.armour } end
+	for _, q in ipairs(f.quirks) do rows[#rows + 1] = { text = q, tooltip = say("A quirk") } end
+	if f.origin then rows[#rows + 1] = { text = say("Origin: {text}", { text = f.origin }) } end
+	if f.deeds then rows[#rows + 1] = { text = say("Deeds: {text}", { text = f.deeds }), tooltip = f.deeds_tip } end
+	if f.parents then rows[#rows + 1] = { text = say("Parents: {names}", { names = f.parents }), tooltip = f.tree } end
+	if f.mood then rows[#rows + 1] = { text = f.mood, tooltip = say("Its mood") } end
+	if f.armour then rows[#rows + 1] = { text = say("Armour: {text}", { text = f.armour }) } end
 	local line
 	for _, a in ipairs(f.care) do
 		rows[#rows + 1] = { button = a.key, text = a.text, disabled = a.off or nil, tooltip = a.tip, same_line = a.line == line or nil }
@@ -425,7 +430,7 @@ function W:beast_rows(world, rows, b)
 		rows[#rows + 1] = { button = t.key, text = "+", disabled = t.off, tooltip = t.spend_tip }
 		rows[#rows + 1] = { text = t.text, same_line = true, tooltip = t.tip }
 	end
-	rows[#rows + 1] = { button = "reset_talents", text = "Reset talents", disabled = f.reset_off, tooltip = "Every point back, free" }
+	rows[#rows + 1] = { button = "reset_talents", text = say("Reset talents"), disabled = f.reset_off, tooltip = say("Every point back, free") }
 	rows[#rows + 1] = { separator = true }
 	self:action_rows(rows, b)
 	return rows
@@ -438,7 +443,7 @@ function W:pack_slot(world)
 		if species.is_carrier(b.species) then return b end
 	end
 	local sp = self.env.harness and self.env.harness(world, self.player)
-	if sp then return nil, sp, string.format("Your %s makes a %s.", sp.harness_word, sp.name:lower()) end
+	if sp then return nil, sp, self:say()("Your {item} makes {kind}.", { item = self:say().known(sp.harness_word), kind = species.a(sp, self:say()) }) end
 end
 
 -- The window's rows for its account: the open tab.
@@ -448,12 +453,12 @@ function W:rows(world)
 	local active = self:active_list()
 	local open = self:open_slots(world)
 	local sel = self:selection()
-	local rows = {}
+	local rows, say = {}, self:say()
 	local tab = self.tab == "beast" and not sel and "stable" or self.tab
-	tabs(rows, sel, tab)
+	tabs(say, rows, sel, tab)
 	if tab == "journal" then
-		for _, row in ipairs(env.milestones and env.milestones:rows(self:say(), self.account) or {}) do rows[#rows + 1] = row end
-		for _, row in ipairs(journal.rows(self:say(), env.beasts():kinds(self.account))) do rows[#rows + 1] = row end
+		for _, row in ipairs(env.milestones and env.milestones:rows(say, self.account) or {}) do rows[#rows + 1] = row end
+		for _, row in ipairs(journal.rows(say, env.beasts():kinds(self.account))) do rows[#rows + 1] = row end
 		return rows
 	end
 	if tab == "guide" then
@@ -461,7 +466,7 @@ function W:rows(world)
 		return rows
 	end
 	if tab == "beast" then return self:beast_rows(world, rows, sel) end
-	rows[#rows + 1] = { heading = string.format("Active %d/%d", #active, open) }
+	rows[#rows + 1] = { heading = say("Active {n}/{m}", { n = #active, m = open }) }
 	local shown = 0
 	for i = 1, slots.MAX do
 		local unlock = slots.level_for(i, env.setting)
@@ -470,14 +475,14 @@ function W:rows(world)
 			local b = active[i]
 			if b then
 				row = { slot = "active." .. i, text = b.name, count = self:loyalty_of(b), selected = b == sel,
-					tooltip = string.format("%s, loyalty %d, %s", species.word(b.species), self:loyalty_of(b),
-						env.state(b, self.account)) }
+					tooltip = say("{kind}, loyalty {n}, {state}", { kind = species.word(b.species, say),
+						n = self:loyalty_of(b), state = env.state(b, self.account, say) }) }
 			else
-				row = { slot = "active." .. i, text = "Empty", empty = true, tooltip = "Select a beast and Make active" }
+				row = { slot = "active." .. i, text = say("Empty"), empty = true, tooltip = say("Select a beast and Make active") }
 			end
 		elseif unlock then
-			row = { slot = "active." .. i, text = "Level " .. unlock, locked = true,
-				tooltip = string.format("Opens at character level %d", unlock) }
+			row = { slot = "active." .. i, text = say("Level {n}", { n = unlock }), locked = true,
+				tooltip = say("Opens at character level {n}", { n = unlock }) }
 		end
 		if row then
 			shown = shown + 1
@@ -487,14 +492,14 @@ function W:rows(world)
 	end
 	for _, b in ipairs(active) do  -- an active beast's rest, counted down (it is not in the stable list)
 		if (b.rest or 0) > 0 then
-			rows[#rows + 1] = { text = b.name .. " " .. env.state(b, self.account), dim = true }
+			rows[#rows + 1] = { text = b.name .. " " .. env.state(b, self.account, say), dim = true }
 		end
 	end
 	local carrier, first, makes = self:pack_slot(world)
 	if carrier or first then  -- the pack beast is called or sent home here
-		rows[#rows + 1] = { heading = "Pack beast" }
-		rows[#rows + 1] = { text = makes or string.format("%s (%s)", carrier.name, env.state(carrier, self.account)) }
-		rows[#rows + 1] = { button = "pack", text = carrier and carrier.out and "Dismiss" or "Call", same_line = true,
+		rows[#rows + 1] = { heading = say("Pack beast") }
+		rows[#rows + 1] = { text = makes or string.format("%s (%s)", carrier.name, env.state(carrier, self.account, say)) }
+		rows[#rows + 1] = { button = "pack", text = carrier and carrier.out and say("Dismiss") or say("Call"), same_line = true,
 			disabled = env.pack == nil }
 	end
 	rows[#rows + 1] = { separator = true }
@@ -503,14 +508,14 @@ function W:rows(world)
 	for _, b in ipairs(list) do
 		if not b.active and not species.is_carrier(b.species) then stored[#stored + 1] = b end
 	end
-	rows[#rows + 1] = { heading = string.format("Stable %d/%d", #stored, self:places()) }
+	rows[#rows + 1] = { heading = say("Stable {n}/{m}", { n = #stored, m = self:places() }) }
 	if #list == 0 then
-		rows[#rows + 1] = { text = "No beasts yet: tame one (beat it down, or feed it its bait).", dim = true }
+		rows[#rows + 1] = { text = say("No beasts yet: tame one (beat it down, or feed it its bait)."), dim = true }
 	end
 	for _, b in ipairs(stored) do
 		rows[#rows + 1] = { row = "beast." .. b.name, selected = b == sel,
-			text = string.format("%s (%s, loyalty %d, %s)", b.name, species.word(b.species), self:loyalty_of(b),
-				env.state(b, self.account)) }
+			text = say("{name} ({kind}, loyalty {n}, {state})", { name = b.name, kind = species.word(b.species, say),
+				n = self:loyalty_of(b), state = env.state(b, self.account, say) }) }
 	end
 	rows[#rows + 1] = { separator = true }
 	self:action_rows(rows, sel)
@@ -524,22 +529,22 @@ end
 -- `talents_head`, `talents` of {key, text, off, tip}, `reset_off`), the `actions` ({key, text, off, tip}), the pack
 -- beast's button (`pack`: {text, off}), the `journal` ({sub, sel, lines = {k, v, tip} while it is open}) and the `note`. A click sends the key back, as a row's or a button's does.
 function W:model(world)
-	local env = self.env
+	local env, say = self.env, self:say()
 	local pace = env.setting("loyalty_pace")
 	local list = env.beasts():list(self.account)
 	local active = self:active_list()
 	local open = self:open_slots(world)
 	local paged, guided = self.tab == "journal", self.tab == "guide"
 	local sel = not (paged or guided) and self:selection() or nil
-	local m = { title = "Beasts", note = self.note, rows = {}, actions = self:actions(sel) }
+	local m = { title = say("Beasts"), note = self.note, rows = {}, actions = self:actions(sel) }
 	local rows = m.rows
 	local function pic(b)
 		local sp = species.by_id(b.species)
 		return sp and ("beastmaster." .. sp.id) or nil
 	end
 	local function beast_row(key, b)
-		return { key = key, title = b.name, sub = string.format("%s, loyalty %d", species.word(b.species), self:loyalty_of(b)),
-			trail = env.state(b, self.account), pic = pic(b), sel = b == sel or nil }
+		return { key = key, title = b.name, sub = say("{kind}, loyalty {n}", { kind = species.word(b.species, say), n = self:loyalty_of(b) }),
+			trail = env.state(b, self.account, say), pic = pic(b), sel = b == sel or nil }
 	end
 	local locked = false
 	for i = 1, slots.MAX do
@@ -547,31 +552,31 @@ function W:model(world)
 		if i <= open then
 			local b = active[i]
 			local row = b and beast_row("active." .. i, b)
-				or { title = "Empty slot", sub = "Select a beast and Make active", off = true }
-			row.badge = "Active"
+				or { title = say("Empty slot"), sub = say("Select a beast and Make active"), off = true }
+			row.badge = say("Active")
 			rows[#rows + 1] = row
 		elseif unlock and not locked then  -- the next slot to open
 			locked = true
-			rows[#rows + 1] = { title = "Locked slot", sub = string.format("Opens at character level %d", unlock), off = true }
+			rows[#rows + 1] = { title = say("Locked slot"), sub = say("Opens at character level {n}", { n = unlock }), off = true }
 		end
 	end
 	local b, first, makes = self:pack_slot(world)
 	if b then
-		rows[#rows + 1] = { title = b.name, sub = species.word(b.species), badge = "Pack beast", trail = env.state(b, self.account), pic = pic(b), off = true }
+		rows[#rows + 1] = { title = b.name, sub = species.word(b.species, say), badge = say("Pack beast"), trail = env.state(b, self.account, say), pic = pic(b), off = true }
 	elseif first then
-		rows[#rows + 1] = { title = first.name, sub = makes, badge = "Pack beast", pic = "beastmaster." .. first.id, off = true }
+		rows[#rows + 1] = { title = species.name(first, say), sub = makes, badge = say("Pack beast"), pic = "beastmaster." .. first.id, off = true }
 	end
-	if b or first then m.pack = { text = b and b.out and "Dismiss" or "Call", off = env.pack == nil } end
+	if b or first then m.pack = { text = b and b.out and say("Dismiss") or say("Call"), off = env.pack == nil } end
 	local stored = {}
 	for _, b in ipairs(list) do
 		if not b.active and not species.is_carrier(b.species) then stored[#stored + 1] = b end
 	end
-	m.counter = string.format("Active %d/%d, stable %d/%d", #active, open, #stored, self:places())
+	m.counter = say("Active {n}/{m}, stable {k}/{l}", { n = #active, m = open, k = #stored, l = self:places() })
 	for _, b in ipairs(stored) do rows[#rows + 1] = beast_row("beast." .. b.name, b) end
 	local had = env.beasts():kinds(self.account)
-	m.journal = { sub = journal.short(self:say(), had), sel = paged or nil, lines = paged and self:journal_lines(had) or nil }
+	m.journal = { sub = journal.short(say, had), sel = paged or nil, lines = paged and self:journal_lines(had) or nil }
 	m.guide = { sel = guided or nil, lines = guided and guide.lines(self:guide_topics()) or nil }
-	if #list == 0 then m.empty = "No beasts yet: tame one (beat it down, or feed it its bait)." end
+	if #list == 0 then m.empty = say("No beasts yet: tame one (beat it down, or feed it its bait).") end
 	if sel then
 		local f = self:facts(world, sel)
 		local lvl = self:loyalty_of(sel)
@@ -581,18 +586,18 @@ function W:model(world)
 			frac = to > from and math.max(0, math.min(1, ((sel.points or 0) - from) / (to - from))) or 0
 		end
 		local card = { name = sel.name, caption = f.kind, pic = pic(sel), fps = PORTRAIT_FPS, loyalty = frac,
-			lines = { { k = "Loyalty", v = f.loyalty, tip = f.loyalty_tip }, { k = "Strength", v = f.strength, tip = f.strength_tip },
-				{ k = "Monsters", v = f.threat, tip = f.threat_tip }, { k = "State", v = f.state } },
+			lines = { { k = say("Loyalty"), v = f.loyalty, tip = f.loyalty_tip }, { k = say("Strength"), v = f.strength, tip = f.strength_tip },
+				{ k = say("Monsters"), v = f.threat, tip = f.threat_tip }, { k = say("State"), v = f.state } },
 			talents_head = f.talents_head, talents = {}, reset_off = f.reset_off }
-		if f.ability then card.lines[#card.lines + 1] = { k = "Ability", v = f.ability } end
-		for _, t in ipairs(f.teams) do card.lines[#card.lines + 1] = { k = "Team", v = t.text, tip = t.tip } end
-		if f.nature then card.lines[#card.lines + 1] = { k = "Nature", v = f.nature } end
-		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = "Quirk", v = q } end
-		if f.origin then card.lines[#card.lines + 1] = { k = "Origin", v = f.origin } end
-		if f.deeds then card.lines[#card.lines + 1] = { k = "Deeds", v = f.deeds, tip = f.deeds_tip } end
-		if f.parents then card.lines[#card.lines + 1] = { k = "Parents", v = f.parents, tip = f.tree } end
-		if f.mood then card.lines[#card.lines + 1] = { k = "Mood", v = f.mood } end
-		if f.armour then card.lines[#card.lines + 1] = { k = "Armour", v = f.armour } end
+		if f.ability then card.lines[#card.lines + 1] = { k = say("Ability"), v = f.ability } end
+		for _, t in ipairs(f.teams) do card.lines[#card.lines + 1] = { k = say("Team"), v = t.text, tip = t.tip } end
+		if f.nature then card.lines[#card.lines + 1] = { k = say("Nature"), v = f.nature } end
+		for _, q in ipairs(f.quirks) do card.lines[#card.lines + 1] = { k = say("Quirk"), v = q } end
+		if f.origin then card.lines[#card.lines + 1] = { k = say("Origin"), v = f.origin } end
+		if f.deeds then card.lines[#card.lines + 1] = { k = say("Deeds"), v = f.deeds, tip = f.deeds_tip } end
+		if f.parents then card.lines[#card.lines + 1] = { k = say("Parents"), v = f.parents, tip = f.tree } end
+		if f.mood then card.lines[#card.lines + 1] = { k = say("Mood"), v = f.mood } end
+		if f.armour then card.lines[#card.lines + 1] = { k = say("Armour"), v = f.armour } end
 		card.retrain, card.care = f.retrain, #f.care > 0 and f.care or nil
 		for i, t in ipairs(f.talents) do
 			-- "Strength 0/5" on the card, the whole line ("...: +4 % damage a point") when pointed at
@@ -604,7 +609,7 @@ function W:model(world)
 end
 
 function W:def(world)
-	local def = { title = "Beasts", width = 30, place = "centre", rows = self:rows(world) }
+	local def = { title = self:say()("Beasts"), width = 30, place = "centre", rows = self:rows(world) }
 	if self.screen.wants_model then def.model = self:model(world) end
 	return def
 end
@@ -717,7 +722,7 @@ function W:release(world, b)
 		return
 	end
 	self.confirm = { name = b.name, at = now }
-	self.note = string.format("Click Release again within %d s to let %s go for good.", CONFIRM_S, b.name)
+	self.note = self:say()("Click Release again within {n} s to let {name} go for good.", { n = CONFIRM_S, name = b.name })
 end
 
 -- A new nature for `b` (two clicks: it costs a loyalty).
@@ -731,8 +736,8 @@ function W:retrain(world, b)
 	end
 	local why = self.env.retrain_refused(self:say(), b)
 	self.confirm = not why and { name = b.name, at = now, retrain = true } or nil
-	self.note = why or string.format("Click Retrain again within %d s: %s gets a new nature and goes back to loyalty %d.", CONFIRM_S,
-		b.name, self:loyalty_of(b) - 1)
+	self.note = why or self:say()("Click Retrain again within {n} s: {name} gets a new nature and goes back to loyalty {m}.",
+		{ n = CONFIRM_S, name = b.name, m = self:loyalty_of(b) - 1 })
 end
 
 -- Ends the pair of `b` (two clicks: its treats are gone).
@@ -745,7 +750,7 @@ function W:part(world, b)
 		return
 	end
 	self.confirm = { name = b.name, at = now, part = true }
-	self.note = string.format("Click End pair again within %d s: the pair ends, its treats are gone.", CONFIRM_S)
+	self.note = self:say()("Click End pair again within {n} s: the pair ends, its treats are gone.", { n = CONFIRM_S })
 end
 
 -- The buttons of W:pair_buttons.
@@ -754,7 +759,7 @@ function W:pair_click(world, sel, key)
 	self.note = nil
 	if key == "pair" then
 		self.pairing = sel.name
-		self.note = "Pick a partner for " .. sel.name .. ": point at one to see what their young one can be."
+		self.note = self:say()("Pick a partner for {name}: point at one to see what their young one can be.", { name = sel.name })
 	elseif key == "pair.cancel" then
 		self.pairing = nil
 	else

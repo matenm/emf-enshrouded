@@ -51,10 +51,15 @@ function M.tier(b) return M.armour and cares(b) and M.TIERS[b.armour or 0] or ni
 
 local function pct(f) return math.floor(f * 100 + 0.5) end
 
+-- The food and finds a player is told of, as food_word names them (a translation should use the game's own name).
+M.ITEMS = { mark("Lean Meat"), mark("Dog Bait"), mark("Cat Bait"), mark("Goat Bait"), mark("Turkey Bait"), mark("Yak Bait"),
+	mark("Game"), mark("Red Berries"), mark("Wolf Meat"), mark("Animal Fur"), mark("Bones"), mark("Honey"),
+	mark("Brown Mushrooms"), mark("Twigs"), mark("Resin"), mark("Wood Logs") }
+
 -- "Dog Bait" for "Food_T2_Dog_Bait", "Lean Meat" for "Food_T1_raw_bad_meat_LeanMeat".
-function M.food_word(item)
+function M.food_word(item, say)
 	local w = tostring(item):gsub("^Food_T%d+_", ""):gsub("^raw_bad_meat_", ""):gsub("^raw_fruit_", "")
-	return (w:gsub("(%l)(%u)", "%1 %2"):gsub("_", " "))
+	return (say or words.speaker()).known((w:gsub("(%l)(%u)", "%1 %2"):gsub("_", " ")))
 end
 
 -- What the card says of its mood and its armour, or nil where that part is off.
@@ -83,7 +88,7 @@ function M.buttons(say, b, food, more)
 	local out = {}
 	if M.happiness and cares(b) then
 		local tip = say("Costs 1 {item}: heals it {n} % and makes it happy for {m} min. After a fall it halves the rest left, {times} times",
-			{ item = M.food_word(food), n = pct(M.TREAT_HEAL), m = (M.HAPPY_S + (more or 0)) // 60, times = M.EASE })
+			{ item = M.food_word(food, say), n = pct(M.TREAT_HEAL), m = (M.HAPPY_S + (more or 0)) // 60, times = M.EASE })
 		out[#out + 1] = { key = "treat", text = say("Treat"), line = 1, tip = tip }
 	end
 	if M.armour and cares(b) then
@@ -167,7 +172,7 @@ function C:treat(world, player, account, b)
 	local whole = M.HAPPY_S + (self.env.happy_more and self.env.happy_more(account) or 0)
 	if not rests and not hurt and (b.happy or 0) > whole - 60 then return say("{name} just had a treat.", { name = b.name }) end
 	local food = self.env.bait(species.by_id(b.species)) or M.TREAT
-	return self:pay(world, player, account, b, food, M.food_word(food), 1, function(w)
+	return self:pay(world, player, account, b, food, M.food_word(food, say), 1, function(w)
 		local was = M.is_happy(b)
 		b.happy = whole
 		if not was then self.env.changed(w, b) end

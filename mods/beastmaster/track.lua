@@ -5,6 +5,8 @@
 -- M.new(env) where env has: now(world), setting(key), species_of(world, id) (a wild animal's species, nil for any other
 -- creature), creatures(world, x, z, range) (the ids to look at), level(beast) (its loyalty) and tell(world, player, text).
 local species = require("species")
+local words = require("words")
+local mark = words.mark
 
 local M = {}
 local T = {}
@@ -16,7 +18,7 @@ M.AGAIN_S = 30
 M.FOUND_M = 10
 M.LOST = 2
 
-local WAYS = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }
+local WAYS = { mark("north"), mark("north-east"), mark("east"), mark("south-east"), mark("south"), mark("south-west"), mark("west"), mark("north-west") }
 
 function M.new(env)
 	local t = setmetatable({ env = env }, T)
@@ -55,30 +57,32 @@ local function distance(world, id, x, y, z)
 end
 
 -- Does species `sp` answer to the word the player typed ("fox", "white wolf")?
-local function named(sp, kind)
+local function named(sp, kind, say)
 	return sp.id == kind or species.word(sp):find(kind, 1, true) ~= nil
+		or species.word(sp, say):lower():find(kind, 1, true) ~= nil
 end
 
 -- `out`: the player's beasts out as {id, beast}. Returns what to tell the player.
 function T:start(world, player, account, out, kind)
-	if not self.env.setting("track") then return "Tracking is off (the setting Beasts can track)." end
+	local say = words.of(player, account)
+	if not self.env.setting("track") then return say("Tracking is off (the setting Beasts can track).") end
 	local x, y, z = world:position(player)
-	if not x then return "You are not in the world yet." end
+	if not x then return say("You are not in the world yet.") end
 	local id, b, near
 	for _, o in ipairs(out) do
 		local d = distance(world, o.id, x, y, z)
 		if d and (not near or d < near) then id, b, near = o.id, o.beast, d end
 	end
-	if not b then return "Call a beast first: it does the tracking." end
+	if not b then return say("Call a beast first: it does the tracking.") end
 	local now = self.env.now(world)
 	local wait = (self.next_t[account] or 0) - now
-	if wait > 0 then return string.format("%s needs a moment before it can track again (%d s).", b.name, math.ceil(wait)) end
+	if wait > 0 then return say("{name} needs a moment before it can track again ({n} s).", { name = b.name, n = math.ceil(wait) }) end
 	kind = kind and kind ~= "" and kind:lower() or nil
 	local reach, best = M.reach(self.env.level(b)), nil
 	for _, e in ipairs(self.env.creatures(world, x, z, reach)) do
 		local d, ex, ez = distance(world, e, x, y, z)
 		local sp = d and d <= reach and self.env.species_of(world, e)
-		if sp and (not kind or named(sp, kind)) then
+		if sp and (not kind or named(sp, kind, say)) then
 			local r = M.rank(sp)
 			if not best or r > best.rank or (r == best.rank and d < best.d) then
 				best = { id = e, species = sp, rank = r, d = d, x = ex, z = ez }
@@ -88,17 +92,17 @@ function T:start(world, player, account, out, kind)
 	self.next_t[account] = now + M.AGAIN_S
 	self.scents[account] = nil
 	if not best then
-		return string.format("%s smells %s within %d m.", b.name,
-			kind and "no " .. kind or "nothing you could tame", reach)
+		local t = { name = b.name, kind = kind, n = reach }
+		return kind and say("{name} smells no {kind} within {n} m.", t) or say("{name} smells nothing you could tame within {n} m.", t)
 	end
 	self.scents[account] = { id = best.id, species = best.species, reach = reach, player = player,
-		until_t = now + M.TRACK_S, text = (species.word(best.species):gsub("^%l", string.upper)), beast = b.name }
+		until_t = now + M.TRACK_S, text = (species.word(best.species, say):gsub("^%l", string.upper)), beast = b.name }
 	local bx, by, bz = world:position(id)
 	if bx and emf.teleport and not self.env.ridden(id) then
 		emf.teleport(world, id, bx, by, bz, { yaw = math.deg(math.atan(best.x - bx, best.z - bz)) % 360 })
 	end
-	return string.format("%s has a scent: %s, %d m to the %s.", b.name, species.a(best.species), math.floor(best.d + 0.5),
-		M.way(x, z, best.x, best.z))
+	return say("{name} has a scent: {kind}, {n} m to the {way}.", { name = b.name, kind = species.a(best.species, say),
+		n = math.floor(best.d + 0.5), way = say.known(M.way(x, z, best.x, best.z)) })
 end
 
 -- Once a second: a scent that is over goes, and its player hears why when they did not end it themselves.
@@ -117,7 +121,7 @@ function T:step(world, present)
 			self.scents[account] = nil
 		elseif d > s.reach * M.LOST or now >= s.until_t then
 			self.scents[account] = nil
-			self.env.tell(world, player, string.format("%s lost the scent.", s.beast))
+			self.env.tell(world, player, words.of(player, account)("{name} lost the scent.", { name = s.beast }))
 		end
 	end
 end

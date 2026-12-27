@@ -13,6 +13,7 @@
 -- id), calm(world, id) (it stops fighting players), taming(id) (a taming channel has it), host(player) (they play on this
 -- game: the keys in the settings are theirs).
 local species = require("species")
+local words = require("words")
 
 local M = {}
 local F = {}
@@ -132,8 +133,11 @@ function F:step(world)
 			end
 			if h.since and h.by and not h.told and world:position(h.by) then  -- (the hit can be told of after the health is down)
 				h.told = true
-				self.env.tell(world, h.by, string.format("The %s is beaten: stop hitting it, %s and choose Tame. For %d s it cannot fall.",
-					species.word(h.sp), self.env.host(h.by) and "hold " .. self.env.setting("wheel_key") or "open the beast wheel", M.HOLD_S))
+				local say = words.of(h.by, world:account(h.by))
+				local it = { kind = species.word(h.sp, say), key = self.env.setting("wheel_key"), n = M.HOLD_S }
+				self.env.tell(world, h.by, self.env.host(h.by)
+					and say("The {kind} is beaten: stop hitting it, hold {key} and choose Tame. For {n} s it cannot fall.", it)
+					or say("The {kind} is beaten: stop hitting it, open the beast wheel and choose Tame. For {n} s it cannot fall.", it))
 			end
 			if h.since and now - h.since >= M.HOLD_S and not self.env.taming(id) then
 				self.done[id] = true
