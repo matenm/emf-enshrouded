@@ -13,7 +13,8 @@ io.read_to_string, about a third of the size of Lua text):
       {
         "name": "beast_wolf",                         # debugName of the new model; also the Lua module names
         "description": "And a wolf.",                 # optional: added to the mod's description while it is in it
-        "glb": "beast.glb",                           # a skinned glb (bones named jNNN...), or
+        "glb": "beast.glb",                           # a skinned glb (bones named jNNN...; its corners share their
+                                                      #   normals over texture seams: shared_normals.py), or
         "game_dump": "<survey>/dump/pet_dog_01",      # a dumped game model (<stem>.json + .render.bin): round trip
         "hierarchy": "<survey>/hierarchies/<guid>.json",   # the skeleton the glb is skinned to (needed with glb)
         "source_model_guid": "...",                   # the game model whose materials and other fields are kept
@@ -127,6 +128,7 @@ import gltf_in  # noqa: E402
 import new_creature  # noqa: E402
 import own_creature  # noqa: E402
 import rendermodel as rm  # noqa: E402
+import shared_normals  # noqa: E402
 
 NAME = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 
@@ -801,6 +803,12 @@ def field_path(text):
         path.append(m.group(1))
         path.extend(int(i) + 1 for i in re.findall(r"\[(\d+)\]", m.group(2)))
     return path
+
+
+def finish_groups(c, groups):
+    """The light runs on over a body's texture seams (shared_normals.py); a game model is rebuilt as it is. Returns
+    the number of corners that got another normal."""
+    return 0 if c.get("game_dump") else shared_normals.share(groups)
 
 
 def shared_geometry(creatures):
@@ -1656,6 +1664,7 @@ def main():
         if c["name"] in same_model:  # the same fitted model as an earlier creature: built once
             groups, blob, fields = models[same_model[c["name"]]]
         else:
+            finish_groups(c, groups)
             blob, fields = encode.build(groups, palette=palette)
             models[c["name"]] = (groups, blob, fields)
         ctr = fields["boundingSphere"]["center"]
