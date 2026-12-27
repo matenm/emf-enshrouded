@@ -115,6 +115,7 @@ class Textures(unittest.TestCase):
             if kind == "lizard":  # one material: the mouth is in the lizard's own picture, in every coat
                 self.assertNotIn("more_textures", c)
                 self.assertIn("/mouths2/tex/lizard", c["texture"]["albedo_dir"])
+                self.assertEqual(Path(c["glb"]).name, "lizard_2.glb")  # shut in the crocodile's walk and run
             elif kind:
                 (inside,) = c["more_textures"]
                 self.assertEqual(inside["slot"], 1 if kind == "fox" else 0, c["name"])  # a cat's skin wears slot 1
