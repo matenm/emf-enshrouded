@@ -38,7 +38,7 @@ local function pick(self, world, account, player, now, told)
 		local sp = not told:find("w", 1, true) and self.env.near(world, player)
 		if sp then
 			local bait, feeds = self.env.bait(sp), self.env.setting("feed_count")
-			local it = { kind = sp.name:lower(), n = self.env.setting("tame_health_pct"), wheel = wheel(self, say, player), bait = bait,
+			local it = { kind = species.word(sp, say), n = self.env.setting("tame_health_pct"), wheel = wheel(self, say, player), bait = bait,
 				times = say.n(feeds, "once", "{n} times") }
 			return "w", bait and say("The {kind} near you can be yours. Beat it below {n} % health and choose Tame on {wheel}, " ..
 				"or choose Feed {times} with {bait} in your bag.", it)

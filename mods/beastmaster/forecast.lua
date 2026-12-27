@@ -79,7 +79,7 @@ local function kind_lines(say, a, b, by, out)
 	for _, sp in ipairs(species.list) do
 		if by[sp.id] and not sp.bred and not parent(sp) then
 			other = other + by[sp.id]
-			names[#names + 1] = sp.name
+			names[#names + 1] = species.name(sp, say)
 		end
 	end
 	if #names > 0 then list[#list + 1] = say("another coat {chance} ({names})", { chance = pct(say, other), names = table.concat(names, ", ") }) end
@@ -93,7 +93,7 @@ local function kind_lines(say, a, b, by, out)
 	for i, p in ipairs({ a, b }) do
 		local sp = species.by_id(p.species)
 		if sp and sp.legend and not (i == 2 and a.species == b.species) then
-			out[#out + 1] = say("A legend is never born: from {name} it is {kind}.", { name = sp.name, kind = species.a(sp.colour_of) })
+			out[#out + 1] = say("A legend is never born: from {name} it is {kind}.", { name = species.name(sp, say), kind = species.a(sp.colour_of, say) })
 		end
 	end
 end
