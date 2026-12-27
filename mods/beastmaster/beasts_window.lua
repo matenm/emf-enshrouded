@@ -295,7 +295,7 @@ function W:pair_buttons(b)
 			line = PAIR_LINE + math.floor((i - 1) / PARTNERS_A_LINE),
 			tip = string.format("%s, %s, loyalty %d%s", x.name, species.word(x.species), self:loyalty_of(x),
 				nature.words(say, x) and " (" .. nature.words(say, x) .. ")" or "") ..
-				"\n" .. forecast.tip(b, x) }
+				"\n" .. forecast.tip(say, b, x) }
 	end
 	out[#out + 1] = { key = "pair.cancel", text = "Cancel", line = PAIR_LINE + math.ceil(#partners / PARTNERS_A_LINE) }
 	return out

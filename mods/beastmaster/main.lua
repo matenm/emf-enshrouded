@@ -1606,7 +1606,7 @@ command("pair", "<name or number> with <name or number>: pair two beasts of one 
 		return
 	end
 	if odds then
-		reply_text(forecast.text(a, b, function(x) return breeding:refused(x) end))
+		reply_text(forecast.text(require("words").of(player, account), a, b, function(x) return breeding:refused(x) end))
 		return
 	end
 	emf.reply(breeding:pair(world, player, account, a, b) or "You look for treats in your bag.")

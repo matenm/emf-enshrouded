@@ -13098,7 +13098,7 @@ TEST_CASE("forecast: the chances told are what births come to: kinds, natures an
         "  local longest = 0\n"
         "  for _, x in ipairs(list) do for _, y in ipairs(list) do\n"
         "    if not x.carrier and br.family(x.id) == br.family(y.id) then\n"
-        "      longest = math.max(longest, #forecast.tip({ species = x.id, nature = 'stubborn', quirks = { 'quick_learner', 'night_eyed' } },\n"
+        "      longest = math.max(longest, #forecast.tip(require('words').speaker(), { species = x.id, nature = 'stubborn', quirks = { 'quick_learner', 'night_eyed' } },\n"
         "        { species = y.id, nature = 'skittish', quirks = { 'glutton', 'timid' } }))\n"
         "    end\n"
         "  end end\n"
@@ -18487,4 +18487,37 @@ TEST_CASE("beastmaster: when five beasts go home at once their player can read i
     }
     for (const char* n : {"Tusk", "Rex", "Moss", "Bruno", "Ash"}) CHECK(says(read, std::string(n) + " goes home: 1 active slot."));
     CHECK_FALSE(says(read, "Fang goes home"));
+}
+
+TEST_CASE("words: the guide, a card's texts, talents and titles come in the game's language, and what is typed may be in it") {
+    BeastRig b({{"call_cooldown_s", "0"}, {"call_mana_pct", "0"}, {"natures", "1"}, {"happiness", "1"}, {"armour", "1"}});
+    std::filesystem::create_directories(std::filesystem::path(b.folder) / "languages");
+    write(b.folder + L"\\languages\\de.txt",
+          "en: Tame\nto: Zähmen\nen: Hold {key} and choose Tame.\nto: Halte {key} und nimm Zähmen.\n"
+          "en: Strength\nto: Kraft\nen: +{n} % damage a point\nto: +{n} % Schaden je Punkt\n"
+          "en: {n} point\nen: {n} points\none: {n} Punkt\nmany: {n} Punkte\nen: {points} ({n} left)\nto: {points} ({n} übrig)\n"
+          "en: {name} {title}\nto: {name} {title}\nen: the Mighty\nto: der Mächtige\n"
+          "en: Fierce\nto: Wild\nen: damage\nto: Schaden\nen: health\nto: Leben\nen: {nature}: +{n} % {up}, -{n} % {down}\nto: {nature}: +{n} % {up}, -{n} % {down}\n"
+          "en: None\nto: Keine\nen: Armour: {armour}\nto: Rüstung: {armour}\n");
+    write(b.data, "b " + kMine + " wolf 0 0 Fang\ny " + kMine + " 450 Fang\nn " + kMine + " fierce - 0 Fang\ndd " + kMine + " 1 mighty foes:500 Fang\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    const std::string guide = b.reply("beastmaster.guide zä");
+    CHECK_MESSAGE(says(guide, "Zähmen:\n"), guide);
+    CHECK(says(guide, "Halte F3 und nimm Zähmen."));
+    CHECK(says(guide, "Beat a wild beast below 25 % health"));  // not translated: English
+    CHECK(says(b.reply("beastmaster.guide tame"), "Zähmen:\n"));  // the English word still finds it
+    const std::string talents = b.reply("beastmaster.talents Fang");
+    CHECK_MESSAGE(says(talents, "Kraft 0/5: +4 % Schaden je Punkt"), talents);
+    CHECK(says(talents, " Punkte ("));
+    CHECK(says(talents, "Wild: +10 % Schaden, -10 % Leben"));
+    CHECK(says(talents, "Rüstung: Keine"));
+    CHECK(says(b.reply("beastmaster.list"), "1. Fang der Mächtige - wolf"));
+    CHECK(says(b.reply("beastmaster.title Fang der Mächtige"), "Fang der Mächtige"));
+    at_stable(b);
+    CHECK(says(b.reply("beastmaster.talent Fang kraft"), "Fang: Kraft 1/5"));
+    CHECK(says(b.reply("beastmaster.talent Fang strength"), "Fang: Kraft 2/5"));
+    CHECK(says(b.reply("beastmaster.talents Fang", 2, 0xBB), "Strength") == false);  // not theirs
+    CHECK(b.host->status(b.id) == "running");
 }
