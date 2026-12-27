@@ -10,12 +10,15 @@
 --                                       whom it was told to and, when the game's time was known, spawned then
 --   le <session> <entity> held,<faction|0>,<amount>,<SpawnTime>   a wild animal held by a taming (tame.lua): `amount` is what
 --                                       we added to its movement, `faction` its own when it is on our side for the time.
---                                       It stays, and gets both back
+--                                       It stays, and gets both back. With ,<minimum>,<floor> after it (1.37.1) also the
+--                                       game's own minimum health, while the floor we wrote is there; one just tamed has
+--                                       such a line too, with nothing else to give back
 -- Only in the same session of the world (emf.session_token): after another load of it the game has given the ids to
 -- others, and it keeps neither marks nor beasts. (The beasts out are in the roster's v lines: pack.lua.)
 -- M.new(env) where env has: marks() (a list of {id, x, y, z}), homes() (home.lua's objects), out() (pack.lua's beasts
 -- out: entity id -> {born = {species, x, y, z, guard, at}, nil once its SpawnTime is saved}), let_go(world,
--- gone) (pack.lua's), tamings() (a list of {id, faction or nil, amount, stamp}: tame.lua), log(text).
+-- gone) (pack.lua's), tamings() (a list of {id, faction or nil, amount, stamp, floor and
+-- old or nil}: tame.lua), log(text).
 local added = require("added")
 local health_mod = require("health")
 local species = require("species")
@@ -49,6 +52,7 @@ function L:serialize()
 	end
 	for _, h in ipairs(self.env.tamings()) do
 		lines[#lines + 1] = string.format("le %s %d held,%d,%.4f,%d", token, h.id, h.faction or 0, h.amount, h.stamp)
+			.. (h.floor and string.format(",%d,%d", h.old, h.floor) or "")
 	end
 	for id, e in pairs(self.env.out()) do
 		local b = e.born
@@ -72,10 +76,12 @@ function L:load(text)
 			e.guard, e.at = math.tointeger(tonumber(guard)), math.tointeger(tonumber(at))
 			if not (e.kind and e.guard and e.at) then e.x = nil end
 		end
-		local side, amount, stamp = what:match("^held,(%d+),(%-?[%d.]+),(%d+)$")
+		local side, amount, stamp, more = what:match("^held,(%d+),(%-?[%d.]+),(%d+)(.*)$")
 		if side then
 			e.side, e.amount, e.stamp = math.tointeger(tonumber(side)), tonumber(amount), math.tointeger(tonumber(stamp))
 			if not (e.side and e.amount) then e.stamp = nil end
+			local old, floor = more:match("^,(%-?%d+),(%-?%d+)$")
+			e.old, e.floor = math.tointeger(tonumber(old)), math.tointeger(tonumber(floor))
 		end
 		if of == token and e.id and (e.stamp or e.x and e.y and e.z) then self.list[#self.list + 1] = e end
 	end
@@ -105,12 +111,14 @@ local function still(world, e)
 	return side == nil and math.abs(x - e.x) < SPOT_M and math.abs(y - e.y) < SPOT_M and math.abs(z - e.z) < SPOT_M
 end
 
--- An animal a taming held gets its movement and its own side back.
+-- An animal a taming held gets its movement, its own minimum health and its own side back.
 local function free(world, e)
 	local s = world:position(e.id) and world:get("SpawnTime", e.id)
 	if not s or s.spawnTime ~= e.stamp then return end
 	local m = world:get("Movement", e.id)
 	if m and m.dataStorage then added.off({ added = e.amount }, m.dataStorage, 2) end
+	local h = e.old and e.floor and world:get("Health", e.id)
+	if h and h.dataStorage and h.dataStorage[2] == e.floor then h.dataStorage[2] = e.old end
 	local f = e.side > 0 and world:get("Faction", e.id)
 	if f and f.faction == PLAYER_ALLY then f.faction = e.side end
 end

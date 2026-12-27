@@ -988,6 +988,7 @@ taming = tame_mod.new({
 	tell = tell,
 	window = function(world, player) return newcomer.first:window(world, player) end,
 	let_go = function(world, id) newcomer.first:let_go(world, id) end,
+	held = function(id) return newcomer.first.held[id] ~= nil end,
 	on_tamed = function(world, player, id, sp)
 		local alpha = replace:is_alpha(world, id)
 		replace:tamed(world, id)  -- a wild colour version's damage bonus comes off before the pack gives it its role

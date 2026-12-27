@@ -148,7 +148,7 @@ TEST_CASE("beastmaster: a beast just tamed cannot fall for 5 s, then can again")
     auto& h = component<ecs::Health>(b.r.fake, 50);  // the game's Health storage: [0] health, [1] its minimum
     REQUIRE(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
     b.seconds(1);
-    CHECK(h.dataStorage[1] == 0);   // the channel: as it was
+    CHECK(h.dataStorage[1] == 20);  // the channel: it cannot go under what it has
     b.seconds(3);                   // tamed, up to 50 % (50 of 100)
     REQUIRE(b.reply("beastmaster.list").find("1. Wolf - wolf, loyalty 1, out") != std::string::npos);
     CHECK(h.dataStorage[1] == 50);  // its health cannot go under that
@@ -20402,4 +20402,139 @@ TEST_CASE("fell: a beast without health that is sent home before the game tells 
     deliver(b.r.fake, "EntityDiedEvent", died_event(1234));
     b.seconds(2);
     CHECK_MESSAGE(says(b.reply("beastmaster.list"), "rests"), b.reply("beastmaster.list"));
+}
+
+// ---- a bite the animal had begun when its taming started lands on itself (seen in game: a boar died of it) ----
+namespace {
+// A wolf 50 with `cur` of 100 health in front of player 1, its own minimum health `least`.
+void to_tame(BeastRig& b, int32_t cur, int32_t least = 0) {
+    b.r.fake.item_names[kLeanMeat] = "Food_T1_raw_bad_meat_LeanMeat";
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, cur, 100);
+    component<ecs::SpawnTime>(b.r.fake, 50).spawnTime.value = kSpawnNs;
+    component<ecs::Health>(b.r.fake, 50).dataStorage[1] = least;
+    set_move_mul(b.r.fake, 50, 1.0f);
+    b.look(1, 0, 10.5, 0, 0);
+}
+// A blow of `n` on `id` as the game deals it: never under its minimum. Its health after it.
+double blow(BeastRig& b, uint32_t id, double n) {
+    auto& cur = b.r.fake.attrs[{id, EMF_ATTR_HEALTH}];
+    cur = std::max<double>(floor_of(b, id), cur - n);
+    return cur;
+}
+void reloaded(BeastRig& b) {
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+    b.seconds(2);
+}
+}  // namespace
+
+TEST_CASE("tame guard: an animal cannot die of its own bite while it is tamed; the game's minimum comes back 5 s after") {
+    BeastRig b;
+    to_tame(b, 20, 3);
+    REQUIRE(says(b.reply("beastmaster.tame"), "Taming"));
+    CHECK(blow(b, 50, 49) == 20);  // at once, before the next step
+    b.seconds(1);
+    CHECK(blow(b, 50, 49) == 20);
+    b.seconds(3);
+    REQUIRE(says(b.reply("beastmaster.list"), "1. Wolf - wolf"));
+    CHECK(floor_of(b, 50) == 50);
+    b.seconds(6);
+    CHECK(floor_of(b, 50) == 3);
+}
+
+TEST_CASE("tame guard: a taming that breaks off gives the game's minimum back, and it can be killed") {
+    BeastRig b;
+    to_tame(b, 20, 3);
+    REQUIRE(says(b.reply("beastmaster.tame"), "Taming"));
+    b.steps(1);
+    REQUIRE(floor_of(b, 50) == 20);
+    place(b.r.fake, 1, 0, 10, -60);
+    b.seconds(4);
+    REQUIRE(b.faction(50) == kWildBeast);
+    CHECK(floor_of(b, 50) == 3);
+    CHECK(blow(b, 50, 49) == 3);
+}
+
+TEST_CASE("tame guard: a fed animal cannot die of a bite it had begun either, for its first 2 s") {
+    BeastRig b;
+    to_tame(b, 60, 3);
+    REQUIRE(says(b.reply("beastmaster.feed"), "offer"));
+    CHECK(blow(b, 50, 49) == 60);
+    b.seconds(1);
+    CHECK(floor_of(b, 50) == 60);
+    SUBCASE("then it can fall again") {
+        b.seconds(1);
+        b.steps(40);
+        CHECK(floor_of(b, 50) == 3);
+        CHECK(blow(b, 50, 49) == 11);
+    }
+    SUBCASE("broken off before") {
+        const EmfItemsRequest t = b.r.fake.takes.back();
+        t.cb(kServer, t.entity, t.item, t.count, 0, t.user);  // no bait in the bag
+        CHECK(floor_of(b, 50) == 3);
+    }
+}
+
+TEST_CASE("tame guard: a script reload while an animal is tamed or fed, or just after, leaves the game's minimum on it") {
+    BeastRig b;
+    std::string how;
+    SUBCASE("tamed") { how = "tame"; }
+    SUBCASE("fed") { how = "feed"; }
+    SUBCASE("just after") { how = "after"; }
+    CAPTURE(how);
+    to_tame(b, 20, 3);
+    b.reply(how == "feed" ? "beastmaster.feed" : "beastmaster.tame");
+    b.seconds(how == "after" ? 4 : 1);
+    REQUIRE(floor_of(b, 50) == (how == "after" ? 50 : 20));
+    reloaded(b);
+    CHECK(floor_of(b, 50) == 3);
+    CHECK(b.faction(50) == (how == "after" ? kPlayerAlly : kWildBeast));
+    CHECK(move_mul(b.r.fake, 50) == doctest::Approx(1.0));
+    if (how != "after") CHECK_FALSE(destroyed(b, 50));  // (one tamed is called anew)
+}
+
+TEST_CASE("tame guard: the saved line of a held animal reads with and without its minimum; another floor on it stays") {
+    std::string more;
+    int32_t want = 20;
+    SUBCASE("a line of 1.37.0") {}
+    SUBCASE("with the minimum") { more = ",3,20"; want = 3; }
+    SUBCASE("the floor is not ours any more") { more = ",3,19"; }
+    SUBCASE("nonsense after it") { more = ",x"; }
+    CAPTURE(more);
+    std::string token;  // this run of the game and the first session of the world
+    {
+        BeastRig a;
+        to_tame(a, 20);
+        a.reply("beastmaster.tame");
+        a.seconds(1);
+        std::smatch m;
+        const std::string saved = a.saved();
+        REQUIRE(std::regex_search(saved, m, std::regex("le (\\S+)-\\d+ 50 held,")));
+        token = m[1];
+    }
+    BeastRig b;
+    to_tame(b, 20, 20);
+    b.r.fake.session = 2;
+    component<ecs::Faction>(b.r.fake, 50).faction = static_cast<emf::gen::FactionType>(kPlayerAlly);
+    set_move_mul(b.r.fake, 50, 0.0f);
+    write(b.data, "le " + token + "-2 50 held," + std::to_string(kWildBeast) + ",-1.0000," + std::to_string(kSpawnNs) + more + "\n");
+    fire_load(1);
+    b.seconds(1);
+    CHECK(b.faction(50) == kWildBeast);
+    CHECK(move_mul(b.r.fake, 50) == doctest::Approx(1.0));
+    CHECK(floor_of(b, 50) == want);
+}
+
+TEST_CASE("tame guard: the help with a first beast keeps its own hold through a taming, and the game's minimum comes back") {
+    BeastRig b(kFirst);
+    to_tame(b, 20, 2);
+    b.seconds(1);
+    REQUIRE(floor_of(b, 50) == 5);
+    REQUIRE(says(b.reply("beastmaster.tame"), "Taming"));
+    b.seconds(1);
+    CHECK(floor_of(b, 50) == 5);
+    b.seconds(3);
+    REQUIRE(says(b.reply("beastmaster.list"), "1. Wolf - wolf"));
+    CHECK(floor_of(b, 50) == 50);
+    b.seconds(6);
+    CHECK(floor_of(b, 50) == 2);
 }

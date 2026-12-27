@@ -2,7 +2,8 @@
 -- tame_range_m) or by bait (feed_count baits within feed_window_s, one taken from you each time).
 -- M.new(env) where env has: setting(key), now(world), tell(world, player, text), on_tamed(world, player, id, species),
 -- and optionally creatures(world, x, z, range) (census.lua's: the creatures a target is looked for among; without it every entity),
--- window(world, player) (how many times as long their feeding window is) and let_go(world, id) (first_tame.lua's hold ends).
+-- window(world, player) (how many times as long their feeding window is), let_go(world, id) (first_tame.lua's hold ends) and
+-- held(id) (first_tame.lua holds it: it cannot fall anyway).
 -- tamings() are the animals held now, for a reload of the script (left.lua); kept() is called when they change.
 -- One channel per player: a new tame or feed ends the one before (its calmed beast turns wild again).
 -- The beast is held for the channel (a beaten beast that flees can run out of range though calmed): its Movement
@@ -24,6 +25,9 @@ local HOLD_EVERY_S = 1  -- at most one such teleport a second
 -- A beast just tamed cannot fall for this long: a swing it began as a wild beast can land on itself once it is an ally
 -- (seen in game: a tamed minotaur's three-punch combo killed it just after the channel, 2 of 3 tames)
 local GUARD_S = 5
+-- Nor can one for its whole channel, nor one just fed for this long: a bite it had begun goes on and can land on itself
+-- (seen in game: a boar under a quarter of its health died of its own bite as its taming began, 2 of 4)
+local FED_GUARD_S = 2
 
 function M.new(env)
 	return setmetatable({ env = env, channels = {}, dead = {}, guarded = {} }, T)
@@ -151,24 +155,56 @@ local function still(self, world, ch)
 	end
 end
 
--- The animals held now: {id, faction (its own, while it is on the players' side), amount (added to its movement), stamp
--- (its SpawnTime)}.
+-- The animals held now, and those just tamed whose health is still guarded: {id, faction (its own, while it is on the
+-- players' side), amount (added to its movement), stamp (its SpawnTime), floor and old (the minimum health we wrote and
+-- the game's, while it is guarded)}.
 function T:tamings()
 	local out = {}
 	for _, ch in pairs(self.channels) do
 		if ch.held and ch.stamp then
-			out[#out + 1] = { id = ch.id, faction = ch.wild_faction, amount = ch.held.added or 0, stamp = ch.stamp }
+			local g = self.guarded[ch.id] or {}
+			out[#out + 1] = { id = ch.id, faction = ch.wild_faction, amount = ch.held.added or 0, stamp = ch.stamp,
+				floor = g.floor, old = g.old }
+		end
+	end
+	for id, g in pairs(self.guarded) do
+		if g.stamp and not self:has(id) then
+			out[#out + 1] = { id = id, amount = 0, stamp = g.stamp, floor = g.floor, old = g.old }
 		end
 	end
 	return out
+end
+
+local function stamp_of(world, id)
+	local s = world:get("SpawnTime", id)
+	return s and s.spawnTime > 0 and s.spawnTime or nil
+end
+
+-- The beast's health cannot go under `floor` for `secs` from now: the game's Health storage [2], its minimum. `fed`: it
+-- may go on fighting players.
+local function protect(self, world, id, floor, secs, fed)
+	local h = world:get("Health", id)
+	if not (floor and h and h.dataStorage) then return end
+	local g = self.guarded[id]
+	floor = math.floor(floor)
+	self.guarded[id] = { floor = floor, old = g and g.old or h.dataStorage[2], until_s = self.env.now(world) + secs,
+		stamp = stamp_of(world, id), fed = fed }
+	h.dataStorage[2] = floor
+end
+
+-- The game's own minimum health back (only while ours is still there).
+local function unguard(self, world, id)
+	local g = self.guarded[id]
+	self.guarded[id] = nil
+	local h = g and world:position(id) and world:get("Health", id)
+	if h and h.dataStorage and h.dataStorage[2] == g.floor then h.dataStorage[2] = g.old end
 end
 
 -- Holds the channel's beast still, its place in ch.spot.
 local function hold(self, world, ch)
 	local x, y, z = world:position(ch.id)
 	if x then ch.spot = { x, y, z } end
-	local s = world:get("SpawnTime", ch.id)
-	ch.stamp = s and s.spawnTime > 0 and s.spawnTime or nil
+	ch.stamp = stamp_of(world, ch.id)
 	still(self, world, ch)
 end
 
@@ -212,13 +248,7 @@ function T:succeed(world, player, ch)
 	emf.emit("server", "StartGuardingEvent", { guardingEntityId = ch.id, guardedEntityId = player })
 	local cur, max = emf.health(world, ch.id)
 	if cur and max and cur < max / 2 then emf.attribute_add(world, ch.id, "health", math.floor(max / 2 - cur)) end
-	-- its health cannot go under what it has now for GUARD_S: the game's Health storage [2], its minimum
-	local h = world:get("Health", ch.id)
-	if cur and max and h and h.dataStorage then
-		local floor = math.max(cur, math.floor(max / 2))
-		self.guarded[ch.id] = { floor = floor, old = h.dataStorage[2], until_s = self.env.now(world) + GUARD_S }
-		h.dataStorage[2] = floor
-	end
+	if cur and max then protect(self, world, ch.id, math.max(cur, math.floor(max / 2)), GUARD_S) end
 	self.env.on_tamed(world, player, ch.id, ch.sp)
 end
 
@@ -234,7 +264,7 @@ local function guard(self, world, now)
 			self.guarded[id] = nil
 		else
 			if h.dataStorage[2] ~= g.floor then h.dataStorage[2] = g.floor end
-			if self.env.calm then self.env.calm(world, id, true) end  -- no fight against its new side while guarded
+			if self.env.calm and not g.fed then self.env.calm(world, id, true) end  -- no fight against its new side while guarded
 		end
 	end
 end
@@ -243,7 +273,10 @@ end
 function T:drop(world, player)
 	local ch = self.channels[player]
 	self.channels[player] = nil
-	if ch then release(self, world, ch) end
+	if ch then
+		unguard(self, world, ch.id)
+		release(self, world, ch)
+	end
 	if ch and ch.wild_faction and world:position(ch.id) then
 		local f = world:get("Faction", ch.id)
 		if f then f.faction = ch.wild_faction end
@@ -290,6 +323,7 @@ function T:tame(world, player)
 		emf.emit("server", "StartGuardingEvent", { guardingEntityId = id, guardedEntityId = player })
 	end
 	self.channels[player] = ch
+	if not (self.env.held and self.env.held(id)) then protect(self, world, id, cur, secs + GUARD_S) end
 	hold(self, world, ch)
 	return say("Taming {beast}... stay within {m} m for {n} s.",
 		{ beast = species.the(sp, say), m = self.env.setting("tame_range_m"), n = secs })
@@ -314,6 +348,7 @@ function T:feed(world, player)
 		self:drop(world, player)  -- one channel at a time
 		ch = { id = id, sp = sp, mode = "bait", feeds = 0, first = now }
 		self.channels[player] = ch
+		if not (self.env.held and self.env.held(id)) then protect(self, world, id, emf.health(world, id), FED_GUARD_S, true) end
 		hold(self, world, ch)
 	end
 	local need = self:feeds(sp)

@@ -61,7 +61,7 @@ A **legend** can only be won over with food. It takes twice as much, and you hav
 The setting **Help with a player's first beast** turns this off for the world.
 
 **After taming** the beast is your ally, guards you, and joins your collection with a name: "Wolf", "Wolf 2", "Boar". It
-cannot fall for its first 5 seconds. If your slots are full it goes home; if your stable is full too you cannot tame
+cannot fall while you tame it by defeat, nor for 5 seconds after. If your slots are full it goes home; if your stable is full too you cannot tame
 another.
 
 Beasts of these kinds can be tamed: wolf, hound, boar, sabretooth and rat from the game; bear, aurochs and snakes from the
