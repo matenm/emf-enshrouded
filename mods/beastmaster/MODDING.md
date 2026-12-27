@@ -129,13 +129,12 @@ tells a bear from a sabretooth). The health (x2.5) comes from Beastmaster when i
 - **The Aurochs**, `Beastmaster_Aurochs` (template `d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f02`), made with Meshy and fitted to the
   boar's skeleton (its animations and AI): size (`ScaleComponent`) 1.3, damage x1.4, speeds x0.9; the health (x3) comes from
   Beastmaster. Its tail follows its hips.
-- **The Snake**, `Beastmaster_Snake` (template `d4c87337-8c53-41df-8488-8079046e1502`), on a spine and animations of its own:
-  "CC0 Japanese Pit Viper" by ffish.asia / floraZia.com (CC0), a 3D scan scaled to 5 m, its slither, rearing, strikes and death
-  made for it, played by a copy of the wolf's animation graph (the wolf's AI); damage x1.3, walk 1.6 and run 4.5 m/s; the
-  health (x2) comes from Beastmaster. Pack 1.0's snake was a cartoon snake.
+- **The Snake**, `Beastmaster_Snake` (template `d4c87337-8c53-41df-8488-8079046e1502`): a heavy 5 m snake, its body, skin,
+  spine and animations made for this mod from nothing, played by a copy of the wolf's animation graph (the wolf's AI); damage
+  x1.3, walk 1.6 and run 4.5 m/s; the health (x2) comes from Beastmaster. Older packs had other snakes.
 - **The rare snakes**, `Beastmaster_CrimsonSnake`, `Beastmaster_GoldenKingSnake` and `Beastmaster_AlbinoSnake` (templates
-  `d4c87337-8c53-41df-8488-8079046e1512`, `...1522`, `...1532`): the snake with the scan's skin recoloured, each its own copy
-  of the skeleton and graph; sizes 1.15, 1.25 and 1.35, damage x1.6, x1.8 and x2.0; the health (x3, x4, x5) comes from
+  `d4c87337-8c53-41df-8488-8079046e1512`, `...1522`, `...1532`): the same body, each with a skin pattern of its own and its own
+  copy of the skeleton and graph; sizes 1.15, 1.25 and 1.35, damage x1.6, x1.8 and x2.0; the health (x3, x4, x5) comes from
   Beastmaster. With an older beasts pack that lacks them, a wild snake is always a plain one.
 - **The Stable**, `Prop_Beastmaster_Stable` (template `96a057d5-a1d9-4fc1-b313-9b923e9302fe`, pack 2.1.0): a small open stable
   with a thatched roof (its shape made with Meshy, its thatch and planks the game's own materials), 4.5 m wide, 3 m deep and

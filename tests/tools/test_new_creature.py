@@ -92,6 +92,18 @@ class BuildTests(Fixture):
             self.assertIn("viper: clip move", str(e.exception))
             self.assertIn(why, str(e.exception))
 
+    def test_a_serpent_clip_mistake_is_a_pack_mistake(self):
+        """serpent: a snake's clip whose body follows its path (serpent_clips.py); its mistakes name the creature and
+        the clip."""
+        for spec, why in (({"head": "Nope", "hub": "Hips", "tail": "Hips", "path": [[0, 0]], "length": 1.0},
+                           "no joint 'Nope'"),
+                          ({"head": "Hips", "hub": "Hips", "tail": "Hips", "path": [[0, 0]], "length": 1.0,
+                            "keys": [{"t": 0}]}, "fewer than three joints")):
+            with self.assertRaises(SystemExit) as e:
+                nc.build(config(clips={"move": {"serpent": spec}, "stand": {"animation": "Move"}}), self.glb, "viper")
+            self.assertIn("viper: clip move", str(e.exception))
+            self.assertIn(why, str(e.exception))
+
     def test_a_clip_played_in_place(self):
         """in_place: the joint that carries a walk forward; a joint the skeleton has not is a pack mistake."""
         built = nc.build(config(clips={"move": {"animation": "Move", "in_place": "Hips"}, "stand": {"animation": "Move"}}),
