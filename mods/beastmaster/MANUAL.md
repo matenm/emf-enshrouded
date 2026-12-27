@@ -3,7 +3,7 @@
 Everything Beastmaster does, to look things up in. New here? Read [README.md](README.md) first: it takes five minutes.
 How to add beasts of your own, and what happens inside, is in [MODDING.md](MODDING.md).
 
-The numbers are the defaults of version 1.37.1. Many of them are settings: see [Settings](#settings). "The wheel" is the
+The numbers are the defaults of version 1.37.2. Many of them are settings: see [Settings](#settings). "The wheel" is the
 beast wheel (hold **F3**). A word like `/beastmaster call` is typed in the chat, and works for every player.
 
 ## Contents
