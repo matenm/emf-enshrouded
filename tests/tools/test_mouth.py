@@ -154,6 +154,22 @@ class Mouth(unittest.TestCase):
         tip, tip2 = (np.abs(x[(x[:, 2] > .94) & (x[:, 1] > .985)][:, 0]).max() for x in (inside, inside2))
         self.assertGreater(tip2, tip)
 
+    def test_the_upper_canines_come_out_with_the_jaw(self):
+        out = os.path.join(self.d, "slide.glb")
+
+        def shares(**more):
+            mouth.make(dict(self.conf, **more), self.src, out, log=lambda *a: None)
+            g, b = gltf_in.read_glb(out)
+            x = g["meshes"][0]["primitives"][1]["attributes"]
+            j, w = (np.array(gltf_in.accessor(g, b, x[k])) for k in ("JOINTS_0", "WEIGHTS_0"))
+            np.testing.assert_allclose(w.sum(1), 1, atol=1e-5)
+            jaw = [i for i, n in enumerate(g["skins"][0]["joints"]) if g["nodes"][n]["name"].startswith(self.conf["jaw"])][0]
+            return np.where(j == jaw, w, 0).sum(1)
+        still, moved = shares(), shares(slide=.06)
+        d = np.abs(moved - still) > 1e-6
+        self.assertEqual(d.sum(), 72)                           # two canines of five rings of seven and a tip
+        np.testing.assert_allclose(moved[d], .06, atol=1e-5)
+
     def test_a_square_of_a_texture_the_model_has(self):
         g, b = gltf_in.read_glb(self.src)
         out = os.path.join(self.d, "square.glb")
