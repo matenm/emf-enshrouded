@@ -3,7 +3,7 @@
 -- The server decides everything; a player's game only shows what it is sent and sends back what was clicked, and every
 -- message from it is checked here as the chat commands are checked.
 -- M.new(env) where env has: now(world), log(text), present() (account -> player entity, the players in the world;
--- nil before the first check), loaded() (the world's data is here), make_window(screen) (a beasts_window drawn on
+-- nil before the first check), loaded() (the world's data is here), save(), make_window(screen) (a beasts_window drawn on
 -- `screen`), make_orders(screen) (an Orders page, orders.lua, the same way), stable_key(world, player) (a stable without the game's prompt is under that player's crosshair: their
 -- stable key opens the window there), report(world, player, list) (the stables their game shows), wheel_items(world,
 -- player) -> labels, entries (that player's wheel), wheel_tree(world, player) -> entries, what each path does (the same with rings), run(world, player, account, entry) -> text (a wheel pick done),
@@ -11,6 +11,8 @@
 local wire = require("wire")
 local rings = require("rings")
 local beast_line = require("beast_line")
+local words = require("words")
+local countdown = require("countdown")
 
 local M = {}
 
@@ -21,6 +23,8 @@ R.__index = R
 local on = {}
 
 local REPORT_EVERY_S = 2  -- s: a player's stables reports are taken at most this often (a game sends one on a change)
+local LANG_EVERY_S = 2     -- s: a player's language changes at most this often (a game says it at most every 5 s)
+local LANG_SAVE_S = 60     -- s: a language that changed has the world's save written at most this often
 local CLOSE_TRIES = 10    -- a close that does not go is tried again once a second this often
 
 function M.new(env)
@@ -40,6 +44,8 @@ function R:reset()
 	self.wheels = {}   -- account -> {seq, labels, entries, player}: the wheel sent last, until a pick from it
 	self.lines = {}    -- account -> the beast line sent last (beast_line.snapshot)
 	self.reported_at = {}  -- account -> when their last stables report was taken (one every REPORT_EVERY_S)
+	self.lang_at = {}      -- account -> when their language was taken last
+	self.lang_saved = nil  -- when a changed language was saved last (lang_new: one waits for it)
 end
 
 -- Whether `player` gets Beastmaster's screens on their own game: a player who joined (not this game's own) whose game
@@ -56,8 +62,9 @@ end
 
 -- Leaves the forecasts (forecast.lua) out of the partners' tooltips in window message `msg`, one after another until it
 -- fits: the rows' first (with a model they are only for a game whose drawing is off), then the card's, each from the
--- last partner on. The partners' own line stays. With a model still too long, the rows' other tooltips go, and at last
--- their partners: only a game whose drawing is off would show them. Last, the tooltips of the card's own lines.
+-- last partner on. The partners' own line stays. Still too long: the rows' other tooltips go, from the last on. With a
+-- card then the rows' partners, with another model the rows' texts (the guide's, the journal's), from the last on: only a
+-- game whose drawing is off would show them. Last, the tooltips of the card's own lines, buttons and talents.
 local function shorten(msg)
 	local card = msg.model and msg.model.card
 	for _, l in ipairs({ { msg.rows, "button", "tooltip" }, { card and card.care or {}, "key", "tip" } }) do
@@ -68,7 +75,7 @@ local function shorten(msg)
 				if wire.fits(msg) then return end
 			end
 		end
-		if card and list == msg.rows then
+		if list == msg.rows then
 			for i = #list, 1, -1 do
 				if list[i].tooltip then
 					list[i].tooltip = nil
@@ -77,16 +84,19 @@ local function shorten(msg)
 			end
 		end
 	end
-	for i = card and #msg.rows or 0, 1, -1 do
-		if tostring(msg.rows[i].button):find("^pair%.with%.") then
+	for i = msg.model and #msg.rows or 0, 1, -1 do
+		local r = msg.rows[i]
+		if card and tostring(r.button):find("^pair%.with%.") or not card and r.text and not (r.button or r.slot or r.row) then
 			table.remove(msg.rows, i)
 			if wire.fits(msg) then return end
 		end
 	end
-	for i = card and #card.lines or 0, 1, -1 do
-		if card.lines[i].tip then
-			card.lines[i].tip = nil
-			if wire.fits(msg) then return end
+	for _, list in ipairs(card and { card.lines, card.care or {}, card.talents } or {}) do
+		for i = #list, 1, -1 do
+			if list[i].tip then
+				list[i].tip = nil
+				if wire.fits(msg) then return end
+			end
 		end
 	end
 end
@@ -95,13 +105,23 @@ end
 -- draws its own (a picture handle is this game's only).
 -- With `look` (that game draws windows in the game's look and said so in its stables report) the window's model goes
 -- along (beasts_window's W:model); the rows still do, for a game whose drawing is off just then.
-local function screen(player, n, look)
+local function screen(player, account, n, look)
 	local s = { wants_model = look or nil }
 	local function win(def, open)
 		local msg = { t = "win", n = n, open = open, title = def.title, width = def.width, place = def.place, rows = def.rows,
-			model = def.model, page = def.page }
-		if not wire.fits(msg) then shorten(msg) end
-		if msg.model and not wire.fits(msg) then msg.model = nil end  -- too much for one message: the plain window
+			model = def.model, page = def.page, counts = countdown.leads(words.of(player, account)) }
+		if not wire.fits(msg) then
+			local rows = {}  -- as they are: shorten leaves some out where there is a model
+			for i, r in ipairs(msg.rows) do
+				rows[i] = {}
+				for k, v in pairs(r) do rows[i][k] = v end
+			end
+			shorten(msg)
+			if msg.model and not wire.fits(msg) then  -- too much for one message: the plain window, whole
+				msg.model, msg.rows = nil, rows
+				if not wire.fits(msg) then shorten(msg) end
+			end
+		end
 		return msg
 	end
 	function s.open(world, def)
@@ -144,7 +164,7 @@ function R:open_with(world, player, make, name)
 	if not account then return false end
 	self.n = self.n + 1
 	local n = self.n
-	local w = make(screen(player, n, self.looks[account]))
+	local w = make(screen(player, account, n, self.looks[account]))
 	if not w:show(world, player, name) then return false end
 	self.windows[account] = { w = w, n = n, player = player }
 	self.closing[account] = nil  -- the new one replaces it there
@@ -182,6 +202,13 @@ function R:step(world)
 				self.reported_at[account] = self.env.now(world)
 				self.env.report(world, p.player, p.list)
 			end
+		end
+	end
+	if self.lang_new and self.env.loaded() then
+		local t, last = self.env.now(world), self.lang_saved
+		if not last or t < last or t - last >= LANG_SAVE_S then
+			self.lang_new, self.lang_saved = nil, t
+			self.env.save()
 		end
 	end
 	for account, s in pairs(self.wheels) do
@@ -291,7 +318,7 @@ function on.pick(self, world, player, account, msg)
 	local entry
 	if s.does then
 		local d = path and s.does[path]
-		entry = d and d.label == msg.label and d.entry or nil
+		entry = d and rings.short(d.label) == msg.label and d.entry or nil
 	else
 		entry = not path and s.labels[i] == msg.label and s.entries[i] or nil
 	end
@@ -299,6 +326,18 @@ function on.pick(self, world, player, account, msg)
 	self.wheels[account] = nil
 	local text = self.env.run(world, player, account, entry)
 	if text then self.env.tell(world, player, text) end
+end
+
+-- The language the player's game shows text in: what the server writes for them is in it from now on, where languages/ has
+-- it. Only a code the game has; no answer.
+function on.lang(self, world, player, account, msg)
+	if type(msg.code) ~= "string" or not words.CODES[msg.code] then return "bad" end
+	if words.told[account] == msg.code then return end
+	local t, last = self.env.now(world), self.lang_at[account]
+	if last and t >= last and t - last < LANG_EVERY_S then return end
+	self.lang_at[account] = t
+	words.heard(account, msg.code)
+	self.lang_new = true
 end
 
 -- The stables the player's game shows (the server has no render models). One before the world's data waits for it.

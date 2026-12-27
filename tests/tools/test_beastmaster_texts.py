@@ -87,6 +87,13 @@ def test_the_mods_template_has_its_texts_of_now():
     assert [w for _, w, note in texts.values() if not note] == [], "say in SHOWN where the file's texts are shown"
 
 
+def test_countdowns_are_texts_of_the_mod():
+    source = (bt.MOD / "countdown.lua").read_text(encoding="utf-8")
+    listed = re.findall(r'"([^"^]*\{time\}[^"]*)"', source)
+    texts, _ = bt.mod_texts()
+    assert len(listed) == 7 and [t for t in listed if t not in texts] == []
+
+
 def test_the_mod():
     texts, unclear = bt.mod_texts()
     assert "Your place is not known yet." in texts and not unclear

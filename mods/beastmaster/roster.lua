@@ -23,6 +23,7 @@
 --   rt <account> <treats> <name>           (the treats it had since it fell, while it rests: care.lua)
 --   dd <account> <day|-> <title|-> <what:number,...|-> <name>  (what it did, and its title: deeds.lua)
 --   u <account> <kind,...>                (the kinds of beast they have had: journal.lua)
+--   lg <account> <code>                   (the language their game said it has, of a player with beasts or news: words.lua)
 -- account is world:account's text ("0x" + 16 hex digits); the name is last and may hold spaces. A player without an m
 -- line is defending.
 local modes = require("modes")
@@ -42,7 +43,7 @@ M.MODES = modes.LIST
 local JOB = { hunt = true, forage = true, gather = true }  -- finds.lua's
 
 function M.new()
-	return setmetatable({ by = {}, modes = {}, tips = {}, missed = {}, falls = {}, had = {}, has_stable = false }, R)
+	return setmetatable({ by = {}, modes = {}, tips = {}, missed = {}, falls = {}, had = {}, langs = {}, has_stable = false }, R)
 end
 
 -- Whether the world has had a stable (it stays so).
@@ -248,6 +249,12 @@ function R:serialize()
 		table.sort(kinds)
 		lines[#lines + 1] = string.format("u %s %s", account, table.concat(kinds, ","))
 	end
+	local speak = {}
+	for account in pairs(words.told) do
+		if #self:list(account) > 0 or self.missed[account] then speak[#speak + 1] = account end
+	end
+	table.sort(speak)
+	for _, account in ipairs(speak) do lines[#lines + 1] = string.format("lg %s %s", account, words.told[account]) end
 	if self.has_stable then lines[#lines + 1] = "s 1" end
 	return table.concat(lines, "\n")
 end
@@ -337,6 +344,8 @@ function M.parse(text)
 			r.missed[x_account] = r.missed[x_account] or {}
 			table.insert(r.missed[x_account], x_text)
 		end
+		local lg_account, lg_code = line:match("^lg (%S+) (%S+)$")
+		if lg_account then r.langs[lg_account] = lg_code end
 		local u_account, u_kinds = line:match("^u (%S+) (%S+)$")
 		for kind in (u_kinds or ""):gmatch("[%w_%-]+") do r:met(u_account, kind) end
 		local m_account, mode = line:match("^m (%S+) (%S+)$")

@@ -8209,7 +8209,19 @@ std::vector<std::string> sent_to(BeastRig& b, uint32_t p) {
         if (m.channel == "beastmaster/ui" && m.player == p) out.push_back(m.data);
     return out;
 }
-std::vector<std::string> sent_up(BeastRig& b) { return sent_to(b, 0); }
+// (without this game's language, which goes up once a session: lang_up)
+std::vector<std::string> sent_up(BeastRig& b) {
+    std::vector<std::string> out;
+    for (const auto& m : sent_to(b, 0))
+        if (m.find("\"t\":\"lang\"") == std::string::npos) out.push_back(m);
+    return out;
+}
+std::vector<std::string> lang_up(BeastRig& b) {
+    std::vector<std::string> out;
+    for (const auto& m : sent_to(b, 0))
+        if (m.find("\"t\":\"lang\"") != std::string::npos) out.push_back(m);
+    return out;
+}
 // Takes the messages to player `p` (0: to the server) out of what was sent.
 std::vector<std::string> take_sent(BeastRig& b, uint32_t p) {
     std::vector<std::string> out;
@@ -11769,7 +11781,7 @@ TEST_CASE("nature: the run is set on the server world only: the host sets it for
     CHECK(run_from(b, 1234) == 5.8f);
 }
 
-// ---- 1.39.0: a slow beast catches up ----
+// ---- 1.37.0: a slow beast catches up ----
 namespace {
 constexpr uint8_t kGuardState = 20, kIdleState = 2, kStrollState = 15, kCombatState = 6;
 // A snake's Movement (run 4.5 m/s) on the beast that is out; it follows player 1, from `m` metres away.
@@ -19133,4 +19145,427 @@ TEST_CASE("translated: kinds, food, the wheel, the beast line and the orders com
     CHECK(b.reply("beastmaster.stay Boar") == "Boar bleibt hier.");
     CHECK(b.reply("beastmaster.follow Boar") == "Boar follows you again.");  // {who} is no place of the English text: English
     CHECK(b.host->status(b.id) == "running");
+}
+
+// ---- 1.37.0: each player who joined reads their own game's language ----
+namespace {
+const std::string kGerman =
+    "en: No such beast (/beastmaster list shows yours).\nto: Kein solches Tier.\nen: Beasts ({mode}):\nto: Tiere ({mode}):\n"
+    "en: Beasts\nto: Tiere\nen: Attack\nto: Angriff\nen: at home\nto: zu Hause\n";
+const std::string kFrench =
+    "en: No such beast (/beastmaster list shows yours).\nto: Aucune bête de ce nom.\nen: Beasts ({mode}):\nto: Bêtes ({mode}) :\n"
+    "en: Beasts\nto: Bêtes\nen: Attack\nto: Attaque\nen: at home\nto: au repos\nen: Boar\nto: Sanglier\n"
+    "en: rests {time}\nto: dort encore {time} min\n"
+    "en: You tamed {kind}: {name}\nto: {name} : {kind} !\n";
+// languages/<code>.txt for each, and the script loads anew with them.
+void languages(BeastRig& b, const std::map<std::string, std::string>& files) {
+    const auto dir = std::filesystem::path(b.folder) / "languages";
+    std::filesystem::create_directories(dir);
+    for (const auto& [code, text] : files) write((dir / (code + ".txt")).wstring(), text);
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+}
+void speaks(BeastRig& b, uint32_t p, uint64_t account, const std::string& code) {
+    from_player(b, p, account, "{\"t\":\"lang\",\"code\":\"" + code + "\"}");
+}
+std::string no_beast(BeastRig& b, uint32_t p, uint64_t account) { return b.reply("beastmaster.call Rex", p, account); }
+const std::string kNoBeast = "No such beast (/beastmaster list shows yours).";
+}  // namespace
+
+TEST_CASE("lang: two players in two languages at once: answers, window, wheel and beast line; one without a file or a word stays English") {
+    BeastRig b({{"stable_markers", "1"}}, true);  // the host's game is German
+    languages(b, {{"de", kGerman}, {"fr", kFrench}});
+    add_player(b.r.fake, 3, 0xCC, 28, 10, 0);
+    add_entity(b.r.fake, 3);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    CHECK(no_beast(b, 2, 0xBB) == kNoBeast);  // not said yet
+    speaks(b, 2, 0xBB, "fr_fr");
+    speaks(b, 3, 0xCC, "pl_pl");              // no such file
+    CHECK(no_beast(b, 1, 0xAA) == "Kein solches Tier.");
+    CHECK(no_beast(b, 2, 0xBB) == "Aucune bête de ce nom.");
+    CHECK(no_beast(b, 3, 0xCC) == kNoBeast);
+    CHECK(says(b.reply("beastmaster.list"), "1. Fang - wolf, loyalty 1, zu Hause"));
+    const std::string list = b.reply("beastmaster.list", 2, 0xBB);
+    CHECK_MESSAGE(says(list, "Tusk - Sanglier, loyalty 1, au repos"), list);  // the names they gave stay
+    CHECK(sent_to(b, 2).empty());  // no answer to the message
+    from_player(b, 2, 0xBB, R"({"t":"wheel"})");
+    from_player(b, 3, 0xCC, R"({"t":"wheel"})");
+    REQUIRE(sent_to(b, 2).size() == 1u);
+    CHECK(has_part(sent_to(b, 2), "\"Attaque\""));
+    CHECK(has_part(sent_to(b, 3), "\"Inspect\""));
+    take_sent(b, 2);
+    b.reply("beastmaster.as #2 open Tusk");
+    CHECK(has_part(sent_to(b, 2), "\"title\":\"Bêtes\"", "Sanglier"));
+    take_sent(b, 2);
+    speaks(b, 2, 0xBB, "en_us");  // too soon after the last: at most one every 2 s
+    CHECK(no_beast(b, 2, 0xBB) == "Aucune bête de ce nom.");
+    b.seconds(5);
+    speaks(b, 2, 0xBB, "en_us");  // changed in the game's settings: the open window follows
+    b.seconds(2);
+    CHECK(no_beast(b, 2, 0xBB) == kNoBeast);
+    CHECK(has_part(sent_to(b, 2), "\"title\":\"Beasts\"", "boar"));
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("lang: the beast line and a message of a joined player come in their language, the host's in the host's") {
+    BeastRig b({}, true);
+    languages(b, {{"de", kGerman}, {"fr", kFrench}});
+    b.r.fake.net_peer_version = 1;
+    speaks(b, 2, 0xBB, "fr_fr");
+    b.spawnable(4);
+    tame_for_player2(b);
+    b.seconds(2);
+    CHECK(has_part(sent_to(b, 2), "\"t\":\"note\"", "Wolf : a wolf !"));
+    CHECK(has_part(sent_to(b, 2), "\"t\":\"line\"", "Bêtes (defending) : "));
+    CHECK_FALSE(has_part(sent_to(b, 2), "You tamed"));
+}
+
+TEST_CASE("lang: a player who leaves and comes back keeps their language until their game says another") {
+    BeastRig b({}, true);
+    languages(b, {{"de", kGerman}, {"fr", kFrench}});
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    speaks(b, 2, 0xBB, "fr_fr");
+    remove_entity(b.r.fake, 2);
+    b.seconds(3);
+    add_player(b.r.fake, 4, 0xBB, 30, 10, 0);  // another entity, the same account
+    add_entity(b.r.fake, 4);
+    b.seconds(2);
+    CHECK(no_beast(b, 4, 0xBB) == "Aucune bête de ce nom.");
+    speaks(b, 4, 0xBB, "de_de");
+    CHECK(no_beast(b, 4, 0xBB) == "Kein solches Tier.");
+    b.r.fake.session = 3;  // another world
+    fire_load(1);
+    b.seconds(1);
+    speaks(b, 4, 0xBB, "fr_fr");
+    CHECK(no_beast(b, 4, 0xBB) == "Aucune bête de ce nom.");
+}
+
+TEST_CASE("lang: only a language the game has is taken; anything else is dropped with one log line, and nobody changes another's") {
+    BeastRig b({}, true);
+    languages(b, {{"fr", kFrench}, {"xx", kFrench}});
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    for (const char* bad : {R"("../fr")", R"("xx_xx")", R"("FR_fr")", R"("fr")", R"("fr_fr\u0000")", "7", "true", "null", R"(["fr_fr"])",
+                            R"({"fr_fr":1})", R"("")"})
+        from_player(b, 2, 0xBB, std::string(R"({"t":"lang","code":)") + bad + "}");
+    from_player(b, 2, 0xBB, R"({"t":"lang"})");
+    from_player(b, 2, 0xBB, R"({"t":"lang","code":")" + std::string(9000, 'f') + "\"}");
+    CHECK(no_beast(b, 2, 0xBB) == kNoBeast);
+    CHECK(log_count(b, "bad fields in a lang") == 1u);
+    speaks(b, 2, 0xAA, "fr_fr");  // player 2 with player 1's account
+    CHECK(says(no_beast(b, 1, 0xAA), "No such beast"));
+    for (int i = 0; i < 2000; ++i) speaks(b, 2, 0xBB, i % 2 ? "fr_fr" : "de_de");  // the first counts, no more within 2 s
+    CHECK(no_beast(b, 2, 0xBB) == kNoBeast);  // de_de: no file
+    CHECK(sent_to(b, 2).empty());
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("lang: a joined player's game tells the server its language, again each minute, when it changes and in another session") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 0;
+    client_steps(b, 181 + 60);
+    CHECK(lang_up(b).empty());  // no Beastmaster answers
+    b.r.fake.net_peer_version = 1;
+    b.r.fake.language = "";     // the game's text is not known yet
+    client_steps(b, 60);
+    CHECK(lang_up(b).empty());
+    b.r.fake.language = "fr_fr";
+    client_steps(b, 6 * 60);
+    REQUIRE(lang_up(b).size() == 1u);
+    CHECK(says(lang_up(b)[0], "\"code\":\"fr_fr\""));
+    client_steps(b, 48 * 60);
+    CHECK(lang_up(b).size() == 1u);
+    client_steps(b, 12 * 60);  // said again each minute: the server may have loaded Beastmaster anew, or dropped it
+    REQUIRE(lang_up(b).size() == 2u);
+    CHECK(says(lang_up(b)[1], "\"code\":\"fr_fr\""));
+    b.r.fake.language = "pl_pl";
+    client_steps(b, 6 * 60);
+    REQUIRE(lang_up(b).size() == 3u);
+    CHECK(says(lang_up(b)[2], "\"code\":\"pl_pl\""));
+    b.r.fake.net_peer_version = 0;  // left; another server
+    client_steps(b, 60);
+    b.r.fake.tick -= 3000;
+    b.r.fake.net_peer_version = 1;
+    client_steps(b, 60);
+    CHECK(lang_up(b).size() == 4u);
+}
+
+TEST_CASE("lang: a translated window counts its rests down on the joined player's game too; the server does not send it each second") {
+    BeastRig b({}, true);
+    languages(b, {{"fr", kFrench}});
+    joined_resting_at_stable(b);
+    take_sent(b, 2);
+    speaks(b, 2, 0xBB, "fr_fr");
+    b.reply("beastmaster.as #2 open");
+    const auto rest = [](const Fake::Win& w) {
+        int m = 0, s = 0;
+        for (const auto& t : w.texts) {
+            const size_t at = t.find("encore ");
+            if (at != std::string::npos && std::sscanf(t.c_str() + at, "encore %d:%d", &m, &s) == 2) return m * 60 + s;
+        }
+        return -1;
+    };
+    relay_down(b, 2);
+    REQUIRE(b.r.fake.windows.size() == 1u);
+    const int first = rest(b.r.fake.windows.back());
+    REQUIRE(first > 60);
+    b.seconds(5);
+    CHECK(wins(sent_to(b, 2)).empty());
+    client_steps(b, 181 + 60);
+    REQUIRE(!b.r.fake.window_updates.empty());
+    CHECK(first - rest(b.r.fake.window_updates.back()) == 9);
+    // what a server says about it can be anything
+    for (const char* bad : {"7", "[7]", "[[1,2]]", R"([["",""]])", R"([[" "," "]])", R"([["%d+(","["]])", R"({"a":1})"})
+        from_server(b, std::string(R"({"t":"win","n":1,"rows":[{"text":"a 1:20 b"}],"counts":)") + bad + "}");
+    client_steps(b, 120);
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("lang: a language file with texts far too long for the game's boxes stops nothing") {
+    BeastRig b({{"stable_markers", "1"}, {"natures", "1"}, {"armour", "1"}}, true);
+    std::string file;
+    std::istringstream in(slurp((std::filesystem::path(EMF_SOURCE_DIR) / "mods" / "beastmaster" / "languages" / "template.txt").wstring()));
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("en: ", 0) != 0) continue;
+        const std::string text = line.substr(4);
+        std::string more = text;
+        for (int i = 0; i < 40; ++i) more += " ß" + text.substr(0, 1) + "öööööööö";
+        file += "en: " + text + "\nto: " + more + "\n";
+    }
+    REQUIRE(file.size() > 100000u);
+    languages(b, {{"de", file}});
+    b.r.fake.net_peer_version = 1;
+    joined_at_stable(b);
+    speaks(b, 2, 0xBB, "de_de");
+    b.reply("beastmaster.as #2 open Tusk");
+    for (const char* word : {"list", "guide", "journal", "talents Grey", "inspect", "call Grey", "stay", "whistle", "trial"})
+        b.reply(std::string("beastmaster.") + word, 2, 0xBB);
+    from_player(b, 2, 0xBB, R"({"t":"wheel","rings":true})");
+    from_player(b, 2, 0xBB, R"({"t":"orders"})");
+    b.r.fake.wheels.clear();
+    press(b, VK_F3);
+    b.reply("beastmaster.call Fang");
+    b.seconds(35);
+    relay_down(b, 2);
+    client_steps(b, 240);
+    CHECK_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    CHECK(b.r.fake.wheels.size() == 1u);
+}
+
+TEST_CASE("lang: a reload of the script on the server: the language comes back from the save, or the next time their game says it") {
+    BeastRig b({}, true);
+    languages(b, {{"fr", kFrench}});
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    speaks(b, 2, 0xBB, "fr_fr");
+    b.seconds(3);
+    CHECK_MESSAGE(says(b.saved(), "lg 0x00000000000000bb fr_fr"), b.saved());
+    b.edit_main("-- reloaded\n", "-- reloaded again\n");
+    b.seconds(1);
+    CHECK(no_beast(b, 2, 0xBB) == "Aucune b\xC3\xAAte de ce nom.");
+    add_player(b.r.fake, 3, 0xCC, 28, 10, 0);  // no beasts, so nothing of theirs is kept
+    add_entity(b.r.fake, 3);
+    speaks(b, 3, 0xCC, "fr_fr");
+    b.seconds(70);
+    CHECK_FALSE(says(b.saved(), "00cc fr_fr"));
+    b.edit_main("-- reloaded again\n", "-- and again\n");
+    b.seconds(1);
+    CHECK(no_beast(b, 3, 0xCC) == kNoBeast);
+    speaks(b, 3, 0xCC, "fr_fr");
+    CHECK(no_beast(b, 3, 0xCC) == "Aucune b\xC3\xAAte de ce nom.");
+}
+
+TEST_CASE("lang: what happens to a player's beasts after a restart of the server, before they are back, is written in their language") {
+    BeastRig b({}, true);
+    languages(b, {{"fr", kFrench + "en: {name}'s Training Grounds is gone: it went back to the stable.\nto: Plus de terrain : {name} est au repos.\n"}});
+    remove_entity(b.r.fake, 2);
+    write(b.data, "b 0x00000000000000bb wolf 0 0 Lone\ng 0x00000000000000bb 0.5000 10.0,10.0,0.0 Lone\nq 10.0 10.0 0.0 -\ns 1\n"
+                  "lg 0x00000000000000bb fr_fr\nlg 0x00000000000000aa ../../x\nlg 0x00000000000000cc\nlg\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(85);
+    REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    CHECK_MESSAGE(says(b.saved(), "x 0x00000000000000bb Plus de terrain : Lone est au repos."), b.saved());
+    CHECK(says(b.saved(), "lg 0x00000000000000bb fr_fr"));
+    CHECK_FALSE(says(b.saved(), "../x"));
+}
+
+TEST_CASE("lang: a game that changes its language again and again has the save written once a minute at most") {
+    BeastRig b({}, true);
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    b.seconds(3);
+    StepCount count(*b.host, b.id);
+    for (int i = 0; i < 60; ++i) {
+        speaks(b, 2, 0xBB, i % 2 ? "fr_fr" : "de_de");
+        b.seconds(3);
+    }
+    count.end_step();
+    uint64_t n = 0;
+    for (const auto& [what, times] : count.by_call)
+        if (what.find("emf.save_world_data") != std::string::npos) n += times;
+    CHECK(n >= 1);
+    CHECK(n <= 4);
+}
+
+TEST_CASE("lang: a talent whose translated name has three words can be typed") {
+    BeastRig b;
+    languages(b, {{"de", "en: Second Wind\nto: Zweiter langer Atem\nen: Strength\nto: Die ganz gro\xC3\x9F" "e Kraft\n"}});
+    b.reply("beastmaster.give wolf");
+    const std::string none = b.reply("beastmaster.talent Wolf nonsense");
+    CHECK(says(none, "A talent is"));
+    for (const char* typed : {"Wolf Zweiter langer Atem", "Wolf zweiter LANGER atem", "Wolf second wind", "Wolf second_wind", "Wolf Strength",
+                              "1 Die ganz gro\xC3\x9F" "e Kraft"}) {
+        const std::string said = b.reply(std::string("beastmaster.talent ") + typed);
+        CHECK_FALSE_MESSAGE(says(said, "A talent is"), said);
+        CHECK_FALSE_MESSAGE(says(said, "No such beast"), said);
+    }
+    CHECK(says(b.reply("beastmaster.talent Zweiter langer Atem"), "A talent is"));  // no beast named
+}
+
+TEST_CASE("lang: the card's talents in the game's look do not say Talents twice, whatever stands behind the word in a language") {
+    LookRig b(true);
+    b.edit_main("LOOK = { n = 0, shown = true }\n",
+                "emf.command(\"trail\", \"test\", function() for _, r in ipairs(LOOK.def.detail) do if r.separator and r.trailing then "
+                "emf.reply(r.trailing) end end end)\n");
+    languages(b, {{"fr", "en: Talents: {talents}\nto: Dons\xEF\xBC\x9A{talents}\nen: Talents\nto: Dons\n"}, {"de", ""}});
+    b.r.fake.net_peer_version = 1;
+    from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    speaks(b, 2, 0xBB, "fr_fr");
+    joined_at_stable(b);
+    relay_down(b, 2);
+    b.look("ev click beast.Tusk");
+    relay_up(b, 2, 0xBB);
+    relay_down(b, 2);
+    const std::string trail = b.reply("beastmaster.trail");
+    CHECK_FALSE(trail.empty());
+    CHECK_FALSE_MESSAGE(says(trail, "Dons"), trail);
+    // an older server sends the whole line only
+    from_server(b, R"({"t":"win","n":9,"title":"Beasts","rows":[],"model":{"title":"Beasts","rows":[],"actions":[],"card":{"name":"x","lines":[],"talents":[],"talents_head":"Talents: none, 1 point left"}}})");
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("lang: a wheel with rings opens on a joined player's game however long a label is, and a pick of it counts") {
+    BeastRig b({}, true);
+    std::string longer = "\xD0\x96";
+    for (int i = 0; i < 80; ++i) longer += "\xD0\xB6";
+    languages(b, {{"fr", "en: Attack\nto: " + longer + "\nen: Tame\nto: x" + longer + "\nen: Inspect\nto: xy" + longer + "\n"}});
+    b.r.fake.net_peer_version = 1;
+    joined_beasts(b);
+    speaks(b, 2, 0xBB, "fr_fr");
+    from_player(b, 2, 0xBB, R"({"t":"wheel","rings":true})");
+    REQUIRE(sent_to(b, 2).size() == 1u);
+    const std::string sent = sent_to(b, 2)[0];
+    CHECK(says(sent, "\"tree\":"));
+    size_t cut = 0;
+    std::string attack;
+    for (size_t at = sent.find('"'); at != std::string::npos;) {
+        const size_t end = sent.find('"', at + 1);
+        if (end == std::string::npos) break;
+        const std::string text = sent.substr(at + 1, end - at - 1);
+        CHECK_MESSAGE(text.size() <= 96u, text);
+        if (text.size() > 60 && text.substr(text.size() - 2) == "..") {
+            ++cut;
+            CHECK((static_cast<unsigned char>(text[text.size() - 3]) & 0xC0) == 0x80);  // a whole letter before the dots
+            if (text[0] != 'x') attack = text;
+        }
+        at = sent.find('"', end + 1);
+    }
+    CHECK(cut == 3);
+    // the pick comes back with the label as it was sent
+    const std::string tree = sent.substr(sent.find("\"tree\":"));
+    REQUIRE(!attack.empty());
+    take_sent(b, 2);
+    b.r.fake.tells.clear();
+    from_player(b, 2, 0xBB, R"({"t":"pick","seq":1,"path":"2","label":")" + attack + "\"}");
+    CHECK_MESSAGE(b.r.fake.tells.size() + sent_to(b, 2).size() >= 1u, tree);
+}
+
+namespace {
+// Each English text of the mod in Cyrillic, `longer_pct` longer (two bytes a letter: with 40 %, 2.8 times the bytes); the {places} stay.
+std::string cyrillic_file(int longer_pct) {
+    std::string file;
+    std::istringstream in(slurp((std::filesystem::path(EMF_SOURCE_DIR) / "mods" / "beastmaster" / "languages" / "template.txt").wstring()));
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("en: ", 0) != 0) continue;
+        const std::string text = line.substr(4);
+        std::string to;
+        bool place = false;
+        int letters = 0;
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '{') place = true;
+            const bool n = text[i] == '\\' && i + 1 < text.size();
+            if (n) to += text[i], ++i, to += text[i];
+            else if (!place && std::isalpha(static_cast<unsigned char>(text[i]))) to += "\xD0\xB6", ++letters;
+            else to += text[i];
+            if (text[i] == '}') place = false;
+        }
+        for (int i = 0; i < letters * longer_pct / 100; ++i) to += "\xD0\xB6";
+        file += "en: " + text + "\nto: " + to + "\n";
+    }
+    return file;
+}
+}  // namespace
+
+TEST_CASE("lang: the Beasts window of a joined player with 16 beasts fits one message in Cyrillic too, in the game's look and without") {
+    bool look = false;
+    int longer = 40;
+    SUBCASE("the plain window") {}
+    SUBCASE("in the game's look") { look = true; }
+    SUBCASE("the plain window, texts twice as long") { longer = 100; }
+    SUBCASE("in the game's look, texts twice as long") { look = true, longer = 100; }
+    BeastRig b({{"breeding", "1"}, {"natures", "1"}, {"happiness", "1"}, {"armour", "1"}, {"abilities", "1"}, {"tactics", "1"},
+                {"collection_max", "16"}, {"milestone_places", "0"}}, true);
+    languages(b, {{"ru", cyrillic_file(longer)}});
+    b.r.fake.net_peer_version = 1;
+    with_offers(b.r.api);
+    std::string data = "b 0x00000000000000aa wolf 0 0 Fang\na 0x00000000000000aa Fang\n";
+    const std::string bb = " 0x00000000000000bb ";
+    for (int i = 0; i < 16; ++i) {
+        const std::string name = "\xD0\x96\xD0\xB6\xD0\xB6\xD0\xB6\xD0\xB6\xD0\xB6\xD0\xB6 " + std::to_string(1000 + i);
+        data += "b" + bb + (i % 2 ? "white_wolf" : "stormcrest") + " 0 0 " + name + "\ny" + bb + "100 " + name + "\nn" + bb +
+                (i % 2 ? "stubborn quick_learner,timid 0 " : "skittish night_eyed,glutton 0 ") + name + "\nh" + bb + "1700 1 50 " + name + "\n";
+        if (i < 4) data += "a" + bb + name + "\n";
+    }
+    write(b.data, data + "s 1\n");
+    set_level(b, 2, 30);
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    if (look) from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+    speaks(b, 2, 0xBB, "ru_ru");
+    at_stable(b);
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    const Fake::Off o = *last_offer(b, 960);
+    take_sent(b, 2);
+    o.cb(kServer, 2, 960, o.user);
+    const auto first = wins(sent_to(b, 2));
+    REQUIRE(first.size() == 1u);
+    const std::string n = std::to_string(std::atoi(first[0].c_str() + first[0].find("\"n\":") + 4));
+    for (const char* key : {"", "tab.journal", "tab.guide", "tab.stable", "beast.\xD0\x96\xD0\xB6\xD0\xB6\xD0\xB6\xD0\xB6\xD0\xB6\xD0\xB6 1005", "tab.beast", "pair"}) {
+        if (*key) {
+            take_sent(b, 2);
+            from_player(b, 2, 0xBB, "{\"t\":\"click\",\"n\":" + n + ",\"key\":\"" + key + "\"}");
+        }
+        const auto sent = wins(sent_to(b, 2));
+        const size_t bytes = sent.empty() ? 0 : sent.back().size();
+        CHECK_MESSAGE(bytes > 0, key);
+        CHECK_MESSAGE(bytes <= 16384, key);
+        // shortened, but with its buttons: every partner on the pairing list, the talents else
+        if (std::string(key) == "pair") {
+            size_t with = 0;
+            for (size_t at = 0; !sent.empty() && (at = sent.back().find("\"pair.with.", at)) != std::string::npos; ++at) ++with;
+            CHECK_MESSAGE(with >= 15, with);
+        } else if (std::string(key).find("beast") != std::string::npos) {
+            CHECK(sent.back().find("\"talent.guard\"") != std::string::npos);
+        }
+        const bool model = !sent.empty() && sent.back().find("\"model\":") != std::string::npos;
+        CHECK_MESSAGE(model == look, std::string(key));
+        CHECK_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
+    }
+    CHECK(log_count(b, "is over the channel's") == 0u);
 }

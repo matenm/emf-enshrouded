@@ -51,16 +51,16 @@ function M.find(word, say)
 	return nil
 end
 
--- "Wolf 2 second wind" -> "Wolf 2", second_wind: the talent named by the last one or two words, and the rest (the
--- beast's name or number); the whole text and nil when it ends with no talent.
+local NAME_WORDS = 8  -- a talent's name has at most so many (a translated one can have more than the English two)
+
+-- "Wolf 2 second wind" -> "Wolf 2", second_wind: the talent named by the last words (the longest name that fits), and the
+-- rest (the beast's name or number); the whole text and nil when it ends with no talent.
 function M.split(say, text)
 	local words = {}
 	for w in tostring(text or ""):gmatch("%S+") do words[#words + 1] = w end
-	for n = 2, 1, -1 do
-		if #words > n then
-			local t = M.find(table.concat(words, " ", #words - n + 1), say)
-			if t then return table.concat(words, " ", 1, #words - n), t end
-		end
+	for n = math.min(NAME_WORDS, #words - 1), 1, -1 do
+		local t = M.find(table.concat(words, " ", #words - n + 1), say)
+		if t then return table.concat(words, " ", 1, #words - n), t end
 	end
 	return table.concat(words, " "), nil
 end

@@ -235,7 +235,12 @@ many: Du pfeifst: {names} kommen zu dir.
   text (a test compares it). The notes come from the tool's list of files, or from a comment `-- texts: ...` in the code.
 - The loader's own fonts have the letters of western and central European languages and Cyrillic. Not among them: `„ “`, long
   dashes and Romanian's `ș ț`. The tool names such letters: look in the game whether they are drawn.
-- A player who joined a server gets English until their game tells the server its language (it does not yet).
+- Each player who joined reads their own game's language: their game says which one it is when they come in, when it is
+  changed in the game's settings and once a minute, and the server writes their messages, window, wheel and signs in it. So the language file
+  must be on the server (for the few texts of the player's own game, on theirs too). It needs Beastmaster 1.37.0 on both
+  sides and a loader that knows the game's language (`emf.language`, Lua 1.21); else, or without a file, they read English.
+  What is told to a player while they are away is written in the language they had last: it is kept in the world's save
+  (`lg <account> <code>`, for players with beasts).
 
 ## How it works inside
 
@@ -340,4 +345,4 @@ For reports from older versions.
 | 1.34.0 | no help with the first beast, whistle, sharing, guide, milestones, limits, breeding chances, a mode for one beast, quiet beasts while you sneak or beasts that go out of your way; a treat did not shorten a rest; players who joined had a wheel without rings; an animal bed was a stable as soon as it stood in a base |
 | 1.35.0 | no pack tactics, no trials; no Orders page, so a controller could not use the wheel; a passive beast took all of the damage; beasts at home had no place of their own and greeted nobody; the first pack beast came by chat only; one long message took the place of another before you could read it |
 | 1.36.0 | no deeds and titles; armour could not be seen on a beast; a pair's treats were lost when its Breeding Den was taken down; no translations; far more work for the server in big worlds and with many beasts |
-| 1.37.0 | bone and metal armour could not be seen on a beast; a beast called, or changed to its armoured look, a moment before the script loaded anew stayed in the world as an extra creature; when several beasts were sent home at once some of the messages were never shown; /beastmaster list showed ids |
+| 1.37.0 | bone and metal armour could not be seen on a beast; a beast called, or changed to its armoured look, a moment before the script loaded anew stayed in the world as an extra creature; when several beasts were sent home at once some of the messages were never shown; /beastmaster list showed ids; players who joined a server read English, whatever language their own game was in |

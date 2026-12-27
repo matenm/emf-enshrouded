@@ -544,6 +544,7 @@ emf.on_world_data(function(world, text)
 	natured, natured_new = {}, false
 	saving.step, saving.due = false, false
 	beasts = roster.parse(text)
+	require("words").recall(beasts.langs)
 	stables:load(text)
 	training:load(text)
 	training.trials:load(text)
@@ -2386,6 +2387,7 @@ remote = remote_mod.new({
 	log = emf.log,
 	present = function() return pack.present end,
 	loaded = function() return loaded end,
+	save = save,
 	make_window = function(screen) return window_mod.new(window_env, screen) end,
 	stable_key = function(world, player)
 		if not loaded then return false end

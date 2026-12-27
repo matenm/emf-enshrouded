@@ -1,6 +1,8 @@
 -- The beast wheel with rings on a joined player's game: its entries as a message. An entry is a text, or a table
 -- {label = text, ...} with a ring of entries of its own (emf.wheel's form); JSON has no such mixed table, so on the way a
 -- ring is {l = text, r = {texts}}.
+local cut = require("text").cut
+
 local M = {}
 
 local ENTRIES_MAX, RING_MAX, LABEL_MAX = 32, 32, 96
@@ -10,14 +12,17 @@ function M.here()
 	return emf.wheel_rings ~= nil and emf.wheel_rings() >= 3
 end
 
+-- A label as it goes on the way: a player's game takes no wheel with a longer one, and a translation can be long.
+function M.short(label) return cut(label, LABEL_MAX) end
+
 function M.pack(tree)
 	local out = {}
 	for i, e in ipairs(tree) do
 		if type(e) == "table" then
-			out[i] = { l = e.label, r = {} }
-			for j, x in ipairs(e) do out[i].r[j] = x end
+			out[i] = { l = M.short(e.label), r = {} }
+			for j, x in ipairs(e) do out[i].r[j] = M.short(x) end
 		else
-			out[i] = e
+			out[i] = M.short(e)
 		end
 	end
 	return out

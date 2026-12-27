@@ -12,6 +12,7 @@ local game_screen = require("game_screen")
 local stable_mod = require("stable")
 local beast_line = require("beast_line")
 local modes = require("modes")
+local countdown = require("countdown")
 
 local OPEN_NEAR_M = 6  -- m: the stable key asks the server for the window with a stable this close (the server checks)
 local WHEEL_WAIT_S = 2  -- s: the wheel's items from the server open the wheel this long after the key was pressed
@@ -31,6 +32,9 @@ local NO_ORDERS = mark("The server's Beastmaster has no Orders page (it needs 1.
 local ORDERS_FAILED = mark("The Orders page did not open: try again in a moment.")
 local ORDERS_NOT_SHOWN = mark("The Orders page was not shown: press its key, or try again in a minute.")
 local SAME_PRESS_S = 0.3  -- as in orders.lua
+local HEAD_MAX = 200      -- bytes of the beast line's start (a translated one is longer than the English)
+local LANG_EVERY_S = 5    -- s: the server is told this game's language at most this often
+local LANG_AGAIN_S = 60   -- s: ... and told it again this long after the last time
 local LINE_STATES = { out = true, aside = true, rest = true }
 
 
@@ -61,6 +65,9 @@ function C:reset()
 	self.win_look = nil    -- true: it was opened in the game's look
 	self.since = nil       -- this game's time when the server's Beastmaster first answered in this session
 	self.sent = nil        -- the stables last reported to the server in this session
+	self.lang = nil        -- the language the server was told in this session ...
+	self.lang_at = nil     -- ... this game's time of the last look at it ...
+	self.lang_said = nil   -- ... and of the last telling
 	self.asked = nil       -- this game's time when the wheel key asked the server for the items
 	self.line = nil        -- the server's beast line: {head, parts, at (this game's time when it came)}
 	self.drawn = nil       -- the line's text on screen now
@@ -157,12 +164,12 @@ end
 function C:count_from(world, def)
 	self.win_def = nil
 	for _, r in ipairs(def.rows) do
-		if type(r.text) == "string" and window_mod.has_countdown(r.text) then
+		if type(r.text) == "string" and countdown.has(r.text, def.counts) then
 			self.win_def, self.win_at, self.win_el = def, self.env.now(world), 0
 			return
 		end
 	end
-	if def.model and window_mod.has_countdown_in(def.model) then
+	if def.model and countdown.has_in(def.model, def.counts) then
 		self.win_def, self.win_at, self.win_el = def, self.env.now(world), 0
 	end
 end
@@ -176,7 +183,7 @@ function C:shape(def, look)
 		wire.log_once("the server's window has no game look here: " .. tostring(d))
 	end
 	local d = {}
-	for k, v in pairs(def) do if k ~= "model" then d[k] = v end end
+	for k, v in pairs(def) do if k ~= "model" and k ~= "counts" then d[k] = v end end
 	return d
 end
 
@@ -189,10 +196,10 @@ function C:count_window(world, t)
 	self.win_el = el
 	local rows = {}
 	for i, r in ipairs(def.rows) do
-		if type(r.text) == "string" and window_mod.has_countdown(r.text) then
+		if type(r.text) == "string" and countdown.has(r.text, def.counts) then
 			local row = {}
 			for k, v in pairs(r) do row[k] = v end
-			row.text = window_mod.count_down(r.text, el)
+			row.text = countdown.down(r.text, el, def.counts)
 			rows[i] = row
 		else
 			rows[i] = r
@@ -201,7 +208,7 @@ function C:count_window(world, t)
 	local shown = {}
 	for k, v in pairs(def) do shown[k] = v end
 	shown.rows = rows
-	shown.model = def.model and window_mod.count_down_in(def.model, el)
+	shown.model = def.model and countdown.down_in(def.model, el, def.counts)
 	local ok, drawn = pcall(emf.window_update, window_mod.ID, self:shape(shown, self.win_look))
 	if not (ok and drawn) then self:drop_window(world) end
 end
@@ -218,6 +225,19 @@ function C:on_wheel_key(world)
 	if wire.send({ t = "wheel", rings = rings.here() or nil }) then self.asked = t end
 end
 
+-- Tells the server the language this game shows text in (it writes this player's messages in it): when a session starts,
+-- after a change in the game's settings, and each LANG_AGAIN_S, because the server may have forgotten it (its script loaded
+-- anew) or dropped the message (this player was not in its world yet). A server that does not know the message writes English.
+function C:tell_language(t)
+	if self.lang_at and t >= self.lang_at and t - self.lang_at < LANG_EVERY_S then return end
+	self.lang_at = t
+	local code = emf.language and emf.language()
+	local again = not self.lang_said or t < self.lang_said or t - self.lang_said >= LANG_AGAIN_S
+	if code and (again or code ~= self.lang) and wire.send({ t = "lang", code = code }) then
+		self.lang, self.lang_said = code, t
+	end
+end
+
 -- Every step of the client world while this game is in someone else's world: the stables its client world shows go to
 -- the server when they changed (the first list in a session in any case), once the server's Beastmaster answers and
 -- this game has been in the world SETTLE_S (one still streaming in would report stables gone).
@@ -226,8 +246,10 @@ function C:step(world)
 	local up = wire.server_peer()
 	if up then
 		self.since = self.since or t
+		self:tell_language(t)
 	else
 		self.since, self.sent = nil, nil
+		self.lang, self.lang_at = nil, nil
 		self.line = nil          -- another server, or none: its line goes
 		self.reporter:reset()    -- and a search of the next one's world at once (its clock may be behind)
 		self.searched_at = nil
@@ -337,6 +359,7 @@ function on.win(self, world, msg)
 		world = "client",
 		rows = self:rows(msg.rows),
 		model = self.game and type(msg.model) == "table" and msg.model or nil,
+		counts = countdown.checked(msg.counts),
 	}
 	if self.win_open then
 		local ok, drawn = pcall(emf.window_update, window_mod.ID, self:shape(def, self.win_look))
@@ -414,7 +437,7 @@ end
 -- The beast line (checked: a head, at most 16 parts of a name and a state, a rest of 0..3600 s; a reason for "aside"
 -- that this version does not know is left out).
 function on.line(self, world, msg)
-	if type(msg.head) ~= "string" or #msg.head > 64 or type(msg.parts) ~= "table" then return "bad" end
+	if type(msg.head) ~= "string" or #msg.head > HEAD_MAX or type(msg.parts) ~= "table" then return "bad" end
 	local parts = {}
 	for i = 1, math.min(#msg.parts, 16) do
 		local p = msg.parts[i]
