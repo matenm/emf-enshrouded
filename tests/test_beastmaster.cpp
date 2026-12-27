@@ -11769,6 +11769,155 @@ TEST_CASE("nature: the run is set on the server world only: the host sets it for
     CHECK(run_from(b, 1234) == 5.8f);
 }
 
+// ---- 1.39.0: a slow beast catches up ----
+namespace {
+constexpr uint8_t kGuardState = 20, kIdleState = 2, kStrollState = 15, kCombatState = 6;
+// A snake's Movement (run 4.5 m/s) on the beast that is out; it follows player 1, from `m` metres away.
+void slow_kind(BeastRig& b, uint32_t id, float run = 4.5f) {
+    auto& m = component<ecs::Movement>(b.r.fake, id);
+    m.dataStorage[1] = 1;
+    m.dataStorage[4] = run;
+    component<ecs::ClientLocomotion>(b.r.fake, id).runSpeed = run * 0.967f;
+}
+void follows_from(BeastRig& b, uint32_t id, double m, uint8_t state = kGuardState) {
+    auto& ai = component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, id);
+    ai.guardEntityId.id = 1;
+    ai.state = static_cast<emf::gen::enemy01::State>(state);
+    place(b.r.fake, id, 0, 10, m);
+}
+void slow_out(BeastRig& b, const std::string& nature = "calm", float run = 4.5f) {
+    slow_kind(b, 1234, run);
+    wolf_out(b, nature);
+    follows_from(b, 1234, 5);
+    b.seconds(1);
+}
+const double kCatch = 6.0 / 4.5;
+}  // namespace
+
+TEST_CASE("catch up: a slow beast that follows runs at 6 m/s from 12 m on until it is within 8 m, its run's limit as it was") {
+    BeastRig b(kNatures);
+    slow_out(b);
+    follows_from(b, 1234, 11);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    follows_from(b, 1234, 13);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
+    CHECK(run_from(b, 1234) == doctest::Approx(4.5 * 0.967));
+    b.seconds(3);
+    CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));  // not again on top of itself
+    follows_from(b, 1234, 9);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
+    follows_from(b, 1234, 7);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    follows_from(b, 1234, 9);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+}
+
+TEST_CASE("catch up: a beast that runs 6 m/s or more has nothing to catch up with") {
+    for (const float run : {6.0f, 7.5f}) {
+        CAPTURE(run);
+        BeastRig b(kNatures);
+        slow_out(b, "calm", run);
+        follows_from(b, 1234, 30);
+        b.seconds(1);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    }
+}
+
+TEST_CASE("catch up: with a nature, Swiftness and a speed the game writes anew it is still 6 m/s, and the run's limit is the nature's") {
+    BeastRig b(kNatures);
+    slow_out(b, "reckless");  // 0.9
+    REQUIRE(speed_of(b, 1234) == doctest::Approx(0.9));
+    follows_from(b, 1234, 20);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
+    CHECK(run_from(b, 1234) == doctest::Approx(4.5 * 0.967 * 0.9));
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] = 0.8f;  // the game slows it
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
+    follows_from(b, 1234, 5);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(0.8 * 0.9));
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] = 1.0f;
+    b.reply("beastmaster.nature Wolf swift");  // 1.1
+    follows_from(b, 1234, 20);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
+    CHECK(run_from(b, 1234) == doctest::Approx(4.5 * 0.967));
+    follows_from(b, 1234, 5);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.1));
+}
+
+TEST_CASE("catch up: never more than twice the game's speed, and a beast held still (speed 0) stays held") {
+    BeastRig b(kNatures);
+    slow_out(b, "calm", 1.0f);
+    follows_from(b, 1234, 20);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(2.0));
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] = 0.0f;
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == 0.0f);
+}
+
+TEST_CASE("catch up: only while the game has it follow its owner: not in a fight, standing, on a stroll, or guarding something else") {
+    BeastRig b(kNatures);
+    slow_out(b);
+    for (const uint8_t state : {kCombatState, kIdleState, kStrollState}) {
+        CAPTURE(state);
+        follows_from(b, 1234, 20);
+        a_tenth(b);
+        REQUIRE(speed_of(b, 1234) == doctest::Approx(kCatch));
+        follows_from(b, 1234, 20, state);
+        a_tenth(b);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    }
+    follows_from(b, 1234, 20);
+    component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 1234).guardEntityId.id = 999;  // another mod's waypoint
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+}
+
+TEST_CASE("catch up: not on Stay or Guard, nor while an order sends it at a foe") {
+    BeastRig b(kNatures);
+    slow_out(b);
+    follows_from(b, 1234, 20);
+    a_tenth(b);
+    REQUIRE(speed_of(b, 1234) == doctest::Approx(kCatch));
+    SUBCASE("stay") { b.reply("beastmaster.stay Wolf"); }
+    SUBCASE("guard") { b.reply("beastmaster.guard Wolf"); }
+    SUBCASE("attack") {
+        creature(b, 70, 0, 6, kSkeletonFoe);
+        b.look(1, 0, 11, 0, 0);
+        b.reply("beastmaster.attack");
+    }
+    follows_from(b, 1234, 20);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+}
+
+TEST_CASE("catch up: nothing of it stays on a creature that is no longer ours or was sent home") {
+    for (const bool sent_home : {false, true}) {
+        CAPTURE(sent_home);
+        BeastRig b(kNatures);
+        slow_out(b);
+        follows_from(b, 1234, 20);
+        a_tenth(b);
+        REQUIRE(speed_of(b, 1234) == doctest::Approx(kCatch));
+        component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
+        if (sent_home) b.reply("beastmaster.dismiss Wolf");  // before any step: it is left alive
+        REQUIRE_FALSE(contains(b.r.fake.destroyed, 1234));
+        b.seconds(2);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+        CHECK(run_from(b, 1234) == doctest::Approx(4.5 * 0.967));
+        CHECK(b.host->status(b.id) == "running");
+    }
+}
+
 TEST_CASE("nature: Night-eyed is stronger at night, Hunter while it goes for a wild animal") {
     BeastRig b(kNatures);
     set_daytime(b.r.fake, 12.0);
@@ -13459,6 +13608,23 @@ TEST_CASE("riding: /beastmaster ride asks for a seat on the wolf at its saddle h
     CHECK(says(b.rides(), ";ride.end 1234"));
     b.rides("tell 1234 ended Voluntary");
     CHECK(says(b.reply("beastmaster.ride Wolf"), "You climb on Wolf"));
+}
+
+TEST_CASE("catch up: not while it is ridden") {
+    RideRig b;
+    b.wolf();
+    slow_kind(b, 1234);
+    follows_from(b, 1234, 20);
+    a_tenth(b);
+    REQUIRE(speed_of(b, 1234) == doctest::Approx(kCatch));
+    place(b.r.fake, 1234, 2, 10, 0);
+    a_tenth(b);
+    b.reply("beastmaster.ride Wolf");
+    b.rides("answer ok");
+    b.rides("tell 1234 riding");
+    follows_from(b, 1234, 20);
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
 }
 
 TEST_CASE("tips: the first beast that lets its owner ride it is told once, with the key; not below loyalty 3") {
@@ -17576,7 +17742,12 @@ TEST_CASE("together: a parent at home stays by the Breeding Den while its young 
     CHECK(moves_to(b, rex, b.r.fake.spawns[0].x, b.r.fake.spawns[0].z) == 0);
     b.seconds(130);  // it strolls by the Den, and lies down there again
     CHECK(walks_of(b, rex).size() >= 2);
-    CHECK(says(b.reply("beastmaster.home"), "with its young one"));
+    bool with = false;  // the walks are at random: it may be on one just now
+    for (int i = 0; i < 90 && !with; ++i) {
+        with = says(b.reply("beastmaster.home"), "with its young one");
+        if (!with) b.seconds(1);
+    }
+    CHECK(with);
 }
 
 // ---- 1.35.0, reviewed: live here and the scenes ----

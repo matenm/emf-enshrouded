@@ -75,6 +75,10 @@ local POST_SLACK_M = 5   -- a beast on Guard is sent back from twice guard_m plu
 local POST_FAR_M = 20    -- and one this much farther still, for 3 s, is put back on its spot
 local DRESS_S = 5        -- a beast changes its look (armour on or off) this long after its last hit to or from it
 local FRESH_S = 5        -- a called beast without health this long after its spawn is not set up yet
+local CATCH_M, CAUGHT_M = 12, 8  -- a beast that follows from farther than the first catches up until within the second,
+local CATCH_RUN = 6      -- at a run of at least this many m/s (the game's wolves run 6),
+local CATCH_MOST = 2     -- at most this many times the game's own speed
+local GUARDS = 20        -- the game's state (DynamicEnemy01BehaviorState) of a creature on its way to what it guards
 local CALM_S = 5         -- no beast goes out of the way this soon after a hit to or from it or its owner
 local GOING_S = 20       -- a beast sent to a spot has this long to walk there
 M.POSTS = { stay = true, guard = true }
@@ -226,6 +230,7 @@ function P:reset()
 	self.hits = {}       -- hostile creature id -> {beast entity id -> when it hit it} (loyalty for the kill)
 	self.provoked = {}   -- critter id -> until when it is fair game (it bit a player or a beast)
 	self.speeds = {}     -- entity id -> {base, wrote} by Movement entry: the game's values and Swiftness's (talents.lua)
+	self.catching = {}   -- entity id -> true: it is far behind its owner and catches up (P:catch_up)
 	self.present = nil   -- account -> player entity, for the players in the world (as of the last check)
 	self.looks = {}      -- entity id -> the template it was spawned from, when that is not its kind's plain one (look.lua)
 	self.unlooked = {}   -- entity id -> its refused change of look, when it is tried again (look.lua's M.later)
@@ -456,7 +461,7 @@ function P:fresh(id)
 	self.hunts[id] = nil
 	self.hurt[id] = nil
 	self.walked[id] = nil
-	self.speeds[id], self.called[id] = nil, nil
+	self.speeds[id], self.called[id], self.catching[id] = nil, nil, nil
 	self.stamp[id] = nil
 	self.looks[id], self.unlooked[id] = nil, nil
 	self.fight:forget(id)
@@ -551,7 +556,7 @@ end
 -- the game wrote its own); nothing more is kept for it.
 function P:give_back_speed(world, id)
 	local kept = self.speeds[id]
-	self.speeds[id] = nil
+	self.speeds[id], self.catching[id] = nil, nil
 	if kept then self:set_run(world, id, kept, 1) end
 	local m = kept and world:get("Movement", id)
 	if not (m and m.dataStorage) then return end
@@ -560,14 +565,37 @@ function P:give_back_speed(world, id)
 	end
 end
 
--- A beast out at its Swiftness: the Movement entries talents.SPEED_ENTRIES at the game's values times its speed. The
+-- Whether beast `id` (entry `e`) catches up with its owner (kept in self.catching): it follows them (the game's guard
+-- state, and nothing but its owner guarded: so not in a fight, on a stroll, standing, or on another mod's move) from
+-- farther than CATCH_M, until it is within CAUGHT_M. Never on a post, ridden or under an order.
+function P:catch_up(world, id, e)
+	local owner = self.present and self.present[e.account]
+	local on = false
+	if owner and not (self.posts[e.beast] or self.orders[id] or self:ridden(id)) then
+		local ox, oy, oz = world:position(owner)
+		local x, y, z = world:position(id)
+		if ox and x then
+			local d = math.sqrt((ox - x) ^ 2 + (oy - y) ^ 2 + (oz - z) ^ 2)
+			if d > (self.catching[id] and CAUGHT_M or CATCH_M) then
+				local ai = world:get("DynamicEnemy01BehaviorState", id)
+				on = ai ~= nil and ai.state == GUARDS and ai.guardEntityId == owner
+			end
+		end
+	end
+	self.catching[id] = on or nil
+	return on
+end
+
+-- A beast out at its Swiftness, its nature and, while it catches up (catch_up), a run of at least CATCH_RUN: the one
+-- place its speed is worked out. The Movement entries talents.SPEED_ENTRIES are the game's values times that speed. The
 -- game's values are kept from the first write and taken again when the game writes them anew (looked at ten times a
--- second); a beast without Swiftness is left as the game made it (after a reset, from the step its game values are
+-- second); a beast without any of them is left as the game made it (after a reset, from the step its game values are
 -- back). Only on the players' ally: an id that is not (no beast of ours now) gets the game's speeds back.
 function P:set_speed(world, id, beast)
 	local factor = talents.speed(beast) * nature.speed(beast)
 	local kept = self.speeds[id]
-	if factor == 1 and not kept then return end
+	local catching = self.catching[id]
+	if factor == 1 and not kept and not catching then return end
 	local f = world:get("Faction", id)
 	if not (f and f.faction == PLAYER_ALLY) then
 		self:give_back_speed(world, id)
@@ -584,11 +612,15 @@ function P:set_speed(world, id, beast)
 		local cur = m.dataStorage[i]
 		if kept.wrote[i] and math.abs(cur - kept.wrote[i]) > 1e-4 then kept.base[i] = cur end  -- the game wrote it anew
 		local want = kept.base[i] * factor
+		local run = m.dataStorage[talents.RUN_ENTRY]
+		if catching and want > 0 and run > 0 and run * want < CATCH_RUN then
+			want = math.max(want, math.min(CATCH_RUN / run, CATCH_MOST))
+		end
 		if math.abs(cur - want) > 1e-4 then m.dataStorage[i] = want end
 		kept.wrote[i] = want
 	end
-	self:set_run(world, id, kept, factor)
-	if factor == 1 then self.speeds[id] = nil end
+	self:set_run(world, id, kept, factor)  -- its own factor: while it catches up the game shows it running
+	if factor == 1 and not catching then self.speeds[id] = nil end
 end
 
 -- A tamed beast's health against a wild one of its kind at the same level: its role, loyalty and talents.
@@ -1640,7 +1672,7 @@ function P:step(world)
 		elseif calm(world, id, "pacified", self.orders[id], spared) then
 			self.pace:busy(id, now)
 		end
-		if self.speeds[id] then self:set_speed(world, id, e.beast) end
+		if self:catch_up(world, id, e) or self.speeds[id] then self:set_speed(world, id, e.beast) end
 		::next_beast::
 	end
 	-- ids that left (sent home, fallen, aside, not ours): the game's speeds and minimum health back

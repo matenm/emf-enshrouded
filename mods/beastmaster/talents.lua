@@ -32,6 +32,7 @@ M.FIGHT_GAP_S = 10
 -- normally; the taming hold sets it to 0 to keep a beast still). The speeds per gait are 4 (walk) and 5 (run), 3 sneak,
 -- 6 sprint, 7 combat.
 M.SPEED_ENTRIES = { 2 }
+M.RUN_ENTRY = 5
 
 local by_id = {}
 for _, t in ipairs(M.LIST) do by_id[t.id] = t end
