@@ -4,8 +4,8 @@
     python tools/beastmaster_texts.py de           German: the missing texts, those the mod no longer has, and mistakes
     python tools/beastmaster_texts.py de --add     the missing ones are put at the end of languages/de.txt, to be filled in
 
-A text is found where the mod says it: say("...") and say.n(count, "one", "many") with the words written out there, and
-mark("...") for one that stands in a table (mods/beastmaster/words.lua). The exit code is 1 when a language file has a mistake.
+A text is found where the mod says it: say("...") and say.n(count, "one", "many") with the words written out there (also right
+behind a call that gives the say: words.of(player, account)("...")), and mark("...") for one that stands in a table (mods/beastmaster/words.lua). The exit code is 1 when a language file has a mistake.
 """
 import argparse
 import pathlib
@@ -59,6 +59,11 @@ def texts_in(source):
     """[(one or None, text, line)] in the order of the source, and the lines of calls whose text is not written out."""
     toks, found, unclear = tokens(source), [], []
     for i, (t, line) in enumerate(toks[:-1]):
+        if t == ")" and toks[i + 1][0] == "(" and toks[i + 2][0][0] in "\"'":
+            text = arguments(toks, i + 1)[0]
+            if text is not None:
+                found.append((None, text, line))
+            continue
         if t not in ("say", "mark") or (i and toks[i - 1][0] in (".", ":", "function")):
             continue
         if toks[i + 1][0] == "(":
