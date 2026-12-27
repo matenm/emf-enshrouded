@@ -13,6 +13,7 @@ local rings = require("rings")
 local beast_line = require("beast_line")
 local words = require("words")
 local countdown = require("countdown")
+local text = require("text")
 
 local M = {}
 
@@ -108,8 +109,10 @@ end
 local function screen(player, account, n, look)
 	local s = { wants_model = look or nil }
 	local function win(def, open)
+		local model = def.model and text.model(def.model)
+		def = text.window(def)  -- their game may be of a version that does not cut what its loader refuses
 		local msg = { t = "win", n = n, open = open, title = def.title, width = def.width, place = def.place, rows = def.rows,
-			model = def.model, page = def.page, counts = countdown.leads(words.of(player, account)) }
+			model = model, page = def.page, counts = countdown.leads(words.of(player, account)) }
 		if not wire.fits(msg) then
 			local rows = {}  -- as they are: shorten leaves some out where there is a model
 			for i, r in ipairs(msg.rows) do

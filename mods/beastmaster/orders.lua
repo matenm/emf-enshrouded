@@ -18,6 +18,7 @@ local species = require("species")
 local tame = require("tame")
 local fightable = require("pack").fightable
 local game_screen = require("game_screen")
+local text_mod = require("text")
 
 local M = {}
 M.ID = "orders"
@@ -52,8 +53,8 @@ function M.host_screen()
 	local look = false
 	local function shape(def)
 		if look then return game.full(def.model) end
-		return { title = def.title, width = def.width, place = def.place, rows = def.rows, world = "server",
-			close_key = emf.setting(M.CLOSE_KEY) or "" }
+		return text_mod.window({ title = def.title, width = def.width, place = def.place, rows = def.rows, world = "server",
+			close_key = emf.setting(M.CLOSE_KEY) or "" })
 	end
 	function s.open(world, def, on_event)
 		look = game ~= nil and game.shown()

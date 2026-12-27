@@ -6,6 +6,8 @@
 -- The C# mod's side: "beastmaster-window:ui.show" v1 takes {opening = n, model = {...}} (nil model: close it) and
 -- answers {ok = true}; "beastmaster-window:ui.action" v1 tells {opening = n, kind = "click" | "rename" | "closed",
 -- key = the clicked row's or button's key, text = the new name}.
+local text = require("text")
+
 local M = {}
 M.MOD = "beastmaster-window"
 M.SHOW = M.MOD .. ":ui.show"
@@ -34,7 +36,7 @@ function M.new(api, log)
 
 	local function send(world, model, first)
 		local n = opening
-		return api.call(world, M.SHOW, 1, { opening = n, model = model }, function(w, reply, err)
+		return api.call(world, M.SHOW, 1, { opening = n, model = text.model(model) }, function(w, reply, err)
 			if n ~= opening or not live then return end
 			if err or type(reply) ~= "table" or not reply.ok then
 				-- the C# mod is there but cannot show it (no game UI, an error): the plain window from now on

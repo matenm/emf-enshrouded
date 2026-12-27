@@ -6,6 +6,7 @@
 --   (a joined player's game: client.lua, with the model the server sent)
 --   M.def(model, image) -> the emf.window definition (`image(key)`: a portrait's picture handle, or nil)
 local words = require("words")
+local text = require("text")
 
 local M = {}
 M.NAME_MAX = 20  -- roster.lua's rule for a name
@@ -96,7 +97,7 @@ function M.new(side)
 		local d = M.def(model, image)
 		d.close_key = emf.setting(model.page == "orders" and "orders_key" or "stable_key") or ""
 		d.world = side or "server"
-		return d
+		return text.window(d)
 	end
 	-- Whether a window opened now is drawn in the look (false with the loader's drawing off: the plain window is better
 	-- then, it is laid out for that).

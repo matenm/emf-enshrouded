@@ -250,6 +250,7 @@ struct Fake {
     bool offer_active = true;     // v26 offer_active's answer
     uint32_t next_offer_spawn = 9000;
     std::vector<std::string> windows_closed;
+    std::vector<std::string> windows_refused;  // why: a text over the core's limit, as window_model.cpp checks it
     bool window_open_ok = true;    // what window_open answers (false: another window is open)
     bool window_update_ok = true;  // what window_update answers (false: the window is not open there)
     // v26 pictures: the paths image_load got, its answers
@@ -688,11 +689,30 @@ Fake::Win copy_window(const EmfWindowDef* d) {
     said("window", w.title);
     return w;
 }
+// The core's limits (src/core/window_request.h): a definition over one is refused whole.
+bool window_refused(const EmfWindowDef* d) {
+    std::string why;
+    const auto over = [&](const char* text, size_t max, const std::string& what) {
+        if (text && std::strlen(text) > max && why.empty()) why = what + " is longer than " + std::to_string(max) + " bytes: " + text;
+    };
+    if (d->count > 256) why = "at most 256 widgets";
+    over(d->title, 64, "title");
+    for (uint32_t i = 0; i < d->count; ++i) {
+        const std::string at = "widget " + std::to_string(i) + ": ";
+        over(d->widgets[i].key, 48, at + "key");
+        over(d->widgets[i].text, 256, at + "text");
+        over(d->widgets[i].tooltip, 512, at + "tooltip");
+    }
+    if (!why.empty()) g->windows_refused.push_back(why);
+    return !why.empty();
+}
 bool f_window_open(const EmfWindowDef* d) {
+    if (window_refused(d)) return false;
     if (g->window_open_ok) g->windows.push_back(copy_window(d));
     return g->window_open_ok;
 }
 bool f_window_update(const EmfWindowDef* d) {
+    if (window_refused(d)) return false;
     g->window_updates.push_back(copy_window(d));
     return g->window_update_ok;
 }

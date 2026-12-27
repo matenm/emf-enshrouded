@@ -33,6 +33,7 @@ local WHAT = { "foes", "boss", "saved", "falls", "run", "best", "trials", "champ
 local IS = {}
 for _, k in ipairs(WHAT) do IS[k] = true end
 local MOST = 9999999
+local NEAREST = 3  -- titles still to earn in the card's tooltip
 
 local function of(b)
 	b.deeds = b.deeds or { n = {} }
@@ -170,9 +171,8 @@ function M.short(say, b)
 	return table.concat(out, ", ")
 end
 
--- All of it, a line each, with the titles; `day`: the world's day now.
-function M.lines(say, b, day)
-	if species.is_carrier(b.species) then return { say("{name} never fights: it earns no titles.", { name = b.name }) } end
+-- The counts, a line each; `day`: the world's day now.
+local function counts(say, b, day)
 	local d, lines = b.deeds, {}
 	if d and d.since then
 		local n = math.max(0, day - d.since)
@@ -182,12 +182,45 @@ function M.lines(say, b, day)
 	lines[#lines + 1] = say("Beaten: {foes}, {bosses}", { foes = foes(say, count(b, "foes")), bosses = bosses(say, count(b, "boss")) })
 	lines[#lines + 1] = say("Falls: {n} ({foes} since the last)", { n = count(b, "falls"), foes = foes(say, count(b, "run")) })
 	lines[#lines + 1] = say("Trials won: {n}, young ones: {m}", { n = count(b, "trials"), m = count(b, "young") })
-	for _, t in ipairs(M.TITLES) do
-		local n = have(b, t)
-		lines[#lines + 1] = n >= t.need and "[x] " .. say.known(t.name)
-			or string.format("[ ] %s: %s (%d/%d)", say.known(t.name), say.known(t.goal), n, t.need)
-	end
 	return lines
+end
+
+local function title_line(say, b, t)
+	local n = have(b, t)
+	return n >= t.need and "[x] " .. say.known(t.name)
+		or string.format("[ ] %s: %s (%d/%d)", say.known(t.name), say.known(t.goal), n, t.need)
+end
+
+local function no_deeds(say, b)
+	return species.is_carrier(b.species) and say("{name} never fights: it earns no titles.", { name = b.name }) or nil
+end
+
+-- All of it, a line each, with the titles.
+function M.lines(say, b, day)
+	local none = no_deeds(say, b)
+	if none then return { none } end
+	local lines = counts(say, b, day)
+	for _, t in ipairs(M.TITLES) do lines[#lines + 1] = title_line(say, b, t) end
+	return lines
+end
+
+-- For its tooltip on the card: the counts, the titles it has, and of the others the NEAREST, the nearest first, as many of
+-- them as go into `most` bytes (all seven are over what a tooltip holds).
+function M.tip(say, b, day, most)
+	local none = no_deeds(say, b)
+	if none then return none end
+	local lines, ahead = counts(say, b, day), {}
+	for i, t in ipairs(M.TITLES) do
+		local share = have(b, t) / t.need
+		if share >= 1 then lines[#lines + 1] = title_line(say, b, t) else ahead[#ahead + 1] = { t = t, share = share, i = i } end
+	end
+	table.sort(ahead, function(x, y) return x.share > y.share or x.share == y.share and x.i < y.i end)
+	local text = table.concat(lines, "\n")
+	for i = 1, math.min(#ahead, NEAREST) do
+		local more = "\n" .. title_line(say, b, ahead[i].t)
+		if #text + #more <= most then text = text .. more end
+	end
+	return text
 end
 
 -- ---- the save ----

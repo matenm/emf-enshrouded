@@ -30,7 +30,8 @@ local forecast = require("forecast")
 local journal = require("journal")
 local guide = require("guide")
 local words = require("words")
-local cut = require("text").cut
+local text_mod = require("text")
+local cut = text_mod.cut
 local abilities = require("abilities")
 local slots = require("slots")
 local talents = require("talents")
@@ -113,7 +114,7 @@ function M.plain_screen()
 	local function full(def)
 		def.close_key = emf.setting("stable_key") or ""
 		def.world = "server"
-		return def
+		return text_mod.window(def)
 	end
 	function s.open(world, def, on_event)
 		return emf.window(M.ID, full(def), on_event)
@@ -276,7 +277,7 @@ function W:facts(world, b)
 	if title then out.kind = say.known(title.name) .. " - " .. out.kind end
 	out.deeds = deeds.short(say, b)
 	-- not beside the partners' forecasts: a joined player's window has to fit one message
-	out.deeds_tip = self.pairing ~= b.name and env.day and table.concat(deeds.lines(say, b, env.day()), "\n") or nil
+	out.deeds_tip = self.pairing ~= b.name and env.day and deeds.tip(say, b, env.day(), text_mod.TOOLTIP) or nil
 	if lvl >= loyalty.MAX then
 		out.loyalty = say("Loyalty {n} (the highest)", { n = lvl })
 	else

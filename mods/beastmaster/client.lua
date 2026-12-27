@@ -6,6 +6,7 @@
 local wire = require("wire")
 local rings = require("rings")
 local window_mod = require("beasts_window")
+local text_mod = require("text")
 local words = require("words")
 local mark = words.mark
 local game_screen = require("game_screen")
@@ -184,7 +185,7 @@ function C:shape(def, look)
 	end
 	local d = {}
 	for k, v in pairs(def) do if k ~= "model" and k ~= "counts" then d[k] = v end end
-	return d
+	return text_mod.window(d)
 end
 
 -- The open window's countdowns, drawn again when a whole second went.

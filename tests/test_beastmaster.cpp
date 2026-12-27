@@ -11537,22 +11537,39 @@ struct LookRig : BeastRig {
     explicit LookRig(bool net = false, const std::map<std::string, std::string>& settings = {}) : BeastRig(settings, net) {
         edit_main("local wild_mod = require(\"wild\")\n",
                   "LOOK = { n = 0, shown = true }\n"
+                  "LOOK.refused = ''\n"
+                  "local MOST = { text = 256, heading = 256, bar = 256, subtitle = 256, trailing = 256, tooltip = 512, badge = 48, hint = 64,\n"
+                  "  button = 48, row = 48, slot = 48, input = 48 }\n"
+                  "local function refused(def)  -- as Kiln's v26_model.cpp\n"
+                  "  local why\n"
+                  "  if #def.title > 64 or #(def.counter or '') > 64 then why = 'title or counter' end\n"
+                  "  for _, t in ipairs({ def.rows, def.detail or {}, def.actions or {} }) do\n"
+                  "    if #t > (t == def.actions and 16 or 256) then why = 'too many rows' end\n"
+                  "    for i, r in ipairs(t) do\n"
+                  "      for k, most in pairs(MOST) do if #(r[k] or '') > most then why = i .. ': ' .. k .. ' over ' .. most .. ': ' .. r[k] end end\n"
+                  "    end\n"
+                  "  end\n"
+                  "  LOOK.refused = why or LOOK.refused\n"
+                  "  return why ~= nil\n"
+                  "end\n"
                   "emf.window_looks = function() return { game = true }, LOOK.shown end\n"
                   "local real_window = emf.window\n"
                   "emf.window = function(id, def, fn)\n"
                   "  if def.look ~= 'game' then return real_window(id, def, fn) end\n"
+                  "  if refused(def) then return false end\n"
                   "  LOOK.n = LOOK.n + 1; LOOK.id = id; LOOK.def = def; LOOK.fn = fn; LOOK.open = true\n"
                   "  return true\n"
                   "end\n"
                   "local real_update = emf.window_update\n"
                   "emf.window_update = function(id, def)\n"
                   "  if def.look ~= 'game' then return real_update(id, def) end\n"
-                  "  if not LOOK.open then return false end\n"
+                  "  if not LOOK.open or refused(def) then return false end\n"
                   "  LOOK.n = LOOK.n + 1; LOOK.def = def\n"
                   "  return true\n"
                   "end\n"
                   "emf.command(\"look\", \"test\", function(w, a)\n"
                   "  if a[1] == 'hide' then LOOK.shown = false\n"
+                  "  elseif a[1] == 'refused' then emf.reply('refused ' .. LOOK.refused .. (LOOK.open and '' or ' not open'))\n"
                   "  elseif a[1] == 'ev' then\n"
                   "    if a[2] == 'closed' then LOOK.open = false end\n"
                   "    LOOK.fn(w, { kind = a[2], key = a[2] == 'input' and 'name' or a[3], text = a[3], reason = 'player' })\n"
@@ -20537,4 +20554,198 @@ TEST_CASE("tame guard: the help with a first beast keeps its own hold through a 
     CHECK(floor_of(b, 50) == 50);
     b.seconds(6);
     CHECK(floor_of(b, 50) == 2);
+}
+
+// ---- no text stops the Beasts window: the loader refuses a whole window for one text over its limit ----
+namespace {
+// Every language this version has, English, and one in which every letter takes two bytes ("ru").
+std::filesystem::path language_files() {
+    const char* other = std::getenv("EMF_MODS");
+    return (other && *other ? std::filesystem::path(other) : std::filesystem::path(EMF_SOURCE_DIR) / "mods") / "beastmaster" / "languages";
+}
+std::string wide_language() {
+    std::istringstream in(slurp((language_files() / "template.txt").wstring()));
+    std::string out, en;
+    for (std::string line; std::getline(in, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        out += line;
+        const auto colon = line.find(':');
+        if (line.rfind("en: ", 0) == 0) {
+            en = line.substr(4);
+        } else if (colon != std::string::npos && line[0] != '#' && line.size() <= colon + 2) {
+            out += line.size() == colon + 1 ? " " : "";
+            int place = 0;
+            for (size_t i = 0; i < en.size(); ++i) {
+                if (en[i] == '{') ++place;
+                if (en[i] == '\\' && i + 1 < en.size()) {
+                    out += en.substr(i++, 2);
+                } else if (!place && std::isalpha(static_cast<unsigned char>(en[i]))) {
+                    out += "\xD0\xB6";
+                } else {
+                    out += en[i];
+                }
+                if (en[i] == '}') --place;
+            }
+        }
+        out += "\n";
+    }
+    return out;
+}
+std::vector<std::string> all_codes() {
+    std::vector<std::string> out{"en_us", "ru_ru"};
+    for (const auto& f : std::filesystem::directory_iterator(language_files())) {
+        const std::string name = f.path().stem().string();
+        if (name != "template") out.push_back(name.size() > 2 ? name : name + "_" + (name == "pt" ? "pt" : name));
+    }
+    return out;
+}
+// They are in the rig's folder, and its game is in `code`.
+void in_language(BeastRig& b, const std::string& code) {
+    const auto dir = std::filesystem::path(b.folder) / "languages";
+    std::filesystem::create_directories(dir);
+    for (const auto& f : std::filesystem::directory_iterator(language_files()))
+        std::filesystem::copy_file(f.path(), dir / f.path().filename(), std::filesystem::copy_options::overwrite_existing);
+    write((dir / "ru.txt").wstring(), wide_language());
+    b.r.fake.language = code;
+}
+const std::string kLongA = "Bartholomew-the-IIII", kLongB = "Wilhelmina-the-WWWWW";
+// Two lions with 20 letter names, natures, quirks, family trees and `deeds`, for player `account`.
+void storied(BeastRig& b, const std::string& account, const std::string& deeds) {
+    std::string data;
+    for (const std::string& name : {kLongA, kLongB}) {
+        const std::string parent = "sabretooth:WWWWWWWWWWWWWWWWWWWW(sabretooth:MMMMMMMMMMMMMMMMMMMM,sabretooth:MMMMMMMMMMMMMMMMMMMM)";
+        data += "b " + account + " sabretooth 0 0 " + name + "\na " + account + " " + name + "\ny " + account + " 450 " + name + "\nn " + account +
+                (name == kLongA ? " skittish quick_learner,hunter 0 " : " reckless night_eyed,glutton 0 ") + name + "\nf " + account + " " + parent + "," +
+                parent + " " + name + "\ndd " + account + " " + deeds + " " + name + "\n";
+    }
+    write(b.data, data + "s 1\ntd 9999\nd 20.0 10.0 0.0 -\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+}
+const std::map<std::string, std::string> kEverything = {{"natures", "1"}, {"happiness", "1"}, {"armour", "1"}, {"abilities", "1"}, {"tactics", "1"}, {"breeding", "1"}};
+const char* const kDeedsLeft = "1+ - foes:499,boss:4,saved:9,falls:9999999,run:99,best:99,trials:9999999,young:2";
+const char* const kDeedsMost = "1+ renowned foes:9999999,boss:9999999,saved:9999999,falls:9999999,run:9999999,best:9999999,trials:9999999,champion:9999999,young:9999999";
+bool whole_utf8(const std::string& s) {
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const size_t n = c < 0x80 ? 1 : c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC2 ? 2 : 0;
+        if (n == 0 || i + n > s.size()) return false;
+        for (size_t k = 1; k < n; ++k)
+            if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) return false;
+        i += n;
+    }
+    return true;
+}
+// What is clicked in the window: every page of it.
+std::vector<std::string> every_page() {
+    return {"active.1", "title", "pair", "pair.with." + kLongB, "active.2", "pair", "pair.cancel", "retrain", "release", "pack", "tab.journal", "tab.guide",
+            "tab.stable"};
+}
+}  // namespace
+
+TEST_CASE("window limits: every page of the Beasts window opens in every language, whatever a beast did and whatever it is called") {
+    for (const std::string& code : all_codes()) {
+        for (const char* deeds : {"1 - foes:1,run:1,best:1", kDeedsLeft, kDeedsMost}) {
+            CAPTURE(code);
+            CAPTURE(deeds);
+            BeastRig b(kEverything);
+            storied(b, kMine, deeds);
+            at_stable(b);
+            in_language(b, code);
+            press(b, kE);
+            REQUIRE(b.r.fake.windows.size() == 1u);
+            bool forecast = false;
+            for (const std::string& key : every_page()) {
+                CAPTURE(key);
+                const size_t drawn = b.r.fake.window_updates.size();
+                click(b, key);
+                REQUIRE_MESSAGE(b.r.fake.windows_refused.empty(), b.r.fake.windows_refused.front());
+                REQUIRE(b.r.fake.window_updates.size() > drawn);
+                for (const auto& t : shown(b).tips) forecast |= says(t, "Their young one can be");
+                for (const auto& t : shown(b).tips) CHECK_MESSAGE(whole_utf8(t), t);
+                for (const auto& t : shown(b).texts) CHECK_MESSAGE(whole_utf8(t), t);
+            }
+            if (code == "en_us") CHECK(forecast);
+            CHECK(b.host->status(b.id) == "running");
+        }
+    }
+}
+
+TEST_CASE("window limits: in the game's look too, and on the game of a player who joined") {
+    for (const std::string& code : all_codes()) {
+        for (const bool joined : {false, true}) {
+            CAPTURE(code);
+            CAPTURE(joined);
+            LookRig b(joined, kEverything);
+            if (!joined) {
+                storied(b, kMine, kDeedsLeft);
+                at_stable(b);
+                in_language(b, code);
+                press(b, kE);
+            } else {
+                b.r.fake.net_peer_version = 1;
+                with_offers(b.r.api);
+                storied(b, "0x00000000000000bb", kDeedsLeft);
+                at_stable(b);
+                in_language(b, code);
+                speaks(b, 2, 0xBB, code);
+                from_player(b, 2, 0xBB, R"({"t":"stables","list":[],"look":true})");
+                b.seconds(2);
+                Fake::Off o = *last_offer(b, 960);
+                o.cb(kServer, 2, 960, o.user);
+                relay_down(b, 2);
+            }
+            REQUIRE(b.look("refused") == "refused ");
+            for (const std::string& key : every_page()) {
+                CAPTURE(key);
+                b.look("ev click " + key);
+                if (joined) {
+                    relay_up(b, 2, 0xBB);
+                    relay_down(b, 2);
+                }
+                REQUIRE(b.look("refused") == "refused ");
+            }
+            CHECK(b.host->status(b.id) == "running");
+        }
+    }
+}
+
+TEST_CASE("window limits: the text at a beast's deeds has the counts, the titles it has and the three nearest others") {
+    BeastRig b;
+    storied(b, kMine, "1 slayer foes:300,boss:7,saved:9,falls:4,run:2,best:20,trials:3,young:1");
+    at_stable(b);
+    press(b, kE);
+    click(b, "active.1");
+    std::string tip;
+    for (const auto& t : shown(b).tips)
+        if (says(t, "Together for")) tip = t;
+    CHECK(tip == "Together for 9998 days\nBeaten: 300 foes, 7 bosses\nFalls: 4 (2 foes since the last)\nTrials won: 3, young ones: 1\n[x] the Slayer\n"
+                 "[ ] the Guardian: beat 10 foes beside you while you are under a quarter of your health (9/10)\n"
+                 "[ ] the Mighty: help to beat 500 foes (300/500)\n[ ] the Elder: have 3 young ones (1/3)");
+    // the command still has all of them
+    CHECK(says(b.reply("beastmaster.title " + kLongA), "the Champion: win the Champion trial"));
+}
+
+TEST_CASE("window limits: a text over a limit is cut at a whole letter; a key over it makes a row without clicks; too many rows end in ..") {
+    BeastRig b;
+    b.edit_main("local wild_mod = require(\"wild\")\n", R"lua(
+emf.command("fit", "test", function(w, a)
+	local t = require("text")
+	local long = string.rep("\u{436}", 400)
+	local def = { title = long, counter = long, rows = {}, detail = { { heading = long, subtitle = long } }, actions = {} }
+	for i = 1, 300 do def.rows[i] = { row = "k" .. i, text = long, tooltip = long, trailing = long, badge = long } end
+	def.rows[1] = { button = long, text = "a", tooltip = "b" }
+	for i = 1, 20 do def.actions[i] = { button = "a" .. i, text = long } end
+	local d = t.window(def)
+	local r = d.rows[2]
+	local function n(s) return #s .. (utf8.len(s) and "" or "!") .. (s:sub(-2) == ".." and "." or "") end
+	local m = t.model({ title = long, rows = { { key = long, title = long, badge = long } }, card = { lines = { { v = long, tip = long } } } })
+	emf.reply(table.concat({ n(d.title), n(d.counter), #d.rows, n(r.text), n(r.tooltip), n(r.trailing), n(r.badge), r.row, d.rows[1].button or "-", d.rows[1].text,
+		d.rows[1].tooltip, d.rows[256].text, n(d.detail[1].heading), n(d.detail[1].subtitle), #d.actions, n(d.actions[1].text), #def.rows, #def.rows[2].text,
+		n(m.title), #m.rows[1].key, n(m.rows[1].title), n(m.rows[1].badge), n(m.card.lines[1].v), n(m.card.lines[1].tip) }, " "))
+end)
+)lua");
+    CHECK(b.reply("beastmaster.fit") ==
+          "64. 64. 256 256. 512. 256. 48. k2 - a b .. 256. 256. 16 256. 300 800 64. 800 256. 48. 256. 512.");
 }
