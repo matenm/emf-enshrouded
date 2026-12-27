@@ -185,14 +185,15 @@ local function keep_damage(world, id, e)
 	added.put(e, dm.dataStorage, 3, game * e.bonus, game)
 end
 
--- The colour versions' damage, each while it is that wild animal (tamed or gone: no more).
+-- The colour versions' damage, each while it is that wild animal (gone: no more; tamed: R:tamed). One on another side for
+-- now is being tamed: that may break off.
 local function keep_bonuses(self, world)
 	for id, e in pairs(self.ours) do
 		if e.fresh then e.fresh = e.fresh > 1 and e.fresh - 1 or nil end
 		if e.keep then
 			local f = get(world, "Faction", id)
-			if still_ours(world, id, e) and f and (f.faction == 5 or f.faction == 6) then
-				keep_damage(world, id, e)
+			if still_ours(world, id, e) and f then
+				if f.faction == 5 or f.faction == 6 then keep_damage(world, id, e) end
 			elseif not e.fresh then
 				e.keep = nil
 			end

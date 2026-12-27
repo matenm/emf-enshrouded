@@ -20352,3 +20352,24 @@ TEST_CASE("damage: a beast that is not ours any more has the game's damage again
     b.seconds(3);
     CHECK(damage_of(b, 1234) == doctest::Approx(1.0));
 }
+
+TEST_CASE("wilds swap: a colour version whose taming broke off keeps its damage bonus when the game rescales it") {
+    RollRig b;
+    walked(b);
+    b.roll(0.01);
+    game_wolf(b, 50, 0, -40);
+    component<ecs::DamageMod>(b.r.fake, 1234).dataStorage[2] = 2.0f;
+    b.seconds(12);
+    REQUIRE(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(2.5));
+    place(b.r.fake, 1234, 0, 10, -40);
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 0.715f;
+    add_entity(b.r.fake, 1234);
+    component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kPlayerAlly);  // the channel
+    b.seconds(2);
+    component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kWildBeast);
+    b.seconds(1);
+    live_of<ecs::DamageMod>(b, 1234).dataStorage[2] = 3.0f;
+    component<ecs::DynamicEnemyScaling>(b.r.fake, 1234).lastDamageMultiplier = 3.0f;
+    b.seconds(2);
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(3.75));
+}
