@@ -40,6 +40,7 @@ local deeds = require("deeds")
 local limits_mod = require("limits")
 local look = require("look")
 local health_mod = require("health")
+local go_for = require("go_for")
 
 local M = {}
 local P = {}
@@ -53,6 +54,7 @@ local PLAYER_SIDE = { [7] = true, [8] = true, [PLAYER_ALLY] = true }  -- Player,
 local HOSTILE = { [2] = true, [3] = true, [4] = true, [6] = true, [10] = true, [13] = true, [14] = true, [15] = true }
 local DUCK = 0.5        -- the share of a hit a passive beast does not take
 local SENT_S = 20       -- a passive beast that Attack sent at a creature fights it this long
+local DEFEND_M = 40      -- m: beasts go for what hits their owner from no farther (as far as Attack reaches)
 local RECALL_S = 3      -- a beast that dropped a chase fights nothing this long while it comes back
 local HEAL_AFTER_S = 5  -- a beast heals between fights: this long after its last hit to or from it,
 local HEAL_SHARE = 0.05 -- this share of its maximum health a second
@@ -220,6 +222,7 @@ function P:reset()
 	self.sent = {}       -- entity id -> until when Attack's order holds (a passive beast fights it until then)
 	self.orders = {}     -- entity id -> the creature Attack sent it at (written as its pick until the order ends)
 	self.assists = {}    -- account -> {target, left, left_until}: what it hit last, and the foe before that (P:assist)
+	self.pressed = {}    -- entity id -> when its order may be told to the game again (go_for.lua)
 	self.hunts = {}      -- entity id -> true while its order is aggressive mode's hunt (not the player's Attack)
 	self.gone = {}       -- entity id -> {account, beast, until_s}: a beast whose creature the game removed lately
 	self.stamp = {}      -- entity id -> the SpawnTime first read from our creature (the game gives ids out again)
@@ -1010,6 +1013,22 @@ local function order(world, id, target)
 	return true
 end
 
+-- Beast `id` goes for what its order says, at once (go_for.lua). Ten times a second while the order runs.
+function P:press(world, id, now)
+	local target = self.orders[id]
+	if not target or self.slow_orders then return end  -- slow_orders: only for tests, as before 1.37.0
+	self.pressed[id] = go_for.press(world, id, target, now, self.pressed[id], self.idle:game_now(world))
+end
+
+-- Beast `id` gets the order to fight `target`.
+function P:send(world, id, target, now)
+	self.sent[id] = now + SENT_S
+	if self.orders[id] ~= target then self.pressed[id] = nil end
+	self.orders[id] = target
+	self:press(world, id, now)  -- before the pick is written: a new one is a new count
+	order(world, id, target)
+end
+
 -- The order over: the game picks for the beast again, and a passive beast is calm again at once (an order that ended
 -- early, its target dead or friendly or the chase dropped, does not leave the rest of SENT_S to fight anything).
 -- Whether beast entity `id` is ridden (riding.lua): it goes where its rider steers it.
@@ -1019,8 +1038,11 @@ function P:end_order(world, id)
 	self.sidestep:stop(id)
 	self.sent[id] = nil
 	self.hunts[id] = nil
-	if not self.orders[id] then return end
+	self.pressed[id] = nil
+	local target = self.orders[id]
+	if not target then return end
 	self.orders[id] = nil
+	if world:position(id) and not self.slow_orders then go_for.over(world, id, target, not M.fightable(world, target)) end
 	local a = world:position(id) and world:get("DynamicAggro", id)
 	if a and not a.allowTargetSwitches then a.allowTargetSwitches = true end
 end
@@ -1062,10 +1084,25 @@ function P:assist(world, source, target)
 	self:attack(world, account, target, false, "assist")
 end
 
+-- What hits a player (a blocked hit too), their beasts on defending and aggressive go for at once; one in a fight already stays with it.
+function P:defend(world, source, target)
+	if not source or source == 0 or source == target or not world:get("PlayerState", target) then return end
+	local account, now = world:account(target), self.env.now(world)
+	if not account or self.quiet:is(account) or now < (self.heel[account] or 0) or M.pacified(world, source)
+		or self:spared(world, source, now) or not M.fightable(world, source) then return end
+	local x, y, z = world:position(source)
+	local px, py, pz = world:position(target)
+	if not (x and px) or (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 > DEFEND_M ^ 2 then return end
+	for _, mode in ipairs({ "defending", "aggressive" }) do
+		if self:any_in(account, mode) then self:attack(world, account, source, "defend", mode) end
+	end
+end
+
 -- beastmaster.attack: every beast of `account` that is out goes for `target` at once, for SENT_S or until it dies.
 -- `hunting` (aggressive mode): a beast with an order keeps it (the player's Attack, or the foe it hunts already).
 -- `hunting` "trial" (trials.lua): the same, and the order holds as the player's own does (whatever the mode, on a creature
 -- the game keeps pacified too).
+-- `hunting` "defend" (P:defend): the same, and one that is in a fight stays with it.
 -- `mode`: only the beasts that fight in it.
 function P:attack(world, account, target, hunting, mode)
 	local n = 0
@@ -1080,14 +1117,13 @@ function P:attack(world, account, target, hunting, mode)
 			and not self.posts[b]  -- one told to Stay or Guard keeps its spot
 			and not self:ridden(b.entity)
 			and not (mode and self.env.mode(account, b) ~= mode)
-			and not (hunting and self.orders[b.entity]) then
+			and not (hunting and self.orders[b.entity])
+			and not (hunting == "defend" and go_for.fighting(world, b.entity)) then
 			if n == 0 then self.idle:stop(world, account) end  -- every beast of theirs gets up
 			self.sidestep:stop(b.entity)
 			if heeled then self.recall[b.entity] = nil end
-			self.sent[b.entity] = now + SENT_S
-			self.orders[b.entity] = target
-			self.hunts[b.entity] = hunting == true or nil
-			order(world, b.entity, target)
+			self.hunts[b.entity] = (hunting == true or hunting == "defend") or nil
+			self:send(world, b.entity, target, now)
 			n = n + 1
 		end
 	end
@@ -1201,6 +1237,7 @@ function P:on_hit(world, source, target, change)
 	end
 	if not self:was_credited(world, target) then self.quiet:on_hit(world, source, target) end
 	self:assist(world, source, target)
+	if (change or 0) <= 0 then self:defend(world, source, target) end
 	if not (self.ids[source] or self.ids[target]) then return end
 	if self.ids[source] then self.fought[source] = now end
 	if self.ids[target] then
@@ -1493,10 +1530,8 @@ function P:hold(world, b, post, mark, now)
 		local foe = nearest_foe(world, post.x, post.y, post.z, guard_m, function(e) return self:spared(world, e, now) end,
 			self.env.census and self.env.census:creatures(world, post.x, post.z, guard_m))
 		if foe then
-			self.sent[id] = now + SENT_S
-			self.orders[id] = foe
 			self.hunts[id] = true
-			order(world, id, foe)
+			self:send(world, id, foe, now)
 		end
 	end
 	if d > limit and now >= (self.recall[id] or 0) then back() end
@@ -1707,11 +1742,13 @@ function P:step(world)
 			and now >= (self.sent[id] or 0) and not (post and post.kind == "guard")
 		local stays = post ~= nil and post.kind == "stay" and now - (self.hurt[id] or -math.huge) > HURT_S
 		local carrier = e.beast ~= nil and species.is_carrier(e.beast.species)  -- a pack beast never fights: always calm
-		if passive or stays or carrier or self:ridden(id) or now < (self.recall[id] or 0) then
+		local off = passive or stays or carrier or self:ridden(id) or now < (self.recall[id] or 0)
+		if off then
 			if calm(world, id) then self.pace:busy(id, now) end
 		elseif calm(world, id, "pacified", self.orders[id], spared) then
 			self.pace:busy(id, now)
 		end
+		if not off then self:press(world, id, now) end
 		local owner, d = self:behind(world, id, e)
 		self:end_stroll(world, id, owner, d, now)
 		if self:catch_up(world, id, owner, d) or self.speeds[id] then self:set_speed(world, id, e.beast) end
