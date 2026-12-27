@@ -946,6 +946,22 @@ players who join need nothing.
 
 ## For server owners
 
+**Putting it on a dedicated server.** Kiln's launcher puts the creature packs on a server, but not Beastmaster itself. Put
+it there by hand, with the server stopped and Kiln installed on it:
+
+1. Copy the folder `emf/mods/beastmaster` from the download into the server's folder, so that
+   `<server>/emf/mods/beastmaster/mod.json` is there.
+2. If the packs are not there yet, copy the folders in the download's `mods` into `<server>/mods`.
+3. Make the file `<server>/kiln/config/emf/beastmaster.ini` with these two lines (it is off without them):
+
+   ```
+   [beastmaster]
+   enabled=1
+   ```
+4. Start the server. `<server>/kiln/logs/kiln.log` then says `[emf:beastmaster] running (main.lua)`.
+
+Use the same version on the server and in every player's game. For an update, replace the folder; the ini stays.
+
 **Stables.** A dedicated server cannot see buildings' looks. The games of players with Beastmaster tell it where the stables
 are that they see (within 80 m of a flame altar). Those stables count for everyone, are kept with the world, and stop
 counting when a player's game near one no longer sees it. The Large Stable's beasts at home show up there too. An admin can
