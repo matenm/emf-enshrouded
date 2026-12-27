@@ -60,7 +60,8 @@ function M.def(m, image)
 			d[#d + 1] = row
 		end
 		if c.retrain then d[#d + 1] = button("retrain", c.retrain.text, c.retrain.off, c.retrain.tip) end  -- rare, and it costs a loyalty
-		d[#d + 1] = { separator = true, text = say("Talents"), trailing = c.talents_head and (c.talents_head:gsub("^[^:]*: ", "")) }
+		d[#d + 1] = { separator = true, text = say("Talents"), trailing = c.talents_sum
+			or c.talents_head and (c.talents_head:gsub("^[^:]*: ", "")) }  -- (a server before 1.37.0 sends the whole line only)
 		for _, t in ipairs(c.talents) do
 			d[#d + 1] = { text = t.text, tooltip = t.tip }
 			d[#d + 1] = { button = t.key, text = "+", same_line = true, disabled = t.off or nil, tooltip = t.tip }

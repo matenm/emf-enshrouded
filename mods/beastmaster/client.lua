@@ -34,6 +34,7 @@ local ORDERS_NOT_SHOWN = mark("The Orders page was not shown: press its key, or 
 local SAME_PRESS_S = 0.3  -- as in orders.lua
 local HEAD_MAX = 200      -- bytes of the beast line's start (a translated one is longer than the English)
 local LANG_EVERY_S = 5    -- s: the server is told this game's language at most this often
+local LANG_AGAIN_S = 60   -- s: ... and told it again this long after the last time
 local LINE_STATES = { out = true, aside = true, rest = true }
 
 
@@ -65,7 +66,8 @@ function C:reset()
 	self.since = nil       -- this game's time when the server's Beastmaster first answered in this session
 	self.sent = nil        -- the stables last reported to the server in this session
 	self.lang = nil        -- the language the server was told in this session ...
-	self.lang_at = nil     -- ... and this game's time of the last look at it
+	self.lang_at = nil     -- ... this game's time of the last look at it ...
+	self.lang_said = nil   -- ... and of the last telling
 	self.asked = nil       -- this game's time when the wheel key asked the server for the items
 	self.line = nil        -- the server's beast line: {head, parts, at (this game's time when it came)}
 	self.drawn = nil       -- the line's text on screen now
@@ -223,13 +225,17 @@ function C:on_wheel_key(world)
 	if wire.send({ t = "wheel", rings = rings.here() or nil }) then self.asked = t end
 end
 
--- Tells the server the language this game shows text in (it writes this player's messages in it): once a session, and
--- again after a change in the game's settings. A server that does not know the message writes English.
+-- Tells the server the language this game shows text in (it writes this player's messages in it): when a session starts,
+-- after a change in the game's settings, and each LANG_AGAIN_S, because the server may have forgotten it (its script loaded
+-- anew) or dropped the message (this player was not in its world yet). A server that does not know the message writes English.
 function C:tell_language(t)
 	if self.lang_at and t >= self.lang_at and t - self.lang_at < LANG_EVERY_S then return end
 	self.lang_at = t
 	local code = emf.language and emf.language()
-	if code and code ~= self.lang and wire.send({ t = "lang", code = code }) then self.lang = code end
+	local again = not self.lang_said or t < self.lang_said or t - self.lang_said >= LANG_AGAIN_S
+	if code and (again or code ~= self.lang) and wire.send({ t = "lang", code = code }) then
+		self.lang, self.lang_said = code, t
+	end
 end
 
 -- Every step of the client world while this game is in someone else's world: the stables its client world shows go to

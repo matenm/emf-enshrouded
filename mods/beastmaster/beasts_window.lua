@@ -328,7 +328,8 @@ function W:facts(world, b)
 	out.care[#out.care + 1] = deeds.button(say, b)
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line ~= 1 and x or nil end  -- new armour
-	out.talents_head = say("Talents: {talents}", { talents = talents.summary(say, b, pace) })
+	out.talents_sum = talents.summary(say, b, pace)
+	out.talents_head = say("Talents: {talents}", { talents = out.talents_sum })
 	out.talents = {}
 	local left = talents.left(b, pace)
 	for _, t in ipairs(talents.LIST) do
@@ -481,7 +482,7 @@ end
 -- the pack beast, the stable; each `title`, `sub`, `trail`, `badge`, `pic` (its portrait's key), `sel`, and a beast's
 -- `key`; `off`: not clickable; `counter`: how full the slots and the stable are) and the selected beast's
 -- card on the right (`card`: `name`, `caption`, `pic`, `fps`, `loyalty` 0..1 to the next loyalty, `lines` of {k, v, tip},
--- `talents_head`, `talents` of {key, text, off, tip}, `reset_off`), the `actions` ({key, text, off, tip}), the pack
+-- `talents_head`, `talents_sum` (the same without "Talents:"), `talents` of {key, text, off, tip}, `reset_off`), the `actions` ({key, text, off, tip}), the pack
 -- beast's button (`pack`: {text, off}), the `journal` ({sub, sel, lines = {k, v, tip} while it is open}) and the `note`. A click sends the key back, as a row's or a button's does.
 function W:model(world)
 	local env, say = self.env, self:say()
@@ -543,7 +544,7 @@ function W:model(world)
 		local card = { name = sel.name, caption = f.kind, pic = pic(sel), fps = PORTRAIT_FPS, loyalty = frac,
 			lines = { { k = say("Loyalty"), v = f.loyalty, tip = f.loyalty_tip }, { k = say("Strength"), v = f.strength, tip = f.strength_tip },
 				{ k = say("Monsters"), v = f.threat, tip = f.threat_tip }, { k = say("State"), v = f.state } },
-			talents_head = f.talents_head, talents = {}, reset_off = f.reset_off }
+			talents_head = f.talents_head, talents_sum = f.talents_sum, talents = {}, reset_off = f.reset_off }
 		if f.ability then card.lines[#card.lines + 1] = { k = say("Ability"), v = f.ability } end
 		for _, t in ipairs(f.teams) do card.lines[#card.lines + 1] = { k = say("Team"), v = t.text, tip = t.tip } end
 		if f.nature then card.lines[#card.lines + 1] = { k = say("Nature"), v = f.nature } end

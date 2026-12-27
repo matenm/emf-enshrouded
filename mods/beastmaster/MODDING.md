@@ -234,11 +234,12 @@ many: Du pfeifst: {names} kommen zu dir.
   text (a test compares it). The notes come from the tool's list of files, or from a comment `-- texts: ...` in the code.
 - The loader's own fonts have the letters of western and central European languages and Cyrillic. Not among them: `„ “`, long
   dashes and Romanian's `ș ț`. The tool names such letters: look in the game whether they are drawn.
-- Each player who joined reads their own game's language: their game says which one it is when they come in and when it is
-  changed in the game's settings, and the server writes their messages, window, wheel and signs in it. So the language file
+- Each player who joined reads their own game's language: their game says which one it is when they come in, when it is
+  changed in the game's settings and once a minute, and the server writes their messages, window, wheel and signs in it. So the language file
   must be on the server (for the few texts of the player's own game, on theirs too). It needs Beastmaster 1.38.0 on both
   sides and a loader that knows the game's language (`emf.language`, Lua 1.21); else, or without a file, they read English.
-  What is told to a player while they are away is written in the language they had last.
+  What is told to a player while they are away is written in the language they had last: it is kept in the world's save
+  (`lg <account> <code>`, for players with beasts).
 
 ## How it works inside
 
