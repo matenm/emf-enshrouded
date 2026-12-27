@@ -21,6 +21,7 @@ local game_screen = require("game_screen")
 local M = {}
 M.ID = "orders"
 M.CLOSE_KEY = "orders_key"
+local SAME_PRESS_S = 0.3
 local LOOK_M = 40  -- m: what counts as looked at (as far as Attack and the orders reach)
 
 -- An action's place in the list, and whether its ring is shown in the list itself.
@@ -191,6 +192,20 @@ function W:reset()
 	self.look, self.does, self.list, self.group, self.note = nil, nil, nil, nil, nil
 end
 
+-- The page's key: it opens the page, or closes the one that is open. The game's window closes on its key too (close_key),
+-- before or after this: the press that closed it does not open it again.
+function W:press(world, player)
+	local now = world:tick() / 60
+	if self.open then
+		self.open = false
+		self.opening = self.opening + 1  -- its "closed" comes late
+		self.screen.close(world)
+		return false
+	end
+	if self.closed_at and now >= self.closed_at and now - self.closed_at < SAME_PRESS_S then return false end
+	return self:show(world, player)
+end
+
 -- The page stays as it opened, as a wheel does.
 function W:refresh() end
 
@@ -222,6 +237,7 @@ function W:on_event(world, ev)
 	if not self.open then return end
 	if ev.kind == "closed" then
 		self.open = false
+		self.closed_at = world:tick() / 60
 		return
 	end
 	if ev.kind ~= "click" or not self.env.ready() or world:account(self.player) ~= self.account then return end

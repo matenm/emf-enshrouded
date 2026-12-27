@@ -2388,7 +2388,7 @@ do  -- ---- the Orders page (orders.lua): the wheel's entries as a list, for a c
 	end)
 	emf.on_key("orders_key", function(world)
 		if world:is_server() then
-			page:show(world, emf.local_player())
+			page:press(world, emf.local_player())
 		else
 			client:on_orders_key(world)
 		end
