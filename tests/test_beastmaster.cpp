@@ -20213,3 +20213,53 @@ TEST_CASE("go for: a beast in a fight stays with its foe when another hits you; 
     CHECK(ordered(b, 1234) == 0u);
     CHECK_FALSE(ai_looks(b, 1234));
 }
+
+// ---- 1.37.0: found in the review of its last fixes ----
+TEST_CASE("go for: an order ends in the moment its target is being tamed, and the beast has it no more on its list") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    b.beast(50, kWolfGraph, 0, 5, kWildBeast, 15, 100);
+    place(b.r.fake, 70, 0, 10, 60);
+    b.look(1, 0, 10.5, 0, 0);
+    b.seconds(1);
+    b.reply("beastmaster.attack");
+    REQUIRE(ordered(b, 1234) == 50u);
+    REQUIRE(says(b.reply("beastmaster.tame"), "Taming"));
+    a_tenth(b);
+    CHECK_FALSE(held(b, 1234));
+    CHECK_FALSE(alarmed_at(b, 1234, 50));
+}
+
+TEST_CASE("go for: the beasts of two players sent at one foe both stop when it falls or leaves the world") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    add_player(b.r.fake, 2, 0xBB, 3, 10, 0);
+    add_entity(b.r.fake, 2);
+    next_beast(b, 1235);
+    b.reply("beastmaster.as 2 give boar");
+    b.reply("beastmaster.as 2 call Boar");
+    b.seconds(2);
+    REQUIRE(b.r.fake.spawns.size() >= 2u);
+    armed(b, 1235);
+    b.reply("beastmaster.attack");
+    b.reply("beastmaster.as 2 mode aggressive");
+    b.seconds(1);
+    REQUIRE(ordered(b, 1234) == 70u);
+    REQUIRE(ordered(b, 1235) == 70u);
+    SUBCASE("falls") {
+        b.r.fake.attrs[{70, EMF_ATTR_HEALTH}] = 0;
+        deliver(b.r.fake, "EntityDiedEvent", died_event(70));
+        b.steps(1);
+    }
+    SUBCASE("leaves") {
+        b.r.fake.components.erase({ecs::CurrentTransform::kHash, 70});
+        b.r.fake.entities.erase(std::find(b.r.fake.entities.begin(), b.r.fake.entities.end(), 70u));
+        b.seconds(1);
+    }
+    for (const uint32_t id : {1234u, 1235u}) {
+        CAPTURE(id);
+        CHECK_FALSE(held(b, id));
+        CHECK_FALSE(alarmed_at(b, id, 70));
+        CHECK(aggro_of(b, id).nextAllowedTargetChangeTime.value == 0);
+    }
+}

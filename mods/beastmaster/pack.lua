@@ -1760,6 +1760,8 @@ function P:step(world)
 		local stays = post ~= nil and post.kind == "stay" and now - (self.hurt[id] or -math.huge) > HURT_S
 		local carrier = e.beast ~= nil and species.is_carrier(e.beast.species)  -- a pack beast never fights: always calm
 		local off = passive or stays or carrier or self:ridden(id) or now < (self.recall[id] or 0)
+		local target = self.orders[id]  -- on our side now (being tamed), or dead: not until the next check
+		if target and world:position(target) and not M.fightable(world, target) then self:end_order(world, id) end
 		if off then
 			if calm(world, id) then self.pace:busy(id, now) end
 		elseif calm(world, id, "pacified", self.orders[id], spared) then
