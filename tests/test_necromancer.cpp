@@ -926,6 +926,27 @@ TEST_CASE("necromancer: while aside by the command the wheel's Gather says Come 
     CHECK(n.hud("out").rfind("Undead: Skeletons 1/3", 0) == 0);
 }
 
+TEST_CASE("necromancer: aiming a bow or a staff is not building; a block in hand still is") {
+    NecroRig n;
+    n.r.fake.item_names[0x2001] = "Ammo_T1_Arrow_Scrap_lvl10";
+    n.r.fake.item_names[0x2002] = "Ammo_T1_Spell_Fire_Ball_lvl10";
+    n.r.fake.item_names[0x2005] = "Block_T4_Stone_HighlyPolished_REWARD";
+    n.spawnable(4);
+    CHECK(n.reply("necromancer.raise").find("rises (1/3)") != std::string::npos);
+    n.seconds(2);
+    auto& server = component<ecs::ServerCursor>(n.r.fake, 1).currentBuildingItemInstance.itemId.value;
+    auto& network = component<ecs::NetworkCursor>(n.r.fake, 1).currentBuildingItemId.value;
+    network = 0x2001;  // the bow: only the copy has the arrow
+    n.seconds(3);
+    CHECK(!has(n.r.fake.destroyed, 1234));
+    server = network = 0x2002;  // the staff: both have the spell
+    n.seconds(3);
+    CHECK(!has(n.r.fake.destroyed, 1234));
+    server = network = 0x2005;
+    n.seconds(2);
+    CHECK(has(n.r.fake.destroyed, 1234));
+}
+
 TEST_CASE("necromancer: the undead also step aside while another player builds within 20 m of them; aside off while building says when") {
     NecroRig n;
     n.spawnable(4);
