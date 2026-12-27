@@ -1735,6 +1735,8 @@ TEST_CASE("stable: at 10 steps a second a search of a big world takes no longer 
     for (uint32_t i = 0; i < 40000; ++i) b.r.fake.entities.push_back(100000 + i);
     flame_altar(b, 900, 0, 0);
     stable_prop(b, 950, 5, 10, 0);  // the last of the list
+    b.steps(300, 6);                 // the first search was over before all this came; 30 s later is the next
+    REQUIRE_FALSE(says(b.reply("beastmaster.stable list"), "Animal bed at 5, 10, 0"));
     b.steps(80, 6);
     CHECK(says(b.reply("beastmaster.stable list"), "Animal bed at 5, 10, 0"));
 }
