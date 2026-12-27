@@ -127,8 +127,9 @@ tells a bear from a sabretooth). The health (x2.5) comes from Beastmaster when i
 ### The beasts pack (`emf_beastmaster_beasts`)
 
 - **The Aurochs**, `Beastmaster_Aurochs` (template `d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f02`), made with Meshy and fitted to the
-  boar's skeleton (its animations and AI): size (`ScaleComponent`) 1.3, damage x1.4, speeds x0.9; the health (x3) comes from
-  Beastmaster. Its tail follows its hips.
+  boar's skeleton (its animations and AI): size (`ScaleComponent`) 1.3, damage x1.4, walk x1.1; the health (x3) comes from
+  Beastmaster. Its tail follows its hips. A creature made slower in `Movement` needs its `ClientLocomotion` `runSpeed` down by
+  as much: the game plays the run only from 0.99 x that speed on, below it the creature walks at a run's speed.
 - **The Snake**, `Beastmaster_Snake` (template `d4c87337-8c53-41df-8488-8079046e1502`): a heavy 5 m snake, its body, skin,
   spine and animations made for this mod from nothing, played by a copy of the wolf's animation graph (the wolf's AI); damage
   x1.3, walk 1.6 and run 4.5 m/s; the health (x2) comes from Beastmaster. Older packs had other snakes.
@@ -177,11 +178,12 @@ How its animals come into the world (`replace.lua`, the pools in `species_wilds.
 
 ### The armour pack (`emf_beastmaster_armour`)
 
-Ten creatures: the wilds pack's four coloured wolves and five bears, and the bear pack's bear, in hide armour, each the same
-body in the same coat, on the same skeleton, graph and scale, with the armour as a second material. `armoured` in
+Thirty creatures: the wilds pack's four coloured wolves and five bears, and the bear pack's bear, each in hide, bone and metal
+armour, the same body in the same coat, on the same skeleton, graph and scale, with the armour as a second material. `armoured` in
 `species_wilds.lua` and `species.lua` names their templates. It is a pack of its own so that an armour set is a small
-download. Beastmaster runs without it: the beast comes in its plain body, with one line in the log for each kind. A
-Beastmaster older than 1.36.0 does not use it.
+download. A beast whose tier has no body in the game shows the next lower one there is (pack 1.0.0 has hide only), or its
+plain body without the pack, with one line in the log for each body that is missing. A Beastmaster older than 1.36.0 does
+not use the pack, 1.36.0 only its hide.
 
 ## Where the numbers are
 
@@ -192,11 +194,14 @@ is kept with the world is described at the top of `roster.lua`.
 
 ## Translating
 
-The mod can show its texts in the language the game is set to. It has no translations yet, and only a part of its texts use
-this so far: the whistle, the guide, treats and armour, deeds and titles, milestones, the journal, talents, natures and
-quirks, pack tactics, places of their own, what beasts at home find, the chances of a young one, the welcome and the tips.
-The names of the kinds and of the game's items, and all other texts, are English still. A language is one plain text file in the folder `languages` beside `main.lua`, saved as UTF-8: `de.txt`,
-`pl.txt`; for one country's variety `pt_br.txt`, which goes before `pt.txt`.
+The mod shows its texts in the language the game is set to, where it has a file for it. It has no translations yet. A
+language is one plain text file in the folder `languages` beside `main.lua`, saved as UTF-8: `de.txt`, `pl.txt`; for one
+country's variety `pt_br.txt`, which goes before `pt.txt`.
+
+**To start:** copy `languages/template.txt` to your language's code. It has every text of the mod, about 1100, grouped by where
+each is shown, with an empty line to write in. Do as many as you like: the rest stays English. The most seen ones are the
+groups "a choice on the beast wheel", "the line of your beasts", "messages about beasts out" and "the Beasts window". The
+file is read when Beastmaster loads: start the game again, or save `main.lua` once while it runs.
 
 ```
 # a line for yourself
@@ -211,10 +216,23 @@ many: Du pfeifst: {names} kommen zu dir.
 
 - Leave the `en:` lines as they are; write after `to:`, or after `one:` and `many:` where the English has two forms.
   Polish, Czech, Russian, Ukrainian and Romanian have `few:` too; Chinese, Japanese and Korean have only `many:`.
-- What stands in `{ }` is filled in by the mod. Put it where your language wants it, and do not translate it. `\n` is a new row.
-- A text that is missing, empty or has a mistake is shown in English; the log names the lines that were not used.
+- What stands in `{ }` is filled in by the mod. Put it where your language wants it, in any order, and do not translate it.
+  All of a text's `{ }` must be there (only `one:` may do without `{n}`): with one missing or misspelt the text is shown in
+  English. `\n` is a new row.
+- A text that is missing, empty or has a mistake is shown in English; the log names the lines that were not used. Nothing in
+  a language file can stop the mod.
+- The names of the kinds ("Wolf", "wolves") stand in sentences as you write them: English makes them small there, a
+  translation stays as it is. Where your language needs another form, word the sentence so that the plain name fits. Use the
+  game's own words for its items ("Lean Meat").
+- A beast's own name is the player's: one tamed in English keeps "Wolf 2".
+- Stay as short as the English on buttons, on the wheel and in the beast line.
+- Commands are typed in English in every language, also "stay", "defending" or "hunt" after them; talents, titles, kinds and
+  the guide's topics are found by their translated names too. The help of the commands, the settings, and what the commands for
+  tests answer (`give`, `loyalty`, `nature`, `spawn`, `as`, `perf`, `threat`, `home`, `idle`, `air`) are English.
 - `python tools/beastmaster_texts.py de` (in the source repository) lists what is missing, and with `--add` puts it into the
-  file, ready to be filled in.
+  file, ready to be filled in: use it when a new version of the mod has new texts.
+- For those who change the mod: `python tools/beastmaster_texts.py --template` makes `template.txt` anew after any change of a
+  text (a test compares it). The notes come from the tool's list of files, or from a comment `-- texts: ...` in the code.
 - The loader's own fonts have the letters of western and central European languages and Cyrillic. Not among them: `„ “`, long
   dashes and Romanian's `ș ț`. The tool names such letters: look in the game whether they are drawn.
 - A player who joined a server gets English until their game tells the server its language (it does not yet).
@@ -322,4 +340,4 @@ For reports from older versions.
 | 1.34.0 | no help with the first beast, whistle, sharing, guide, milestones, limits, breeding chances, a mode for one beast, quiet beasts while you sneak or beasts that go out of your way; a treat did not shorten a rest; players who joined had a wheel without rings; an animal bed was a stable as soon as it stood in a base |
 | 1.35.0 | no pack tactics, no trials; no Orders page, so a controller could not use the wheel; a passive beast took all of the damage; beasts at home had no place of their own and greeted nobody; the first pack beast came by chat only; one long message took the place of another before you could read it |
 | 1.36.0 | no deeds and titles; armour could not be seen on a beast; a pair's treats were lost when its Breeding Den was taken down; no translations; far more work for the server in big worlds and with many beasts |
-| 1.37.0 | a beast called, or changed to its armoured look, a moment before the script loaded anew stayed in the world as an extra creature; when several beasts were sent home at once some of the messages were never shown; /beastmaster list showed ids |
+| 1.37.0 | bone and metal armour could not be seen on a beast; a beast called, or changed to its armoured look, a moment before the script loaded anew stayed in the world as an extra creature; when several beasts were sent home at once some of the messages were never shown; /beastmaster list showed ids |

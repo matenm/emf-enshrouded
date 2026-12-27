@@ -52,6 +52,8 @@ SHAPE = {
     "chin": 0.0,           # the lower jaw drawn back by this share of its length (a young one's muzzle is short)
     "narrow": 0.0,         # and its front made narrower by this share, so that the upper canines pass outside it
     "follow": 1.0,         # the jaw turns with this share of its bone: less than 1 opens and shuts less
+    "held_open": 0.0,      # degrees the calm clips (walk, run) hold the jaw open: the lower jaw is turned up in the model by as
+                           # much, so that they show it shut; every other clip opens it by so much less
     "behind": 0.10,        # the skin further than this from the mouth keeps its weights
     "slot": 0,             # the material slot of the skin (1 on the sabretooth); the mouth gets the other one
     "under": 0.,           # degrees: what hangs below the chin (a mane) goes along with the jaw, less and less over these
@@ -488,7 +490,7 @@ def tuck(P, teeth, jaws, q, f, share, hinge, conf):
     upper, lower = jaws
     o = np.array(hinge)
     n = 0
-    tight = conf["shut"] * conf["follow"]
+    tight = (conf["shut"] + conf["held_open"]) * conf["follow"]
     turns, sizes = ((tight * .63, 3), (tight, 1)), (1, .9, .8, .7, .6, .5)
     leans = (0, .003, .006, .009, .012, .015, .018, .022, .026)
     if conf["meet"]:                                            # lips that meet in the model's own pose hide the teeth there too
@@ -755,6 +757,18 @@ def follow(w, head, bones, k):
         w[:, b] *= k
 
 
+def turn_up(p, n, share, hinge, degrees):
+    """places and normals with the jaw turned up about its bone, by each one's share of the jaw's weights: a clip that turns
+    the bone down by as much shows them where they were"""
+    a = np.radians(degrees)
+    c, s = 1 - share + share * np.cos(a), share * np.sin(a)     # what the skinning makes of a place is this turn; and back
+    k = c * c + s * s
+
+    def up(v):
+        return np.stack([v[:, 0], (v[:, 1] * c + v[:, 2] * s) / k, (v[:, 2] * c - v[:, 1] * s) / k], 1)
+    return up(p - hinge) + hinge, unit(up(n))
+
+
 def lip_line(q, f, conf):
     """indices of places along the upper and the lower lip, left corner to right"""
     snap = lambda p: int(np.argmin(np.linalg.norm(q - np.array(p) * [-1, 1, 1], axis=1)))
@@ -856,15 +870,6 @@ def make(conf, src, dst, uv=None, like=None, log=print):
     J, V = four(w)
     same = np.abs(w - old).max(1) < 1e-4
     J[same], V[same] = m.at["JOINTS_0"][same], m.at["WEIGHTS_0"][same]
-    # the skin without the enclosed faces
-    F0 = m.f[~gone]
-    used = np.unique(F0)
-    to = np.full(len(p), -1)
-    to[used] = np.arange(len(used))
-    at = dict({k: v[used] for k, v in m.at.items()}, JOINTS_0=J[used], WEIGHTS_0=V[used])
-    new = m.primitive(at, to[F0], m.prim["material"])
-    m.prim.clear()
-    m.prim.update(new)
     # the lip's rim follows the skin it is sewn to, whatever else the skin there hangs on
     names = m.names
     dw = np.zeros((len(P), len(names)))
@@ -876,6 +881,20 @@ def make(conf, src, dst, uv=None, like=None, log=print):
     follow(dw, ih, [ij] + [names.index(b) for b in conf["tongue"]], conf["follow"])
     dw[:n_up], dw[low0:low0 + n_lo] = w[first][up], w[first][lo]
     J2, V2 = four(dw)
+    if conf["held_open"]:
+        hinge, bones = m.places[conf["jaw"]], [ij] + [names.index(b) for b in conf["tongue"]]
+        m.at["POSITION"], turned = turn_up(p, m.at["NORMAL"].astype(float), w[:, bones].sum(1), hinge, conf["held_open"])
+        m.at["NORMAL"] = np.where(w[:, bones].sum(1)[:, None] > 0, turned, m.at["NORMAL"])
+        P = turn_up(P, P * 0, dw[:, bones].sum(1), hinge, conf["held_open"])[0]
+    # the skin without the enclosed faces
+    F0 = m.f[~gone]
+    used = np.unique(F0)
+    to = np.full(len(p), -1)
+    to[used] = np.arange(len(used))
+    at = dict({k: v[used] for k, v in m.at.items()}, JOINTS_0=J[used], WEIGHTS_0=V[used])
+    new = m.primitive(at, to[F0], m.prim["material"])
+    m.prim.clear()
+    m.prim.update(new)
     F2 = F
     # which way: across the lip line the two skins run in opposite directions
     edges = {(int(a), int(b)) for t in f[~gone] for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0]))}

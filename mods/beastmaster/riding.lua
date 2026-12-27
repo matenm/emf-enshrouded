@@ -7,6 +7,8 @@
 -- M.new(env) where env has: api (emf.libraries or nil), now(world), tell(world, player, text), level(beast) (its loyalty),
 -- and began(world, id, ride), ended(world, id, ride): a friend sat down on a shared beast, or got off (sharing.lua)
 local species = require("species")
+local words = require("words")
+local mark = words.mark
 
 local M = {}
 local R = {}
@@ -46,8 +48,8 @@ function M.saddle(id)
 end
 
 local WHY = {  -- Kiln's reasons a ride did not begin, in the player's words
-	OutOfRange = "you were too far away", SeatBusy = "somebody rides it", RiderBusy = "you ride already",
-	Ineligible = "your game needs the Beastmaster Rides mod too", TimedOut = "it did not hold still",
+	OutOfRange = mark("you were too far away"), SeatBusy = mark("somebody rides it"), RiderBusy = mark("you ride already"),
+	Ineligible = mark("your game needs the Beastmaster Rides mod too"), TimedOut = mark("it did not hold still"),
 }
 
 function M.new(env)
@@ -89,27 +91,30 @@ end
 
 -- Why player `p` cannot ride beast `b` (theirs, or shared with them) now, or nil. Second: true when only the distance is in the way.
 function R:refusal(world, p, b)
-	if not M.saddle(b.species) then return b.name .. " is too small to ride." end
-	if b.young then return b.name .. " is too young to ride: wait until it is grown." end
-	if not b.out or not b.entity or not world:position(b.entity) then return b.name .. " is not out: call it first." end
-	if self.rides[b.entity] and self.rides[b.entity].rider ~= p then return "Somebody rides " .. b.name .. " now." end
+	local say, t = words.of(p, world:account(p)), { name = b.name }
+	if not M.saddle(b.species) then return say("{name} is too small to ride.", t) end
+	if b.young then return say("{name} is too young to ride: wait until it is grown.", t) end
+	if not b.out or not b.entity or not world:position(b.entity) then return say("{name} is not out: call it first.", t) end
+	if self.rides[b.entity] and self.rides[b.entity].rider ~= p then return say("Somebody rides {name} now.", t) end
 	if self.env.level(b) < M.FROM_LOYALTY and not species.is_carrier(b.species) then  -- a pack beast earns no loyalty
-		return string.format("%s does not carry you yet: it needs loyalty %d. Fight together, or train it.", b.name, M.FROM_LOYALTY)
+		return say("{name} does not carry you yet: it needs loyalty {n}. Fight together, or train it.",
+			{ name = b.name, n = M.FROM_LOYALTY })
 	end
 	if not self:available() then
-		return "Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln)."
+		return say("Riding needs the Beastmaster Rides mod (it comes with Beastmaster, for Kiln).")
 	end
 	local x, y, z = world:position(p)
 	local bx, by, bz = world:position(b.entity)
-	if not x then return "You are not in the world." end
+	if not x then return say("You are not in the world.") end
 	local d = math.sqrt((x - bx) ^ 2 + (y - by) ^ 2 + (z - bz) ^ 2)
-	if d > M.REACH_M then return string.format("Go to %s first: it is %.0f m away.", b.name, d), true end
+	if d > M.REACH_M then return say("Go to {name} first: it is {n} m away.", { name = b.name, n = string.format("%.0f", d) }), true end
 end
 
 -- Asks for the seat. `before()` runs once it is sure that it is asked. Returns what to tell the player, and whether.
 function R:begin(world, p, b, before, lent)
 	local why = self:refusal(world, p, b)
 	if why then return why, false end
+	local say = words.of(p, world:account(p))
 	local id = b.entity
 	local height, forward = M.saddle(b.species)
 	local strike = M.strike(b.species)
@@ -118,16 +123,17 @@ function R:begin(world, p, b, before, lent)
 		{ entity = id, rider = p, height = height, forward = forward, strike = strike }, function(w, reply, err)
 			if self.rides[id] ~= ride or not err and type(reply) == "table" and reply.ok then return end
 			self.rides[id] = nil
-			self.env.tell(w, p, "You cannot ride " .. b.name .. " now: " .. tostring(err or reply and reply.error) .. ".")
+			self.env.tell(w, p, say("You cannot ride {name} now: {why}.",
+				{ name = b.name, why = tostring(err or reply and reply.error) }))
 		end)
 	if not asked then
 		self.absent = no == "unavailable" or nil
-		return self:refusal(world, p, b) or "You cannot ride " .. b.name .. " now: try again in a moment.", false
+		return self:refusal(world, p, b) or say("You cannot ride {name} now: try again in a moment.", { name = b.name }), false
 	end
 	before()
 	self.rides[id] = ride
-	return string.format(strike and "You climb on %s. Jump: it attacks. Hold Sneak to get off."
-		or "You climb on %s. Hold Sneak to get off.", b.name), true
+	return strike and say("You climb on {name}. Jump: it attacks. Hold Sneak to get off.", { name = b.name })
+		or say("You climb on {name}. Hold Sneak to get off.", { name = b.name }), true
 end
 
 -- The player gets off. Returns what to tell them, or nil when they do not ride.
@@ -139,7 +145,7 @@ function R:finish(world, p)
 	end)
 	-- the Rides mod is gone, or forgot the ride (it was reloaded): nothing says it ended
 	if asked then ride.leaving = ride.leaving or self.env.now(world) else self.rides[id] = nil end
-	return "You get off " .. ride.beast.name .. "."
+	return words.of(p, world:account(p))("You get off {name}.", { name = ride.beast.name })
 end
 
 function R:changed(world, ev)
@@ -152,8 +158,10 @@ function R:changed(world, ev)
 		self.rides[ev.entity] = nil
 		if ride.lent and ride.riding then self.env.ended(world, ev.entity, ride) end
 		if not ride.riding and ev.reason ~= "Voluntary" then
-			self.env.tell(world, ride.rider, string.format("You cannot ride %s now: %s.", ride.beast.name,
-				WHY[ev.reason] or "the game did not let you on; try again (" .. tostring(ev.reason) .. ")"))
+			local say = words.of(ride.rider, world:account(ride.rider))
+			self.env.tell(world, ride.rider, say("You cannot ride {name} now: {why}.", { name = ride.beast.name,
+				why = WHY[ev.reason] and say.known(WHY[ev.reason])
+					or say("the game did not let you on; try again ({reason})", { reason = tostring(ev.reason) }) }))
 		end
 	end
 end

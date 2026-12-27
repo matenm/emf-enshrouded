@@ -3,7 +3,8 @@
 --   graph:      the animation graph a wild creature of that kind runs (its template data on the server world:
 --               world:template("AnimationGraphResourceComponent2", id).animationGraph; render models are client-side)
 --   also:       another graph that is this kind too (the bear pack 2's bear ran a graph copy of its own: an old
---               pack still installed)
+--               pack still installed; a wilds beast whose clips play at a pace of their own runs its pack's copy, and
+--               `graph` stays the game's: its ability, pack tactic and lunge go by that, an old pack runs it)
 --   factions:   when several kinds share a graph: the factions that make it this kind (the wolf's graph is also the
 --               scavengers' hound's)
 --               a beast on a skeleton of its own (the beasts pack's snake) runs its own copy of a game graph: its
@@ -30,6 +31,9 @@
 --               and is never wild nor tamed (it has no graph to be known by)
 --   armoured:   { [tier of armour] = template }: its bodies with armour on, on the same graph at the same scale (look.lua)
 -- Baits are settings ("bait_<id>"), read when used.
+local words = require("words")
+local mark = words.mark
+
 local M = {}
 
 local WILDBEAST, SCAVENGER = 6, 4
@@ -41,52 +45,54 @@ local AUROCHS_SCALE = 1.2  -- the pack's aurochs is 1.3
 local PACK = "the beasts pack (emf_beastmaster_beasts)"
 
 M.list = {
-	{ id = "wolf", name = "Wolf", plural = "wolves", role_health = 1.2, role_damage = 1.15, template = "478381c5-585f-4264-b373-dbb1ea596eca",
+	{ id = "wolf", name = mark("Wolf"), plural = mark("wolves"), role_health = 1.2, role_damage = 1.15, template = "478381c5-585f-4264-b373-dbb1ea596eca",
 		young = "2a1ff4a4-f1c7-4fab-88a6-5461806c9151",  -- the wilds pack's
 		graph = WOLF_GRAPH, factions = { [WILDBEAST] = true }, max_scale = BEAR_SCALE, sleeps = true },
-	{ id = "boar", name = "Boar", tank = true, role_health = 1.7, role_damage = 0.9, template = "255fd8d9-4447-445d-8ffc-4d9dc0afdd16",
+	{ id = "boar", name = mark("Boar"), plural = mark("boars"), tank = true, role_health = 1.7, role_damage = 0.9, template = "255fd8d9-4447-445d-8ffc-4d9dc0afdd16",
 		graph = BOAR_GRAPH, max_scale = AUROCHS_SCALE },
-	{ id = "sabretooth", name = "Sabretooth", role_health = 1.15, role_damage = 1.25, template = "50b96064-3ffc-47a2-8c7d-1d592a3c459c",
+	{ id = "sabretooth", name = mark("Sabretooth"), plural = mark("sabretooths"), role_health = 1.15, role_damage = 1.25, template = "50b96064-3ffc-47a2-8c7d-1d592a3c459c",
 		graph = SABRE_GRAPH, max_scale = BEAR_SCALE },
-	{ id = "hound", name = "Hound", role_health = 1.3, role_damage = 1.1, template = "87575915-bc75-4611-ab71-0cd4e79535b1",
+	{ id = "hound", name = mark("Hound"), plural = mark("hounds"), role_health = 1.3, role_damage = 1.1, template = "87575915-bc75-4611-ab71-0cd4e79535b1",
 		graph = WOLF_GRAPH, factions = { [SCAVENGER] = true }, sleeps = true },
 	-- the rats of houses and ruins (Enemy_Wildbeast_Rat_hook; its Coldheights kin runs the same graph): small, a friend
 	-- more than a fighter (GitHub #47)
-	{ id = "rat", name = "Rat", plural = "rats", role_health = 1.1, role_damage = 1.0, template = "927e63d6-a53e-4eda-af44-c7a229ac22a1",
+	{ id = "rat", name = mark("Rat"), plural = mark("rats"), role_health = 1.1, role_damage = 1.0, template = "927e63d6-a53e-4eda-af44-c7a229ac22a1",
 		graph = "57a2f080-1f1e-4d18-8170-2d80b756fe56", factions = { [WILDBEAST] = true }, small = true },
 	-- the bear pack (tools/models/packs/beastmaster_bear.json); GUIDs fixed forever. Pack 3.0: the new brown bear fitted
 	-- on the sabretooth, so it runs the sabretooth's graph at 1.4x (a game sabretooth has no ScaleComponent); 2.x's bear
 	-- ran a graph copy of its own (`also`: an old pack still installed)
-	{ id = "bear", name = "Bear", tank = true, scale = 1.4, role_health = 2.2, role_damage = 1.1, template = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02",
+	{ id = "bear", name = mark("Bear"), tank = true, scale = 1.4, role_health = 2.2, role_damage = 1.1, template = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02",
 		model = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f01", pack = "the bear pack (emf_beastmaster_bear)", health_mul = 2.5,
-		plural = "bears", family = "brown_bear",
+		plural = mark("bears"), family = "brown_bear",
 		graph = SABRE_GRAPH, also = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f05",
 		factions = { [WILDBEAST] = true }, min_scale = BEAR_SCALE,
-		armoured = { [1] = "8c0222f7-9327-516d-a433-f575ae42164d" } },
+		armoured = {
+			[1] = "8c0222f7-9327-516d-a433-f575ae42164d", [2] = "40afac33-b021-5b20-9914-a4730f12fd0f",
+			[3] = "58c777be-aa3b-5a86-963c-4100e5e95902" } },
 	-- the beasts pack (tools/models/packs/beastmaster_beasts.json); GUIDs fixed forever
-	{ id = "aurochs", name = "Aurochs", tank = true, scale = 1.3, role_health = 2.0, role_damage = 1.0, template = "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f02",
+	{ id = "aurochs", name = mark("Aurochs"), tank = true, scale = 1.3, role_health = 2.0, role_damage = 1.0, template = "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f02",
 		model = "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f01", pack = PACK, health_mul = 3,
-		plural = "aurochs",
+		plural = mark("aurochs"),
 		graph = BOAR_GRAPH, factions = { [WILDBEAST] = true }, min_scale = AUROCHS_SCALE },
-	{ id = "snake", name = "Snake", scale = 1.0, role_health = 1.2, role_damage = 1.15, template = "d4c87337-8c53-41df-8488-8079046e1502",
+	{ id = "snake", name = mark("Snake"), scale = 1.0, role_health = 1.2, role_damage = 1.15, template = "d4c87337-8c53-41df-8488-8079046e1502",
 		model = "d4c87337-8c53-41df-8488-8079046e1501", pack = PACK, health_mul = 2,
-		plural = "snakes",
+		plural = mark("snakes"),
 		graph = "d4c87337-8c53-41df-8488-8079046e1505", factions = { [WILDBEAST] = true } },
 	-- the beasts pack's rare snakes: a wild snake is one of them by chance (rare_of, chance: wild.lua), bigger (the
 	-- pack's ScaleComponent), tougher, and with a bonus for whoever slays it (rare.lua: runes, the chance of a tier-2
 	-- rune, and the chance of a gear item of that rarity at the slayer's level)
-	{ id = "crimson_snake", name = "Crimson snake", scale = 1.15, role_health = 1.2, role_damage = 1.0, template = "d4c87337-8c53-41df-8488-8079046e1512",
-		model = "d4c87337-8c53-41df-8488-8079046e1511", pack = PACK, health_mul = 3, plural = "crimson snakes",
+	{ id = "crimson_snake", name = mark("Crimson snake"), scale = 1.15, role_health = 1.2, role_damage = 1.0, template = "d4c87337-8c53-41df-8488-8079046e1512",
+		model = "d4c87337-8c53-41df-8488-8079046e1511", pack = PACK, health_mul = 3, plural = mark("crimson snakes"),
 		graph = "d4c87337-8c53-41df-8488-8079046e1515", factions = { [WILDBEAST] = true },
 		rare_of = "snake", chance = 0.01,
 		bonus = { runes = { 3, 5 }, rune2 = 0.15, gear = 0.05, gear_rarity = "epic" } },
-	{ id = "golden_snake", name = "Golden king snake", scale = 1.25, role_health = 1.2, role_damage = 0.95, template = "d4c87337-8c53-41df-8488-8079046e1522",
-		model = "d4c87337-8c53-41df-8488-8079046e1521", pack = PACK, health_mul = 4, plural = "golden king snakes",
+	{ id = "golden_snake", name = mark("Golden king snake"), scale = 1.25, role_health = 1.2, role_damage = 0.95, template = "d4c87337-8c53-41df-8488-8079046e1522",
+		model = "d4c87337-8c53-41df-8488-8079046e1521", pack = PACK, health_mul = 4, plural = mark("golden king snakes"),
 		graph = "d4c87337-8c53-41df-8488-8079046e1525", factions = { [WILDBEAST] = true },
 		rare_of = "snake", chance = 0.004,
 		bonus = { runes = { 4, 6 }, rune2 = 0.25, gear = 0.10, gear_rarity = "epic" } },
-	{ id = "albino_snake", name = "Albino snake", scale = 1.35, role_health = 1.2, role_damage = 0.9, template = "d4c87337-8c53-41df-8488-8079046e1532",
-		model = "d4c87337-8c53-41df-8488-8079046e1531", pack = PACK, health_mul = 5, plural = "albino snakes",
+	{ id = "albino_snake", name = mark("Albino snake"), scale = 1.35, role_health = 1.2, role_damage = 0.9, template = "d4c87337-8c53-41df-8488-8079046e1532",
+		model = "d4c87337-8c53-41df-8488-8079046e1531", pack = PACK, health_mul = 5, plural = mark("albino snakes"),
 		graph = "d4c87337-8c53-41df-8488-8079046e1535", factions = { [WILDBEAST] = true },
 		rare_of = "snake", chance = 0.0025,
 		bonus = { runes = { 6, 10 }, rune2 = 0.50, gear = 0.25, gear_rarity = "legendary" } },
@@ -94,15 +100,15 @@ M.list = {
 	-- wilds_packllama, wilds_camel and wilds_packmule, each with a 16-slot inventory in its template); GUIDs fixed
 	-- forever. `harness`: the wilds pack's item (crafted at the Workbench) that makes one, `harness_word` what it is
 	-- called in a line. The order is the order /beastmaster pack tries the items in.
-	{ id = "packllama", name = "Pack llama", plural = "pack llamas", carrier = true, template = "d9da8d97-981f-4e72-86ac-ec81ff70b6d2",
+	{ id = "packllama", name = mark("Pack llama"), plural = mark("pack llamas"), carrier = true, template = "d9da8d97-981f-4e72-86ac-ec81ff70b6d2",
 		model = "ebb344e5-9619-471d-a7dd-ee75ddc7ec65", pack = "the wilds pack (emf_beastmaster_wilds)", scale = 1.5,
-		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Llama_Harness", harness_word = "harness" },
-	{ id = "packcamel", name = "Pack camel", plural = "pack camels", carrier = true, template = "c692014d-0902-47b2-b885-dd2a8727b32d",
+		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Llama_Harness", harness_word = mark("harness") },
+	{ id = "packcamel", name = mark("Pack camel"), plural = mark("pack camels"), carrier = true, template = "c692014d-0902-47b2-b885-dd2a8727b32d",
 		model = "0fbee1de-3576-4a82-bf43-feb9c007b4b1", pack = "the wilds pack (emf_beastmaster_wilds)", scale = 1.3,
-		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Camel_Saddle", harness_word = "saddle" },
-	{ id = "packmule", name = "Pack mule", plural = "pack mules", carrier = true, template = "05b4e00f-ad29-4826-859f-ac8b8ec270cf",
+		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Camel_Saddle", harness_word = mark("saddle") },
+	{ id = "packmule", name = mark("Pack mule"), plural = mark("pack mules"), carrier = true, template = "05b4e00f-ad29-4826-859f-ac8b8ec270cf",
 		model = "4eb407c2-8b8f-4ace-910d-3052a90843f1", pack = "the wilds pack (emf_beastmaster_wilds)", scale = 1.3,
-		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Mule_Harness", harness_word = "harness" },
+		role_health = 1.0, role_damage = 1.0, harness = "Item_Beastmaster_Mule_Harness", harness_word = mark("harness") },
 }
 
 -- The wilds pack's fighting animals (species_wilds.lua): beasts like the ones above, known by replace.lua's list of the
@@ -170,23 +176,40 @@ function M.stays(sp)
 	return sp ~= nil and sp.stays ~= false
 end
 
--- How a text names a kind (a species or its id): "albino snake", its name in lower case; a legend: "legendary wolf".
-function M.word(sp)
-	if type(sp) == "string" then sp = by_id[sp] or { name = (sp:gsub("_", " ")) } end
-	if sp.legend then return "legendary " .. M.word(sp.colour_of) end
-	return sp.name:lower()
+local function kind(sp) return type(sp) == "string" and (by_id[sp] or { name = (sp:gsub("_", " ")) }) or sp end
+
+-- How a text names a kind (a species or its id). `say`: words.lua's, of the player who reads it (none: English).
+-- "Albino snake", as its name stands alone.
+function M.name(sp, say) return (say or words.speaker()).known(kind(sp).name) end
+
+-- In a sentence: "albino snake", its name in lower case (a translated one as it is written); a legend: "legendary wolf".
+function M.word(sp, say)
+	sp, say = kind(sp), say or words.speaker()
+	if sp.legend then return say("legendary {kind}", { kind = M.word(sp.colour_of, say) }) end
+	local own = say.known(sp.name)
+	return own ~= sp.name and own or sp.name:lower()
 end
 
 -- "the wolf"; a legend: "Stormcrest".
-function M.the(sp)
-	if type(sp) == "string" then sp = by_id[sp] or { name = (sp:gsub("_", " ")) } end
-	return sp.legend and sp.name or "the " .. M.word(sp)
+function M.the(sp, say)
+	sp, say = kind(sp), say or words.speaker()
+	return sp.legend and say.known(sp.name) or say("the {kind}", { kind = M.word(sp, say) })
 end
 
+-- The same at the start of a sentence: "The wolf".
+function M.The(sp, say) return (M.the(sp, say):gsub("^%l", string.upper)) end
+
 -- "a wolf", "an aurochs", "an albino snake".
-function M.a(sp)
-	local w = M.word(sp)
-	return (w:find("^[aeiou]") and "an " or "a ") .. w
+function M.a(sp, say)
+	say = say or words.speaker()
+	local w = { kind = M.word(sp, say) }
+	return M.word(sp):find("^[aeiou]") and say("an {kind}", w) or say("a {kind}", w)
+end
+
+-- "wolves".
+function M.many(sp, say)
+	sp = kind(sp)
+	return sp.plural and (say or words.speaker()).known(sp.plural) or M.word(sp, say) .. "s"
 end
 
 -- The kind a new wild `sp` turns out to be for a roll in [0, 1): each of its rare kinds has its own share of the
@@ -219,7 +242,8 @@ function M.of(graph, faction, scale, has_scale)
 	-- sabretooths and goats have none) that replace.lua's list does not know: none of them
 	if has_scale or math.abs(scale - 1) > 0.01 then
 		for _, s in ipairs(wilds.beasts) do
-			if s.graph == graph and (math.abs(scale - s.scale) < 0.005 or math.abs(scale - s.scale * M.ALPHA) < 0.005) then
+			if (s.graph == graph or s.also == graph)
+				and (math.abs(scale - s.scale) < 0.005 or math.abs(scale - s.scale * M.ALPHA) < 0.005) then
 				return nil
 			end
 		end

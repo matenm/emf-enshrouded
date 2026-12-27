@@ -122,6 +122,28 @@ for _, c in ipairs(require("creatures")) do
 		end
 	end
 end
+-- a creature with a pace of its own (clip_speeds): the game graph it copies: a clip node per clip it names, and a blend
+-- space of the first of them and one more. MOCK_CLIP_GONE=1: the graph plays none of them. MOCK_SPEED_INPUT=1: an input
+-- of the game's sets their speed
+for _, c in ipairs(require("creatures")) do
+	if c.animation and c.animation.speeds and c.animation.graph ~= missing then
+		local function speed()
+			return { useInputId = os.getenv("MOCK_SPEED_INPUT") == "1", rawValueController = { speedMultiplier = 1 } }
+		end
+		local clips, nodes = {}, {}
+		for clip in pairs(os.getenv("MOCK_CLIP_GONE") == "1" and {} or c.animation.speeds) do clips[#clips + 1] = clip end
+		table.sort(clips)
+		clips[#clips + 1] = "99999999-9999-4999-8999-999999999999"
+		for _, clip in ipairs(clips) do
+			nodes[#nodes + 1] = { type = "keen::anim_graph::runtime_graph::SampleAnimationClipNodeDefinition",
+				value = { animation = clip, additiveReferenceAnimation = NONE, speedController = speed() } }
+		end
+		nodes[#nodes + 1] = { type = "keen::anim_graph::runtime_graph::BlendSpace_1DNodeDefinition", value = {
+			items = { { animation = clips[#clips] }, { animation = clips[1] } }, additiveReferenceAnimation = NONE,
+			speedController = speed() } }
+		resources[GRAPH][c.animation.graph] = { guid = c.animation.graph, data = { hierarchy = "game", nodeDefinitions = nodes } }
+	end
+end
 local function model(guid)
 	return { guid = guid, data = { debugName = "src", wholeModelRadius = 1.0, meshlets = {}, meshes = { {} }, lods = { {} },
 		skinningMap = { 1 }, blendShapes = {}, blendShapeMask = 0, renderData = { hash = {} },
@@ -191,6 +213,7 @@ for _, c in ipairs(require("creatures")) do
 		-- the game wolf's attribute storage (DamageMod: value, base, multiplier, adder; Movement: 18 speeds)
 		{ type = "keen::ecs::DamageMod", value = { dataStorage = { 0, 0.5, 1, 0 } } },
 		{ type = "keen::ecs::Movement", value = { dataStorage = { 0, 1, 0.5, 2.3, 6, 10, 1.8, 0, 2.3, 3.6, 1, 1, 2, 3.5, 2, 3.5, 1, 1 } } },
+		{ type = "keen::ecs::ClientLocomotion", value = { runSpeed = 5.8, sprintSpeed = 0 } },
 		-- what the template carries: a helmet on the head and a weapon in the hand
 		{ type = "keen::ecs::SubEntities", value = { subEntities = {
 			{ templateRef = "11111111-1111-4111-8111-111111111111", slot = "Head" },
@@ -383,6 +406,10 @@ for g, r in pairs(resources[GRAPH]) do
 		end
 		print(string.format("graph %s hierarchy %s ours %d left %d", g, tostring(r.data.hierarchy), ours, left))
 		for i, node in ipairs(r.data.nodeDefinitions) do
+			if node.value.speedController then
+				print(string.format("graph %s node %d %s speed %s", g, i, tostring(node.value.animation or "blend"),
+					num(node.value.speedController.rawValueController.speedMultiplier)))
+			end
 			if node.value.animationDuration then
 				print(string.format("graph %s node %d %s duration %s", g, i, tostring(node.value.animation),
 					num(node.value.animationDuration)))

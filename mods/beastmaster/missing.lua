@@ -7,6 +7,7 @@
 -- ready(world, player) (their character is loaded), stable() (the game has the beasts pack's Stable), no_rides(world)
 -- (the core takes C# mods and the Rides mod is not there).
 local species = require("species")
+local words = require("words")
 
 local M = {}
 local P = {}
@@ -40,17 +41,17 @@ local function harness()
 end
 
 -- What is missing that the settings ask for, each with what it gives.
-local function list(self, world)
+local function list(self, world, say)
 	local on, out = self.env.setting, {}
 	if emf.item then
 		if (on("home_beasts") or on("breeding") or on("wild_bears")) and not self.env.stable() then
-			out[#out + 1] = "the beasts pack (a Stable, Training Grounds and Breeding Den to build, wild aurochs and snakes)"
+			out[#out + 1] = say("the beasts pack (a Stable, Training Grounds and Breeding Den to build, wild aurochs and snakes)")
 		end
 		if on("wild_replace_pct") > 0 and not harness() then
-			out[#out + 1] = "the wilds pack (foxes, big cats and more in the wild, pack beasts)"
+			out[#out + 1] = say("the wilds pack (foxes, big cats and more in the wild, pack beasts)")
 		end
 	end
-	if self.env.no_rides(world) then out[#out + 1] = "Beastmaster Rides (riding your beasts)" end
+	if self.env.no_rides(world) then out[#out + 1] = say("Beastmaster Rides (riding your beasts)") end
 	return out
 end
 
@@ -72,11 +73,13 @@ function P:step(world, now)
 	self.since = self.since or now
 	if now - self.since < M.WAIT_S then return end
 	self.done = true
-	local all = list(self, world)
+	local say = words.of(player, world:account(player))
+	local all = list(self, world, say)
 	if #all == 0 then return end
-	local last = table.remove(all)
-	self.env.tell(world, player, "Not installed or switched off: " .. (#all > 0 and table.concat(all, ", ") .. " and " or "") .. last ..
-		(#all > 0 and ". They are" or ". It is") .. " in Beastmaster's download; the rest works without " .. (#all > 0 and "them." or "it."))
+	self.env.tell(world, player, say.n(#all,
+		"Not installed or switched off: {parts}. It is in Beastmaster's download; the rest works without it.",
+		"Not installed or switched off: {parts}. They are in Beastmaster's download; the rest works without them.",
+		{ parts = say.list(all) }))
 	self.told = M.VERSION
 	self.env.save()
 end

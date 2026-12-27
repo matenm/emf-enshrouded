@@ -41,16 +41,20 @@ local function fill(text, values)
 	end))
 end
 
--- Why `text` cannot stand for the English `key`, or nil.
-local function wrong(text, key)
+-- Why `text` cannot stand for the English `key`, or nil: a place too many, or one left out. `one`: the form for 1, which
+-- may do without {n} ("a beast comes").
+local function wrong(text, key, one)
 	if not utf8.len(text) then return "not UTF-8" end
 	for place in text:gmatch("{(%w+)}") do
 		if not key:find("{" .. place .. "}", 1, true) then return "{" .. place .. "} is not in the English text" end
 	end
+	for place in key:gmatch("{(%w+)}") do
+		if not (one and place == "n") and not text:find("{" .. place .. "}", 1, true) then return "{" .. place .. "} is missing" end
+	end
 end
 
 -- The translations in `content`, a language file's text: English text -> { one, few, many } (a text without a count has
--- only "many"); and a list of what was left out.
+-- only "many"), a form with a mistake false (it is shown in English); and a list of what was left out.
 function M.parse(content)
 	local out, bad = {}, {}
 	local key, number = nil, 0
@@ -61,12 +65,12 @@ function M.parse(content)
 		if tag == "en" then
 			key = text
 		elseif tag == "to" or tag == "one" or tag == "few" or tag == "many" then
-			local why = not key and "no English text before it" or wrong(text, key)
-			if why then
-				bad[#bad + 1] = string.format("line %d: %s", number, why)
-			elseif text ~= "" then
+			local form = tag == "to" and "many" or tag
+			local why = not key and "no English text before it" or text ~= "" and wrong(text, key, form == "one")
+			if why then bad[#bad + 1] = string.format("line %d: %s", number, why) end
+			if key and text ~= "" then
 				out[key] = out[key] or {}
-				out[key][tag == "to" and "many" or tag] = text
+				out[key][form] = not why and text or out[key][form] or false
 			end
 		elseif line:find("%S") and not line:find("^%s*#") then
 			bad[#bad + 1] = string.format("line %d: starts with none of en: to: one: few: many: #", number)
@@ -83,7 +87,10 @@ local function read(name, texts)
 		local content = f:read("a")
 		f:close()
 		local found, bad = M.parse(content or "")
-		for k, v in pairs(found) do texts[k] = v end
+		for k, forms in pairs(found) do
+			texts[k] = texts[k] or {}
+			for form, v in pairs(forms) do texts[k][form] = v or texts[k][form] or false end
+		end
 		if #bad > 0 then
 			emf.log(string.format("languages/%s.txt: %d lines not used: %s", name, #bad, table.concat(bad, "; ", 1, math.min(#bad, 5))))
 		end
@@ -110,8 +117,10 @@ function M.speaker(code)
 		n = function(n, one, many, values)
 			local t = { n = n }
 			for k, v in pairs(values or {}) do t[k] = v end
-			local own = texts[many]
-			return fill(own and (own[form(n)] or own.many) or n == 1 and one or many, t)
+			local own = texts[many] or {}
+			local text = own[form(n)]
+			if text == nil then text = own.many end
+			return fill(text or n == 1 and one or many, t)
 		end,
 		list = function(names)
 			if #names < 2 then return names[1] end

@@ -67,6 +67,7 @@
 -- (the places now), on(env) (shown at all), belongs(b) (a beast that may be shown at such a place), fits(b, key) (at
 -- that place), key(h), scene(home, world, e, h, now, x, z) (optional: the place's own scenes instead of the stroll and
 -- the rest), yaw(h, e) (optional: where a beast faces when put back), words(e) (optional: what it does, for text).
+local words = require("words")
 local species = require("species")
 local loyalty = require("loyalty")
 local idle_mod = require("idle")
@@ -423,7 +424,8 @@ function H:defend(world, now, by_key)
 							local owner = self.env.tell and (self.env.present() or {})[e.account]
 							if owner and now - (self.fight_told[e.account] or -math.huge) >= ALARM_S then  -- once for all homes
 								self.fight_told[e.account] = now
-								self.env.tell(world, owner, "Your beasts at home defend " .. (h.own and "your base." or "the stable."))
+								self.env.tell(world, owner, h.own and words.of(owner, e.account)("Your beasts at home defend your base.")
+								or words.of(owner, e.account)("Your beasts at home defend the stable."))
 							end
 						end
 						if e.trip then self.together:stop(e) end
@@ -471,19 +473,19 @@ function H:pet(world, player, entity)
 		e.scene = "rest"
 	end
 	local tell = self.env.tell or function() end
-	local mine = world:account(player) == e.account
+	local mine, say = world:account(player) == e.account, words.of(player, world:account(player))
 	local found = mine and self.env.collect and self.env.collect(world, player, e.account)
-	if found then tell(world, player, "Your beasts at home found " .. found .. " for you.") end
+	if found then tell(world, player, say("Your beasts at home found {items} for you.", { items = found })) end
 	if not mine then
-		tell(world, player, string.format("%s enjoys it.", b.name))
+		tell(world, player, say("{name} enjoys it.", { name = b.name }))
 	elseif b.petted ~= self.day and self.env.gain then
 		b.petted = self.day
 		if self.env.show then self.env.show(world, "joy", e.id) end
 		self.env.gain(world, e.account, b)
-		tell(world, player, string.format("%s enjoys it: a loyalty point.", b.name))
+		tell(world, player, say("{name} enjoys it: a loyalty point.", { name = b.name }))
 	else
-		tell(world, player, string.format("%s enjoys it (a pet earns a loyalty point once a game day: again tomorrow).",
-			b.name))
+		tell(world, player, say("{name} enjoys it (a pet earns a loyalty point once a game day: again tomorrow).",
+			{ name = b.name }))
 	end
 end
 

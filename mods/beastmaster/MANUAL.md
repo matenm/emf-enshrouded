@@ -415,8 +415,8 @@ A treat for a beast that rests after a fall also halves the rest that is left, a
 **Armour** takes hits before the beast's health does, until it is worn through. **Repair** makes it whole for a part of the
 price, by how worn it is. A blow bigger than the beast's health still fells it. Armour stays on when the beast falls.
 
-With the armour pack (`emf_beastmaster_armour`) you see hide armour on the wilds pack's wolves and on all bears, each in its own coat.
-Every other beast, and every beast in bone or metal armour, looks plain, and its armour works all the same. Broken armour stays on it for all to see: its card says when it needs a repair. A beast that is out changes its look a few
+With the armour pack (`emf_beastmaster_armour`) you see hide, bone and metal armour on the wilds pack's coloured wolves and on all bears, each in its own coat.
+An older armour pack has hide only: bone and metal look like hide then. Every other beast looks plain, and its armour works all the same. Broken armour stays on it for all to see: its card says when it needs a repair. A beast that is out changes its look a few
 seconds after a fight, once it has healed, and not while you ride it. The setting **Show beast armour** turns the look off.
 
 | Armour | Takes | Price | Repair, at most |
@@ -870,7 +870,7 @@ flame altar.
 
 - **Bear:** 1.4 times the size of a sabretooth, with 2.5 times its health.
 - **Aurochs:** a huge horned wild bull that charges like a boar. 1.3 times a boar's size, 3 times its health, 1.4 times its
-  damage, a little slower.
+  damage.
 - **Snake:** 5 m long. It slithers, rears up like a cobra and strikes. Twice a wolf's health, 1.3 times its damage, a little
   slower.
 

@@ -18,6 +18,7 @@
 -- put into the world or its loyalty grew, leave_home(world, beast) before a beast is put into the world (it leaves the
 -- Large Stable: home.lua) and at_home(id) (a beast at home in a Large Stable: idle.lua leaves it asleep).
 local species = require("species")
+local words = require("words")
 local loyalty = require("loyalty")
 local aside_mod = require("aside")
 local beside_mod = require("beside")
@@ -252,17 +253,14 @@ local function mmss(s)
 	return string.format("%d:%02d", math.floor(s / 60), math.floor(s % 60))
 end
 
-local function plural(n, word)
-	return string.format("%d %s%s", n, word, n == 1 and "" or "s")
-end
+local function slots_text(say, n) return say.n(n, "{n} active slot", "{n} active slots") end
 
 -- Why a pack beast cannot come: the game has no such creature (its pack is not installed, or its content was not built
 -- at the game's start).
-local function no_pack(sp)
-	return string.format("%s come with Beastmaster's creature packs (in its download)", sp.plural or (species.word(sp) .. "s"))
+local function no_pack(say, sp)
+	return say("{kinds} come with Beastmaster's creature packs (in its download)", { kinds = species.many(sp, say) })
 end
-local TAKEN = " is at home: it lost its way to you. Call it again."
-local INSTALL = "Install Beastmaster's download with Kiln, leave its creature packs switched on and restart the game."
+local function taken_text(say, b) return say("{name} is at home: it lost its way to you. Call it again.", { name = b.name }) end
 
 -- What Attack may send beasts at: a living creature, never a player, an automated player, an ally (a beast) or a farm
 -- animal (a player's), nor one with no side; a wild animal is fine (when the player looks right at it).
@@ -401,8 +399,10 @@ end
 -- why and whether the game refused the spawn (rather than the owner having no position yet). `at` ({x, y, z, yaw},
 -- optional): there instead.
 function P:spawn(world, owner, account, beast, at)
-	local sp = species.by_id(beast.species)
-	if not sp then return nil, "this version of Beastmaster does not know its kind (" .. species.word(beast.species) .. ")" end
+	local sp, say = species.by_id(beast.species), words.of(owner, account)
+	if not sp then
+		return nil, say("this version of Beastmaster does not know its kind ({kind})", { kind = species.word(beast.species, say) })
+	end
 	local post = self.posts[beast]
 	local x, y, z
 	if at then
@@ -414,13 +414,13 @@ function P:spawn(world, owner, account, beast, at)
 	else
 		x, y, z = self.beside:spot(world, owner, self:number(account, beast))
 	end
-	if not x then return nil, "the world is still loading; try again in a moment" end
+	if not x then return nil, say("the world is still loading; try again in a moment") end
 	if self.env.leave_home then self.env.leave_home(world, beast) end  -- out of the Large Stable first
 	local size = loyalty.spawn_size(sp, beast.points, self.env.setting("loyalty_pace"), nil, beast.alpha)
 	local id, body = look.spawn(world, beast, sp, self.env.setting, at ~= nil, x, y + 0.5, z, size, at and { yaw = at.yaw } or nil)
 	if not id or id == 0 then
-		if sp.pack then return nil, no_pack(sp), true end
-		return nil, "no beast can stand here; go a few steps and try again", true
+		if sp.pack then return nil, no_pack(say, sp), true end
+		return nil, say("no beast can stand here; go a few steps and try again"), true
 	end
 	local f = world:get("Faction", id)
 	if f then f.faction = PLAYER_ALLY end
@@ -525,11 +525,34 @@ function P:keep_damage(world, id, beast)
 	end
 end
 
+-- The speed from which on the game plays the run on `id` and no longer the walk (its ClientLocomotion's runSpeed; it is
+-- worked out on the server world alone, for every player) goes down with a slow beast (`factor` below 1), else it would
+-- walk at a run's speed; with 1 or more the game's value again. Kept in `kept.run` as set_speed keeps the speeds. In a
+-- game whose ClientLocomotion is another it is left alone, with one line in the log.
+function P:set_run(world, id, kept, factor)
+	if self.no_run or factor >= 1 and not kept.run then return end
+	local ok, why = pcall(function()
+		local c = world:get("ClientLocomotion", id)
+		if not c then return end
+		local cur = c.runSpeed
+		local run = kept.run or { base = cur }
+		if run.wrote and math.abs(cur - run.wrote) > 1e-4 then run.base = cur end  -- the game wrote it anew
+		run.wrote = run.base * math.min(factor, 1)
+		if math.abs(cur - run.wrote) > 1e-4 then c.runSpeed = run.wrote end
+		kept.run = factor < 1 and run or nil
+	end)
+	if not ok then
+		self.no_run = true
+		emf.log("a slow beast may walk at a run's speed: ClientLocomotion's runSpeed can't be set: " .. tostring(why))
+	end
+end
+
 -- The game's speeds back on `id` (Swiftness written on it before), each while it still has the value written last (else
 -- the game wrote its own); nothing more is kept for it.
 function P:give_back_speed(world, id)
 	local kept = self.speeds[id]
 	self.speeds[id] = nil
+	if kept then self:set_run(world, id, kept, 1) end
 	local m = kept and world:get("Movement", id)
 	if not (m and m.dataStorage) then return end
 	for _, i in ipairs(talents.SPEED_ENTRIES) do
@@ -564,6 +587,7 @@ function P:set_speed(world, id, beast)
 		if math.abs(cur - want) > 1e-4 then m.dataStorage[i] = want end
 		kept.wrote[i] = want
 	end
+	self:set_run(world, id, kept, factor)
 	if factor == 1 then self.speeds[id] = nil end
 end
 
@@ -684,10 +708,10 @@ end
 
 -- What a player hears while building ("build": their own, "near": another player's) or being in the air ("air") keeps
 -- the beasts aside.
-local function waits(why, what)
-	if why == "air" then return "Your beasts wait while you are in the air: " .. what .. " once you land." end
-	if why == "near" then return "Your beasts wait while a player builds near you: " .. what .. " a few seconds after that." end
-	return "Your beasts wait while you build: " .. what .. " a few seconds after you stop building."
+local function waits(say, why)
+	if why == "air" then return say("Your beasts wait while you are in the air: call again once you land.") end
+	if why == "near" then return say("Your beasts wait while a player builds near you: call again a few seconds after that.") end
+	return say("Your beasts wait while you build: call again a few seconds after you stop building.")
 end
 
 -- A beast out that fell and rests: it comes back by itself after its rest.
@@ -695,49 +719,58 @@ local function resting(beast)
 	return beast.out and beast.rest > 0
 end
 
+local function slots_full(say, n, max)
+	return say("You have {beasts} out ({slots}): dismiss one first.",
+		{ beasts = say.n(n, "1 beast", "{n} beasts"), slots = slots_text(say, max) })
+end
+
 -- beastmaster.call: returns the reply text.
 function P:call(world, owner, account, beast)
-	local s = self.env.setting
+	local s, say, name = self.env.setting, words.of(owner, account), beast.name
 	if resting(beast) then
-		return string.format("%s rests for %s, then comes back by itself.", beast.name, mmss(beast.rest))
+		return say("{name} rests for {time}, then comes back by itself.", { name = name, time = mmss(beast.rest) })
 	end
-	if beast.out then return beast.name .. " is out already: Whistle brings it to you." end
+	if beast.out then return say("{name} is out already: Whistle brings it to you.", { name = name }) end
 	local busy, busy_why = self.aside:building(world, account, owner, self.env.now(world), self:spots(account))
-	if busy then return waits(busy_why, "call again") end
+	if busy then return waits(say, busy_why) end
 	local carrier = species.is_carrier(beast.species)
 	if carrier then  -- a slot of its own: one pack beast out at a time, whatever the active slots
 		for _, b in ipairs(self.env.beasts():list(account)) do
-			if b ~= beast and b.out and species.is_carrier(b.species) then return b.name .. " is with you already." end
+			if b ~= beast and b.out and species.is_carrier(b.species) then return say("{name} is with you already.", { name = b.name }) end
 		end
 	end
 	if not carrier and self.env.stabled() and not beast.active then
-		return beast.name .. (beast.training and " is training" or " is in the stable") .. ": make it active at a stable " .. stable_mod.what_it_is() .. "."
+		local t = { name = name, what = stable_mod.what_it_is(say) }
+		return beast.training and say("{name} is training: make it active at a stable {what}.", t)
+			or say("{name} is in the stable: make it active at a stable {what}.", t)
 	end
-	if beast.rest > 0 then return string.format("%s rests for %s.", beast.name, mmss(beast.rest)) end
+	if beast.rest > 0 then return say("{name} rests for {time}.", { name = name, time = mmss(beast.rest) }) end
 	local n, max = self:out_count(account), self.env.slots(world, owner) or 1
 	if not carrier and n >= max then
 		local back
 		for _, b in ipairs(self.env.beasts():list(account)) do
 			if resting(b) then back = back or b.name end
 		end
-		return string.format("You have %s out (%s): dismiss one first.%s", plural(n, "beast"), plural(max, "active slot"),
-			back and string.format(" (%s rests and comes back by itself.)", back) or "")
+		return slots_full(say, n, max) .. (back and " " .. say("({name} rests and comes back by itself.)", { name = back }) or "")
 	end
-	local full = self.limits:refused(account, beast)
-	if full then return beast.name .. " cannot come: " .. full .. "." end
+	local full = self.limits:refused(say, account, beast)
+	if full then return say("{name} cannot come: {why}.", { name = name, why = full }) end
 	local now = self.env.now(world)
 	local since = now - (self.last_call[account] or -math.huge)
 	if since < s("call_cooldown_s") then
-		return string.format("Calling again needs a moment: wait %d s.", math.ceil(s("call_cooldown_s") - since))
+		return say("Calling again needs a moment: wait {n} s.", { n = math.ceil(s("call_cooldown_s") - since) })
 	end
 	local mana, max_mana = emf.attribute(world, owner, "mana"), emf.attribute(world, owner, "max_mana")
 	local cost = max_mana and math.ceil(max_mana * s("call_mana_pct") / 100) or 0
-	if cost > 0 and (not mana or mana < cost) then return string.format("Not enough mana: calling costs %d.", cost) end
+	if cost > 0 and (not mana or mana < cost) then return say("Not enough mana: calling costs {n}.", { n = cost }) end
 	local id, why, refused = self:spawn(world, owner, account, beast)
 	if not id then
 		local sp = species.by_id(beast.species)
-		if refused and sp and sp.pack then return "The call failed: " .. why .. ". " .. INSTALL end
-		return "The call failed: " .. why
+		if refused and sp and sp.pack then
+			return say("The call failed: {why}. Install Beastmaster's download with Kiln, leave its creature packs switched on "
+				.. "and restart the game.", { why = why })
+		end
+		return say("The call failed: {why}", { why = why })
 	end
 	if cost > 0 then emf.attribute_add(world, owner, "mana", -cost) end
 	self.idle:stop(world, account)  -- the beasts out get up
@@ -745,7 +778,7 @@ function P:call(world, owner, account, beast)
 	self.aside:release(account)  -- the beasts that stepped aside come back too
 	self.back[beast] = nil
 	self.env.save()
-	return string.format("%s the %s comes.", beast.name, species.word(beast.species))
+	return say("{name} the {kind} comes.", { name = name, kind = species.word(beast.species, say) })
 end
 
 -- The beasts of `account` that Call all brings: at home, well and callable, none in training, no pack beast, as many as there are
@@ -762,15 +795,13 @@ end
 
 -- beastmaster.call all: one call for all of them, each at its mana; the first that cannot come ends it. Returns the reply.
 function P:call_all(world, owner, account)
-	local list, said = self:ready(world, owner, account), {}
+	local list, said, say = self:ready(world, owner, account), {}, words.of(owner, account)
 	if #list == 0 then
 		local n, max = self:out_count(account), self.env.slots(world, owner) or 1
-		if n >= max then
-			return string.format("You have %s out (%s): dismiss one first.", plural(n, "beast"), plural(max, "active slot"))
-		end
-		local full = self.limits:refused(account)
-		if full then return "None can come: " .. full .. "." end
-		return "You have no beast at home that can come now."
+		if n >= max then return slots_full(say, n, max) end
+		local full = self.limits:refused(say, account)
+		if full then return say("None can come: {why}.", { why = full }) end
+		return say("You have no beast at home that can come now.")
 	end
 	for i, b in ipairs(list) do
 		if i > 1 then self.last_call[account] = nil end  -- the wait between calls is for the next call
@@ -783,28 +814,30 @@ end
 -- The reply when the command's aside ends: they come at once, or once the building next to them stops.
 local function coming_back(self, world, account, owner)
 	local busy, why = self.aside:building(world, account, owner, self.env.now(world), self:spots(account))
-	if not busy then return "Your beasts come back." end
-	if why == "air" then return "Your beasts come back once you land." end
-	if why == "near" then return "Your beasts come back a few seconds after the player near you stops building." end
-	return "Your beasts come back a few seconds after you stop building."
+	local say = words.of(owner, account)
+	if not busy then return say("Your beasts come back.") end
+	if why == "air" then return say("Your beasts come back once you land.") end
+	if why == "near" then return say("Your beasts come back a few seconds after the player near you stops building.") end
+	return say("Your beasts come back a few seconds after you stop building.")
 end
 
 -- beastmaster.aside: the beasts that are out step aside (leave the world, still out) or come back. Returns the reply.
 function P:toggle_aside(world, account, owner)
 	if self:out_count(account) == 0 then
 		self.aside:release(account)
-		return "No beast of yours is out."
+		return words.of(owner, account)("No beast of yours is out.")
 	end
 	if self.aside:toggle(account) then
-		return "Your beasts step aside. Choose Come back on the wheel, type /beastmaster aside again, or call one, to "
-			.. "bring them back."
+		local say = words.of(owner, account)
+		return say("Your beasts step aside. Choose Come back on the wheel, type /beastmaster aside again, or call one, to "
+			.. "bring them back.")
 	end
 	return coming_back(self, world, account, owner)
 end
 
 -- The wheel's Come back: the command's aside ends.
 function P:come_back(world, account, owner)
-	if not self.aside:release(account) then return "Your beasts are not aside." end
+	if not self.aside:release(account) then return words.of(owner, account)("Your beasts are not aside.") end
 	return coming_back(self, world, account, owner)
 end
 
@@ -842,7 +875,8 @@ end
 
 -- beastmaster.dismiss: the beast leaves the world and waits at home.
 function P:dismiss(world, account, beast)
-	if not beast.out then return beast.name .. " is not out." end
+	local say = words.of(self:owner(world, account), account)
+	if not beast.out then return say("{name} is not out.", { name = beast.name }) end
 	self:unpost(world, beast)
 	self.idle:stop(world, account)  -- every beast of theirs gets up
 	if beast.entity and self.env.bag then self.env.bag:gone(world, beast.entity) end  -- a pack beast's bag is kept
@@ -858,7 +892,7 @@ function P:dismiss(world, account, beast)
 	self.back[beast], self.refused[beast] = nil, nil
 	if self:out_count(account) == 0 then self.aside:release(account) end  -- none left to step aside
 	self.env.save()
-	return beast.name .. " goes home."
+	return say("{name} goes home.", { name = beast.name })
 end
 
 -- The beasts out fit the owner's active slots: once the world has had a stable only active beasts stay out, and
@@ -867,13 +901,13 @@ end
 function P:fit_slots(world, account, owner)
 	local max = self.env.slots(world, owner)
 	local stabled = self.env.stabled()
-	local out = 0
+	local out, say = 0, words.of(owner, account)
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if b.out and not species.is_carrier(b.species) then  -- a pack beast has a slot of its own
 			if (stabled and not b.active) or (max and out >= max) then
 				self:dismiss(world, account, b)
-				self.env.tell(world, owner, string.format("%s goes home: %s.", b.name,
-					(stabled and not b.active) and "it is in the stable" or plural(max, "active slot")), true)
+				self.env.tell(world, owner, say("{name} goes home: {why}.", { name = b.name,
+					why = stabled and not b.active and say("it is in the stable") or slots_text(say, max) }), true)
 			else
 				out = out + 1
 			end
@@ -1168,15 +1202,23 @@ function P:gain(world, e)
 		local owner = self:owner(world, e.account)
 		if owner then
 			-- its first point, in a world that never had a stable: what to build
-			local build = after == 2 and not self.env.stabled() and " Build " .. stable_mod.what_to_build() .. " in your base for one." or ""
-			local highest = after == loyalty.MAX and " That is the highest. Its card shows the titles it can earn." or ""
-			self.env.tell(world, owner, string.format("%s reached loyalty %d: a talent point to spend at a stable.%s%s", b.name, after, build, highest))
+			local say = words.of(owner, e.account)
+			local build = after == 2 and not self.env.stabled()
+				and " " .. say("Build {what} in your base for one.", { what = stable_mod.what_to_build(say) }) or ""
+			local highest = after == loyalty.MAX and " " .. say("That is the highest. Its card shows the titles it can earn.") or ""
+			self.env.tell(world, owner, say("{name} reached loyalty {n}: a talent point to spend at a stable.",
+				{ name = b.name, n = after }) .. build .. highest)
 		end
 		if b.entity then
 			self:strengthen(world, b.entity, b)
 			if self.env.show then self.env.show(world, "joy", b.entity) end
 		end
 	end
+end
+
+local function fell_text(say, b, back)
+	local t = { name = b.name, time = mmss(b.rest) }
+	return back and say("{name} fell; it comes back in {time}.", t) or say("{name} fell; it rests for {time}. Call it again then.", t)
 end
 
 function P:on_died(id, world)
@@ -1227,6 +1269,9 @@ function P:on_died(id, world)
 	self.back[e.beast] = e.beast.out or nil
 	if body then self.bodies[id] = true end
 	self.fallen[#self.fallen + 1] = e
+	-- told at the next check; kept with the world until then, for a reload before it (welcome.lua tells it)
+	local falls, owner = self.env.beasts().falls, self.present and self.present[e.account]
+	falls[#falls + 1] = { account = e.account, text = fell_text(words.of(owner, e.account), e.beast, e.beast.out) }
 	self.env.deed(world, e.account, e.beast, { falls = 1 })
 	self.env.save()
 	return e.beast
@@ -1302,9 +1347,10 @@ end
 -- `spot` ({x, y, z}, optional): it walks there and keeps that spot instead. `lent` (optional): the account of the friend
 -- it waits for (sharing.lua).
 function P:post(world, account, beast, kind, spot, lent)
-	if not M.POSTS[kind] then return false, "an order is stay, guard or follow" end
+	local say = words.of(self:owner(world, account), account)
+	if not M.POSTS[kind] then return false, say("an order is stay, guard or follow") end
 	local id = beast.out and beast.entity
-	if not id or not ours(world, id) then return false, beast.name .. " is not out" end
+	if not id or not ours(world, id) then return false, say("{name} is not out", { name = beast.name }) end
 	if kind == "guard" and species.is_carrier(beast.species) then kind = "stay" end
 	local x, y, z = world:position(id)
 	self:unpost(world, beast)
@@ -1313,7 +1359,7 @@ function P:post(world, account, beast, kind, spot, lent)
 		post.x, post.y, post.z, post.going = spot.x, spot.y, spot.z, self.env.now(world) + GOING_S
 	end
 	local mark = self:mark(world, post)
-	if not mark then return false, "no beast can stand there; try a few steps from it" end
+	if not mark then return false, say("no beast can stand there; try a few steps from it") end
 	self.posts[beast] = post
 	self.env.save()  -- its mark: left.lua
 	self.idle:stop(world, account)
@@ -1534,7 +1580,7 @@ function P:step(world)
 					self.back[b] = nil
 					self.env.save()
 					local owner = self.present and self.present[account]
-					if owner then self.env.tell(world, owner, b.name .. " stays home after its rest: call it again then.") end
+					if owner then self.env.tell(world, owner, words.of(owner, account)("{name} stays home after its rest: call it again then.", { name = b.name })) end
 				elseif b.out and not b.entity then
 					self.back[b] = true  -- it comes back after its rest (also a save's beast after a reload)
 				end
@@ -1639,18 +1685,21 @@ function P:step(world)
 	for _, e in ipairs(self.fallen) do
 		local owner = present[e.account]
 		if owner then
-			local back = self.back[e.beast]
-			self.env.tell(world, owner, string.format(back and "%s fell; it comes back in %s." or "%s fell; it rests for %s. Call it again then.",
-				e.beast.name, mmss(e.beast.rest)))
+			self.env.tell(world, owner, fell_text(words.of(owner, e.account), e.beast, self.back[e.beast]))
 		end
 	end
 	self.fallen = {}
+	if #beasts.falls > 0 then
+		beasts.falls = {}
+		self.env.save()
+	end
 	for _, account in ipairs(beasts:accounts()) do
 		if present[account] then self:fit_slots(world, account, present[account]) end
 	end
 	self.limits:step(world, present)
 	for _, account in ipairs(beasts:accounts()) do
 		local owner = present[account]
+		local say = words.of(owner, account)
 		if self:out_count(account) == 0 then self.aside:release(account) end  -- none left to step aside
 		local away, why = false, nil
 		if owner then away, why = self.aside:check(world, account, owner, now, self:spots(account)) end
@@ -1668,12 +1717,12 @@ function P:step(world)
 					if friend then ox, oy, oz = world:position(friend) end
 					if not friend or ox and math.sqrt((ox - post.x) ^ 2 + (oy - post.y) ^ 2 + (oz - post.z) ^ 2) > far_m then
 						self:follow(world, owner, b)
-						self.env.tell(world, owner, b.name .. " comes back to you.")
+						self.env.tell(world, owner, say("{name} comes back to you.", { name = b.name }))
 						post = nil
 					end
 				elseif ox and math.sqrt((ox - post.x) ^ 2 + (oy - post.y) ^ 2 + (oz - post.z) ^ 2) > far_m then
 					self:dismiss(world, account, b)
-					self.env.tell(world, owner, string.format("%s goes home: you left it more than %d m behind.", b.name, far_m), true)
+					self.env.tell(world, owner, say("{name} goes home: you left it more than {n} m behind.", { name = b.name, n = far_m }), true)
 					post = nil
 				end
 			end
@@ -1704,7 +1753,7 @@ function P:step(world)
 						self:unpost(world, b)
 						post = nil
 						lost = false
-						if owner then self.env.tell(world, owner, b.name .. " goes home: it could not stay at its spot. Call it again.") end
+						if owner then self.env.tell(world, owner, say("{name} goes home: it could not stay at its spot. Call it again.", { name = b.name })) end
 					end
 					if lost and not stranger then
 						self.gone[b.entity] = { account = account, beast = b, until_s = now + GONE_S }
@@ -1716,8 +1765,8 @@ function P:step(world)
 						self.losses[b] = nil
 						lost = false
 						if owner then
-							self.env.tell(world, owner, b.name .. " stays home: it cannot stay with you here. Call it again "
-								.. "somewhere else.")
+							self.env.tell(world, owner, say("{name} stays home: it cannot stay with you here. Call it again "
+								.. "somewhere else.", { name = b.name }))
 						end
 					end
 					self.walked[b.entity] = nil
@@ -1725,7 +1774,7 @@ function P:step(world)
 					self.stamp[b.entity] = nil
 					b.entity = nil
 					if not lost then
-						if taken and owner then self.env.tell(world, owner, b.name .. TAKEN) end
+						if taken and owner then self.env.tell(world, owner, taken_text(say, b)) end
 						self:unpost(world, b)
 						b.out = false
 						self.env.save()
@@ -1750,7 +1799,7 @@ function P:step(world)
 						if not want then
 							self:unpost(world, b)
 							post, want = nil, owner
-							self.env.tell(world, owner, b.name .. " follows you again: it cannot stay at that spot.")
+							self.env.tell(world, owner, say("{name} follows you again: it cannot stay at that spot.", { name = b.name }))
 						end
 					end
 					if moving then guard = want end
@@ -1768,7 +1817,7 @@ function P:step(world)
 						self:unpost(world, b)
 						b.out = false
 						self.env.save()
-						self.env.tell(world, owner, b.name .. TAKEN)
+						self.env.tell(world, owner, taken_text(say, b))
 					else
 						if not moving and post then
 							self:hold(world, b, post, want, now)
@@ -1806,7 +1855,7 @@ function P:step(world)
 					self.refused[b] = nil
 					if self.back[b] then
 						self.back[b] = nil
-						self.env.tell(world, owner, b.name .. " is back.")
+						self.env.tell(world, owner, say("{name} is back.", { name = b.name }))
 					end
 				elseif not sp or (sp.pack and refused) then
 					-- refused REFUSALS checks in a row: this game has no such beast (its pack is not installed), so it
@@ -1817,12 +1866,12 @@ function P:step(world)
 						b.out = false
 						self.back[b] = nil
 						self.env.save()
-						self.env.tell(world, owner, string.format("%s stays home: %s.", b.name, why))
+						self.env.tell(world, owner, say("{name} stays home: {why}.", { name = b.name, why = why }))
 					end
 				elseif refused then  -- a beast of the game's own: tried again every second, said once
 					self.refused[b] = (self.refused[b] or 0) + 1
 					if self.refused[b] == REFUSALS then
-						self.env.tell(world, owner, b.name .. " cannot come to you here. It keeps trying while you walk on.")
+						self.env.tell(world, owner, say("{name} cannot come to you here. It keeps trying while you walk on.", { name = b.name }))
 					end
 				end
 			end
@@ -1841,14 +1890,14 @@ function P:step(world)
 				tostring(s.why)))
 		end
 		if stepped and why == "build" and self.aside:first(account, why) then
-			self.env.tell(world, owner, "Your beasts step aside while you build, so they are not in the way. "
-				.. "They come back a few seconds after you stop.")
+			self.env.tell(world, owner, say("Your beasts step aside while you build, so they are not in the way. "
+				.. "They come back a few seconds after you stop."))
 		elseif stepped and why == "near" and self.aside:first(account, why) then
-			self.env.tell(world, owner, "Your beasts step aside while a player builds near them. "
-				.. "They come back a few seconds after that.")
+			self.env.tell(world, owner, say("Your beasts step aside while a player builds near them. "
+				.. "They come back a few seconds after that."))
 		elseif stepped and why == "air" and self.aside:first(account, why) then
-			self.env.tell(world, owner, "Your beasts step aside while you are in the air. "
-				.. "They come back beside you once you land.")
+			self.env.tell(world, owner, say("Your beasts step aside while you are in the air. "
+				.. "They come back beside you once you land."))
 		end
 	end
 end

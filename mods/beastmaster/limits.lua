@@ -9,6 +9,7 @@
 -- M.new(env) where env has: setting(key), beasts() (the roster), present() (account -> player entity, nil: not known
 -- yet), ridden(id), dismiss(world, account, beast), tell(world, player, text).
 local species = require("species")
+local words = require("words")
 
 local M = {}
 local L = {}
@@ -48,17 +49,20 @@ function L:out(account, but)
 	return n
 end
 
-local function beasts_word(n) return n == 1 and "1 beast" or n .. " beasts" end
-local function per_player(n) return string.format("this server allows %s out per player", beasts_word(n)) end
-local function in_all(n) return string.format("this server allows %s out in all", beasts_word(n)) end
+local function per_player(say, n)
+	return say.n(n, "this server allows 1 beast out per player", "this server allows {n} beasts out per player")
+end
+local function in_all(say, n)
+	return say.n(n, "this server allows 1 beast out in all", "this server allows {n} beasts out in all")
+end
 
--- Why `beast` of `account` (nil: any but a pack beast) cannot be out as well, or nil.
-function L:refused(account, beast)
+-- Why `beast` of `account` (nil: any but a pack beast) cannot be out as well, or nil. `say`: words.lua's.
+function L:refused(say, account, beast)
 	local each, all = self:max("player_beasts_max"), self:max("server_beasts_max")
 	if each and not (beast and species.is_carrier(beast.species)) and self:out(account, beast) >= each then
-		return per_player(each)
+		return per_player(say, each)
 	end
-	if all and self:taken(beast) >= all then return in_all(all) .. ", and they are out" end
+	if all and self:taken(beast) >= all then return say("{limit}, and they are out", { limit = in_all(say, all) }) end
 end
 
 -- How many more beasts `account` may have out by the limits.
@@ -68,19 +72,21 @@ function L:free(account)
 end
 
 -- What /beastmaster slots adds, "" without limits.
-function L:text()
+function L:text(say)
 	local each, all = self:max("player_beasts_max"), self:max("server_beasts_max")
 	if not each and not all then return "" end
-	local said = {}
-	if each then said[1] = beasts_word(each) .. " out per player" end
-	if all then said[#said + 1] = string.format("%s out in all (%d now)", beasts_word(all), self:taken()) end
-	return ". This server allows " .. table.concat(said, " and ") .. "."
+	local own = each and say.n(each, "1 beast out per player", "{n} beasts out per player")
+	local whole = all and say.n(all, "1 beast out in all ({now} now)", "{n} beasts out in all ({now} now)", { now = self:taken() })
+	return ". " .. say("This server allows {beasts}.",
+		{ beasts = own and whole and say("{a} and {b}", { a = own, b = whole }) or own or whole })
 end
 
-function L:home(world, account, owner, beast, why)
+-- `why(say, max)`: per_player or in_all.
+function L:home(world, account, owner, beast, why, max)
+	local say = words.of(owner, account)
 	self.env.dismiss(world, account, beast)
 	self.placed[beast] = nil
-	self.env.tell(world, owner, string.format("%s goes home: %s.", beast.name, why), true)  -- several may go at once: none pushes another out unread
+	self.env.tell(world, owner, say("{name} goes home: {why}.", { name = beast.name, why = why(say, max) }), true)  -- several may go at once: none pushes another out unread
 end
 
 function L:ridden(b) return b.entity ~= nil and self.env.ridden(b.entity) end
@@ -93,7 +99,7 @@ function L:fit_player(world, account, owner, max)
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if b.out and not self:ridden(b) and not species.is_carrier(b.species) then
 			room = room - 1
-			if room < 0 then self:home(world, account, owner, b, per_player(max)) end
+			if room < 0 then self:home(world, account, owner, b, per_player, max) end
 		end
 	end
 end
@@ -134,7 +140,7 @@ function L:step(world, present)
 			for _, b in ipairs(owner and roster:list(account) or {}) do
 				if b.out and not self.placed[b] and species.is_carrier(b.species) == carriers then
 					if all and n >= all then
-						self:home(world, account, owner, b, in_all(all))
+						self:home(world, account, owner, b, in_all, all)
 					else
 						self:place(b)
 						n = n + 1
@@ -146,7 +152,7 @@ function L:step(world, present)
 	while all and n > all do
 		local account, b = self:first_to_go(accounts, present, false)
 		if not b then break end
-		self:home(world, account, present[account], b, in_all(all))
+		self:home(world, account, present[account], b, in_all, all)
 		n = n - 1
 	end
 end

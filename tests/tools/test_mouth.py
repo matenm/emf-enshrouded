@@ -202,6 +202,32 @@ class Mouth(unittest.TestCase):
         self.assertEqual(d.sum(), 72)                           # two canines of five rings of seven and a tip
         np.testing.assert_allclose(moved[d], .06, atol=1e-5)
 
+    def test_a_jaw_the_clips_hold_open_is_turned_up_in_the_model(self):
+        """held_open: a clip that opens the jaw by as many degrees shows the mouth as the model had it."""
+        def built(**keys):
+            out = os.path.join(self.d, "held.glb")
+            mouth.make(dict(self.conf, **keys), self.src, out, log=lambda *a: None)
+            g, b = gltf_in.read_glb(out)
+            parts = []
+            for pr in g["meshes"][0]["primitives"]:
+                a = {k: np.array(gltf_in.accessor(g, b, v)) for k, v in pr["attributes"].items()}
+                names = np.array([g["nodes"][n]["name"][:4] for n in g["skins"][0]["joints"]])[a["JOINTS_0"]]
+                parts.append((a, np.where(np.isin(names, ["j016", "j018", "j019", "j020"]), a["WEIGHTS_0"], 0).sum(1)))
+            return parts
+        o = np.array(BONES["j016"])
+        for (plain, _), (turned, share) in zip(built(follow=.5, shut=12.), built(follow=.5, shut=0., held_open=12.)):
+            p, q = plain["POSITION"], turned["POSITION"]
+            head, jaw = share == 0, share > .4
+            self.assertTrue(head.any() and jaw.any())
+            np.testing.assert_allclose(q[head], p[head], atol=1e-6)
+            self.assertGreater((q - p)[jaw & (p[:, 2] > o[2] + .1), 1].min(), .008)
+            y, z = q[:, 1] - o[1], q[:, 2] - o[2]                # the clip: the bone turned down by 12 degrees
+            c, s = np.cos(np.radians(12)), np.sin(np.radians(12))
+            opened = np.stack([q[:, 0], o[1] + y * c - z * s, o[2] + z * c + y * s], 1)
+            shown = q + (opened - q) * share[:, None]
+            self.assertLess(np.abs(shown - p).max(), 1e-4)
+            np.testing.assert_allclose(np.linalg.norm(turned["NORMAL"], axis=1), 1, atol=1e-3)
+
     def test_a_square_of_a_texture_the_model_has(self):
         g, b = gltf_in.read_glb(self.src)
         out = os.path.join(self.d, "square.glb")

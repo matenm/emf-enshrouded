@@ -3,20 +3,22 @@
 -- the server sends the line only when it changed, remote.lua).
 local care = require("care")
 local modes = require("modes")
+local words = require("words")
+local mark = words.mark
 
 local M = {}
 
 local DRIFT_S = 2  -- s: a rest whose end moved more than this since the line was sent sends it again
 
--- What the line says after "aside" for each reason the beasts stepped aside (aside.lua); the aside command: nothing.
-M.WHY = { build = "building", near = "a player builds near", air = "in the air" }
+-- What the line says for each reason the beasts stepped aside (aside.lua); the aside command: nothing.
+M.WHY = { build = mark("aside, building"), near = mark("aside, a player builds near"), air = mark("aside, in the air") }
 
 -- The parts of a player's line: their beasts resting (with the seconds left; also one out that comes back after its
 -- rest) and out ("out", or "aside" while they stepped aside, with `why`, the reason), in list order. `post_of(b)`
 -- (optional): "stay" or "guard" for a beast on a post, "quiet" while its owner sneaks (pack.lua), shown instead of "out". A beast with a mode of
 -- its own (modes.lua) has it named. One out without a creature (the game took it, or refuses it) is `coming`: it is
 -- brought back every second.
-M.POSTS = { stay = "stays", guard = "guards", quiet = "quiet" }
+M.POSTS = { stay = mark("stays"), guard = mark("guards"), quiet = mark("quiet") }
 function M.parts(list, why, post_of)
 	local parts = {}
 	for _, b in ipairs(list) do
@@ -33,27 +35,31 @@ function M.parts(list, why, post_of)
 	return parts
 end
 
--- The line's start: with the player's mode, or without one (no account yet).
-function M.head(mode)
-	return mode and string.format("Beasts (%s): ", mode) or "Beasts: "
+-- The line's start: with the player's mode, or without one (no account yet). `say`, here and below: words.lua's, of
+-- the player who reads it (none: English).
+function M.head(mode, say)
+	say = say or words.speaker()
+	return (mode and say("Beasts ({mode}):", { mode = modes.name(say, mode) }) or say("Beasts:")) .. " "
 end
 
 -- The line `elapsed` seconds after its parts were made; "" when no part shows (a rest that ran out goes).
-function M.text(head, parts, elapsed)
+function M.text(head, parts, elapsed, say)
+	say = say or words.speaker()
 	local shown = {}
 	for _, p in ipairs(parts) do
 		if p.state == "rest" then
 			local left = p.rest - (elapsed or 0)
 			if left > 0 then
-				shown[#shown + 1] = string.format("%s (rests %d:%02d)", p.name, math.floor(left / 60), math.floor(left % 60))
+				shown[#shown + 1] = p.name .. " " .. say("(rests {time})", { time = string.format("%d:%02d", math.floor(left / 60), math.floor(left % 60)) })
 			end
 		elseif p.state == "aside" then
 			local why = M.WHY[p.why]
-			shown[#shown + 1] = p.name .. (why and " (aside, " .. why .. ")" or " (aside)")
+			shown[#shown + 1] = p.name .. " (" .. (why and say.known(why) or say("aside")) .. ")"
 		elseif p.coming then
-			shown[#shown + 1] = p.name .. " (on its way)"
+			shown[#shown + 1] = p.name .. " (" .. say("on its way") .. ")"
 		else
-			shown[#shown + 1] = p.name .. " (" .. (M.POSTS[p.post] or "out") .. (modes.IS[p.mode] and ", " .. p.mode or "") .. (p.happy and ", happy)" or ")")
+			shown[#shown + 1] = p.name .. " (" .. (M.POSTS[p.post] and say.known(M.POSTS[p.post]) or say("out"))
+				.. (modes.IS[p.mode] and ", " .. modes.name(say, p.mode) or "") .. (p.happy and ", " .. say("happy") or "") .. ")"
 		end
 	end
 	return #shown > 0 and (head .. table.concat(shown, ", ")) or ""

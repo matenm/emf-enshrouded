@@ -12,6 +12,7 @@
 --   -> ids; own(id) -> {account, beast} of a beast that is out, or nil; riding(player) -> bool
 --   screen: open(world, def, on_event) -> bool, update(world, def) -> bool, close(world); wants_model as beasts_window's
 --   M.host_screen(): the page drawn in this game
+local words = require("words")
 local aim = require("aim")
 local species = require("species")
 local tame = require("tame")
@@ -63,23 +64,28 @@ function M.host_screen()
 	return s
 end
 
+function W:say() return words.of(self.player, self.account) end
+
 -- What the player looked at: {text, own = a beast of theirs, wild = one that can be tamed, legend, weak = beaten down
 -- far enough}.
 function W:seen(world)
-	local env = self.env
+	local env, say = self.env, self:say()
 	local id = aim.pick(world, self.player, LOOK_M, function(e) return env.own(e) ~= nil or fightable(world, e) end)
-	if not id then return { text = "You look at no creature." } end
+	if not id then return { text = say("You look at no creature.") } end
 	local own = env.own(id)
 	if own then
-		if own.account ~= self.account then return { text = "You look at another player's " .. species.word(own.beast.species) .. "." } end
-		return { text = "You look at " .. own.beast.name .. ".", own = true }
+		if own.account ~= self.account then 
+			return { text = say("You look at another player's {kind}.", { kind = species.word(own.beast.species, say) }) }
+		end
+		return { text = say("You look at {name}.", { name = own.beast.name }), own = true }
 	end
 	local cur, max = emf.health(world, id)
 	local pct = cur and max and max > 0 and math.max(1, math.floor(cur * 100 / max + 0.5)) or nil
 	local sp = tame.species_of(world, id)
-	local health = pct and string.format(" (%d %% health)", pct) or ""
-	if not sp then return { text = "You look at a creature" .. health .. "." } end
-	return { text = "You look at " .. (sp.legend and sp.name or species.a(sp)) .. health .. ".", wild = true, legend = sp.legend,
+	local what = not sp and say("a creature") or sp.legend and species.name(sp, say) or species.a(sp, say)
+	local text = pct and say("You look at {name} ({n} % health).", { name = what, n = pct }) or say("You look at {name}.", { name = what })
+	if not sp then return { text = text } end
+	return { text = text, wild = true, legend = sp.legend,
 		weak = pct ~= nil and pct <= env.setting("tame_health_pct") }
 end
 
@@ -131,16 +137,16 @@ end
 
 -- The rows shown: {key, label, sub}; `group`: the folded entry that is open.
 function W:shown()
-	local out = {}
+	local out, say = {}, self:say()
 	local n = self.drawing
 	local group = self.group and self.list[self.group]
 	if group then
 		for _, item in ipairs(group.folded) do out[#out + 1] = { key = "o." .. n .. "." .. item.path, label = item.label } end
-		out[#out + 1] = { key = "back." .. n, label = "Back" }
+		out[#out + 1] = { key = "back." .. n, label = say("Back") }
 		return out, group.label
 	end
 	for i, item in ipairs(self.list) do
-		out[i] = item.folded and { key = "g." .. n .. "." .. i, label = item.label .. "...", sub = #item.folded .. " choices" }
+		out[i] = item.folded and { key = "g." .. n .. "." .. i, label = item.label .. "...", sub = say("{n} choices", { n = #item.folded }) }
 			or { key = "o." .. n .. "." .. item.path, label = item.label, sub = item.ring }
 	end
 	return out
@@ -157,7 +163,7 @@ function W:def()
 		rows[#rows + 1] = { row = r.key, text = r.label, selected = i == 1 or nil }
 		listed[i] = { key = r.key, title = r.label, sub = r.sub, sel = i == 1 or nil }
 	end
-	local title = group and "Orders: " .. group or "Orders"
+	local title = group and self:say()("Orders: {name}", { name = group }) or self:say()("Orders")
 	return { title = title, width = 24, place = "centre", rows = rows, page = M.ID,
 		model = self.screen.wants_model and { title = title, page = M.ID, rows = listed, actions = {}, note = text } or nil }
 end
