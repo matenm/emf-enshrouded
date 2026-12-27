@@ -6,6 +6,7 @@
 -- sent; what went (a beast dismissed, fallen or home, a stable taken down, a choice switched off) is taken off again.
 -- M.new(env) where env has: setting(key), now(world) -> seconds.
 local deeds = require("deeds")
+local words = require("words")
 
 local M = {}
 local K = {}
@@ -83,7 +84,7 @@ end
 
 -- What a player should have: id -> {spec, sig} (sig: what makes it change). `scent` (track.lua, or nil): the wild
 -- animal their beast smells, marked whatever they chose for the other markers.
-local function wanted(self, world, account, ids, stables, scent)
+local function wanted(self, world, player, account, ids, stables, scent)
 	local want = {}
 	if scent then
 		local x, y, z = world:position(scent.id)
@@ -98,7 +99,7 @@ local function wanted(self, world, account, ids, stables, scent)
 			-- a beast with no position (not placed yet, or out of the world) gets none: it would show at the world's origin
 			local x, y, z = world:position(id)
 			if o.account == account and o.beast and x then
-				local name = deeds.name(o.beast)  -- with its title
+				local name = deeds.name(words.of(player, account), o.beast)  -- with its title
 				local bar = bars and health_share(world, id) or nil
 				local spec = { entity = id, x = x, y = y, z = z, height = TALL[o.beast.species] or HEIGHT,
 					text = name, shape = "diamond", game_map = true, edge_arrow = true, bar = bar }
@@ -141,7 +142,7 @@ function K:step(world, present, ids, stables, scents)
 			sent = { player = player, ids = {} }
 			self.sent[account] = sent
 		end
-		local want = wanted(self, world, account, ids or {}, stables or {}, scents and scents[account])
+		local want = wanted(self, world, player, account, ids or {}, stables or {}, scents and scents[account])
 		for id, w in pairs(want) do
 			if sent.ids[id] ~= w.sig then
 				send(player, id, w.spec)

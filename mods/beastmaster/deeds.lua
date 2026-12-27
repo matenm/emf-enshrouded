@@ -9,21 +9,23 @@
 -- Kept with the world in the roster's lines "dd <account> <day it came|-> <title|none|-> <what:number,...|-> <name>"; the day
 -- with a + : it was there before its days were counted.
 --   beast.deeds = { since, least (the +), title (id, "none": its owner wants none, nil: none yet), n = {what -> number} }
+-- `say` in what makes a text is words.lua's, of the player who reads it.
 local species = require("species")
+local mark = require("words").mark
 
 local M = {}
 
 M.LOW = 0.25    -- the owner's health, a share
 M.NEAR_M = 30   -- m: the owner is this near the beast
 M.TITLES = {
-	{ id = "champion", name = "the Champion", goal = "win the Champion trial and still stand", what = "champion", need = 1 },
-	{ id = "elder", name = "the Elder", goal = "have 3 young ones", what = "young", need = 3 },
-	{ id = "slayer", name = "the Slayer", goal = "help to beat 5 bosses", what = "boss", need = 5 },
-	{ id = "guardian", name = "the Guardian", goal = "beat 10 foes beside you while you are under a quarter of your health",
+	{ id = "champion", name = mark("the Champion"), goal = mark("win the Champion trial and still stand"), what = "champion", need = 1 },
+	{ id = "elder", name = mark("the Elder"), goal = mark("have 3 young ones"), what = "young", need = 3 },
+	{ id = "slayer", name = mark("the Slayer"), goal = mark("help to beat 5 bosses"), what = "boss", need = 5 },
+	{ id = "guardian", name = mark("the Guardian"), goal = mark("beat 10 foes beside you while you are under a quarter of your health"),
 		what = "saved", need = 10 },
-	{ id = "unfallen", name = "the Unfallen", goal = "help to beat 100 foes without a fall", what = "best", need = 100 },
-	{ id = "mighty", name = "the Mighty", goal = "help to beat 500 foes", what = "foes", need = 500 },
-	{ id = "renowned", name = "the Renowned", goal = "earn 4 of the other titles", need = 4 },
+	{ id = "unfallen", name = mark("the Unfallen"), goal = mark("help to beat 100 foes without a fall"), what = "best", need = 100 },
+	{ id = "mighty", name = mark("the Mighty"), goal = mark("help to beat 500 foes"), what = "foes", need = 500 },
+	{ id = "renowned", name = mark("the Renowned"), goal = mark("earn 4 of the other titles"), need = 4 },
 }
 local BY = {}
 for _, t in ipairs(M.TITLES) do BY[t.id] = t end
@@ -63,9 +65,9 @@ function M.title(b)
 end
 
 -- "Fang the Guardian", or its name alone.
-function M.name(b)
+function M.name(say, b)
 	local t = M.title(b)
-	return t and b.name .. " " .. t.name or b.name
+	return t and say("{name} {title}", { name = b.name, title = say.known(t.name) }) or b.name
 end
 
 -- ---- counting ----
@@ -107,73 +109,83 @@ function M.follow(roster, day)
 end
 
 -- What its owner hears of `new` titles, or nil.
-function M.news(b, new)
+function M.news(say, b, new)
 	if #new == 0 then return nil end
-	local names = {}
-	for i, t in ipairs(new) do names[i] = t.name end
-	local worn = M.title(b)
-	return string.format("%s earned a title: %s. %s", b.name, table.concat(names, " and "),
-		worn == new[#new] and "It is " .. M.name(b) .. " now." or "Choose it on its card.")
+	local titles = say.known(new[1].name)
+	for i = 2, #new do titles = say("{names} and {last}", { names = titles, last = say.known(new[i].name) }) end
+	return say("{name} earned a title: {titles}.", { name = b.name, titles = titles }) .. " " ..
+		(M.title(b) == new[#new] and say("It is {name} now.", { name = M.name(say, b) }) or say("Choose it on its card."))
 end
 
 -- ---- choosing ----
 
 -- `b` wears title `id` ("none": none). What to say of it.
-function M.wear(b, id)
+function M.wear(say, b, id)
 	local t = BY[id]
 	if t and have(b, t) < t.need then
-		return string.format("%s is not %s yet: %s (%d/%d).", b.name, t.name, t.goal, have(b, t), t.need)
+		return say("{name} is not {title} yet: {goal} ({n}/{m}).", { name = b.name, title = say.known(t.name), goal = say.known(t.goal),
+			n = have(b, t), m = t.need })
 	end
 	if t or b.deeds and #M.earned(b) > 0 then of(b).title = t and t.id or "none" end
-	return t and string.format("It is %s now.", M.name(b)) or b.name .. " goes without a title."
+	return t and say("It is {name} now.", { name = M.name(say, b) }) or say("{name} goes without a title.", { name = b.name })
 end
 
 -- The card's button: the next title it earned, and after the last one none.
-function M.step(b)
+function M.step(say, b)
 	local earned, worn = M.earned(b), M.title(b)
 	local at = 0
 	for i, t in ipairs(earned) do at = t == worn and i or at end
-	return M.wear(b, earned[at + 1] and earned[at + 1].id or "none")
+	return M.wear(say, b, earned[at + 1] and earned[at + 1].id or "none")
 end
 
-function M.button(b)
+function M.button(say, b)
 	if #M.earned(b) == 0 then return nil end
 	local t = M.title(b)
-	return { key = "title", line = 10, text = "Title: " .. (t and t.name or "none"), tip = "Click for the next title it earned, or none" }
+	return { key = "title", line = 10, text = t and say("Title: {title}", { title = say.known(t.name) }) or say("Title: none"),
+		tip = say("Click for the next title it earned, or none") }
 end
 
--- A title by its name, with or without "the" (any case), or "none"; nil for another word.
-function M.find(word)
-	local w = tostring(word or ""):lower():gsub("^the%s+", "")
+-- A title by its name as the player reads it or in English, there with or without "the" (any case), or "none"; nil for
+-- another word.
+function M.find(say, word)
+	local w = tostring(word or ""):lower()
+	for _, t in ipairs(M.TITLES) do
+		if say.known(t.name):lower() == w then return t.id end
+	end
+	w = w:gsub("^the%s+", "")
 	return w == "none" and w or BY[w] and w or nil
 end
 
 -- ---- what a player reads ----
 
-local function many(n, one, more) return string.format("%d %s", n, n == 1 and one or more) end
+local function foes(say, n) return say.n(n, "{n} foe", "{n} foes") end
+local function bosses(say, n) return say.n(n, "{n} boss", "{n} bosses") end
 
 -- For the card, short: "214 foes, 2 bosses, 4 falls". Nil for a pack beast: it never fights.
-function M.short(b)
+function M.short(say, b)
 	if species.is_carrier(b.species) then return nil end
-	local out = { many(count(b, "foes"), "foe", "foes") }
-	if count(b, "boss") > 0 then out[#out + 1] = many(count(b, "boss"), "boss", "bosses") end
-	out[#out + 1] = many(count(b, "falls"), "fall", "falls")
+	local out = { foes(say, count(b, "foes")) }
+	if count(b, "boss") > 0 then out[#out + 1] = bosses(say, count(b, "boss")) end
+	out[#out + 1] = say.n(count(b, "falls"), "{n} fall", "{n} falls")
 	return table.concat(out, ", ")
 end
 
 -- All of it, a line each, with the titles; `day`: the world's day now.
-function M.lines(b, day)
-	if species.is_carrier(b.species) then return { b.name .. " never fights: it earns no titles." } end
+function M.lines(say, b, day)
+	if species.is_carrier(b.species) then return { say("{name} never fights: it earns no titles.", { name = b.name }) } end
 	local d, lines = b.deeds, {}
 	if d and d.since then
-		lines[1] = string.format("Together for %s%s", d.least and "at least " or "", many(math.max(0, day - d.since), "day", "days"))
+		local n = math.max(0, day - d.since)
+		lines[1] = d.least and say.n(n, "Together for at least {n} day", "Together for at least {n} days")
+			or say.n(n, "Together for {n} day", "Together for {n} days")
 	end
-	lines[#lines + 1] = string.format("Beaten: %s, %s", many(count(b, "foes"), "foe", "foes"), many(count(b, "boss"), "boss", "bosses"))
-	lines[#lines + 1] = string.format("Falls: %d (%s since the last)", count(b, "falls"), many(count(b, "run"), "foe", "foes"))
-	lines[#lines + 1] = string.format("Trials won: %d, young ones: %d", count(b, "trials"), count(b, "young"))
+	lines[#lines + 1] = say("Beaten: {foes}, {bosses}", { foes = foes(say, count(b, "foes")), bosses = bosses(say, count(b, "boss")) })
+	lines[#lines + 1] = say("Falls: {n} ({foes} since the last)", { n = count(b, "falls"), foes = foes(say, count(b, "run")) })
+	lines[#lines + 1] = say("Trials won: {n}, young ones: {m}", { n = count(b, "trials"), m = count(b, "young") })
 	for _, t in ipairs(M.TITLES) do
 		local n = have(b, t)
-		lines[#lines + 1] = n >= t.need and "[x] " .. t.name or string.format("[ ] %s: %s (%d/%d)", t.name, t.goal, n, t.need)
+		lines[#lines + 1] = n >= t.need and "[x] " .. say.known(t.name)
+			or string.format("[ ] %s: %s (%d/%d)", say.known(t.name), say.known(t.goal), n, t.need)
 	end
 	return lines
 end

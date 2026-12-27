@@ -317,10 +317,10 @@ function W:facts(world, b)
 	local kind = sp and (sp.legend and species.word(sp):gsub("^%l", string.upper) or sp.name) or species.word(b.species)
 	out.kind = level > 0 and string.format("%s, level %d", kind, level) or kind
 	local title = deeds.title(b)
-	if title then out.kind = title.name .. " - " .. out.kind end
-	out.deeds = deeds.short(b)
+	if title then out.kind = say.known(title.name) .. " - " .. out.kind end
+	out.deeds = deeds.short(say, b)
 	-- not beside the partners' forecasts: a joined player's window has to fit one message
-	out.deeds_tip = self.pairing ~= b.name and env.day and table.concat(deeds.lines(b, env.day()), "\n") or nil
+	out.deeds_tip = self.pairing ~= b.name and env.day and table.concat(deeds.lines(say, b, env.day()), "\n") or nil
 	if lvl >= loyalty.MAX then
 		out.loyalty = string.format("Loyalty %d (the highest)", lvl)
 	else
@@ -366,7 +366,7 @@ function W:facts(world, b)
 	out.care[#out.care + 1] = env.job_button and env.job_button(b)
 	out.care[#out.care + 1] = env.share_button and env.share_button(b)
 	out.care[#out.care + 1] = env.live_button and env.live_button(b)
-	out.care[#out.care + 1] = deeds.button(b)
+	out.care[#out.care + 1] = deeds.button(say, b)
 	for _, x in ipairs(self:pair_buttons(b)) do out.care[#out.care + 1] = x end
 	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line ~= 1 and x or nil end  -- new armour
 	out.talents_head = "Talents: " .. talents.summary(b, pace)
@@ -824,7 +824,7 @@ function W:on_event(world, ev)
 		self.note = self.env.next_mode(world, self.account, sel)
 	elseif sel and key == "title" and self.env.title then
 		self.confirm = nil
-		self.note = self.env.title(sel)
+		self.note = self.env.title(sel, self:say())
 	elseif sel and key == "share" and self.env.share then
 		self.confirm = nil
 		self.note = self.env.share(world, self.account, sel, not sel.shared)
