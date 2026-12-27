@@ -11638,6 +11638,89 @@ TEST_CASE("nature: up and down 10 % of health, damage and speed on a beast out, 
     CHECK(says(b.saved(), "n 0x00000000000000aa reckless - 0 Wolf"));  // kept
 }
 
+namespace {
+// ClientLocomotion's runSpeed, from which on the game plays the run (not the walk) on this creature
+float& run_from(BeastRig& b, uint32_t id) { return live_of<ecs::ClientLocomotion>(b, id).runSpeed; }
+void with_run(BeastRig& b, uint32_t id, float from = 5.8f) {
+    component<ecs::Movement>(b.r.fake, id).dataStorage[1] = 1;
+    component<ecs::ClientLocomotion>(b.r.fake, id).runSpeed = from;
+}
+}  // namespace
+
+TEST_CASE("nature: a slow beast (Reckless, Stubborn) runs from a lower speed on, so it does not walk at a run's speed; one that is not keeps the game's") {
+    BeastRig b(kNatures);
+    with_run(b, 1234);
+    wolf_out(b, "reckless");
+    CHECK(speed_of(b, 1234) == doctest::Approx(0.9));
+    CHECK(run_from(b, 1234) == doctest::Approx(5.22));
+    b.seconds(2);
+    CHECK(run_from(b, 1234) == doctest::Approx(5.22));  // not again on top of itself
+    run_from(b, 1234) = 5.0f;  // the game writes it anew
+    b.seconds(1);
+    CHECK(run_from(b, 1234) == doctest::Approx(4.5));
+    b.reply("beastmaster.nature Wolf swift");
+    one_step(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.1));
+    CHECK(run_from(b, 1234) == doctest::Approx(5.0));  // a faster one runs as early as before
+    b.reply("beastmaster.nature Wolf stubborn");
+    one_step(b);
+    CHECK(run_from(b, 1234) == doctest::Approx(4.5));
+    b.reply("beastmaster.nature Wolf calm");
+    one_step(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    CHECK(run_from(b, 1234) == doctest::Approx(5.0));
+}
+
+TEST_CASE("nature: a slow beast that is no longer ours gets the game's run back, unless the game changed it meanwhile") {
+    for (const bool changed : {false, true}) {
+        CAPTURE(changed);
+        BeastRig b(kNatures);
+        with_run(b, 1234);
+        wolf_out(b, "stubborn");
+        REQUIRE(run_from(b, 1234) == doctest::Approx(5.22));
+        component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
+        if (changed) run_from(b, 1234) = 3.0f;
+        b.seconds(2);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+        CHECK(run_from(b, 1234) == doctest::Approx(changed ? 3.0 : 5.8));
+    }
+}
+
+TEST_CASE("nature: a game version whose ClientLocomotion is another: the slow beast is slow all the same, one line in the log") {
+    BeastRig b(kNatures);
+    with_run(b, 1234);
+    const std::pair<uint32_t, uint32_t> key{ecs::ClientLocomotion::kHash, 1234};
+    b.r.fake.components[key].resize(ecs::ClientLocomotion::kSize - 4);
+    const auto before = b.r.fake.components[key];
+    wolf_out(b, "reckless");
+    b.seconds(3);
+    CHECK(speed_of(b, 1234) == doctest::Approx(0.9));
+    CHECK(b.r.fake.components[key] == before);
+    CHECK(logged(b.r.fake, "ClientLocomotion") == 1);
+    b.reply("beastmaster.nature Wolf calm");
+    b.seconds(1);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    CHECK(logged(b.r.fake, "ClientLocomotion") == 1);
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("nature: the run is set on the server world only: the host sets it for a joined player's beast, a joined player's own game nothing") {
+    BeastRig b(kNatures, true);
+    write(b.data, "b 0x00000000000000bb wolf 0 0 Grey\na 0x00000000000000bb Grey\nn 0x00000000000000bb reckless - 0 Grey\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    with_run(b, 1234);
+    next_beast(b, 1234);
+    const std::string said = b.reply("beastmaster.call Grey", 2, 0xBB);
+    REQUIRE_MESSAGE(says(said, "comes"), said);
+    b.seconds(1);
+    CHECK(run_from(b, 1234) == doctest::Approx(5.22));
+    run_from(b, 1234) = 5.8f;  // as a joined game's own copy might have it
+    client_steps(b, 200);
+    CHECK(run_from(b, 1234) == 5.8f);
+}
+
 TEST_CASE("nature: Night-eyed is stronger at night, Hunter while it goes for a wild animal") {
     BeastRig b(kNatures);
     set_daytime(b.r.fake, 12.0);

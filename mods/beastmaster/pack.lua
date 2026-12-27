@@ -525,11 +525,34 @@ function P:keep_damage(world, id, beast)
 	end
 end
 
+-- The speed from which on the game plays the run on `id` and no longer the walk (its ClientLocomotion's runSpeed; it is
+-- worked out on the server world alone, for every player) goes down with a slow beast (`factor` below 1), else it would
+-- walk at a run's speed; with 1 or more the game's value again. Kept in `kept.run` as set_speed keeps the speeds. In a
+-- game whose ClientLocomotion is another it is left alone, with one line in the log.
+function P:set_run(world, id, kept, factor)
+	if self.no_run or factor >= 1 and not kept.run then return end
+	local ok, why = pcall(function()
+		local c = world:get("ClientLocomotion", id)
+		if not c then return end
+		local cur = c.runSpeed
+		local run = kept.run or { base = cur }
+		if run.wrote and math.abs(cur - run.wrote) > 1e-4 then run.base = cur end  -- the game wrote it anew
+		run.wrote = run.base * math.min(factor, 1)
+		if math.abs(cur - run.wrote) > 1e-4 then c.runSpeed = run.wrote end
+		kept.run = factor < 1 and run or nil
+	end)
+	if not ok then
+		self.no_run = true
+		emf.log("a slow beast may walk at a run's speed: ClientLocomotion's runSpeed can't be set: " .. tostring(why))
+	end
+end
+
 -- The game's speeds back on `id` (Swiftness written on it before), each while it still has the value written last (else
 -- the game wrote its own); nothing more is kept for it.
 function P:give_back_speed(world, id)
 	local kept = self.speeds[id]
 	self.speeds[id] = nil
+	if kept then self:set_run(world, id, kept, 1) end
 	local m = kept and world:get("Movement", id)
 	if not (m and m.dataStorage) then return end
 	for _, i in ipairs(talents.SPEED_ENTRIES) do
@@ -564,6 +587,7 @@ function P:set_speed(world, id, beast)
 		if math.abs(cur - want) > 1e-4 then m.dataStorage[i] = want end
 		kept.wrote[i] = want
 	end
+	self:set_run(world, id, kept, factor)
 	if factor == 1 then self.speeds[id] = nil end
 end
 
