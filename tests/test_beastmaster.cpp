@@ -20393,3 +20393,13 @@ TEST_CASE("reload: an animal held by a taming when the script loads anew walks a
         CHECK_FALSE(destroyed(b, 50));
     }
 }
+
+TEST_CASE("fell: a beast without health that is sent home before the game tells of its death rests all the same") {
+    BeastRig b(kNatures);
+    stroller_out(b);
+    b.r.fake.attrs[{1234, EMF_ATTR_HEALTH}] = 0;
+    b.reply("beastmaster.dismiss Wolf");
+    deliver(b.r.fake, "EntityDiedEvent", died_event(1234));
+    b.seconds(2);
+    CHECK_MESSAGE(says(b.reply("beastmaster.list"), "rests"), b.reply("beastmaster.list"));
+}

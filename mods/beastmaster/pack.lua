@@ -982,6 +982,11 @@ function P:dismiss(world, account, beast)
 	self:unpost(world, beast)
 	self.idle:stop(world, account)  -- every beast of theirs gets up
 	if beast.entity and self.env.bag then self.env.bag:gone(world, beast.entity) end  -- a pack beast's bag is kept
+	local e = beast.entity and self.ids[beast.entity]
+	local f = e and e.alive and world:position(beast.entity) and world:get("Faction", beast.entity)
+	if f and f.faction == PLAYER_ALLY and (emf.health(world, beast.entity) or 1) <= 0 then
+		self:on_died(beast.entity, world)  -- it is dead already, the game's event still to come: it rests
+	end
 	if beast.entity and ours(world, beast.entity) then
 		health_mod.destroy(world, beast.entity)
 		self.speeds[beast.entity], self.base[beast.entity] = nil, nil  -- gone with it; one left alive has them taken off at the next step
