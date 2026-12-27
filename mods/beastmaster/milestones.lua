@@ -232,7 +232,7 @@ function G:lines(say, account)
 	for _, m in ipairs(M.LIST) do
 		lines[#lines + 1] = { k = say.known(m.name), v = how_far(say, m, done, facts), tip = tip(self, say, m, done, facts) }
 	end
-	lines[#lines + 1] = { k = say("Kinds"), v = journal.short(self.env.beasts():kinds(account)), head = true }
+	lines[#lines + 1] = { k = say("Kinds"), v = journal.short(say, self.env.beasts():kinds(account)), head = true }
 	return lines
 end
 

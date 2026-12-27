@@ -521,7 +521,7 @@ function B:birth(world, player, p, i)
 	env.changed(world, p.b)
 	local words = nature.words(young)
 	env.tell(world, player, env.news(string.format("%s and %s have a young one: %s, %s%s. It is grown in %s.", p.a.name, p.b.name,
-		young.name, species.a(sp), words and " (" .. words .. ")" or "", hours_text(young.young)), p.account, young))
+		young.name, species.a(sp), words and " (" .. words .. ")" or "", hours_text(young.young)), p.account, young, player))
 	return young
 end
 

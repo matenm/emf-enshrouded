@@ -44,17 +44,19 @@ end
 M.families, M.count = all, count  -- for the milestones (milestones.lua)
 
 -- `text`, and when `new`: " New in your journal: 7 of 50 kinds.", as a sentence of its own; the first kind also says where
--- the journal is.
-function M.news(text, had, new)
+-- the journal is. `say`, here and below: words.lua's, of the player who reads it.
+function M.news(say, text, had, new)
 	if not new then return text end
 	local n, of = count(had)
-	return text .. (text:find("%.$") and "" or ".") .. string.format(" New in your journal: %d of %d kinds%s.", n, of,
-		n == 1 and " (/beastmaster journal)" or "")
+	return text .. (text:find("%.$") and " " or ". ") .. (n == 1
+		and say("New in your journal: {n} of {all} kinds (/beastmaster journal).", { n = n, all = of })
+		or say("New in your journal: {n} of {all} kinds.", { n = n, all = of }))
 end
 
 -- The whole journal of a player who has had `had` (kind -> true); `more`: lines under its first (the chat shows ten).
-function M.text(had, more)
-	local lines = { string.format("Your journal: %d of %d kinds. /beastmaster journal <kind> shows its coats.", count(had)), more }
+function M.text(say, had, more)
+	local n, of = count(had)
+	local lines = { say("Your journal: {n} of {all} kinds. /beastmaster journal <kind> shows its coats.", { n = n, all = of }), more }
 	local missing = {}
 	for _, f in ipairs((all())) do
 		local names = had_of(f, had)
@@ -64,54 +66,57 @@ function M.text(had, more)
 			missing[#missing + 1] = f.name
 		end
 	end
-	if #missing > 0 then lines[#lines + 1] = "Not yet: " .. table.concat(missing, ", ") end
+	if #missing > 0 then lines[#lines + 1] = say("Not yet: {kinds}", { kinds = table.concat(missing, ", ") }) end
 	return table.concat(lines, "\n")
 end
 
-local function coats(f, had)
+local function coats(say, f, had)
 	local lines = {}
 	for _, k in ipairs(f.kinds) do
-		lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. k.name .. (k.bred and " (only born at a Breeding Den)" or k.legend and " (legendary)" or "")
+		lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. (k.bred and say("{kind} (only born at a Breeding Den)", { kind = k.name })
+			or k.legend and say("{kind} (legendary)", { kind = k.name }) or k.name)
 	end
 	return table.concat(lines, "\n")
 end
 
 -- For the Beasts window: the heading and a row for each family ({text, tooltip = its coats}).
-function M.rows(had)
-	local rows = { { heading = string.format("Journal: %d of %d kinds", count(had)) } }
+function M.rows(say, had)
+	local n, of = count(had)
+	local rows = { { heading = say("Journal: {n} of {all} kinds", { n = n, all = of }) } }
 	for _, f in ipairs((all())) do
 		local names = had_of(f, had)
 		rows[#rows + 1] = { text = string.format("%s %d/%d%s", f.name, #names, #f.kinds,
-			#names > 0 and ": " .. table.concat(names, ", ") or ""), tooltip = coats(f, had) }
+			#names > 0 and ": " .. table.concat(names, ", ") or ""), tooltip = coats(say, f, had) }
 	end
 	return rows
 end
 
 -- For the window in the game's look: a line for each family ({k, v, tip}).
-function M.lines(had)
+function M.lines(say, had)
 	local lines = {}
 	for i, f in ipairs((all())) do
-		lines[i] = { k = f.name, v = string.format("%d/%d", #had_of(f, had), #f.kinds), tip = coats(f, had) }
+		lines[i] = { k = f.name, v = string.format("%d/%d", #had_of(f, had), #f.kinds), tip = coats(say, f, had) }
 	end
 	return lines
 end
 
 -- "7 of 50 kinds".
-function M.short(had)
-	return string.format("%d of %d kinds", count(had))
+function M.short(say, had)
+	local n, of = count(had)
+	return say("{n} of {all} kinds", { n = n, all = of })
 end
 
 -- The page of the family that a kind called `word` (its name or id, any case) belongs to.
-function M.page(had, word)
+function M.page(say, had, word)
 	local w = word:lower()
 	for _, f in ipairs((all())) do
 		for _, sp in ipairs(f.kinds) do
 			if sp.id == w or sp.name:lower() == w then
-				return string.format("%s %d/%d\n%s", f.name, #had_of(f, had), #f.kinds, coats(f, had))
+				return string.format("%s %d/%d\n%s", f.name, #had_of(f, had), #f.kinds, coats(say, f, had))
 			end
 		end
 	end
-	return "No kind of beast is called " .. word .. "."
+	return say("No kind of beast is called {word}.", { word = word })
 end
 
 return M

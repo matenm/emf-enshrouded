@@ -223,7 +223,7 @@ end
 
 function W:journal_lines(had)
 	local lines = self.env.milestones and self.env.milestones:lines(self:say(), self.account) or {}
-	for _, l in ipairs(journal.lines(had)) do lines[#lines + 1] = l end
+	for _, l in ipairs(journal.lines(self:say(), had)) do lines[#lines + 1] = l end
 	return lines
 end
 
@@ -453,7 +453,7 @@ function W:rows(world)
 	tabs(rows, sel, tab)
 	if tab == "journal" then
 		for _, row in ipairs(env.milestones and env.milestones:rows(self:say(), self.account) or {}) do rows[#rows + 1] = row end
-		for _, row in ipairs(journal.rows(env.beasts():kinds(self.account))) do rows[#rows + 1] = row end
+		for _, row in ipairs(journal.rows(self:say(), env.beasts():kinds(self.account))) do rows[#rows + 1] = row end
 		return rows
 	end
 	if tab == "guide" then
@@ -569,7 +569,7 @@ function W:model(world)
 	m.counter = string.format("Active %d/%d, stable %d/%d", #active, open, #stored, self:places())
 	for _, b in ipairs(stored) do rows[#rows + 1] = beast_row("beast." .. b.name, b) end
 	local had = env.beasts():kinds(self.account)
-	m.journal = { sub = journal.short(had), sel = paged or nil, lines = paged and self:journal_lines(had) or nil }
+	m.journal = { sub = journal.short(self:say(), had), sel = paged or nil, lines = paged and self:journal_lines(had) or nil }
 	m.guide = { sel = guided or nil, lines = guided and guide.lines(self:guide_topics()) or nil }
 	if #list == 0 then m.empty = "No beasts yet: tame one (beat it down, or feed it its bait)." end
 	if sel then

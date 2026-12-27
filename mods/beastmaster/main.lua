@@ -84,8 +84,8 @@ local function now(world)
 end
 
 -- `text`, a message about the new beast `b`, and the journal's news when it is the first of its kind its owner has.
-local function news(text, account, b)
-	return journal.news(text, beasts:kinds(account), b.first)
+local function news(text, account, b, player)
+	return journal.news(require("words").of(player, account), text, beasts:kinds(account), b.first)
 end
 
 -- the players and creatures of the server world, found a slice of entities per step (census.lua)
@@ -952,8 +952,8 @@ command("journal", "[kind or milestones]: the kinds of beast you have had; with 
 	if not account then emf.reply("Your account is not known yet.") return end
 	local say = require("words").of(player, account)
 	local had, word = beasts:kinds(account), table.concat(args, " ")
-	reply_text(word == "" and journal.text(had, milestones:text(say, account))
-		or word:lower() == "milestones" and milestones:page(say, account) or journal.page(had, word))
+	reply_text(word == "" and journal.text(say, had, milestones:text(say, account))
+		or word:lower() == "milestones" and milestones:page(say, account) or journal.page(say, had, word))
 end)
 
 emf.command("species", "<animation graph guid> <faction number> [scale]: which beast a creature is (for modders)",
@@ -1012,7 +1012,7 @@ taming = tame_mod.new({
 		end
 		if character then said = said:gsub("%.$", "") .. ". It is " .. character .. "." end
 		save()
-		tell(world, player, news(said, account, b))
+		tell(world, player, news(said, account, b, player))
 	end,
 })
 
@@ -1867,7 +1867,7 @@ function actions.accept(world, player, account)
 	stable_do.deeds.came(b, stable_do.day())
 	save()
 	tell(world, o.giver, was .. " has a new owner: they accepted.")
-	return news(string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it"), account, b)
+	return news(string.format("%s is yours now%s.", b.name, beasts:stabled() and " and waits in your stable" or ": call it"), account, b, player)
 end
 
 command("gift", "<name or number>: offer a beast to the player beside you (they type /beastmaster accept)", function(world, args)
