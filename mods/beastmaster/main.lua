@@ -770,8 +770,8 @@ function stable_do.part(world, b)
 end
 
 -- Why `b` cannot be retrained now, or nil.
-function stable_do.retrain_refused(b)
-	if not nature.text(b) then return b.name .. " has no nature." end
+function stable_do.retrain_refused(say, b)
+	if not nature.text(say, b) then return b.name .. " has no nature." end
 	if loyalty.level(b.points, setting("loyalty_pace")) <= 1 then
 		return b.name .. " needs loyalty 2 or more: retraining costs one."
 	end
@@ -781,15 +781,15 @@ function stable_do.retrain_refused(b)
 end
 
 -- A new nature for `b`, for one loyalty.
-function stable_do.retrain(world, account, b)
-	local why = stable_do.retrain_refused(b)
+function stable_do.retrain(say, world, account, b)
+	local why = stable_do.retrain_refused(say, b)
 	if why then return why end
 	local pace = setting("loyalty_pace")
 	b.points = loyalty.points_for(loyalty.level(b.points, pace) - 1, pace)
 	nature.reroll(b, os.time())
 	pack:retalent(world, b)
 	save()
-	return string.format("%s is at loyalty %d now. %s.", b.name, loyalty.level(b.points, pace), nature.text(b))
+	return string.format("%s is at loyalty %d now. %s.", b.name, loyalty.level(b.points, pace), nature.text(say, b))
 end
 
 -- the Beasts window (the host, at a stable)
@@ -987,7 +987,7 @@ taming = tame_mod.new({
 		b.alpha = alpha or nil
 		b.origin = { how = "t", by = account }
 		stable_do.deeds.came(b, stable_do.day())
-		local character = nature.on and nature.roll(b) and nature.words(b)
+		local character = nature.on and nature.roll(b) and nature.words(require("words").of(player, account), b)
 		pack:adopt(account, b, id, world)
 		show(world, "joy", id)
 		-- it takes a free slot; with none free it leaves (to the stable once the world has had one, else home)
@@ -1960,13 +1960,14 @@ end)
 
 stable_command("retrain", "<name or number>: a new nature for one loyalty, once a day (at a stable; type it twice)",
 	function(world, player, account, b)
-		local why = stable_do.retrain_refused(b)
+		local say = require("words").of(player, account)
+		local why = stable_do.retrain_refused(say, b)
 		if why then return why end
 		local t = now(world)
 		local asked = release_asked[account]
 		if asked and asked.retrain and asked.name == b.name and t - asked.at <= CHAT_CONFIRM_S then
 			release_asked[account] = nil
-			return stable_do.retrain(world, account, b)
+			return stable_do.retrain(say, world, account, b)
 		end
 		release_asked[account] = { name = b.name, at = t, retrain = true }
 		return string.format("Type the same command again within %d s: %s gets a new nature and goes back to loyalty %d.",
@@ -1979,8 +1980,8 @@ local function reply_talents(world, player, account, b)
 	local say = require("words").of(player, account)
 	local lines = { string.format("%s's talents: %s", b.name, talents.summary(say, b, setting("loyalty_pace"))) }
 	for _, t in ipairs(talents.LIST) do lines[#lines + 1] = talents.row_text(say, b, t) end
-	if nature.text(b) then lines[#lines + 1] = nature.text(b) end
-	for _, q in ipairs(nature.quirk_texts(b)) do lines[#lines + 1] = q end
+	lines[#lines + 1] = nature.text(say, b)
+	for _, q in ipairs(nature.quirk_texts(say, b)) do lines[#lines + 1] = q end
 	lines[#lines + 1] = care.mood_text(say, b)
 	local armour = care.armour_text(say, b)
 	if armour then lines[#lines + 1] = say("Armour: {armour}", { armour = armour }) end
@@ -2722,7 +2723,7 @@ local function nature_command(world, args)
 	b.nature, b.quirks, b.retrained = n.id, quirks, nil
 	pack:retalent(world, b)
 	save()
-	emf.reply(string.format("%s is %s.", b.name, nature.words(b) or n.name))
+	emf.reply(string.format("%s is %s.", b.name, nature.words(require("words").of(who(world)), b) or n.name))
 end
 emf.command("nature", "<name or number> <nature> [quirk] [quirk]: set a beast's nature (admin)", nature_command)
 

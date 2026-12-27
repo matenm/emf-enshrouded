@@ -7,32 +7,34 @@
 --     after a fall), training (times the points it trains for). `about`: two quirks about the same thing never meet
 -- Kept with the world in the roster's n lines (roster.lua): "fierce brave,hunter 0" (the last: when it was retrained,
 -- os.time, 0 never).
+-- `say` in what makes a text is words.lua's, of the player who reads it.
 local species = require("species")
+local mark = require("words").mark
 
 local M = {}
 
 M.STEP = 0.10
 M.NATURES = {
-	{ id = "fierce", name = "Fierce", up = "damage", down = "health" },
-	{ id = "reckless", name = "Reckless", up = "damage", down = "speed" },
-	{ id = "sturdy", name = "Sturdy", up = "health", down = "damage" },
-	{ id = "stubborn", name = "Stubborn", up = "health", down = "speed" },
-	{ id = "swift", name = "Swift", up = "speed", down = "health" },
-	{ id = "skittish", name = "Skittish", up = "speed", down = "damage" },
-	{ id = "calm", name = "Calm" },
-	{ id = "loyal", name = "Loyal" },
-	{ id = "curious", name = "Curious" },
+	{ id = "fierce", name = mark("Fierce"), up = "damage", down = "health" },
+	{ id = "reckless", name = mark("Reckless"), up = "damage", down = "speed" },
+	{ id = "sturdy", name = mark("Sturdy"), up = "health", down = "damage" },
+	{ id = "stubborn", name = mark("Stubborn"), up = "health", down = "speed" },
+	{ id = "swift", name = mark("Swift"), up = "speed", down = "health" },
+	{ id = "skittish", name = mark("Skittish"), up = "speed", down = "damage" },
+	{ id = "calm", name = mark("Calm") },
+	{ id = "loyal", name = mark("Loyal") },
+	{ id = "curious", name = mark("Curious") },
 }
 local LEARN_EVERY = 8  -- of 8 points a Quick learner has, 7 were earned: about 15 % faster
 M.QUIRKS = {
-	{ id = "brave", name = "Brave", about = "share", share = 0.10, text = "draws 10 % more of the monsters" },
-	{ id = "night_eyed", name = "Night-eyed", about = "night", night = 0.10, text = "+10 % damage at night" },
-	{ id = "quick_learner", name = "Quick learner", about = "learn", learn = true, text = "loyalty grows 15 % faster" },
-	{ id = "hardy", name = "Hardy", about = "rest", rest = 0.75, text = "rests 25 % shorter after a fall" },
-	{ id = "hunter", name = "Hunter", about = "animal", animal = 0.10, text = "+10 % damage to wild animals that can be tamed" },
-	{ id = "lazy", name = "Lazy", about = "learn", bad = true, training = 0.85, text = "trains 15 % slower" },
-	{ id = "timid", name = "Timid", about = "share", bad = true, share = -0.10, text = "draws 10 % fewer of the monsters" },
-	{ id = "glutton", name = "Glutton", about = "rest", bad = true, rest = 1.25, text = "rests 25 % longer after a fall" },
+	{ id = "brave", name = mark("Brave"), about = "share", share = 0.10, text = mark("draws 10 % more of the monsters") },
+	{ id = "night_eyed", name = mark("Night-eyed"), about = "night", night = 0.10, text = mark("+10 % damage at night") },
+	{ id = "quick_learner", name = mark("Quick learner"), about = "learn", learn = true, text = mark("loyalty grows 15 % faster") },
+	{ id = "hardy", name = mark("Hardy"), about = "rest", rest = 0.75, text = mark("rests 25 % shorter after a fall") },
+	{ id = "hunter", name = mark("Hunter"), about = "animal", animal = 0.10, text = mark("+10 % damage to wild animals that can be tamed") },
+	{ id = "lazy", name = mark("Lazy"), about = "learn", bad = true, training = 0.85, text = mark("trains 15 % slower") },
+	{ id = "timid", name = mark("Timid"), about = "share", bad = true, share = -0.10, text = mark("draws 10 % fewer of the monsters") },
+	{ id = "glutton", name = mark("Glutton"), about = "rest", bad = true, rest = 1.25, text = mark("rests 25 % longer after a fall") },
 }
 M.CHANCE = { one = 0.32, two = 0.08 }  -- else none
 M.GOOD_WEIGHT = 2                      -- a good quirk is this many times as likely as a bad one
@@ -166,30 +168,30 @@ function M.extra_point(b, points)
 	return false
 end
 
+local STAT = { damage = mark("damage"), health = mark("health"), speed = mark("speed") }
 -- "Fierce: +10 % damage, -10 % health", or nil.
-function M.text(b)
+function M.text(say, b)
 	local n = of(b)
 	if not n then return nil end
-	if not n.up then return n.name .. ": no stat up or down" end
+	if not n.up then return say("{nature}: no stat up or down", { nature = say.known(n.name) }) end
 	local pct = math.floor(M.STEP * 100 + 0.5)
-	return string.format("%s: +%d %% %s, -%d %% %s", n.name, pct, n.up, pct, n.down)
+	return say("{nature}: +{n} % {up}, -{n} % {down}", { nature = say.known(n.name), n = pct, up = say.known(STAT[n.up]), down = say.known(STAT[n.down]) })
 end
 
 -- Its quirks, each as "Brave: draws 10 % more of the monsters".
-function M.quirk_texts(b)
+function M.quirk_texts(say, b)
 	local out = {}
-	for _, id in ipairs(quirks(b)) do out[#out + 1] = quirk_by[id].name .. ": " .. quirk_by[id].text end
+	for _, id in ipairs(quirks(b)) do out[#out + 1] = say.known(quirk_by[id].name) .. ": " .. say.known(quirk_by[id].text) end
 	return out
 end
 
 -- "Fierce, Brave and Hunter" for a message, or nil.
-function M.words(b)
+function M.words(say, b)
 	local n = of(b)
 	if not n then return nil end
-	local w = { n.name }
-	for _, id in ipairs(quirks(b)) do w[#w + 1] = quirk_by[id].name end
-	if #w == 1 then return w[1] end
-	return table.concat(w, ", ", 1, #w - 1) .. " and " .. w[#w]
+	local w = { say.known(n.name) }
+	for _, id in ipairs(quirks(b)) do w[#w + 1] = say.known(quirk_by[id].name) end
+	return say.list(w)
 end
 
 -- A roster line's three fields, or nil without a nature.

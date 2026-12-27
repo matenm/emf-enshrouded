@@ -276,7 +276,7 @@ end
 -- The card's buttons for breeding: Pair (then one for each beast it can pair with, and Cancel), or Part.
 local PAIR_LINE, PARTNERS_A_LINE = 3, 3
 function W:pair_buttons(b)
-	local env = self.env
+	local env, say = self.env, self:say()
 	if species.is_carrier(b.species) or b.young then return {} end
 	if env.part and env.den_of(b) then  -- also with breeding off: what has begun can end
 		return { { key = "part", text = "End pair", line = PAIR_LINE, tip = "Ends the pair: the treats are gone (click twice)" } }
@@ -294,7 +294,7 @@ function W:pair_buttons(b)
 		out[i] = { key = "pair.with." .. x.name, text = cut(x.name, 12),
 			line = PAIR_LINE + math.floor((i - 1) / PARTNERS_A_LINE),
 			tip = string.format("%s, %s, loyalty %d%s", x.name, species.word(x.species), self:loyalty_of(x),
-				nature.words(x) and " (" .. nature.words(x) .. ")" or "") ..
+				nature.words(say, x) and " (" .. nature.words(say, x) .. ")" or "") ..
 				"\n" .. forecast.tip(b, x) }
 	end
 	out[#out + 1] = { key = "pair.cancel", text = "Cancel", line = PAIR_LINE + math.ceil(#partners / PARTNERS_A_LINE) }
@@ -347,7 +347,7 @@ function W:facts(world, b)
 		(at_den and ", at the Breeding Den" or b.active and ", active" or ", in the stable")
 	out.parents, out.tree = breeding.parents_text(b), breeding.tree_text(b)
 	out.origin = roster.origin_text(b, self.account)
-	out.nature, out.quirks = nature.text(b), nature.quirk_texts(b)
+	out.nature, out.quirks = nature.text(say, b), nature.quirk_texts(say, b)
 	if out.nature and env.retrain then
 		local wait = nature.retrain_wait(b, os.time())
 		out.retrain = { key = "retrain", text = "Retrain", off = lvl <= 1 or wait > 0,
@@ -726,10 +726,10 @@ function W:retrain(world, b)
 	local c = self.confirm
 	if c and c.retrain and c.name == b.name and now - c.at <= CONFIRM_S then
 		self.confirm = nil
-		self.note = self.env.retrain(world, self.account, b)
+		self.note = self.env.retrain(self:say(), world, self.account, b)
 		return
 	end
-	local why = self.env.retrain_refused(b)
+	local why = self.env.retrain_refused(self:say(), b)
 	self.confirm = not why and { name = b.name, at = now, retrain = true } or nil
 	self.note = why or string.format("Click Retrain again within %d s: %s gets a new nature and goes back to loyalty %d.", CONFIRM_S,
 		b.name, self:loyalty_of(b) - 1)
