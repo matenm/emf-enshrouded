@@ -9,18 +9,20 @@
 --   hands_off:  the extra is lost when the player hits an animal
 --   pause:      s between two waves
 -- Kept with the world: "td <dawns seen>". The game itself counts no days.
+local mark = require("words").mark
+
 local M = {}
 local D = {}
 D.__index = D
 
 M.EXTRA = 1 / 3
 M.LIST = {
-	{ name = "Wolf pack", text = "only wolves come", kinds = { "wolf" } },
-	{ name = "Giants", text = "half as many, but huge and tough", part = 0.5, size = 1.25, health = 2, health_one = 1.4 },
-	{ name = "One alone", text = "one beast against one animal at a time, each tougher than the last", alone = true, grows = 0.1 },
-	{ name = "No rest", text = "the waves come right after each other", pause = 2 },
-	{ name = "Boar herd", text = "only boars come", kinds = { "boar" } },
-	{ name = "Hands off", text = "you do not strike, your beasts do it all", hands_off = true },
+	{ name = mark("Wolf pack"), text = mark("only wolves come"), kinds = { "wolf" } },
+	{ name = mark("Giants"), text = mark("half as many, but huge and tough"), part = 0.5, size = 1.25, health = 2, health_one = 1.4 },
+	{ name = mark("One alone"), text = mark("one beast against one animal at a time, each tougher than the last"), alone = true, grows = 0.1 },
+	{ name = mark("No rest"), text = mark("the waves come right after each other"), pause = 2 },
+	{ name = mark("Boar herd"), text = mark("only boars come"), kinds = { "boar" } },
+	{ name = mark("Hands off"), text = mark("you do not strike, your beasts do it all"), hands_off = true },
 }
 local DAWN, SET_BACK_H = 6, 6  -- as home.lua's: a clock that goes back by less than SET_BACK_H by day was set back
 
@@ -59,9 +61,9 @@ end
 
 -- Why a hit on an animal of a trial with `rule` costs its extra, or nil. `mine`: the player's own; `other`: their beast (not in the
 -- trial, not on Stay) that bit.
-function M.spoils(rule, mine, other)
-	if rule.hands_off and mine then return "You struck" end
-	if rule.alone and other then return other.name .. " joined in" end
+function M.spoils(say, rule, mine, other)
+	if rule.hands_off and mine then return say("You struck") end
+	if rule.alone and other then return say("{name} joined in", { name = other.name }) end
 end
 
 return M

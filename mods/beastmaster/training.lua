@@ -16,6 +16,7 @@
 -- gain(world, account, beast) (a loyalty point), tell(world, player, text), missed(account, text) (for an owner who is
 -- not in the world), save(), log(text).
 local loyalty = require("loyalty")
+local words = require("words")
 local nature = require("nature")
 local known_mod = require("known")
 local clock_mod = require("game_clock")
@@ -105,7 +106,8 @@ function T:gone(world, key, present)
 			if b.training == key then
 				b.training, b.trained = nil, nil
 				local owner = present[account]
-				local text = string.format("%s's Training Grounds is gone: it went back to the stable.", b.name)
+				local text = words.of(owner, account)("{name}'s Training Grounds is gone: it went back to the stable.",
+					{ name = b.name })
 				if owner and self.env.tell then
 					self.env.tell(world, owner, text)
 				elseif not owner and self.env.missed then
@@ -158,19 +160,21 @@ function T:step(world)
 end
 
 -- Where `account`'s beasts train (the console's beastmaster.train with no name).
-function T:text(account)
+function T:text(say, account)
 	local lines = {}
 	local pace = self.env.setting("loyalty_pace")
 	for _, b in ipairs(self.env.beasts():list(account)) do
 		if b.training then
 			local at = known_mod.where(b.training)
 			local lv = loyalty.level(b.points, pace)
-			lines[#lines + 1] = string.format("%s trains at the Training Grounds at %s (loyalty %d%s)%s", b.name, at, lv,
-				lv < loyalty.MAX and string.format(", %d %% of a point", math.floor((b.trained or 0) * 100)) or ", the most",
-				self.known:at(b.training) and "" or ": that Training Grounds is not found yet")
+			local t = { name = b.name, place = at, n = lv, part = math.floor((b.trained or 0) * 100) }
+			lines[#lines + 1] = (lv < loyalty.MAX
+				and say("{name} trains at the Training Grounds at {place} (loyalty {n}, {part} % of a point)", t)
+				or say("{name} trains at the Training Grounds at {place} (loyalty {n}, the most)", t))
+				.. (self.known:at(b.training) and "" or ": " .. say("that Training Grounds is not found yet"))
 		end
 	end
-	if #lines == 0 then return "None of your beasts is training." end
+	if #lines == 0 then return say("None of your beasts is training.") end
 	return table.concat(lines, "\n")
 end
 

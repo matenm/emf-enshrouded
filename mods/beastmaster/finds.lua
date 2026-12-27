@@ -54,9 +54,9 @@ end
 
 -- "Animal Fur" for "Material_T1_Animal_Fur".
 local WORDS = { Food_T1_raw_mushroom_Mushroom_brown = "Brown Mushrooms" }
-local function word(item)
-	if WORDS[item] then return WORDS[item] end
-	return care.food_word((item:gsub("^Material_T%d+_", ""):gsub("^Food_T%d+_raw_bad_meat_", ""):gsub("^Food_T%d+_raw_%l+_", "")))
+local function word(item, say)
+	if WORDS[item] then return say.known(WORDS[item]) end
+	return care.food_word((item:gsub("^Material_T%d+_", ""):gsub("^Food_T%d+_raw_bad_meat_", ""):gsub("^Food_T%d+_raw_%l+_", "")), say)
 end
 
 -- The game's item of a name, looked up once (the game's whole list is searched each time); nil when it has none.
@@ -192,17 +192,17 @@ function F:collect(world, player, account)
 		end
 	end
 	if #order == 0 then return nil end
-	local words = {}
+	local things, say = {}, words_mod.of(player, account)
 	for _, name in ipairs(order) do
 		local item, n = self:item(name), count[name]
 		local queued = emf.put(world, player, item, n, function(w, added)
 			if added < n then emf.give(w, player, item, n - added) end
 		end)
 		if not queued then emf.give(world, player, item, n) end
-		words[#words + 1] = n .. " " .. word(name)
+		things[#things + 1] = n .. " " .. word(name, say)
 	end
 	self.env.save()
-	return words_mod.of(player, account).list(words)
+	return say.list(things)
 end
 
 -- /beastmaster finds: what to tell `player`.

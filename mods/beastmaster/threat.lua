@@ -19,6 +19,7 @@
 -- creatures_by(world, points, range) (optional: the creatures near some places, census.lua's; without it every entity of
 -- the world).
 local species = require("species")
+local words = require("words")
 local talents = require("talents")
 local nature = require("nature")
 local pace = require("pace")
@@ -312,7 +313,7 @@ function T:taunt(world, hitter, account, player)
 		self.held[m] = h
 		if not self:apply(world, m, h) then self:release(world, m) end
 	end
-	self.env.tell(world, player, string.format("%s roars: the monsters turn on it.", beast.name))
+	self.env.tell(world, player, words.of(player, account)("{name} roars: the monsters turn on it.", { name = beast.name }))
 end
 
 -- A HitEvent: a held monster's fight goes on when it hits, or is hit by, its player's side; a monster that hits a

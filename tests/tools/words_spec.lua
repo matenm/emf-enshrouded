@@ -91,6 +91,28 @@ test("a broken file: its bad lines are English and are in the log once; the good
 	eq(words.speaker("cs_cz")("Good"), "Good")
 end)
 
+test("a place left out or misspelt: that form is English, the others count; the one for 1 may do without its number", function(words)
+	write("ro", "en: {a} rests {n} s.\nto: {a} doarme.\nen: {n} beasts come.\none: O fiara vine.\nfew: Cateva fiare vin.\n" ..
+		"many: {n} de fiare vin.\nen: {a} and {b}\nto: {b} si {A}\nen: {n} beasts of {a}\none: O fiara\nmany: {a}: {n}\n")
+	local say = words.speaker("ro_ro")
+	eq(say("{a} rests {n} s.", { a = "Rex", n = 3 }), "Rex rests 3 s.")
+	eq(comes(say, 1), "O fiara vine.")
+	eq(comes(say, 3), "3 beasts come.")
+	eq(comes(say, 30), "30 de fiare vin.")
+	eq(say("{a} and {b}", { a = "Rex", b = "Luna" }), "Rex and Luna")
+	eq(say.n(1, "{n} beast of {a}", "{n} beasts of {a}", { a = "Ann" }), "1 beast of Ann")
+	eq(say.n(30, "{n} beast of {a}", "{n} beasts of {a}", { a = "Ann" }), "Ann: 30")
+	eq(logs[1]:find("4 lines not used: line 2: {n} is missing; line 5: {n} is missing; line 8: {A} is not in the English text; " ..
+		"line 10: {a} is missing", 1, true) ~= nil, true)
+	eq(say("{a} and {b}"), "{a} and {b}")
+end)
+
+test("a region's bad line leaves its language's good one", function(words)
+	write("pt", "en: Bus {n}\nto: Autocarro {n}\n")
+	write("pt_br", "en: Bus {n}\nto: Onibus\n")
+	eq(words.speaker("pt_br")("Bus {n}", { n = 4 }), "Autocarro 4")
+end)
+
 test("no file, no io, no emf.language: English", function(words)
 	eq(words.speaker("sv_se")("Good"), "Good")
 	local open = io.open

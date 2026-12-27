@@ -27,10 +27,10 @@ local function all()
 	return families, total
 end
 
-local function had_of(f, had)
+local function had_of(f, had, say)
 	local names = {}
 	for _, sp in ipairs(f.kinds) do
-		if had[sp.id] then names[#names + 1] = sp.name end
+		if had[sp.id] then names[#names + 1] = species.name(sp, say) end
 	end
 	return names
 end
@@ -59,11 +59,11 @@ function M.text(say, had, more)
 	local lines = { say("Your journal: {n} of {all} kinds. /beastmaster journal <kind> shows its coats.", { n = n, all = of }), more }
 	local missing = {}
 	for _, f in ipairs((all())) do
-		local names = had_of(f, had)
+		local names = had_of(f, had, say)
 		if #names > 0 then
-			lines[#lines + 1] = string.format("%s %d/%d: %s", f.name, #names, #f.kinds, table.concat(names, ", "))
+			lines[#lines + 1] = string.format("%s %d/%d: %s", say.known(f.name), #names, #f.kinds, table.concat(names, ", "))
 		else
-			missing[#missing + 1] = f.name
+			missing[#missing + 1] = say.known(f.name)
 		end
 	end
 	if #missing > 0 then lines[#lines + 1] = say("Not yet: {kinds}", { kinds = table.concat(missing, ", ") }) end
@@ -73,8 +73,9 @@ end
 local function coats(say, f, had)
 	local lines = {}
 	for _, k in ipairs(f.kinds) do
-		lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. (k.bred and say("{kind} (only born at a Breeding Den)", { kind = k.name })
-			or k.legend and say("{kind} (legendary)", { kind = k.name }) or k.name)
+		local kind = species.name(k, say)
+		lines[#lines + 1] = (had[k.id] and "[x] " or "[ ] ") .. (k.bred and say("{kind} (only born at a Breeding Den)", { kind = kind })
+			or k.legend and say("{kind} (legendary)", { kind = kind }) or kind)
 	end
 	return table.concat(lines, "\n")
 end
@@ -84,8 +85,8 @@ function M.rows(say, had)
 	local n, of = count(had)
 	local rows = { { heading = say("Journal: {n} of {all} kinds", { n = n, all = of }) } }
 	for _, f in ipairs((all())) do
-		local names = had_of(f, had)
-		rows[#rows + 1] = { text = string.format("%s %d/%d%s", f.name, #names, #f.kinds,
+		local names = had_of(f, had, say)
+		rows[#rows + 1] = { text = string.format("%s %d/%d%s", say.known(f.name), #names, #f.kinds,
 			#names > 0 and ": " .. table.concat(names, ", ") or ""), tooltip = coats(say, f, had) }
 	end
 	return rows
@@ -95,7 +96,7 @@ end
 function M.lines(say, had)
 	local lines = {}
 	for i, f in ipairs((all())) do
-		lines[i] = { k = f.name, v = string.format("%d/%d", #had_of(f, had), #f.kinds), tip = coats(say, f, had) }
+		lines[i] = { k = say.known(f.name), v = string.format("%d/%d", #had_of(f, had), #f.kinds), tip = coats(say, f, had) }
 	end
 	return lines
 end
@@ -111,8 +112,8 @@ function M.page(say, had, word)
 	local w = word:lower()
 	for _, f in ipairs((all())) do
 		for _, sp in ipairs(f.kinds) do
-			if sp.id == w or sp.name:lower() == w then
-				return string.format("%s %d/%d\n%s", f.name, #had_of(f, had), #f.kinds, coats(say, f, had))
+			if sp.id == w or sp.name:lower() == w or species.name(sp, say):lower() == w then
+				return string.format("%s %d/%d\n%s", say.known(f.name), #had_of(f, had), #f.kinds, coats(say, f, had))
 			end
 		end
 	end

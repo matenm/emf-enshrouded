@@ -43,9 +43,9 @@ function K:wants(account, word)
 end
 
 -- /beastmaster markers on|off and /beastmaster stable_markers on|off: the player's own choice (the answer's text).
-function K:choose(account, word, value)
+function K:choose(say, account, word, value)
 	if value ~= "on" and value ~= "off" then
-		return string.format("/beastmaster %s on|off (now %s)", word, self:wants(account, word) and "on" or "off")
+		return "/beastmaster " .. word .. " on|off " .. (self:wants(account, word) and say("(now on)") or say("(now off)"))
 	end
 	local own = choices(account)
 	own[word] = value == "on"
@@ -53,11 +53,13 @@ function K:choose(account, word, value)
 	for k, v in pairs(own) do lines[#lines + 1] = k .. "=" .. (v and "on" or "off") end
 	table.sort(lines)
 	if not (emf.save_player_data and emf.save_player_data(account, table.concat(lines, "\n"))) then
-		return "Your choice could not be kept (this world's data is not loaded yet); try again in a moment."
+		return say("Your choice could not be kept (this world's data is not loaded yet); try again in a moment.")
 	end
 	self.next_t = 0  -- applied at the next step
-	local what = word == "markers" and "Markers over your beasts" or "Stable markers"
-	return string.format("%s are %s for you.", what, value)
+	if word == "markers" then
+		return own[word] and say("Markers over your beasts are on for you.") or say("Markers over your beasts are off for you.")
+	end
+	return own[word] and say("Stable markers are on for you.") or say("Stable markers are off for you.")
 end
 
 local function round(v) return math.floor(v + 0.5) end
@@ -111,7 +113,7 @@ local function wanted(self, world, player, account, ids, stables, scent)
 		for _, s in ipairs(stables) do
 			if s.x and s.z then
 				local key = string.format("stable.%d_%d", round(s.x), round(s.z))
-				local name = s.name or "Stable"
+				local name = words.of(player, account).known(s.name or "Stable")
 				local spec = { x = s.x, y = s.y or 0, z = s.z, height = 1.5, text = name, shape = "square",
 					game_map = true, max_distance = STABLE_NEAR_M }
 				want[key] = { spec = spec, sig = name }

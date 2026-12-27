@@ -23,6 +23,8 @@
 -- every search (the game drops one when its entity streams out) and taken off a stable that stops counting.
 local aim = require("aim")
 local pace = require("pace")
+local words = require("words")
+local mark = words.mark
 
 local M = {}
 
@@ -30,12 +32,12 @@ local M = {}
 -- straw beds for farm animals; items Animal_Farm_Housing_Sleeping_Bed and ..._YAK_Sanddigger), which have no E use of
 -- their own, and the beasts pack's Stable and Large Stable (crafted at the Workbench; render models of their own).
 M.MODELS = {
-	["daeb81bb-8398-4128-9107-c75b2e3e7d5b"] = "Animal bed",        -- animalprops_farm_animal_sleep_01
-	["7dd9139a-fba7-4e60-8b5a-fa853c250ef7"] = "Large animal bed",  -- animalprops_farm_animal_sleep_large_01
-	["1a49170a-b3d2-498d-9062-8946f6469613"] = "Stable",            -- beastmaster_stable (the beasts pack)
-	["5879f304-0050-4ecb-96f4-5cc0e66155d9"] = "Large Stable",      -- beastmaster_large_stable (the beasts pack)
-	["bb3549a0-5088-4c3b-8057-3a7e48a59ad6"] = "Training Grounds",  -- beastmaster_training_grounds (the beasts pack)
-	["d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7"] = "Breeding Den",  -- beastmaster_breeding_den (the beasts pack)
+	["daeb81bb-8398-4128-9107-c75b2e3e7d5b"] = mark("Animal bed"),        -- animalprops_farm_animal_sleep_01
+	["7dd9139a-fba7-4e60-8b5a-fa853c250ef7"] = mark("Large animal bed"),  -- animalprops_farm_animal_sleep_large_01
+	["1a49170a-b3d2-498d-9062-8946f6469613"] = mark("Stable"),            -- beastmaster_stable (the beasts pack)
+	["5879f304-0050-4ecb-96f4-5cc0e66155d9"] = mark("Large Stable"),      -- beastmaster_large_stable (the beasts pack)
+	["bb3549a0-5088-4c3b-8057-3a7e48a59ad6"] = mark("Training Grounds"),  -- beastmaster_training_grounds (the beasts pack)
+	["d63cd8a8-cb0f-46f2-a0af-2fe66ecac1f7"] = mark("Breeding Den"),  -- beastmaster_breeding_den (the beasts pack)
 }
 -- The stables the beasts at home live in (home.lua): the Large Stable.
 M.HOMES = { ["5879f304-0050-4ecb-96f4-5cc0e66155d9"] = true }
@@ -66,14 +68,14 @@ function M.craftable(t)
 end
 
 -- What players build as a stable, for the hints.
-function M.what_to_build()
-	if M.craftable() then return "a Stable or a Large Stable (crafted at the Workbench) or an animal bed" end
-	return "an animal bed (the straw bed for farm animals)"
+function M.what_to_build(say)
+	if M.craftable() then return say("a Stable or a Large Stable (crafted at the Workbench) or an animal bed") end
+	return say("an animal bed (the straw bed for farm animals)")
 end
 
 -- What a stable is, in brackets after "a stable": "(an animal bed in your base)".
-function M.what_it_is()
-	return "(" .. (M.craftable() and "a Stable, a Large Stable or an animal bed" or "an animal bed") .. " in your base)"
+function M.what_it_is(say)
+	return M.craftable() and say("(a Stable, a Large Stable or an animal bed in your base)") or say("(an animal bed in your base)")
 end
 
 local SCAN_PER_STEP = 250  -- entities looked at per step while a world is searched
@@ -806,8 +808,8 @@ local function prop_nearest(world, player, range)
 end
 
 -- beastmaster.stable mark: the prop `player` looks at (no camera data: the one beside them) is a stable. The reply.
-function S:mark(world, player)
-	if not player or player == 0 then return "Mark a stable from the chat in the game (no player here)." end
+function S:mark(say, world, player)
+	if not player or player == 0 then return say("Mark a stable from the chat in the game (no player here).") end
 	local id, nearest = nil, false
 	if camera(world, player) then
 		id = aim.pick(world, player, MARK_REACH_M, function(e)
@@ -817,13 +819,14 @@ function S:mark(world, player)
 		id = prop_nearest(world, player, MARK_NEAR_M)
 		nearest = id ~= nil
 	end
-	if not id then return "Look at a prop within 8 m (a post, a trough, a fence), or stand next to one, and try again." end
+	if not id then return say("Look at a prop within 8 m (a post, a trough, a fence), or stand next to one, and try again.") end
 	local x, y, z = world:position(id)
 	for _, b in ipairs(self.stables) do
 		if dist(b, x, y, z) <= SAME_M then
-			if b.kind == "mark" or not self.env.ruled or self.env.ruled() then return "That is a stable already." end
+			if b.kind == "mark" or not self.env.ruled or self.env.ruled() then return say("That is a stable already.") end
 			self.env.on_found(world)  -- a bed nobody used as a stable yet
-			return string.format("Marked: your %s is a stable now.", b.name:lower())
+			return say("Marked: your {place} is a stable now.",
+				{ place = say.known(b.name) ~= b.name and say.known(b.name) or b.name:lower() })
 		end
 	end
 	local model = self:model_of(world, id) or "-"
@@ -831,46 +834,49 @@ function S:mark(world, player)
 	self:rebuild(world)
 	self.env.log(string.format("prop %d at %d, %d, %d (model %s) marked as a stable", id, round(x), round(y), round(z), model))
 	if nearest then
-		return string.format("Marked: the prop nearest to you (at %d, %d, %d) is a stable now.", round(x), round(y), round(z))
+		return say("Marked: the prop nearest to you (at {x}, {y}, {z}) is a stable now.", { x = round(x), y = round(y), z = round(z) })
 	end
-	return string.format("Marked: this prop is a stable now (at %d, %d, %d).", round(x), round(y), round(z))
+	return say("Marked: this prop is a stable now (at {x}, {y}, {z}).", { x = round(x), y = round(y), z = round(z) })
 end
 
 -- beastmaster.stable unmark: the marked prop nearest to `player` is no stable. The reply.
-function S:unmark(world, player)
+function S:unmark(say, world, player)
 	local x, y, z
 	if player and player ~= 0 then x, y, z = world:position(player) end
-	if not x then return "Unmark a stable from the chat in the game (no player here)." end
+	if not x then return say("Unmark a stable from the chat in the game (no player here).") end
 	local best, best_d = nil, MARK_REACH_M
 	for i, m in ipairs(self.marks) do
 		local d = dist(m, x, y, z)
 		if d <= best_d then best, best_d = i, d end
 	end
-	if not best then return "No marked stable within 8 m." end
+	if not best then return say("No marked stable within 8 m.") end
 	local m = table.remove(self.marks, best)
 	self:rebuild(world)
-	return string.format("Unmarked: the prop at %d, %d, %d is no stable now.", round(m.x), round(m.y), round(m.z))
+	return say("Unmarked: the prop at {x}, {y}, {z} is no stable now.", { x = round(m.x), y = round(m.y), z = round(m.z) })
 end
 
 -- beastmaster.stable list: this world's stables (the distance from `player` when there is one); `had`: the world has
 -- had a stable. The reply.
-function S:list_text(world, player, had)
+function S:list_text(say, world, player, had)
 	if #self.stables == 0 then
-		local how = "build " .. M.what_to_build() .. " in your base, or mark a prop with " ..
-			"beastmaster.stable mark."
-		if had then return "No stable in this world now (there was one: only active beasts can be called): " .. how end
-		return "No stable in this world yet: " .. how
+		local how = { what = M.what_to_build(say) }
+		if had then
+			return say("No stable in this world now (there was one: only active beasts can be called): build {what} in your base, " ..
+				"or mark a prop with beastmaster.stable mark.", how)
+		end
+		return say("No stable in this world yet: build {what} in your base, or mark a prop with beastmaster.stable mark.", how)
 	end
 	local x, y, z
 	if player and player ~= 0 then x, y, z = world:position(player) end
 	local lines = {}
 	for i, b in ipairs(self.stables) do
-		lines[#lines + 1] = string.format("%d. %s at %d, %d, %d%s%s", i, b.kind == "built" and b.name or "marked prop",
-			round(b.x), round(b.y), round(b.z), b.reported and ", seen by a player's game" or "",
-			x and string.format(" (%d m from you)", round(dist(b, x, y, z))) or "")
+		lines[#lines + 1] = i .. ". " .. say("{place} at {x}, {y}, {z}",
+			{ place = b.kind == "built" and say.known(b.name) or say("marked prop"), x = round(b.x), y = round(b.y), z = round(b.z) })
+			.. (b.reported and ", " .. say("seen by a player's game") or "")
+			.. (x and " " .. say("({n} m from you)", { n = round(dist(b, x, y, z)) }) or "")
 	end
 	if not had then
-		lines[#lines + 1] = "None is used as a stable yet: press E at one, and from then on only active beasts can be called."
+		lines[#lines + 1] = say("None is used as a stable yet: press E at one, and from then on only active beasts can be called.")
 	end
 	return table.concat(lines, "\n")
 end

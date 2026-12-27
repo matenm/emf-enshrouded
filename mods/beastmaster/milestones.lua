@@ -176,7 +176,7 @@ local function tip(self, say, m, done, facts)
 	local _, _, note = progress(m, facts)
 	local reward = reward_words(say, m.reward, size(self, m.reward))
 	local goal = say.known(m.goal)
-	return (note and not done[m.id] and say("{goal} (nearest: {family}).", { goal = goal, family = note }) or goal .. ".") ..
+	return (note and not done[m.id] and say("{goal} (nearest: {family}).", { goal = goal, family = say.known(note) }) or goal .. ".") ..
 		(reward and " " .. say("Reward: {reward}.", { reward = reward }) or "")
 end
 

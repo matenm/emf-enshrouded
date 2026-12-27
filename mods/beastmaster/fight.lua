@@ -15,6 +15,7 @@
 -- strike(world, e, id, target, amount) (Ambush's bonus as a hit from beast entity `id` of entry `e`), and optionally
 -- absorb(world, id, e, change) (a hit its armour may take, care.lua: not while Guard holds its health).
 local talents = require("talents")
+local words = require("words")
 
 local M = {}
 local F = {}
@@ -160,8 +161,8 @@ function F:step(world, ids)
 				self.wind[beast] = now + sw.cooldown_s
 				local owner = self.env.owner(world, e.account)
 				if owner then
-					self.env.tell(world, owner, string.format("%s gets up again: Second Wind (%d min before it works again).",
-						beast.name, math.floor(sw.cooldown_s / 60 + 0.5)))
+					self.env.tell(world, owner, words.of(owner, e.account)("{name} gets up again: Second Wind ({n} min before it works again).",
+						{ name = beast.name, n = math.floor(sw.cooldown_s / 60 + 0.5) }))
 				end
 			end
 		end
