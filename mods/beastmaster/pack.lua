@@ -17,6 +17,7 @@
 -- stable: only active beasts are called), and optionally on_spawn(world, id, species, health_mul) after a beast was
 -- put into the world or its loyalty grew, leave_home(world, beast) before a beast is put into the world (it leaves the
 -- Large Stable: home.lua) and at_home(id) (a beast at home in a Large Stable: idle.lua leaves it asleep).
+local added = require("added")
 local species = require("species")
 local words = require("words")
 local loyalty = require("loyalty")
@@ -522,20 +523,24 @@ function P:tidy(now)
 	end
 end
 
--- When the game sets a beast's damage multiplier again (its rescale to a level), its role and loyalty go on top of the
--- game's new value.
+-- When the game changes a beast's damage multiplier (its rescale to a level, an effect), its role and loyalty go on top
+-- of the game's part of it (added.lua).
 function P:keep_damage(world, id, beast)
 	local base = self.base[id]
-	local dm = base and base.wrote and world:get("DamageMod", id)
-	if dm and dm.dataStorage and math.abs(dm.dataStorage[3] - base.wrote) > 1e-4 then
-		base.damage = dm.dataStorage[3]
-		self:strengthen(world, id, beast)
-	end
+	local dm = base and world:get("DamageMod", id)
+	if dm and dm.dataStorage and added.changed(base, dm.dataStorage[3]) then self:strengthen(world, id, beast) end
+end
+
+-- Writes beast `id`'s damage multiplier: the game's part of it now, times what `base` holds for the beast (full, now).
+local function put_damage(world, id, base, dm)
+	local game = added.damage(world, id, base, dm.dataStorage[3])
+	added.put(base, dm.dataStorage, 3, game * base.full * base.now, game)
 end
 
 -- The speed from which on the game plays the run on `id` and no longer the walk (its ClientLocomotion's runSpeed; it is
 -- worked out on the server world alone, for every player) goes down with a slow beast (`factor` below 1), else it would
--- walk at a run's speed; with 1 or more the game's value again. Kept in `kept.run` as set_speed keeps the speeds. In a
+-- walk at a run's speed; with 1 or more the game's value again. Kept in `kept.run`; the
+-- game adds no amounts to it (it is no attribute): a changed value is the game's own, ours not in it. In a
 -- game whose ClientLocomotion is another it is left alone, with one line in the log.
 function P:set_run(world, id, kept, factor)
 	if self.no_run or factor >= 1 and not kept.run then return end
@@ -555,17 +560,26 @@ function P:set_run(world, id, kept, factor)
 	end
 end
 
--- The game's speeds back on `id` (Swiftness written on it before), each while it still has the value written last (else
--- the game wrote its own); nothing more is kept for it.
+-- Whether the creature on `id` is still the one `kept` is about, by its SpawnTime once it has one: the game gives ids out
+-- again, and on a new creature there is nothing of ours.
+local function same_creature(world, id, kept)
+	local s = world:get("SpawnTime", id)
+	local t = s and s.spawnTime or 0
+	if t <= 0 then return true end
+	kept.born = kept.born or t
+	return kept.born == t
+end
+
+-- What was added to `id`'s speeds (Swiftness, its nature, catching up) comes off, whatever the game changed since;
+-- nothing more is kept for it.
 function P:give_back_speed(world, id)
 	local kept = self.speeds[id]
 	self.speeds[id], self.catching[id] = nil, nil
-	if kept then self:set_run(world, id, kept, 1) end
-	local m = kept and world:get("Movement", id)
+	if not (kept and same_creature(world, id, kept)) then return end
+	self:set_run(world, id, kept, 1)
+	local m = world:get("Movement", id)
 	if not (m and m.dataStorage) then return end
-	for _, i in ipairs(talents.SPEED_ENTRIES) do
-		if kept.wrote[i] and math.abs(m.dataStorage[i] - kept.wrote[i]) <= 1e-4 then m.dataStorage[i] = kept.base[i] end
-	end
+	for _, i in ipairs(talents.SPEED_ENTRIES) do added.off(kept[i], m.dataStorage, i) end
 end
 
 -- The owner of beast `id` (entry `e`) and how far it is from them; nil when they are not here, and for a beast on a post,
@@ -627,10 +641,10 @@ function P:end_stroll(world, id, owner, d, now)
 end
 
 -- A beast out at its Swiftness, its nature and, while it catches up (catch_up), a run of at least CATCH_RUN: the one
--- place its speed is worked out. The Movement entries talents.SPEED_ENTRIES are the game's values times that speed. The
--- game's values are kept from the first write and taken again when the game writes them anew (looked at ten times a
--- second); a beast without any of them is left as the game made it (after a reset, from the step its game values are
--- back). Only on the players' ally: an id that is not (no beast of ours now) gets the game's speeds back.
+-- place its speed is worked out. The Movement entries talents.SPEED_ENTRIES are the game's part of them times that speed:
+-- the game adds to them and takes off again for the ground under the beast (a path +0.5, slow ground -0.5) and for
+-- effects, so what is kept is the amount we added (added.lua), looked at ten times a second. A beast without any of them
+-- is left as the game made it. Only on the players' ally: an id that is not (no beast of ours now) has our part taken off.
 function P:set_speed(world, id, beast)
 	local factor = talents.speed(beast) * nature.speed(beast)
 	local kept = self.speeds[id]
@@ -643,24 +657,25 @@ function P:set_speed(world, id, beast)
 	end
 	local m = world:get("Movement", id)
 	if not (m and m.dataStorage) then return end
-	if not kept then
-		kept = { base = {}, wrote = {} }
-		for _, i in ipairs(talents.SPEED_ENTRIES) do kept.base[i] = m.dataStorage[i] end
+	if not (kept and same_creature(world, id, kept)) then
+		kept = {}
+		for _, i in ipairs(talents.SPEED_ENTRIES) do kept[i] = {} end
+		same_creature(world, id, kept)
 		self.speeds[id] = kept
 	end
+	local ours_on = false
 	for _, i in ipairs(talents.SPEED_ENTRIES) do
-		local cur = m.dataStorage[i]
-		if kept.wrote[i] and math.abs(cur - kept.wrote[i]) > 1e-4 then kept.base[i] = cur end  -- the game wrote it anew
-		local want = kept.base[i] * factor
+		local game = added.game(kept[i], m.dataStorage[i])
+		local want = math.max(0, game * factor)  -- stopped by the game: it stands
 		local run = m.dataStorage[talents.RUN_ENTRY]
 		if catching and want > 0 and run > 0 and run * want < CATCH_RUN then
 			want = math.max(want, math.min(CATCH_RUN / run, CATCH_MOST))
 		end
-		if math.abs(cur - want) > 1e-4 then m.dataStorage[i] = want end
-		kept.wrote[i] = want
+		added.put(kept[i], m.dataStorage, i, want, game)
+		ours_on = ours_on or added.any(kept[i])
 	end
 	self:set_run(world, id, kept, factor)  -- its own factor: while it catches up the game shows it running
-	if factor == 1 and not catching then self.speeds[id] = nil end
+	if factor == 1 and not catching and not ours_on then self.speeds[id] = nil end
 end
 
 -- A tamed beast's health against a wild one of its kind at the same level: its role, loyalty and talents.
@@ -679,7 +694,7 @@ function M.health_mul(beast, pace, health)
 end
 
 -- A beast out as strong as its role, loyalty and talents: its health through the health watch (on_spawn with the
--- multiplier), its DamageMod multiplier against its template's, kept from the first time, and its speed. (Its size is
+-- multiplier), its DamageMod multiplier against the game's part of it (added.lua), and its speed. (Its size is
 -- given at the spawn.)
 function P:strengthen(world, id, beast)
 	local sp = species.by_id(beast.species)
@@ -688,19 +703,18 @@ function P:strengthen(world, id, beast)
 	local f = loyalty.factor(lvl)
 	local base = self.base[id]
 	if not base then
-		local dm = world:get("DamageMod", id)
-		base = { damage = dm and dm.dataStorage and dm.dataStorage[3] or nil }
+		base = {}
 		self.base[id] = base
 	end
 	local health, damage = M.strength(self.env.setting)
 	if self.env.on_spawn then
 		self.env.on_spawn(world, id, sp, M.health_mul(beast, self.env.setting("loyalty_pace"), health))
 	end
-	local dm = base.damage and world:get("DamageMod", id)
+	local dm = world:get("DamageMod", id)
 	if dm and dm.dataStorage then
-		base.full = base.damage * role_damage * f * talents.damage(beast) * care.damage(beast) * damage
-		base.wrote = base.full * nature.damage(beast, self:situation(world, id, beast))
-		dm.dataStorage[3] = base.wrote
+		base.full = role_damage * f * talents.damage(beast) * care.damage(beast) * damage
+		base.now = nature.damage(beast, self:situation(world, id, beast))
+		put_damage(world, id, base, dm)
 	end
 	self:set_speed(world, id, beast)
 end
@@ -724,12 +738,12 @@ end
 function P:follow_situation(world, id, beast)
 	local base = self.base[id]
 	if not (base and base.full and nature.depends(beast) and ours(world, id)) then return end
-	local want = base.full * nature.damage(beast, self:situation(world, id, beast))
-	if math.abs(want - base.wrote) <= 1e-4 then return end
+	local now = nature.damage(beast, self:situation(world, id, beast))
+	if now == base.now then return end
 	local dm = world:get("DamageMod", id)
 	if dm and dm.dataStorage then
-		base.wrote = want
-		dm.dataStorage[3] = want
+		base.now = now
+		put_damage(world, id, base, dm)
 	end
 end
 
@@ -952,7 +966,10 @@ function P:dismiss(world, account, beast)
 	self:unpost(world, beast)
 	self.idle:stop(world, account)  -- every beast of theirs gets up
 	if beast.entity and self.env.bag then self.env.bag:gone(world, beast.entity) end  -- a pack beast's bag is kept
-	if beast.entity and ours(world, beast.entity) then health_mod.destroy(world, beast.entity) end
+	if beast.entity and ours(world, beast.entity) then
+		health_mod.destroy(world, beast.entity)
+		self.speeds[beast.entity] = nil  -- gone with it; one left alive has it taken off at the next step
+	end
 	if beast.entity then
 		self.ids[beast.entity] = nil
 		self.sent[beast.entity], self.recall[beast.entity], self.base[beast.entity], self.orders[beast.entity] = nil, nil, nil, nil

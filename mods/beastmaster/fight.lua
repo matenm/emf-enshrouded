@@ -83,9 +83,10 @@ function F:hold(world, id, beast, now)
 	end
 	local h = world:get("Health", id)
 	if not (h and h.dataStorage) then return end
-	if self.old[id] == nil then self.old[id] = h.dataStorage[2] end
+	-- the game's own: the one before our first, or one it wrote since
+	if self.old[id] == nil or h.dataStorage[2] ~= self.wrote[id] then self.old[id] = h.dataStorage[2] end
 	if h.dataStorage[2] ~= want then h.dataStorage[2] = want end
-	self.wrote[id] = want
+	self.wrote[id] = h.dataStorage[2]
 end
 
 -- A hit to or from beast `id`: a new fight after FIGHT_GAP_S without any (Ambush armed, Guard started). `taken` is the

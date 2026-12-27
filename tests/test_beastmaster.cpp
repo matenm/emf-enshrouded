@@ -1534,6 +1534,7 @@ TEST_CASE("loyalty: when the game sets a beast's damage multiplier again (a resc
     b.seconds(1);
     REQUIRE(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(1.15));
     live_of<ecs::DamageMod>(b, 1234).dataStorage[2] = 2.0f;  // the game's rescale (a world's enemy damage factor)
+    component<ecs::DynamicEnemyScaling>(b.r.fake, 1234).lastDamageMultiplier = 2.0f;
     b.seconds(2);
     CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(2.3));
     b.seconds(2);
@@ -3573,6 +3574,25 @@ TEST_CASE("beastmaster: a held beast is let go when the channel breaks or anothe
     CHECK(move_mul(b.r.fake, 51) == 1.0f);
 }
 
+TEST_CASE("beastmaster: a slow or a fast ground's effect that starts or ends during the taming is as it should be after it") {
+    for (const float amount : {0.5f, -0.5f}) {
+        CAPTURE(amount);
+        BeastRig b;
+        b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
+        set_move_mul(b.r.fake, 50, 1.0f + amount);  // it stands on such ground, or is slowed by a hit
+        b.look(1, 0, 10.5, 0, 0);
+        REQUIRE(b.reply("beastmaster.tame").find("Taming") != std::string::npos);
+        CHECK(move_mul(b.r.fake, 50) == 0.0f);
+        b.seconds(1);
+        set_move_mul(b.r.fake, 50, move_mul(b.r.fake, 50) - amount);  // over: the game takes its amount off
+        b.seconds(1);
+        CHECK(move_mul(b.r.fake, 50) == doctest::Approx(0.0));  // still held
+        b.seconds(3);
+        CHECK(b.noted("You tamed a wolf"));
+        CHECK(move_mul(b.r.fake, 50) == doctest::Approx(1.0));
+    }
+}
+
 TEST_CASE("beastmaster: a beast that still runs off during the taming is put back where it was held, and tamed") {
     BeastRig b;
     b.beast(50, kWolfGraph, 0, 5, kWildBeast, 20, 100);
@@ -4607,7 +4627,7 @@ TEST_CASE("talent: Strength and Toughness go on top of role and loyalty, at once
     CHECK(now_of<ecs::DamageMod>(b, 1235).dataStorage[2] == doctest::Approx(1.15 * f * 1.04));
 }
 
-TEST_CASE("talent: Swiftness multiplies the Movement multiplier, kept when the game writes it again; reset gives the game's value back; no Swiftness leaves Movement alone") {
+TEST_CASE("talent: Swiftness multiplies the Movement multiplier, kept when the game slows it; reset gives the game's value back; no Swiftness leaves Movement alone") {
     BeastRig b;
     b.reply("beastmaster.give wolf");
     b.reply("beastmaster.give boar");
@@ -4620,7 +4640,7 @@ TEST_CASE("talent: Swiftness multiplies the Movement multiplier, kept when the g
     CHECK(speed_of(b, 1234) == 1.0f);  // no Swiftness yet: as the game made it
     for (int i = 0; i < 3; ++i) b.reply("beastmaster.talent Wolf swiftness");
     CHECK(speed_of(b, 1234) == doctest::Approx(1.12));  // at once
-    live_of<ecs::Movement>(b, 1234).dataStorage[1] = 0.5f;  // the game writes it anew
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] -= 0.5f;  // slow ground: the game takes an amount off
     a_tenth(b);
     CHECK(speed_of(b, 1234) == doctest::Approx(0.56));
     b.seconds(2);
@@ -4771,6 +4791,18 @@ TEST_CASE("talent: guard and second wind together: the higher floor while Guard 
     one_step(b);
     CHECK(b.added(1234, EMF_ATTR_HEALTH, 19));
     CHECK(floor_of(b, 1234) == 0);  // neither: the game's minimum
+}
+
+TEST_CASE("talent: a minimum health the game writes itself while a floor is held is the one it gets back") {
+    BeastRig b;
+    wolf_with(b, {"second wind"});
+    REQUIRE(floor_of(b, 1234) == 1);
+    live_of<ecs::Health>(b, 1234).dataStorage[1] = 5;
+    b.seconds(1);
+    CHECK(floor_of(b, 1234) == 1);
+    b.reply("beastmaster.talents Wolf reset");
+    b.seconds(1);
+    CHECK(floor_of(b, 1234) == 5);
 }
 
 TEST_CASE("talent: a beast sent home mid-fight leaves nothing behind; its next call starts a fresh fight") {
@@ -5060,7 +5092,7 @@ TEST_CASE("talent: a floor or speed the game changed meanwhile is left as the ga
     wolf_with(b, {"second wind", "swiftness"});
     component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
     live_of<ecs::Health>(b, 1234).dataStorage[1] = 7;       // the game's own values now
-    live_of<ecs::Movement>(b, 1234).dataStorage[1] = 0.6f;
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] -= 0.4f;
     b.seconds(2);
     CHECK(floor_of(b, 1234) == 7);
     CHECK(speed_of(b, 1234) == doctest::Approx(0.6));
@@ -10026,8 +10058,30 @@ TEST_CASE("wilds swap: a colour version now and then (4 %): stronger by wild_coa
     b.seconds(5);
     CHECK(std::abs(dm.dataStorage[2] - 2.5f) < 0.001f);  // once
     dm.dataStorage[2] = 2.2f;  // the game's rescale to a level writes its own value: the bonus goes on top again
+    component<ecs::DynamicEnemyScaling>(b.r.fake, 1234).lastDamageMultiplier = 2.2f;
     b.seconds(1);
     CHECK(std::abs(dm.dataStorage[2] - 2.75f) < 0.001f);
+}
+
+TEST_CASE("wilds swap: what the game adds to a colour version's damage and takes off again leaves nothing behind") {
+    RollRig b;
+    walked(b);
+    b.roll(0.01);
+    game_wolf(b, 50, 0, -40);
+    component<ecs::DamageMod>(b.r.fake, 1234).dataStorage[2] = 2.0f;
+    b.seconds(12);
+    REQUIRE(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(2.5));
+    place(b.r.fake, 1234, 0, 10, -40);  // it is in the world's lists
+    component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kWildBeast);
+    component<ecs::ScaleComponent>(b.r.fake, 1234).uniformScale = 0.715f;
+    add_entity(b.r.fake, 1234);
+    for (int i = 0; i < 50; ++i) {
+        live_of<ecs::DamageMod>(b, 1234).dataStorage[2] += 0.5f;
+        b.seconds(2);
+        live_of<ecs::DamageMod>(b, 1234).dataStorage[2] -= 0.5f;
+        b.seconds(2);
+    }
+    CHECK(now_of<ecs::DamageMod>(b, 1234).dataStorage[2] == doctest::Approx(2.5));
 }
 
 TEST_CASE("wilds swap: a colour version tamed is stronger by its role numbers, not by its wild bonus too") {
@@ -11840,7 +11894,7 @@ TEST_CASE("catch up: a beast that runs 6 m/s or more has nothing to catch up wit
     }
 }
 
-TEST_CASE("catch up: with a nature, Swiftness and a speed the game writes anew it is still 6 m/s, and the run's limit is the nature's") {
+TEST_CASE("catch up: with a nature, Swiftness and a speed the game changes it is still 6 m/s, and the run's limit is the nature's") {
     BeastRig b(kNatures);
     slow_out(b, "reckless");  // 0.9
     REQUIRE(speed_of(b, 1234) == doctest::Approx(0.9));
@@ -11848,13 +11902,13 @@ TEST_CASE("catch up: with a nature, Swiftness and a speed the game writes anew i
     a_tenth(b);
     CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
     CHECK(run_from(b, 1234) == doctest::Approx(4.5 * 0.967 * 0.9));
-    live_of<ecs::Movement>(b, 1234).dataStorage[1] = 0.8f;  // the game slows it
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] -= 0.2f;  // the game slows it
     a_tenth(b);
     CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
     follows_from(b, 1234, 5);
     a_tenth(b);
     CHECK(speed_of(b, 1234) == doctest::Approx(0.8 * 0.9));
-    live_of<ecs::Movement>(b, 1234).dataStorage[1] = 1.0f;
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] += 0.2f;  // and gives it back
     b.reply("beastmaster.nature Wolf swift");  // 1.1
     follows_from(b, 1234, 20);
     a_tenth(b);
@@ -12133,6 +12187,180 @@ TEST_CASE("nature: the window in the game's look has the nature, the quirks and 
     const std::string s = b.look();
     CAPTURE(s);
     CHECK(kiln_has(s, "|detail H=Tusk,B=,-=Loyalty,-=Strength,-=Monsters,-=State,-=Nature,-=Quirk,-=Deeds,own_mode=Mode: as the others (defending),job=Brings meat and hides>,share=Shared: no,retrain=Retrain~,S=Talents,"));
+}
+
+// ---- 1.37.0: what the game adds to a value and takes off again leaves nothing behind ----
+namespace {
+// The ground under a beast: the game adds 0.5 to the movement multiplier on a path and takes 0.5 off on slow ground,
+// as an amount it remembers, and undoes exactly that amount when the beast leaves it.
+void ground(BeastRig& b, uint32_t id, float amount) {
+    live_of<ecs::Movement>(b, id).dataStorage[1] += amount;
+    a_tenth(b);
+}
+// A wolf out at `factor` times the game's speed, 5 m from its owner.
+void at_factor(BeastRig& b, double factor) {
+    slow_out(b, factor == 0.9 ? "reckless" : factor == 1.04 ? "calm" : "swift");
+    const int points = factor == 1.04 ? 1 : factor > 1.2 ? 3 : 0;
+    if (points) {
+        at_stable(b);
+        b.reply("beastmaster.loyalty Wolf 10");
+    }
+    for (int i = 0; i < points; ++i) REQUIRE(b.reply("beastmaster.talent Wolf swiftness").rfind("Wolf: ", 0) == 0);
+    follows_from(b, 1234, 5);
+    b.seconds(1);
+    REQUIRE(speed_of(b, 1234) == doctest::Approx(factor));
+}
+const double kFactors[] = {0.9, 1.04, 1.1, 1.1 * 1.12};
+}  // namespace
+
+TEST_CASE("speed: a beast that crosses a path's border 50 times is as fast as before, on the path and beside it") {
+    for (const double factor : kFactors) {
+        for (const float amount : {0.5f, -0.5f}) {
+            CAPTURE(factor);
+            CAPTURE(amount);
+            BeastRig b(kNatures);
+            at_factor(b, factor);
+            for (int i = 0; i < 50; ++i) {
+                ground(b, 1234, amount);
+                if (i == 0 || i == 49) CHECK(speed_of(b, 1234) == doctest::Approx((1 + amount) * factor));
+                ground(b, 1234, -amount);
+                if (i == 0 || i == 49) CHECK(speed_of(b, 1234) == doctest::Approx(factor));
+            }
+            CHECK(run_from(b, 1234) == doctest::Approx(4.5 * 0.967 * (std::min)(factor, 1.0)));
+        }
+    }
+}
+
+TEST_CASE("speed: borders crossed while it catches up, 50 times: 6 m/s or the path's more, then its own speed again") {
+    for (const double factor : kFactors) {
+        CAPTURE(factor);
+        BeastRig b(kNatures);
+        at_factor(b, factor);
+        for (int i = 0; i < 50; ++i) {
+            follows_from(b, 1234, 20);
+            a_tenth(b);
+            if (i % 49 == 0) CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
+            ground(b, 1234, 0.5f);
+            if (i % 49 == 0) CHECK(speed_of(b, 1234) == doctest::Approx((std::max)(1.5 * factor, kCatch)));
+            follows_from(b, 1234, 5);  // it has caught up on the path, and leaves it afterwards
+            a_tenth(b);
+            if (i % 49 == 0) CHECK(speed_of(b, 1234) == doctest::Approx(1.5 * factor));
+            ground(b, 1234, -0.5f);
+            if (i % 49 == 0) CHECK(speed_of(b, 1234) == doctest::Approx(factor));
+            follows_from(b, 1234, 20);  // and the other way: off slow ground while it catches up
+            a_tenth(b);
+            ground(b, 1234, -0.5f);
+            if (i % 49 == 0) CHECK(speed_of(b, 1234) == doctest::Approx(kCatch));
+            ground(b, 1234, 0.5f);
+            follows_from(b, 1234, 5);
+            a_tenth(b);
+            if (i % 49 == 0) CHECK(speed_of(b, 1234) == doctest::Approx(factor));
+        }
+    }
+}
+
+TEST_CASE("speed: what we added comes off whatever the game changed in the same moment: not ours any more, or no more of it") {
+    for (const double factor : kFactors) {
+        CAPTURE(factor);
+        BeastRig b(kNatures);
+        at_factor(b, factor);
+        follows_from(b, 1234, 20);
+        a_tenth(b);
+        live_of<ecs::Movement>(b, 1234).dataStorage[1] += 0.5f;  // not seen yet when it stops being ours
+        component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
+        a_tenth(b);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.5));
+        live_of<ecs::Movement>(b, 1234).dataStorage[1] -= 0.5f;
+        b.seconds(2);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    }
+    BeastRig b(kNatures);
+    at_factor(b, 1.1);
+    ground(b, 1234, 0.5f);
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] -= 0.5f;
+    b.reply("beastmaster.nature Wolf calm");  // the same moment
+    a_tenth(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+}
+
+TEST_CASE("speed: another creature on the beast's id gets nothing of ours taken off or put on") {
+    BeastRig b(kNatures);
+    at_factor(b, 1.1);
+    component<ecs::SpawnTime>(b.r.fake, 1234).spawnTime.value = kSpawnNs + 5000000000LL;
+    component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kWildBeast);
+    live_of<ecs::Movement>(b, 1234).dataStorage[1] = 1.0f;
+    b.seconds(2);
+    CHECK(speed_of(b, 1234) == 1.0f);
+}
+
+TEST_CASE("speed: sent home and called again it starts from its new creature's speed") {
+    BeastRig b(kNatures);
+    at_factor(b, 1.1);
+    ground(b, 1234, 0.5f);
+    b.reply("beastmaster.dismiss Wolf");
+    CHECK(contains(b.r.fake.destroyed, 1234));
+    next_beast(b, 1235);
+    slow_kind(b, 1235);
+    b.seconds(11);
+    REQUIRE(b.reply("beastmaster.call Wolf").find("comes") != std::string::npos);
+    follows_from(b, 1235, 5);
+    b.seconds(1);
+    CHECK(speed_of(b, 1235) == doctest::Approx(1.1));
+    for (int i = 0; i < 50; ++i) ground(b, 1235, i % 2 ? -0.5f : 0.5f);
+    CHECK(speed_of(b, 1235) == doctest::Approx(1.1));
+}
+
+TEST_CASE("speed: after a reload of the script on a path the old creature goes, and the new one starts from its own speed") {
+    auto settings = kNatures;
+    settings["home_beasts"] = "0";
+    BeastRig b(settings);
+    at_factor(b, 1.1);
+    b.seconds(3);
+    ground(b, 1234, 0.5f);
+    b.spawnable(1);
+    slow_kind(b, 1235);
+    b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+    b.seconds(10);
+    CHECK(contains(b.r.fake.destroyed, 1234));
+    REQUIRE(b.r.fake.spawns.size() == 2);
+    CHECK(speed_of(b, 1235) == doctest::Approx(1.1));
+    ground(b, 1235, 0.5f);
+    ground(b, 1235, -0.5f);
+    CHECK(speed_of(b, 1235) == doctest::Approx(1.1));
+}
+
+TEST_CASE("speed: stopped by the game (0 or less) it stands, and runs as before once that is over") {
+    for (const float amount : {-1.0f, -1.1f}) {
+        CAPTURE(amount);
+        BeastRig b(kNatures);
+        at_factor(b, 1.1);
+        ground(b, 1234, amount);
+        CHECK(speed_of(b, 1234) == doctest::Approx(0.0));
+        b.seconds(1);
+        CHECK(speed_of(b, 1234) == doctest::Approx(0.0));
+        ground(b, 1234, -amount);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.1));
+    }
+}
+
+TEST_CASE("damage: what the game adds to a beast's damage and takes off again, 50 times, leaves nothing behind") {
+    BeastRig b(kNatures);
+    slow_out(b, "fierce");
+    const double own = 1.15 * 1.1;
+    REQUIRE(damage_of(b, 1234) == doctest::Approx(own));
+    for (int i = 0; i < 50; ++i) {
+        live_of<ecs::DamageMod>(b, 1234).dataStorage[2] += 0.25f;
+        if (i % 3 == 0) b.reply("beastmaster.nature Wolf fierce");  // its strength is worked out in the same moment
+        b.seconds(2);
+        if (i % 49 == 0) CHECK(damage_of(b, 1234) == doctest::Approx(1.25 * own));
+        live_of<ecs::DamageMod>(b, 1234).dataStorage[2] -= 0.25f;
+        b.seconds(2);
+        if (i % 49 == 0) CHECK(damage_of(b, 1234) == doctest::Approx(own));
+    }
+    live_of<ecs::DamageMod>(b, 1234).dataStorage[2] = 2.0f;  // the rescale to a level sets it outright
+    component<ecs::DynamicEnemyScaling>(b.r.fake, 1234).lastDamageMultiplier = 2.0f;
+    b.seconds(2);
+    CHECK(damage_of(b, 1234) == doctest::Approx(2 * own));
 }
 
 // ---- treats, happiness and armour (care.lua) ----
