@@ -952,8 +952,10 @@ it there by hand, with the server stopped and Kiln installed on it:
 
 1. Copy the folder `emf/mods/beastmaster` from the download into the server's folder, so that
    `<server>/emf/mods/beastmaster/mod.json` is there.
-2. If the packs are not there yet, copy the folders in the download's `mods` into `<server>/mods`.
-3. Make the file `<server>/kiln/config/emf/beastmaster.ini` with these two lines (it is off without them):
+2. If they are not there yet, copy the folders in the download's `mods` (the packs) into `<server>/mods`, and the folder
+   `kiln/mods/beastmaster-rides` into `<server>/kiln/mods`, so that players can ride.
+3. Make the file `<server>/kiln/config/emf/beastmaster.ini` with these two lines or, if it is there already, change its
+   `enabled=0` to `enabled=1` (Beastmaster is off without that):
 
    ```
    [beastmaster]
