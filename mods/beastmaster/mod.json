@@ -1,7 +1,7 @@
 {
   "id": "beastmaster",
   "name": "Beastmaster",
-  "version": "1.35.0",
+  "version": "1.36.0",
   "description": "Tame the wild animals of Enshrouded and take them with you: beat a wolf, a boar or another beast down, or feed it, and it is yours. They fight beside you, learn talents, carry you and your things, live in a stable you build and have young ones. Hold F3 for the beast wheel; the Guide tab of the Beasts window (press E at a stable) tells the rest. The packs that come with it add the buildings, bears, aurochs, snakes and more animals. Works alone and on servers.",
   "authors": ["EMF contributors"],
   "enabled": false,

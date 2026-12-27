@@ -1,4 +1,4 @@
--- Pace (1.35.0): what need not be done at every step of the server world (60 a second) is done every EVERY_S: a tenth
+-- Pace (1.36.0): what need not be done at every step of the server world (60 a second) is done every EVERY_S: a tenth
 -- of a second, less than anybody notices. Each entity has a turn of its own, so the work of many does not fall on one step.
 -- One that was busy (P:busy) has a turn at every step for BUSY_S.
 -- With slow steps (longer than EVERY_S) everything has its turn at every step.

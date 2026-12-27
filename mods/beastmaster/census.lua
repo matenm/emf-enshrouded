@@ -7,11 +7,11 @@
 --   A pass goes over every id once, spread over SPREAD_S (at most SLICE ids and SLICE calls a step of 1/60 s; more in a
 -- slower one), and begins at most once every EVERY_S seconds. A world of at most SMALL entities is looked at whole
 -- whenever it is asked (under a millisecond there, and what is new counts at once, as before).
---   Since 1.35.0 a pass asks the game only about the ids it does not know: nearly all of a world is props, which never
+--   Since 1.36.0 a pass asks the game only about the ids it does not know: nearly all of a world is props, which never
 -- become creatures. The game lists its entities by their place in its table, so two lists a second apart are the same but
 -- for what came and went: a pass goes along the list of the one before, and an id that stands where it stood then is what
 -- it was (only the ones that are no props are written down: `special`). An id not found there is asked about; when the
--- order is new altogether that is all of them, as before 1.35.0. Each pass asks anew about one id in GROUPS, so an id the
+-- order is new altogether that is all of them, as before 1.36.0. Each pass asks anew about one id in GROUPS, so an id the
 -- game gave out again between two passes is known for what it is GROUPS passes later at most. An id is a prop once two
 -- passes in a row saw it as one.
 --   Since 1.34.0 it is the one place that copies the world's list of ids (a copy of 100 000 ids is work by itself), and
