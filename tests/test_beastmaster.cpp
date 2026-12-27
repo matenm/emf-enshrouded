@@ -1730,6 +1730,17 @@ TEST_CASE("stable: in a big world a Breeding Den taken down is forgotten, a whil
     CHECK_FALSE(says(b.saved(), "d 0.0 10.0 6.0"));
 }
 
+TEST_CASE("stable: at 10 steps a second a search of a big world takes no longer than 8 s") {
+    BeastRig b;
+    for (uint32_t i = 0; i < 40000; ++i) b.r.fake.entities.push_back(100000 + i);
+    flame_altar(b, 900, 0, 0);
+    stable_prop(b, 950, 5, 10, 0);  // the last of the list
+    b.steps(300, 6);                 // the first search was over before all this came; 30 s later is the next
+    REQUIRE_FALSE(says(b.reply("beastmaster.stable list"), "Animal bed at 5, 10, 0"));
+    b.steps(80, 6);
+    CHECK(says(b.reply("beastmaster.stable list"), "Animal bed at 5, 10, 0"));
+}
+
 TEST_CASE("stable: in a big world a stable built on the id of a known prop is found within 70 s") {
     for (uint32_t id = 100005; id < 100009; ++id) {
         CAPTURE(id);
@@ -6319,6 +6330,17 @@ TEST_CASE("idle: in a big world the fires of earlier searches are still known, a
     CHECK(std::abs(turns.back().yaw_deg) < 1);  // +z: the new one
 }
 
+TEST_CASE("idle: at 10 steps a second a big world's fires are known when the first beasts settle") {
+    RollRig b({{"call_cooldown_s", "0"}});
+    for (uint32_t i = 0; i < 30000; ++i) b.r.fake.entities.push_back(100000 + i);
+    b.roll(0.6);  // by the fire
+    b.reply("beastmaster.give boar");
+    fire_at(b, 900, 4, 4);  // the last of the list
+    roaming(b, "Boar", 1234, 0, 4);
+    b.steps(140, 6);  // the stables' search (3 s), then the one for fires; idling from 10 s
+    CHECK(says(b.reply("beastmaster.idle"), "Boar sits by the fire"));
+}
+
 TEST_CASE("idle: a fire or a villager farther than 15 m from the beast is not looked at") {
     RollRig b;
     b.roll(0.0);  // the first scene it can have
@@ -6579,30 +6601,30 @@ TEST_CASE("idle: a beast takes part only while its AI idles, roams or guards; on
 }
 
 TEST_CASE("idle: an error drops the search under way; the next waits 30 s") {
-    RollRig b({{"idle_s", "5"}});
+    RollRig b({{"idle_s", "3"}});
     b.edit_main("local wild_mod = require(\"wild\")\n", "emf.teleport = function() error(\"teleport broke\") end\n");
     b.roll(0.0);  // settle; the next pick 30 s later
     b.reply("beastmaster.give wolf");
     fire_at(b, 900, 4, 4);
-    for (uint32_t id = 5000; id < 6000; ++id) add_entity(b.r.fake, id);  // a search takes 9 steps
+    for (uint32_t id = 5000; id < 7900; ++id) add_entity(b.r.fake, id);  // a search takes 3 of the rig's long steps
     roaming(b, "Wolf", 1234, 0, 4);
-    b.seconds(10);  // searched from 3 s of stillness on; idling from 5 s
+    b.seconds(10);  // searched from 2 s of stillness on; idling from 3 s
     REQUIRE(asleep(b, 1234));
-    creature(b, 6100, 30, 30, kPlayerAlly);  // a player-side creature left asleep, the last entity
-    auto& stray = component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 6100);
+    creature(b, 7950, 30, 30, kPlayerAlly);  // a player-side creature left asleep, the last entity
+    auto& stray = component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 7950);
     stray.enabledFeatures = kSleepBit;
     stray.state = AiState::Sleep;
     stray.sleepEndTime.value = 1000000000000000000LL;
-    b.seconds(25);  // 35 s: the next search has begun (30 s after the first)
-    REQUIRE(asleep(b, 6100));
-    b.roll(0.6);  // the pick at 36 s: by the fire, whose turn fails with an error
+    b.seconds(23);  // 33 s: the next search has begun (30 s after the first)
+    REQUIRE(asleep(b, 7950));
+    b.roll(0.6);  // the pick at 34 s: by the fire, whose turn fails with an error
     b.seconds(1);
     REQUIRE(awake(b, 1234));
     b.roll(0.0);
     b.seconds(5);
-    CHECK(asleep(b, 6100));  // the search under way was dropped
+    CHECK(asleep(b, 7950));  // the search under way was dropped
     b.seconds(35);
-    CHECK(awake(b, 6100));  // the next one, 30 s after the error
+    CHECK(awake(b, 7950));  // the next one, 30 s after the error
 }
 
 // edit_main's reload check compares modification times, so two edits in a row must never get the same one: the system
@@ -10731,6 +10753,34 @@ TEST_CASE("census: in a big world whose list changes its order, loses a long run
     CHECK(known(100100));
 }
 
+TEST_CASE("census: in a big world whose list lost many short runs a pass looks through the whole of the last list a few times only") {
+    BeastRig b;
+    crowd(b, 12000);
+    b.look(1, 0, 10.5, 0, 0);
+    b.steps(600);
+    StepCount count(*b.host, b.id);
+    auto two_seconds = [&] {
+        count.clear();
+        for (int i = 0; i < 120; ++i) {
+            b.steps(1);
+            count.end_step();
+        }
+        return count.average(&StepCost::lua) * 120;
+    };
+    const double quiet = two_seconds();
+    auto& ids = b.r.fake.entities;
+    std::vector<uint32_t> left;
+    for (size_t i = 0; i < ids.size(); ++i)
+        if (i < 5000 || i >= 11400 || i / 40 % 2) left.push_back(ids[i]);  // 80 runs of 40
+    ids = left;
+    const double torn = two_seconds();
+    CAPTURE(quiet);
+    CHECK(torn - quiet < 1500000);
+    b.beast(105100, kWolfGraph, 0, 5, kWildBeast, 20, 100);  // one of those that stayed
+    b.steps(6 * 60);
+    CHECK(says(b.reply("beastmaster.tame"), "Taming"));
+}
+
 TEST_CASE("census: in a small world a creature counts at once, as before") {
     BeastRig b;
     b.look(1, 0, 10.5, 0, 0);
@@ -12781,8 +12831,92 @@ TEST_CASE("breeding: a full stable makes the young one wait; one let go ends the
     d.pair();
     remove_entity(d.r.fake, 970);
     d.seconds(100);
-    CHECK(d.noted("The Breeding Den is gone: Rex and Luna the Grey went back to the stable."));
+    CHECK(d.noted("The Breeding Den is gone: Rex and Luna the Grey went back to the stable, and you get their treats back."));
     CHECK_FALSE(says(d.saved(), "\ne "));
+}
+
+TEST_CASE("breeding: a pair goes to a Den that is there, not to a nearer one that is missing; to that only when it is the only one") {
+    for (const bool other : {true, false}) {
+        CAPTURE(other);
+        BreedRig b;
+        den(b, 970, 4, 0);
+        if (other) den(b, 971, 12, 0);
+        b.seconds(100);
+        REQUIRE(says(b.saved(), "d 4.0 10.0 0.0"));
+        REQUIRE(says(b.reply("beastmaster.stable list"), "Breeding Den at 4, 10, 0"));
+        remove_entity(b.r.fake, 970);
+        int s = 0;
+        while (says(b.reply("beastmaster.stable list"), "Breeding Den at 4, 10, 0") && s < 60) b.seconds(1), ++s;
+        REQUIRE(s < 60);
+        b.seconds(3);  // missing, not given up yet
+        REQUIRE(says(b.saved(), "d 4.0 10.0 0.0"));
+        b.pair();
+        CHECK(says(b.saved(), std::string("e ") + kAcc + (other ? " 24.00 12.0,10.0,0.0" : " 24.00 4.0,10.0,0.0")));
+    }
+}
+
+TEST_CASE("breeding: a pair's treats come back when its Den is taken down, once; not when its player parts it") {
+    BreedRig b;
+    den(b, 970, 10, 0);
+    b.seconds(32);
+    b.pair();
+    size_t gives = b.r.fake.gives.size();
+    REQUIRE(says(b.reply("beastmaster.part Rex"), "not paired any more"));
+    b.seconds(30);
+    CHECK(b.r.fake.gives.size() == gives);
+    b.pair();
+    gives = b.r.fake.gives.size();
+    remove_entity(b.r.fake, 970);
+    b.seconds(100);
+    REQUIRE(b.r.fake.gives.size() == gives + 1);
+    CHECK(b.r.fake.gives.back().player == 1u);
+    CHECK(b.r.fake.gives.back().item == kLeanMeat);
+    CHECK(b.r.fake.gives.back().count == 6u);
+    CHECK_FALSE(says(b.saved(), "\nbt "));
+    b.r.fake.session = 3;
+    fire_load(1);
+    b.seconds(60);
+    CHECK(b.r.fake.gives.size() == gives + 1);
+}
+
+TEST_CASE("breeding: the treats of a pair whose player is away are kept with the world and given when they come") {
+    CareRig b({{"breeding", "1"}});
+    const std::string who = "0x00000000000000cc";
+    write(b.data, "b " + who + " wolf 0 0 Rex\nb " + who + " white_wolf 0 0 Luna\nd 10.0 10.0 0.0 -\ne " + who +
+                      " 20.00 10.0,10.0,0.0 3 Rex Luna\ns 1\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(85);  // player 1, 10 m from it, sees no Den there: 45 s to load, 30 s unseen
+    CHECK(says(b.saved(), "bt " + who + " wolf 3"));
+    CHECK(says(b.saved(), "bt " + who + " white_wolf 3"));
+    CHECK_FALSE(says(b.saved(), "\ne "));
+    CHECK(b.r.fake.gives.empty());
+    b.r.fake.session = 3;  // the world is loaded again meanwhile
+    fire_load(1);
+    b.seconds(20);
+    CHECK(says(b.saved(), "bt " + who + " wolf 3"));
+    add_player(b.r.fake, 3, 0xCC, 5, 10, 0);
+    component<ecs::Level>(b.r.fake, 3).dataStorage[0] = 10;
+    add_entity(b.r.fake, 3);
+    b.r.fake.give_fails.insert(3);
+    b.seconds(5);
+    CHECK(b.r.fake.gives.empty());
+    b.seconds(20);  // the game refuses: still owed
+    CHECK(says(b.saved(), "bt " + who + " wolf 3"));
+    b.r.fake.give_fails.clear();
+    b.seconds(20);
+    uint32_t count = 0;
+    for (const auto& g : b.r.fake.gives) {
+        CHECK(g.player == 3u);
+        CHECK(g.item == kLeanMeat);
+        count += g.count;
+    }
+    CHECK(count == 6u);
+    CHECK_FALSE(says(b.saved(), "bt "));
+    int heard = 0;
+    for (const auto& [player, text] : b.r.fake.tells)
+        heard += player == 3 && text == "While you were away: The Breeding Den is gone: Rex and Luna went back to the stable, and you get their treats back.";
+    CHECK(heard == 1);
 }
 
 TEST_CASE("breeding: the pair shows up at the Den; the young one is half size there and gets bigger in steps") {
