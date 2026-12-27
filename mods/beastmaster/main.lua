@@ -276,9 +276,9 @@ local tips = tips_mod.new({ setting = setting, tell = newcomer.tell, save = func
 			end
 		end
 	end,
-	bait = function(sp)
+	bait = function(sp, say)
 		local item = taming:bait(sp)
-		return item and care.food_word(item)
+		return item and care.food_word(item, say)
 	end,
 	carries = function(world, player, b) return riding:refusal(world, player, b) == nil end,
 	host = function(player) return player == emf.local_player() end,
@@ -414,7 +414,7 @@ breeding = breeding_mod.new({
 	place_free = function(world, account, player) return stable_do.place_free(world, account, player) end,
 	pay = function(world, player, account, b, count, done, failed)
 		local food = stable_do.treat_food(b)
-		return looks_after:pay(world, player, account, b, food, care.food_word(food), count, done, failed)
+		return looks_after:pay(world, player, account, b, food, care.food_word(food, require("words").of(player, account)), count, done, failed)
 	end,
 	born = function(world, account, a, b, young)
 		stable_do.deeds.came(young, stable_do.day())
