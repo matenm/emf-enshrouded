@@ -3352,7 +3352,8 @@ TEST_CASE("beastmaster: the rare snakes are their own graphs: tamed, called with
     h.dataStorage[2] = 40;
     b.seconds(1);
     CHECK(h.dataStorage[3] == 8);  // 40 x 0.2: a tamed albino snake's role, 1.2x (a wild one has 5x)
-    for (const char* id : {"crimson_snake", "golden_snake"}) CHECK(says(b.reply(std::string("beastmaster.give ") + id), "(" + std::regex_replace(std::string(id), std::regex("_"), " ") + ")"));
+    CHECK(says(b.reply("beastmaster.give crimson_snake"), "added Crimson snake (crimson snake)"));
+    CHECK(says(b.reply("beastmaster.give golden_snake"), "added Golden king snake (golden king snake)"));
 }
 
 TEST_CASE("wild beasts: a wild snake is now and then a rare one: albino 0.25 %, golden king 0.4 %, crimson 1 % of them") {
