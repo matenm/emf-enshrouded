@@ -62,7 +62,9 @@ M.list = {
 		plural = "bears", family = "brown_bear",
 		graph = SABRE_GRAPH, also = "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f05",
 		factions = { [WILDBEAST] = true }, min_scale = BEAR_SCALE,
-		armoured = { [1] = "8c0222f7-9327-516d-a433-f575ae42164d" } },
+		armoured = {
+			[1] = "8c0222f7-9327-516d-a433-f575ae42164d", [2] = "40afac33-b021-5b20-9914-a4730f12fd0f",
+			[3] = "58c777be-aa3b-5a86-963c-4100e5e95902" } },
 	-- the beasts pack (tools/models/packs/beastmaster_beasts.json); GUIDs fixed forever
 	{ id = "aurochs", name = "Aurochs", tank = true, scale = 1.3, role_health = 2.0, role_damage = 1.0, template = "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f02",
 		model = "d5f2b8e3-7c4a-4e9f-8b21-6a3c8d4e0f01", pack = PACK, health_mul = 3,

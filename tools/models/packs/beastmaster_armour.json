@@ -1,18 +1,18 @@
 {
  "id": "emf_beastmaster_armour",
  "title": "Beastmaster: armour",
- "version": "1.0.0",
+ "version": "1.1.0",
  "binary": true,
  "out": "../../../analysis/models/mods/emf_beastmaster_armour",
- "description": "Hide armour you can see on the wolves and bears of the Beastmaster mod's wilds pack and on the bear of its bear pack. Without this pack the armour works, but it is not shown.",
+ "description": "Armour you can see on the wolves and bears of the Beastmaster mod's wilds pack and on the bear of its bear pack: hide, bone and metal. Without this pack the armour works, but it is not shown.",
  "authors": [
   "EMF contributors"
  ],
- "notes": "Each creature is one of the wilds pack's (same name without wilds_ and with _hide) with armour on: the plain body with the armour as a second material (more_textures), on the same skeleton, clips, graph and scale. beastmaster_bear_hide is the bear pack's bear (1.4 times the size), in the brown bear's coat. The coats of a body share its mesh and its armour texture. The bears have the wilds pack's front paws, made from their hind paws (analysis/models/hind_paws). A pack of its own, so that an armour set is a small download and the wilds pack stays as it is. Template and model GUIDs are fixed: mods/beastmaster/species_wilds.lua and species.lua name them (armoured).",
+ "notes": "Each creature is one of the wilds pack's (same name without wilds_ and with _hide) with armour on: the plain body with the armour as a second material (more_textures), on the same skeleton, clips, graph and scale. beastmaster_bear_hide is the bear pack's bear (1.4 times the size), in the brown bear's coat. The coats of a body share its mesh and its armour texture. The bears have the wilds pack's front paws, made from their hind paws (analysis/models/hind_paws). A pack of its own, so that an armour set is a small download and the wilds pack stays as it is. Template and model GUIDs are fixed: mods/beastmaster/species_wilds.lua and species.lua name them (armoured). 1.1.0: the same ten creatures in bone and in metal armour (_bone, _metal), each family's armour one mesh and one set of textures for all its coats, a coat's texture shared with its body in hide (texture_of). The wolf's hide lies closer to its body (wolf_barding_2, hide_wolf_2). The place of a rider on the back is free of horns and spikes in every tier.",
  "creatures": [
   {
    "name": "wolf_white_hide",
-   "glb": "../../../analysis/models/armour/wolf_barding.glb",
+   "glb": "../../../analysis/models/armour/wolf_barding_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -29,7 +29,7 @@
    },
    "more_textures": [
     {
-     "albedo_dir": "../../../analysis/models/armour/tex/hide_wolf",
+     "albedo_dir": "../../../analysis/models/armour/tex/hide_wolf_2",
      "blocks": true,
      "slot": 1,
      "flat_size": 64,
@@ -47,7 +47,7 @@
   },
   {
    "name": "wolf_black_hide",
-   "glb": "../../../analysis/models/armour/wolf_barding.glb",
+   "glb": "../../../analysis/models/armour/wolf_barding_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -79,7 +79,7 @@
   },
   {
    "name": "wolf_red_hide",
-   "glb": "../../../analysis/models/armour/wolf_barding.glb",
+   "glb": "../../../analysis/models/armour/wolf_barding_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -111,7 +111,7 @@
   },
   {
    "name": "wolf_frost_hide",
-   "glb": "../../../analysis/models/armour/wolf_barding.glb",
+   "glb": "../../../analysis/models/armour/wolf_barding_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
    "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
    "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
@@ -319,6 +319,538 @@
     {
      "slot": 0,
      "texture_of": "bear_hide"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "wolf_white_bone",
+   "glb": "../../../analysis/models/armour/wolf_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Wolf_White_Bone",
+   "model_guid": "0a179f72-d960-53c8-a768-89575630d1fe",
+   "template_guid": "cc1a9ef7-b370-530d-8293-9aef19938bd6",
+   "more_textures": [
+    {
+     "albedo_dir": "../../../analysis/models/armour/tex/bone_wolf",
+     "blocks": true,
+     "slot": 1,
+     "flat_size": 64,
+     "material_guid": "0c70b241-b9d7-54ef-b616-407d9de31dbd"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "wolf_white_hide"
+  },
+  {
+   "name": "wolf_black_bone",
+   "glb": "../../../analysis/models/armour/wolf_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Wolf_Black_Bone",
+   "model_guid": "a9be6977-2e4c-5a65-bed0-74eab787ff5a",
+   "template_guid": "6a350ac0-969f-5857-a8f5-89f1c307f7a5",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wolf_white_bone"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "wolf_black_hide"
+  },
+  {
+   "name": "wolf_red_bone",
+   "glb": "../../../analysis/models/armour/wolf_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Wolf_Red_Bone",
+   "model_guid": "13f15c59-3c1b-5b06-ae52-eb3ca0424644",
+   "template_guid": "dc6d1c74-b2d4-5b95-a281-b7556a14319e",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wolf_white_bone"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "wolf_red_hide"
+  },
+  {
+   "name": "wolf_frost_bone",
+   "glb": "../../../analysis/models/armour/wolf_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Wolf_Frost_Bone",
+   "model_guid": "8ca12729-57b6-5bb8-b773-40537b1e4577",
+   "template_guid": "2271e9d9-5774-5977-88b2-61ff8717e614",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wolf_white_bone"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "wolf_frost_hide"
+  },
+  {
+   "name": "bear_bone",
+   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Bone",
+   "model_guid": "797d53ed-0521-582d-9eb0-4655b23d68d5",
+   "template_guid": "9a8ad95b-89c5-5297-99c8-1fdaf580bd85",
+   "more_textures": [
+    {
+     "albedo_dir": "../../../analysis/models/armour/tex/bone_bear",
+     "blocks": true,
+     "slot": 0,
+     "flat_size": 64,
+     "material_guid": "c974d821-09e0-5527-97ba-c1af4f0b71dd"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.0
+     }
+    }
+   ],
+   "texture_of": "bear_hide"
+  },
+  {
+   "name": "bear_black_bone",
+   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Black_Bone",
+   "model_guid": "800a92f6-2904-5878-8f93-2df478cb8c93",
+   "template_guid": "79873d33-7560-50df-9602-bbec1a3505f8",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_bone"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "bear_black_hide"
+  },
+  {
+   "name": "bear_snow_bone",
+   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Snow_Bone",
+   "model_guid": "4a375b31-f39c-5b46-a0f0-752307cfbe7f",
+   "template_guid": "2240b1cc-160f-5df3-8f17-6b71d4333c90",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_bone"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "bear_snow_hide"
+  },
+  {
+   "name": "bear_cinnamon_bone",
+   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Cinnamon_Bone",
+   "model_guid": "599f2814-eb34-51b9-8cbe-8c28c1fd1885",
+   "template_guid": "094abddd-9196-534c-89b6-7d54aa1c80bc",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_bone"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "bear_cinnamon_hide"
+  },
+  {
+   "name": "bear_honey_bone",
+   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Honey_Bone",
+   "model_guid": "1d454ba5-1006-51b7-b876-3a3c6c398d21",
+   "template_guid": "e4e61f6e-bd84-5139-a09e-aaf212ad5427",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_bone"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "bear_honey_hide"
+  },
+  {
+   "name": "beastmaster_bear_bone",
+   "glb": "../../../analysis/models/hind_paws/bear_bone_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Beastmaster_Bear_Bone",
+   "model_guid": "ac4a10c4-2708-57e9-aaac-9e8395a69c3d",
+   "template_guid": "40afac33-b021-5b20-9914-a4730f12fd0f",
+   "texture_of": "bear_hide",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_bone"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.4
+     }
+    }
+   ]
+  },
+  {
+   "name": "wolf_white_metal",
+   "glb": "../../../analysis/models/armour/wolf_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Wolf_White_Metal",
+   "model_guid": "54c89dd9-e6f0-5162-892b-16872fbd155d",
+   "template_guid": "48617f47-5be4-5ed3-8351-06606b3cd790",
+   "more_textures": [
+    {
+     "albedo_dir": "../../../analysis/models/armour/tex/metal_wolf",
+     "blocks": true,
+     "slot": 1,
+     "flat_size": 64,
+     "material_guid": "e0c9fe50-6766-5570-a794-c6342e22475a"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "wolf_white_hide"
+  },
+  {
+   "name": "wolf_black_metal",
+   "glb": "../../../analysis/models/armour/wolf_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Wolf_Black_Metal",
+   "model_guid": "baeb6870-f39c-5829-aeea-37e83fe16d5d",
+   "template_guid": "4d274e55-1fdb-5bc3-8e11-9272514d4c5f",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wolf_white_metal"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "wolf_black_hide"
+  },
+  {
+   "name": "wolf_red_metal",
+   "glb": "../../../analysis/models/armour/wolf_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Wolf_Red_Metal",
+   "model_guid": "353e6b0a-b96f-5f4a-88bd-5f6e7de6fa8d",
+   "template_guid": "bea820b1-f4bd-51ce-99e0-8f26aa53d46a",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wolf_white_metal"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "wolf_red_hide"
+  },
+  {
+   "name": "wolf_frost_metal",
+   "glb": "../../../analysis/models/armour/wolf_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_wolf_01.hierarchy.json",
+   "source_model_guid": "91e2d4cc-01c9-4203-a92e-b08769364522",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_wolf_01.json",
+   "source_template": "Enemy_Wildbeast_wolf_earlygame",
+   "template_name": "Wilds_Wolf_Frost_Metal",
+   "model_guid": "3c79576c-2973-5641-81c5-831d5df5e045",
+   "template_guid": "57ac908d-1188-5d9d-9010-c948449edac6",
+   "more_textures": [
+    {
+     "slot": 1,
+     "texture_of": "wolf_white_metal"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "wolf_frost_hide"
+  },
+  {
+   "name": "bear_metal",
+   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Metal",
+   "model_guid": "51c6ec67-5430-5207-8efd-6785d9e518cb",
+   "template_guid": "78e8b58e-02fc-52b0-b9f4-357b81fca3a6",
+   "more_textures": [
+    {
+     "albedo_dir": "../../../analysis/models/armour/tex/metal_bear",
+     "blocks": true,
+     "slot": 0,
+     "flat_size": 64,
+     "material_guid": "b23cb830-29a2-575c-8e6d-2e2eb4f78c98"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.0
+     }
+    }
+   ],
+   "texture_of": "bear_hide"
+  },
+  {
+   "name": "bear_black_metal",
+   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Black_Metal",
+   "model_guid": "1177eaa3-574c-5ee3-a604-1d83d766c2b9",
+   "template_guid": "04d97a23-5027-5bed-9e42-0119ed81aca3",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_metal"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "bear_black_hide"
+  },
+  {
+   "name": "bear_snow_metal",
+   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Snow_Metal",
+   "model_guid": "d4c20ad6-9a3d-5a89-8f22-838e4f52739e",
+   "template_guid": "f537ccaa-ec30-5dd8-9903-d7534c432f0e",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_metal"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "bear_snow_hide"
+  },
+  {
+   "name": "bear_cinnamon_metal",
+   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Cinnamon_Metal",
+   "model_guid": "7909ecdb-7715-5c23-a686-c0def1d024c0",
+   "template_guid": "4f8abc1c-7404-51f7-a5fd-cf31f20795e7",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_metal"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "bear_cinnamon_hide"
+  },
+  {
+   "name": "bear_honey_metal",
+   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Wilds_Bear_Honey_Metal",
+   "model_guid": "7d45b6fe-71fb-5a64-977c-ccfef453e49e",
+   "template_guid": "c8e18ebf-8b14-511e-9c54-d70d9253f5d7",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_metal"
+    }
+   ],
+   "template_add": [
+    {
+     "type": "ScaleComponent",
+     "value": {
+      "uniformScale": 1.1
+     }
+    }
+   ],
+   "texture_of": "bear_honey_hide"
+  },
+  {
+   "name": "beastmaster_bear_metal",
+   "glb": "../../../analysis/models/hind_paws/bear_metal_barding.glb",
+   "hierarchy": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.hierarchy.json",
+   "source_model_guid": "5a45d5a3-c91f-4a96-bc75-ec80f2b18ae8",
+   "source_model_json": "../../../analysis/model_survey/dump/char_enemy_sabretooth_01.json",
+   "source_template": "Enemy_Wildbeast_Sabertooth",
+   "template_name": "Beastmaster_Bear_Metal",
+   "model_guid": "64eef3c8-fca2-5e25-98b5-bd8842f27b2f",
+   "template_guid": "58c777be-aa3b-5a86-963c-4100e5e95902",
+   "texture_of": "bear_hide",
+   "more_textures": [
+    {
+     "slot": 0,
+     "texture_of": "bear_metal"
     }
    ],
    "template_add": [

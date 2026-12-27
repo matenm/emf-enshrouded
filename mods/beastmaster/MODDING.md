@@ -177,11 +177,12 @@ How its animals come into the world (`replace.lua`, the pools in `species_wilds.
 
 ### The armour pack (`emf_beastmaster_armour`)
 
-Ten creatures: the wilds pack's four coloured wolves and five bears, and the bear pack's bear, in hide armour, each the same
-body in the same coat, on the same skeleton, graph and scale, with the armour as a second material. `armoured` in
+Thirty creatures: the wilds pack's four coloured wolves and five bears, and the bear pack's bear, each in hide, bone and metal
+armour, the same body in the same coat, on the same skeleton, graph and scale, with the armour as a second material. `armoured` in
 `species_wilds.lua` and `species.lua` names their templates. It is a pack of its own so that an armour set is a small
-download. Beastmaster runs without it: the beast comes in its plain body, with one line in the log for each kind. A
-Beastmaster older than 1.36.0 does not use it.
+download. A beast whose tier has no body in the game shows the next lower one there is (pack 1.0.0 has hide only), or its
+plain body without the pack, with one line in the log for each body that is missing. A Beastmaster older than 1.36.0 does
+not use the pack, 1.36.0 only its hide.
 
 ## Where the numbers are
 
@@ -322,4 +323,4 @@ For reports from older versions.
 | 1.34.0 | no help with the first beast, whistle, sharing, guide, milestones, limits, breeding chances, a mode for one beast, quiet beasts while you sneak or beasts that go out of your way; a treat did not shorten a rest; players who joined had a wheel without rings; an animal bed was a stable as soon as it stood in a base |
 | 1.35.0 | no pack tactics, no trials; no Orders page, so a controller could not use the wheel; a passive beast took all of the damage; beasts at home had no place of their own and greeted nobody; the first pack beast came by chat only; one long message took the place of another before you could read it |
 | 1.36.0 | no deeds and titles; armour could not be seen on a beast; a pair's treats were lost when its Breeding Den was taken down; no translations; far more work for the server in big worlds and with many beasts |
-| 1.37.0 | a beast called, or changed to its armoured look, a moment before the script loaded anew stayed in the world as an extra creature; when several beasts were sent home at once some of the messages were never shown; /beastmaster list showed ids |
+| 1.37.0 | bone and metal armour could not be seen on a beast; a beast called, or changed to its armoured look, a moment before the script loaded anew stayed in the world as an extra creature; when several beasts were sent home at once some of the messages were never shown; /beastmaster list showed ids |

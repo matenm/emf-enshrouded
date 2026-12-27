@@ -12117,6 +12117,8 @@ TEST_CASE("care: the card has the mood, the armour and their buttons; Treat pays
 namespace {
 constexpr const char* kWhiteWolf = "856d751b-f604-4237-b14d-06833ad90ea2";
 constexpr const char* kWhiteWolfHide = "3a9be7c7-409e-47db-82d4-f46b337bebd4";
+constexpr const char* kWhiteWolfBone = "cc1a9ef7-b370-530d-8293-9aef19938bd6";
+constexpr const char* kWhiteWolfMetal = "48617f47-5be4-5ed3-8351-06606b3cd790";
 struct ArmourLook : CareRig {
     explicit ArmourLook(const std::map<std::string, std::string>& settings = kCare) : CareRig(settings) {}
     // White Fang, a white wolf in armour `h` ("0 1 1.0000": hide, whole; "" none), is out as 1234, well; a second creature waits.
@@ -12150,7 +12152,7 @@ struct ArmourLook : CareRig {
 };
 }  // namespace
 
-TEST_CASE("armour look: a beast in hide armour comes in its armoured body, also broken; bare, in another tier or with the setting off: plain") {
+TEST_CASE("armour look: a beast in armour comes in its armoured body of that tier, also broken; bare or with the setting off: plain") {
     const auto comes_as = [](const std::string& h, const char* guid, std::map<std::string, std::string> settings = kCare) {
         CAPTURE(h);
         ArmourLook b(settings);
@@ -12165,7 +12167,9 @@ TEST_CASE("armour look: a beast in hide armour comes in its armoured body, also 
     comes_as("0 1 0.0100", kWhiteWolfHide);
     comes_as("", kWhiteWolf);
     comes_as("0 1 0.0000", kWhiteWolfHide);
-    comes_as("0 2 1.0000", kWhiteWolf);
+    comes_as("0 2 1.0000", kWhiteWolfBone);
+    comes_as("0 2 0.0000", kWhiteWolfBone);
+    comes_as("0 3 1.0000", kWhiteWolfMetal);
     auto off = kCare;
     off["armour_shows"] = "0";
     comes_as("0 1 1.0000", kWhiteWolf, off);
@@ -12174,37 +12178,102 @@ TEST_CASE("armour look: a beast in hide armour comes in its armoured body, also 
     comes_as("0 1 1.0000", kWhiteWolf, off);
 }
 
-TEST_CASE("armour look: every coloured wolf and every bear has a body in hide in its own coat, and is plain without that pack") {
+TEST_CASE("armour look: every coloured wolf and every bear has a body in each tier in its own coat, and is plain without that pack") {
     struct Kind {
-        const char *id, *plain, *hide;
+        const char *id, *plain, *body[3];
     };
     for (const Kind& k : std::initializer_list<Kind>{
              {"black_wolf", "53ae5a6f-8cbc-4294-813c-155894104aec",
-              "83a28572-6c57-5f40-a4fd-c5fb54cbe379"},
+              {"83a28572-6c57-5f40-a4fd-c5fb54cbe379",
+               "6a350ac0-969f-5857-a8f5-89f1c307f7a5",
+               "4d274e55-1fdb-5bc3-8e11-9272514d4c5f"}},
              {"red_wolf", "54f4bc35-24fe-4a9f-8456-98e5d1f60587",
-              "29a98d25-5d07-588b-be45-c971789501bd"},
+              {"29a98d25-5d07-588b-be45-c971789501bd",
+               "dc6d1c74-b2d4-5b95-a281-b7556a14319e",
+               "bea820b1-f4bd-51ce-99e0-8f26aa53d46a"}},
              {"frost_wolf", "35abf1cd-df97-4df5-a502-530a81d107dc",
-              "9b30a068-2b2c-5cab-8ec0-60f48b6ebf60"},
+              {"9b30a068-2b2c-5cab-8ec0-60f48b6ebf60",
+               "2271e9d9-5774-5977-88b2-61ff8717e614",
+               "57ac908d-1188-5d9d-9010-c948449edac6"}},
              {"brown_bear", "ebb758bf-64b9-4b77-ad45-931e2dcfa78c",
-              "c041d7b9-8149-53b5-9c9d-70fd21b9e2da"},
+              {"c041d7b9-8149-53b5-9c9d-70fd21b9e2da",
+               "9a8ad95b-89c5-5297-99c8-1fdaf580bd85",
+               "78e8b58e-02fc-52b0-b9f4-357b81fca3a6"}},
              {"black_bear", "797eac81-cf61-413b-8ae4-81297aac0ae6",
-              "8e6492fd-74f5-5f9e-af20-d6153df6139c"},
+              {"8e6492fd-74f5-5f9e-af20-d6153df6139c",
+               "79873d33-7560-50df-9602-bbec1a3505f8",
+               "04d97a23-5027-5bed-9e42-0119ed81aca3"}},
              {"snow_bear", "8027e2cc-db55-4242-9977-a0dcf5fabbb6",
-              "77de76fc-8ddc-5db8-873b-b014efc93e50"},
+              {"77de76fc-8ddc-5db8-873b-b014efc93e50",
+               "2240b1cc-160f-5df3-8f17-6b71d4333c90",
+               "f537ccaa-ec30-5dd8-9903-d7534c432f0e"}},
              {"cinnamon_bear", "ffa09987-f202-43c0-915c-cbcee5fe02c8",
-              "80d3caad-6cc0-556d-b6d6-bf03c69f85ef"},
+              {"80d3caad-6cc0-556d-b6d6-bf03c69f85ef",
+               "094abddd-9196-534c-89b6-7d54aa1c80bc",
+               "4f8abc1c-7404-51f7-a5fd-cf31f20795e7"}},
              {"honey_bear", "7773ad89-5e94-4f3e-ad0e-5aa124c91a1a",
-              "addea06b-6401-57b6-ae04-edeb336cce8b"},
+              {"addea06b-6401-57b6-ae04-edeb336cce8b",
+               "e4e61f6e-bd84-5139-a09e-aaf212ad5427",
+               "c8e18ebf-8b14-511e-9c54-d70d9253f5d7"}},
              {"bear", "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f02",
-              "8c0222f7-9327-516d-a433-f575ae42164d"}}) {
+              {"8c0222f7-9327-516d-a433-f575ae42164d",
+               "40afac33-b021-5b20-9914-a4730f12fd0f",
+               "58c777be-aa3b-5a86-963c-4100e5e95902"}}}) {
         CAPTURE(k.id);
         for (const bool pack : {true, false}) {
-            ArmourLook b;
-            if (!pack) b.r.fake.missing_templates.insert(guid_bytes(k.hide));
-            b.out("0 1 1.0000", k.id);
-            CHECK(b.last(pack ? k.hide : k.plain));
-            CHECK(b.host->status(b.id) == "running");
+            for (int tier : {0, 1, 2}) {
+                CAPTURE(tier);
+                ArmourLook b;
+                if (!pack)
+                    for (const char* t : k.body) b.r.fake.missing_templates.insert(guid_bytes(t));
+                b.out("0 " + std::to_string(tier + 1) + " 1.0000", k.id);
+                CHECK(b.last(pack ? k.body[tier] : k.plain));
+                CHECK(b.host->status(b.id) == "running");
+            }
         }
+    }
+}
+
+TEST_CASE("armour look: a tier the game has no body for shows the next lower one it has (an older armour pack), and plain only without any") {
+    ArmourLook b;  // a pack with hide only
+    for (const char* t : {kWhiteWolfBone, kWhiteWolfMetal}) b.r.fake.missing_templates.insert(guid_bytes(t));
+    b.out("0 3 1.0000");
+    CHECK(b.spawns() == 1u);
+    CHECK(b.last(kWhiteWolfHide));
+    b.seconds(30);
+    CHECK(b.spawns() == 1u);
+    CHECK_FALSE(destroyed(b, 1234));
+    CHECK(b.host->status(b.id) == "running");
+    ArmourLook c;  // put on while it is out, hide before
+    for (const char* t : {kWhiteWolfBone, kWhiteWolfMetal}) c.r.fake.missing_templates.insert(guid_bytes(t));
+    c.out("0 1 1.0000");
+    c.seconds(6);
+    c.reply("beastmaster.armour bone Fang");
+    c.paid(kBones, 20);
+    c.seconds(30);
+    CHECK(c.spawns() == 1u);
+    CHECK_FALSE(destroyed(c, 1234));
+    ArmourLook d;  // the same on a bare one
+    for (const char* t : {kWhiteWolfBone, kWhiteWolfMetal}) d.r.fake.missing_templates.insert(guid_bytes(t));
+    d.out("");
+    d.seconds(6);
+    d.reply("beastmaster.armour bone Fang");
+    d.paid(kBones, 20);
+    d.seconds(30);
+    CHECK(d.spawns() == 2u);
+    CHECK(d.last(kWhiteWolfHide));
+    CHECK(destroyed(d, 1234));
+}
+
+TEST_CASE("armour look: a kind whose own list has no body for its tier shows the next lower one; one in hide never a higher one") {
+    for (const bool lower : {true, false}) {
+        CAPTURE(lower);
+        ArmourLook b;
+        b.edit_main("local wild_mod = require(\"wild\")\n", std::string("require(\"species\").by_id(\"white_wolf\").armoured = { [") +
+            (lower ? "1" : "2") + "] = \"" + kWhiteWolfHide + "\" }\nlocal wild_mod = require(\"wild\")\n");
+        b.out(lower ? "0 3 1.0000" : "0 1 1.0000");
+        CHECK(b.last(lower ? kWhiteWolfHide : kWhiteWolf));
+        CHECK(b.host->status(b.id) == "running");
     }
 }
 

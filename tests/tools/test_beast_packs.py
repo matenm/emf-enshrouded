@@ -29,7 +29,7 @@ class Textures(unittest.TestCase):
                 if "sabretooth" in c["source_model_json"]:
                     self.assertEqual(Path(c["glb"]).parent.name, "hind_paws", c["name"])
                     used.append(c["name"])
-        self.assertEqual(len(used), 54)  # 25 grown ones, 20 young, three legends, six bears in armour
+        self.assertEqual(len(used), 66)  # 25 grown ones, 20 young, three legends, six bears in three armours
 
     def test_lynx_lioness_and_spotted_panther_coats_are_the_ones_painted_toward_the_paw(self):
         painted = []
