@@ -817,14 +817,14 @@ local window_env = {
 	retrain_refused = stable_do.retrain_refused,
 	care = function(world, account, player, b, key) return stable_do.care(world, player, account, b, key) end,
 	treat_food = function(b) return stable_do.treat_food(b) end,
-	job_button = function(b) return finds:button(b) end,
+	job_button = function(say, b) return finds:button(say, b) end,
 	day = stable_do.day,
 	title = function(b, say)
 		local said = stable_do.deeds.step(say, b)
 		save()
 		return said
 	end,
-	next_job = function(b) return finds:send(b) end,
+	next_job = function(say, b) return finds:send(say, b) end,
 	mode_button = function(account, b) return modes.button(b, beasts:mode(account)) end,
 	next_mode = function(world, account, b) return actions.own_mode(world, account, b, modes.next(b.mode)) end,
 	share_button = sharing_mod.button,
@@ -1912,7 +1912,8 @@ command("finds", ": take what your beasts at home found (at a Large Stable)", fu
 end)
 
 command("job", "<name or number> [hunt, forage or gather]: what your beast brings when it is at home", function(world, args)
-	local _, account = who(world)
+	local player, account = who(world)
+	local say = require("words").of(player, account)
 	local b, job = account and beasts:find(account, table.concat(args, " ")), nil  -- a name may end in "Hunt"
 	if not b and account and #args > 1 then
 		job = finds_mod.job(args[#args]:lower())
@@ -1923,7 +1924,7 @@ command("job", "<name or number> [hunt, forage or gather]: what your beast bring
 		return
 	end
 	emf.reply(not account and "Your account is not known yet." or not b and NO_BEAST
-		or job and finds:send(b, job.id) or finds:job_text(b))
+		or job and finds:send(say, b, job.id) or finds:job_text(say, b))
 end)
 
 command("news", ": how things stand at home: finds, young ones, training", function(world, args)

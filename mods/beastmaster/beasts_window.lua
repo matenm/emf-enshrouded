@@ -363,7 +363,7 @@ function W:facts(world, b)
 	out.care = {}
 	for _, x in ipairs(care_for) do out.care[#out.care + 1] = x.line == 1 and x or nil end  -- Treat, Repair
 	out.care[#out.care + 1] = env.mode_button and env.mode_button(self.account, b)
-	out.care[#out.care + 1] = env.job_button and env.job_button(b)
+	out.care[#out.care + 1] = env.job_button and env.job_button(say, b)
 	out.care[#out.care + 1] = env.share_button and env.share_button(b)
 	out.care[#out.care + 1] = env.live_button and env.live_button(say, b)
 	out.care[#out.care + 1] = deeds.button(say, b)
@@ -818,7 +818,7 @@ function W:on_event(world, ev)
 		self.note = self.env.care(world, self.account, self.player, sel, key)
 	elseif sel and key == "job" and self.env.next_job then
 		self.confirm = nil
-		self.note = self.env.next_job(sel)
+		self.note = self.env.next_job(self:say(), sel)
 	elseif sel and key == "own_mode" and self.env.next_mode then
 		self.confirm = nil
 		self.note = self.env.next_mode(world, self.account, sel)

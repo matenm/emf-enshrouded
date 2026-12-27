@@ -10,6 +10,8 @@
 -- player entity, nil before the first check), at_home(beast) (it may find something), bait(species),
 -- shown(account) (one of theirs is at a Large Stable now), tell(world, player, text), save().
 local care = require("care")
+local words_mod = require("words")
+local mark = words_mod.mark
 local species = require("species")
 
 local M = {}
@@ -31,9 +33,9 @@ M.LISTS = {
 }
 M.OTHERS = { "Material_T1_Twigs", "Material_T1_Resin", "Material_T1_Wood_Logs" }  -- the grazers and pack beasts
 M.JOBS = {
-	{ id = "hunt", things = "meat and hides", list = HUNTED },
-	{ id = "forage", things = "berries and honey", list = M.LISTS.Food_T1_raw_fruit_Red_Berries },
-	{ id = "gather", things = "wood and resin", list = M.OTHERS },
+	{ id = "hunt", things = mark("meat and hides"), list = HUNTED },
+	{ id = "forage", things = mark("berries and honey"), list = M.LISTS.Food_T1_raw_fruit_Red_Berries },
+	{ id = "gather", things = mark("wood and resin"), list = M.OTHERS },
 }
 
 function M.job(id)
@@ -116,14 +118,14 @@ function F:job(b)
 end
 
 -- Why beast `b` brings nothing that could be chosen, or nil.
-function F:no_job(b)
-	if not self.env.setting("home_finds") then return "Beasts at home find nothing (the setting is off)." end
-	if b.young then return b.name .. " is young: it brings something once it is grown." end
+function F:no_job(say, b)
+	if not self.env.setting("home_finds") then return say("Beasts at home find nothing (the setting is off).") end
+	if b.young then return say("{name} is young: it brings something once it is grown.", { name = b.name }) end
 end
 
 -- Sends beast `b` for job `id` (nil: the one after its job now): what to tell its owner.
-function F:send(b, id)
-	local why = self:no_job(b)
+function F:send(say, b, id)
+	local why = self:no_job(say, b)
 	if why then return why end
 	local job, own = self:job(b)
 	if id then
@@ -135,30 +137,33 @@ function F:send(b, id)
 	end
 	b.job = job ~= own and job.id or nil
 	self.env.save()
-	return string.format(job == own and "%s brings %s now, what it is best at."
-		or "%s brings %s now: one less a find than what it is best at (%s).", b.name, job.things, own.id)
+	local it = { name = b.name, things = say.known(job.things), best = own.id }
+	return job == own and say("{name} brings {things} now, what it is best at.", it)
+		or say("{name} brings {things} now: one less a find than what it is best at ({best}).", it)
 end
 
 -- /beastmaster job <beast>
-function F:job_text(b)
-	local why = self:no_job(b)
+function F:job_text(say, b)
+	local why = self:no_job(say, b)
 	if why then return why end
 	local job, own = self:job(b)
 	local others = {}
 	for _, j in ipairs(M.JOBS) do
 		if j ~= job then others[#others + 1] = j.id end
 	end
-	return string.format("%s brings %s%s. Others: %s.", b.name, job.things,
-		job == own and ", its own choice" or " (best at: " .. own.id .. ")", table.concat(others, ", "))
+	local it = { name = b.name, things = say.known(job.things), best = own.id, others = table.concat(others, ", ") }
+	return job == own and say("{name} brings {things}, its own choice. Others: {others}.", it)
+		or say("{name} brings {things} (best at: {best}). Others: {others}.", it)
 end
 
 -- The button on its card (beasts_window.lua), or nil.
-function F:button(b)
-	if self:no_job(b) then return nil end
+function F:button(say, b)
+	if self:no_job(say, b) then return nil end
 	local job, own = self:job(b)
-	return { key = "job", text = "Brings " .. job.things, line = 9,
-		tip = "At home, for you to pick up at the Large Stable. Click for something else; " ..
-			(job == own and "this is what it is best at" or "it is best at " .. own.things .. ", and brings one less of this") }
+	return { key = "job", text = say("Brings {things}", { things = say.known(job.things) }), line = 9,
+		tip = job == own and say("At home, for you to pick up at the Large Stable. Click for something else; this is what it is best at")
+			or say("At home, for you to pick up at the Large Stable. Click for something else; it is best at {things}, and brings one less of this",
+				{ things = say.known(own.things) }) }
 end
 
 -- How many of `account`'s beasts have finds for it; without `all`, 0 when it was told so since dawn.
@@ -197,17 +202,19 @@ function F:collect(world, player, account)
 		words[#words + 1] = n .. " " .. word(name)
 	end
 	self.env.save()
-	local last = table.remove(words)
-	return #words > 0 and table.concat(words, ", ") .. " and " .. last or last
+	return words_mod.of(player, account).list(words)
 end
 
 -- /beastmaster finds: what to tell `player`.
 function F:ask(world, player, account)
-	if not self.env.setting("home_finds") then return "Beasts at home find nothing (the setting is off)." end
-	if not self:near(world, player) then return "Go to your Large Stable (within " .. M.NEAR_M .. " m): what your beasts at home find waits there." end
+	local say = words_mod.of(player, account)
+	if not self.env.setting("home_finds") then return say("Beasts at home find nothing (the setting is off).") end
+	if not self:near(world, player) then
+		return say("Go to your Large Stable (within {n} m): what your beasts at home find waits there.", { n = M.NEAR_M })
+	end
 	local found = self:collect(world, player, account)
-	return found and "Your beasts at home found " .. found .. " for you."
-		or "Your beasts at home have nothing for you yet: they find something each morning."
+	return found and say("Your beasts at home found {things} for you.", { things = found })
+		or say("Your beasts at home have nothing for you yet: they find something each morning.")
 end
 
 -- Once a second: an owner who comes home hears that something waits.
@@ -221,9 +228,12 @@ function F:step(world, now)
 			local n = waiting(self, account)
 			if n > 0 then
 				self.told[account] = true
-				self.env.tell(world, player, string.format("%s at home found something: %s to get it.",
-					n == 1 and "One of your beasts" or n .. " of your beasts",
-					self.env.shown(account) and "pet a beast of yours at the Large Stable" or "type /beastmaster finds"))
+				local say = words_mod.of(player, account)
+				self.env.tell(world, player, self.env.shown(account)
+					and say.n(n, "One of your beasts at home found something: pet a beast of yours at the Large Stable to get it.",
+						"{n} of your beasts at home found something: pet a beast of yours at the Large Stable to get it.")
+					or say.n(n, "One of your beasts at home found something: type /beastmaster finds to get it.",
+						"{n} of your beasts at home found something: type /beastmaster finds to get it."))
 			end
 		end
 	end
