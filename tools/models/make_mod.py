@@ -41,6 +41,10 @@ io.read_to_string, about a third of the size of Lua text):
             "guid": "...",                            #   moved by [old s, new s] anchors from [0, 0] (after the last:
             "times": [[0, 0], [0.53, 0.94], [2.4, 3.03]]}}  # by its shift): hits that land when our swings do
         },
+        "clip_speeds": {                              # optional: a walk and run at a pace of its own: a small
+          "graph": "<guid>", "graph_guid": "...",     #   creature on a bigger one's skeleton. The game's animation
+          "speeds": {"<clip guid>": 1.5}              #   graph and its copy's GUID (FIXED forever), in which these
+        },                                            #   clips play that much faster; several may share one
         "own_proportions": {                          # optional: a skeleton of its own (own_creature.py), with
           "sidecar": "panther_own.json",              #   blender/fit_to_game_skeleton.py --own-proportions's sidecar
           "skeleton_guid": "...",                     #   the skeleton copy's GUID (FIXED forever)
@@ -853,6 +857,8 @@ def listing_entry(c):
         entry["template_drop_sub_entities"] = [r.lower() for r in refs]
     if c.get("attacks") is not None:
         entry["attacks"] = attacks_entry(c["name"], c["attacks"])
+    if c.get("clip_speeds"):
+        entry["animation"] = speeds_entry(c)
     if c.get("own_proportions"):
         op = c["own_proportions"]
         missing = [k for k in OWN_KEYS if not op.get(k)]
@@ -873,6 +879,28 @@ def listing_entry(c):
                               "default": default, "zero": new_creature.clip_guid(cfg["skeleton_guid"], new_creature.ZERO),
                               "offsets": new_creature.offsets(cfg)}
     return entry
+
+
+def speeds_entry(c):
+    """A creature's "clip_speeds" for the mod, checked: the game graph, its copy's GUID and {clip GUID: speed}."""
+    cfg = c["clip_speeds"]
+    if c.get("own_proportions") or c.get("new_skeleton"):
+        raise SystemExit("%s: clip_speeds is for a creature on a game skeleton, not with own_proportions or new_skeleton"
+                         % c["name"])
+    for k in ("graph", "graph_guid"):
+        if not GUID_TEXT.match(str(cfg.get(k))):
+            raise SystemExit("%s: clip_speeds needs \"%s\" (a GUID)" % (c["name"], k))
+    graph, copy = cfg["graph"].lower(), cfg["graph_guid"].lower()
+    if graph == copy:
+        raise SystemExit("%s: clip_speeds: the graph's copy needs a GUID of its own" % c["name"])
+    if not cfg.get("speeds"):
+        raise SystemExit("%s: clip_speeds needs \"speeds\" ({clip GUID: how many times as fast})" % c["name"])
+    for clip, v in cfg["speeds"].items():
+        if not GUID_TEXT.match(clip):
+            raise SystemExit("%s: clip_speeds: %r is not a clip GUID" % (c["name"], clip))
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0.25 <= v <= 4:
+            raise SystemExit("%s: clip_speeds: the speed of %s is a number from 0.25 to 4, not %r" % (c["name"], clip, v))
+    return {"graph": graph, "graph_guid": copy, "speeds": {k.lower(): v for k, v in cfg["speeds"].items()}}
 
 
 OWN_KEYS = ("sidecar", "skeleton_guid", "reference_clip", "clips", "graph", "graph_guid")
@@ -1165,6 +1193,49 @@ MORE_LUA = (
 )
 
 
+# What a pack with "clip_speeds" adds: the creature's own copy of its animation graph, its clips at another pace.
+SPEEDS_LUA = (
+    ("""for _, c in ipairs(require("creatures")) do
+""", """local PACED = {}  -- the graph copies made
+for _, c in ipairs(require("creatures")) do
+"""),
+    ("""	-- 2) the creature: a copy of the source template, pointing at the new model
+""", """	-- 1d) clip_speeds: a copy of the game creature's animation graph in which some clips play faster or slower
+	-- (once for all that share it: colour versions)
+	if c.animation and c.animation.speeds and not PACED[c.animation.graph_guid] then
+		local GRAPH = "keen::anim_graph::runtime_graph::AnimationGraphResource2_0"
+		local src_g = game.assets.get_resource(c.animation.graph, GRAPH)
+		assert(src_g, "the game graph " .. c.animation.graph .. " was not found (the game changed?)")
+		local seen, paces = {}, {}
+		for i, node in ipairs(src_g.data.nodeDefinitions) do
+			local t, v = tostring(node.type), node.value
+			local clips = {}
+			if t:find("SampleAnimationClip", 1, true) then
+				clips[1] = tostring(v.animation)
+			elseif t:find("BlendSpace", 1, true) then
+				for _, it in ipairs(v.items) do clips[#clips + 1] = tostring(it.animation) end
+			end
+			for _, clip in ipairs(clips) do
+				if c.animation.speeds[clip] then
+					assert(not v.speedController.useInputId, "an input of the game's sets the speed of clip " .. clip)
+					seen[clip], paces[i] = true, c.animation.speeds[clip]
+				end
+			end
+		end
+		for clip in pairs(c.animation.speeds) do
+			assert(seen[clip], "the game graph " .. c.animation.graph .. " plays no clip " .. clip .. " (the game changed?)")
+		end
+		local g = game.assets.create_resource(src_g.data, GRAPH, c.animation.graph_guid, 0).data
+		for i, pace in pairs(paces) do g.nodeDefinitions[i].value.speedController.rawValueController.speedMultiplier = pace end
+		PACED[c.animation.graph_guid] = true
+		log(c.name .. ": graph " .. c.animation.graph_guid .. ", clips at a pace of their own")
+	end
+
+	-- 2) the creature: a copy of the source template, pointing at the new model
+"""),
+)
+
+
 def with_emissive(lua):
     """mod.lua's text with the parts a pack with an emissive map needs (EMISSIVE_LUA)."""
     return with_parts(lua, EMISSIVE_LUA)
@@ -1202,6 +1273,14 @@ def write_scripts(src, pack, listing, content_modules=(), props=()):
         lua = with_parts(lua, RAW_LUA)
     if any(e.get("more_textures") for e in listing):
         lua = with_parts(lua, MORE_LUA)
+    paced = {}
+    for e in listing:
+        a = e.get("animation", {})
+        if "speeds" in a and paced.setdefault(a["graph_guid"], a) != a:
+            raise SystemExit("%s: clip_speeds: another creature has the graph copy %s with other clips or speeds"
+                             % (e["name"], a["graph_guid"]))
+    if paced:
+        lua = with_parts(lua, SPEEDS_LUA)
     with open(os.path.join(src, "mod.lua"), "w", encoding="utf-8") as f:
         f.write(lua)
         if props:

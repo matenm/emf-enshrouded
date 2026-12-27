@@ -7081,7 +7081,7 @@ TEST_CASE("home: after a reload of the script the beasts it had at home are take
     component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, 1300).guardEntityId.id = 1;
     creature(b, 1301, 9.5, 0.5, kPlayerAlly);  // a player-side creature that is no beast (another graph): a villager
     for (uint32_t id : {1234u, 1235u, 1236u, 1300u}) {  // beasts: they run a beast's animation graph
-        auto g = guid_bytes(kWolfGraph);
+        auto g = guid_bytes(id == 1236 ? "b3a7c2e1-5f4d-4c8b-9e21-7a0d4b6e2f05" : kWolfGraph);  // or a pack's copy of one
         g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
         b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, id}] = g;
     }
@@ -11684,6 +11684,89 @@ TEST_CASE("nature: up and down 10 % of health, damage and speed on a beast out, 
     CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
     CHECK_FALSE(says(b.reply("beastmaster.talents Wolf"), "Reckless"));
     CHECK(says(b.saved(), "n 0x00000000000000aa reckless - 0 Wolf"));  // kept
+}
+
+namespace {
+// ClientLocomotion's runSpeed, from which on the game plays the run (not the walk) on this creature
+float& run_from(BeastRig& b, uint32_t id) { return live_of<ecs::ClientLocomotion>(b, id).runSpeed; }
+void with_run(BeastRig& b, uint32_t id, float from = 5.8f) {
+    component<ecs::Movement>(b.r.fake, id).dataStorage[1] = 1;
+    component<ecs::ClientLocomotion>(b.r.fake, id).runSpeed = from;
+}
+}  // namespace
+
+TEST_CASE("nature: a slow beast (Reckless, Stubborn) runs from a lower speed on, so it does not walk at a run's speed; one that is not keeps the game's") {
+    BeastRig b(kNatures);
+    with_run(b, 1234);
+    wolf_out(b, "reckless");
+    CHECK(speed_of(b, 1234) == doctest::Approx(0.9));
+    CHECK(run_from(b, 1234) == doctest::Approx(5.22));
+    b.seconds(2);
+    CHECK(run_from(b, 1234) == doctest::Approx(5.22));  // not again on top of itself
+    run_from(b, 1234) = 5.0f;  // the game writes it anew
+    b.seconds(1);
+    CHECK(run_from(b, 1234) == doctest::Approx(4.5));
+    b.reply("beastmaster.nature Wolf swift");
+    one_step(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.1));
+    CHECK(run_from(b, 1234) == doctest::Approx(5.0));  // a faster one runs as early as before
+    b.reply("beastmaster.nature Wolf stubborn");
+    one_step(b);
+    CHECK(run_from(b, 1234) == doctest::Approx(4.5));
+    b.reply("beastmaster.nature Wolf calm");
+    one_step(b);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    CHECK(run_from(b, 1234) == doctest::Approx(5.0));
+}
+
+TEST_CASE("nature: a slow beast that is no longer ours gets the game's run back, unless the game changed it meanwhile") {
+    for (const bool changed : {false, true}) {
+        CAPTURE(changed);
+        BeastRig b(kNatures);
+        with_run(b, 1234);
+        wolf_out(b, "stubborn");
+        REQUIRE(run_from(b, 1234) == doctest::Approx(5.22));
+        component<ecs::Faction>(b.r.fake, 1234).faction = static_cast<emf::gen::FactionType>(kSkeletonFoe);
+        if (changed) run_from(b, 1234) = 3.0f;
+        b.seconds(2);
+        CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+        CHECK(run_from(b, 1234) == doctest::Approx(changed ? 3.0 : 5.8));
+    }
+}
+
+TEST_CASE("nature: a game version whose ClientLocomotion is another: the slow beast is slow all the same, one line in the log") {
+    BeastRig b(kNatures);
+    with_run(b, 1234);
+    const std::pair<uint32_t, uint32_t> key{ecs::ClientLocomotion::kHash, 1234};
+    b.r.fake.components[key].resize(ecs::ClientLocomotion::kSize - 4);
+    const auto before = b.r.fake.components[key];
+    wolf_out(b, "reckless");
+    b.seconds(3);
+    CHECK(speed_of(b, 1234) == doctest::Approx(0.9));
+    CHECK(b.r.fake.components[key] == before);
+    CHECK(logged(b.r.fake, "ClientLocomotion") == 1);
+    b.reply("beastmaster.nature Wolf calm");
+    b.seconds(1);
+    CHECK(speed_of(b, 1234) == doctest::Approx(1.0));
+    CHECK(logged(b.r.fake, "ClientLocomotion") == 1);
+    CHECK(b.host->status(b.id) == "running");
+}
+
+TEST_CASE("nature: the run is set on the server world only: the host sets it for a joined player's beast, a joined player's own game nothing") {
+    BeastRig b(kNatures, true);
+    write(b.data, "b 0x00000000000000bb wolf 0 0 Grey\na 0x00000000000000bb Grey\nn 0x00000000000000bb reckless - 0 Grey\n");
+    b.r.fake.session = 2;
+    fire_load(1);
+    b.seconds(1);
+    with_run(b, 1234);
+    next_beast(b, 1234);
+    const std::string said = b.reply("beastmaster.call Grey", 2, 0xBB);
+    REQUIRE_MESSAGE(says(said, "comes"), said);
+    b.seconds(1);
+    CHECK(run_from(b, 1234) == doctest::Approx(5.22));
+    run_from(b, 1234) = 5.8f;  // as a joined game's own copy might have it
+    client_steps(b, 200);
+    CHECK(run_from(b, 1234) == 5.8f);
 }
 
 TEST_CASE("nature: Night-eyed is stronger at night, Hunter while it goes for a wild animal") {
@@ -16639,12 +16722,18 @@ TEST_CASE("trial: the animals come on the side of the beasts, not on top of them
     for (uint32_t id : {1234u, 1235u}) place(b.r.fake, id, 10, 10, -14);  // at one of the places, or between two
     b.begin();
     REQUIRE(b.foes().size() == 2);
+    // The places are 30 degrees apart on a circle of 14 m; one nearer than 33.2 degrees (8 m) to the beasts is no good. So the
+    // nearest good one is less than 63.2 degrees from them (14.7 m) and the next less than 93.2 (20.4 m), however the circle
+    // is turned.
+    std::vector<double> d;
     for (uint32_t id : b.foes()) {
         const auto& s = b.r.fake.spawns[id - 1234];
-        const double d = std::hypot(s.x - 10, s.z + 14);
-        CHECK(d >= 8);
-        CHECK(d < 20);
+        d.push_back(std::hypot(s.x - 10, s.z + 14));
     }
+    std::sort(d.begin(), d.end());
+    CHECK(d[0] >= 8);
+    CHECK(d[0] < 14.7);
+    CHECK(d[1] < 20.4);
 }
 
 TEST_CASE("trial: with the beasts out but far off it says so") {
@@ -18366,8 +18455,8 @@ TEST_CASE("armour look: the health of the body a beast had is not kept up on the
 // ---- 1.37.0: a script reload within a second of a spawn; the words for a kind; who is sent home is told ----
 namespace {
 // Creature `id` as the game has it a moment after its spawn: the wolf's graph, guarding `guard`.
-void newborn(BeastRig& b, uint32_t id, uint32_t guard) {
-    auto g = guid_bytes(kWolfGraph);
+void newborn(BeastRig& b, uint32_t id, uint32_t guard, const char* graph = kWolfGraph) {
+    auto g = guid_bytes(graph);
     g.resize(ecs::AnimationGraphResourceComponent2::kSize, 0);
     b.r.fake.templates[{ecs::AnimationGraphResourceComponent2::kHash, id}] = g;
     component<ecs::DynamicEnemy01BehaviorState>(b.r.fake, id).guardEntityId.id = guard;
@@ -18411,6 +18500,26 @@ TEST_CASE("reload: a beast called or changed a moment before the script loads an
         CHECK_FALSE(says(b.saved(), " new,"));
         CHECK(says(b.saved(), "v " + kMine + " "));
     }
+}
+
+TEST_CASE("reload: a jackal just called is known on its pack's own graph copy and, from an older pack, on the game's; its bite does what it did") {
+    for (const char* graph : {"b7e4d1a6-2c93-4f58-9d07-5e1c8a30f6a1", kWolfGraph, kBoarGraph}) {
+        CAPTURE(graph);
+        BeastRig b({{"home_beasts", "0"}, {"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});
+        b.reply("beastmaster.give jackal");
+        next_beast(b, 1234, 0.6f);
+        REQUIRE(says(b.reply("beastmaster.call 1"), "comes"));
+        newborn(b, 1234, 1, graph);
+        REQUIRE(says(b.saved(), " 1234 new,jackal,"));
+        b.spawnable(3);
+        b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+        b.seconds(3);
+        CHECK(destroyed(b, 1234) == (graph != kBoarGraph));  // a boar is not that jackal
+        CHECK(b.host->status(b.id) == "running");
+    }
+    AbilityRig bites("jackal");
+    bites.bite();
+    CHECK(bites.r.fake.buff_asks.size() == 1u);
 }
 
 TEST_CASE("reload: a creature on the id of a beast just called stays when anything says that it is not that beast") {

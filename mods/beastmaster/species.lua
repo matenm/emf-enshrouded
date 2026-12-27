@@ -3,7 +3,8 @@
 --   graph:      the animation graph a wild creature of that kind runs (its template data on the server world:
 --               world:template("AnimationGraphResourceComponent2", id).animationGraph; render models are client-side)
 --   also:       another graph that is this kind too (the bear pack 2's bear ran a graph copy of its own: an old
---               pack still installed)
+--               pack still installed; a wilds beast whose clips play at a pace of their own runs its pack's copy, and
+--               `graph` stays the game's: its ability, pack tactic and lunge go by that, an old pack runs it)
 --   factions:   when several kinds share a graph: the factions that make it this kind (the wolf's graph is also the
 --               scavengers' hound's)
 --               a beast on a skeleton of its own (the beasts pack's snake) runs its own copy of a game graph: its
@@ -241,7 +242,8 @@ function M.of(graph, faction, scale, has_scale)
 	-- sabretooths and goats have none) that replace.lua's list does not know: none of them
 	if has_scale or math.abs(scale - 1) > 0.01 then
 		for _, s in ipairs(wilds.beasts) do
-			if s.graph == graph and (math.abs(scale - s.scale) < 0.005 or math.abs(scale - s.scale * M.ALPHA) < 0.005) then
+			if (s.graph == graph or s.also == graph)
+				and (math.abs(scale - s.scale) < 0.005 or math.abs(scale - s.scale * M.ALPHA) < 0.005) then
 				return nil
 			end
 		end
