@@ -247,7 +247,7 @@ function W:actions(sel)
 	local out = {}
 	local busy = sel and self.env.busy and self.env.busy(sel)  -- young, or paired
 	out[#out + 1] = { key = "make_active", text = "Make active", off = not (sel and not sel.active) or busy ~= nil,
-		tip = busy or sel and not sel.active and self.env.team_hint and self.env.team_hint(self.account, sel) or nil }
+		tip = busy or sel and not sel.active and self.env.team_hint and self.env.team_hint(self:say(), self.account, sel) or nil }
 	out[#out + 1] = { key = "store", text = "Store", off = not (sel and sel.active) }
 	if self.env.can_train and self.env.can_train() then
 		if sel and sel.training then
@@ -356,7 +356,7 @@ function W:facts(world, b)
 				or string.format("A new nature; it goes back to loyalty %d (click twice)", lvl - 1) }
 	end
 	out.ability = abilities.text(b, lvl)
-	out.teams = env.teams and env.teams(world, self.account, b) or {}
+	out.teams = env.teams and env.teams(say, world, self.account, b) or {}
 	out.mood, out.armour = care.mood_text(say, b), care.armour_text(say, b)
 	-- the buttons: what is used every day first, what is rare last
 	local care_for = env.care and care.buttons(say, b, env.treat_food(b), env.milestones and env.milestones:sum(self.account, "treats") * 60) or {}

@@ -685,7 +685,7 @@ function stable_do.make_active(world, account, player, b)
 	if active_count(account) >= (open_slots(world, player) or 1) then return "No free active slot: store a beast first." end
 	b.active = true
 	save()
-	local hint = pack.tactics:hint(account, b)
+	local hint = pack.tactics:hint(require("words").of(player, account), account, b)
 	return b.name .. " is active." .. (hint and " Out together: " .. hint .. "." or "")
 end
 
@@ -804,8 +804,8 @@ local window_env = {
 	level = level_of,
 	state = function(b, account) return state_text(b, pack:is_aside(account)) end,
 	mode = function(account, beast) return beasts:mode(account, beast) end,
-	teams = function(world, account, b) return pack.tactics:lines(world, account, b) end,
-	team_hint = function(account, b) return pack.tactics:hint(account, b) end,
+	teams = function(say, world, account, b) return pack.tactics:lines(say, world, account, b) end,
+	team_hint = function(say, account, b) return pack.tactics:hint(say, account, b) end,
 	wind_left = function(world, b) return pack.fight:wind_left(world, b) end,
 	make_active = stable_do.make_active,
 	store = stable_do.store,
@@ -934,7 +934,7 @@ command("list", ": your beasts", function(world, args)
 			state_text(b, aside), off and string.format(" (%d m from its spot)", math.floor(off + 0.5)) or "",
 			((beasts:stabled() and b.active) and ", active" or "") .. (b.mode and ", " .. b.mode or "") .. (b.shared and ", shared" or ""))
 	end
-	for _, l in ipairs(pack.tactics:working(world, account)) do lines[#lines + 1] = l end
+	for _, l in ipairs(pack.tactics:working(say, world, account)) do lines[#lines + 1] = l end
 	if pack:aside_by_command(account) then
 		lines[#lines + 1] = "They stepped aside: Come back on the wheel or /beastmaster aside brings them back."
 	end
@@ -1985,7 +1985,7 @@ local function reply_talents(world, player, account, b)
 	lines[#lines + 1] = care.mood_text(say, b)
 	local armour = care.armour_text(say, b)
 	if armour then lines[#lines + 1] = say("Armour: {armour}", { armour = armour }) end
-	for _, l in ipairs(pack.tactics:lines(world, account, b)) do lines[#lines + 1] = l.text end
+	for _, l in ipairs(pack.tactics:lines(say, world, account, b)) do lines[#lines + 1] = l.text end
 	reply_lines(lines)
 end
 

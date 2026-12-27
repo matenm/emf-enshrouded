@@ -11,6 +11,7 @@
 local species = require("species")
 local abilities = require("abilities")
 local cut = require("text").cut
+local mark = require("words").mark
 
 local M = {}
 local T = {}
@@ -19,18 +20,30 @@ T.__index = T
 M.NEAR_M = 30
 M.MOST = 0.15
 M.LIST = {
-	{ id = "canine", name = "Pack hunt", who = "wolves, hounds, foxes, hyenas and jackals", up = 0.10, secs = 5,
-		text = "an enemy that one of them bites takes %d %% more from the others for %d s" },
-	{ id = "hoof", name = "Side by side", who = "boars and aurochs", less = 0.10, near_m = 8,
-		text = "each takes %d %% less damage while another is within %d m of it" },
-	{ id = "cat", name = "Pounce", who = "sabretooths, panthers, lynxes and lions", up = 0.15, secs = 6,
-		text = "an enemy that goes for another of your beasts takes %d %% more from a cat for %d s from its first bite" },
-	{ id = "bear", name = "Shared rage", who = "bears", up = 0.10, secs = 5,
-		text = "when one is hit, the others hit %d %% harder for %d s" },
-	{ id = "snake", name = "Slow poison", who = "snakes and rats", longer = 2, text = "their poison lasts %d s longer" },
+	{ id = "canine", name = mark("Pack hunt"), up = 0.10, secs = 5,
+		who = mark("Wolves, hounds, foxes, hyenas and jackals, out together near you: {effect}"),
+		two = mark("{tactic} (two wolves, hounds, foxes, hyenas or jackals): {effect}."),
+		text = mark("an enemy that one of them bites takes {n} % more from the others for {s} s") },
+	{ id = "hoof", name = mark("Side by side"), less = 0.10, near_m = 8,
+		who = mark("Boars and aurochs, out together near you: {effect}"),
+		two = mark("{tactic} (two boars or aurochs): {effect}."),
+		text = mark("each takes {n} % less damage while another is within {m} m of it") },
+	{ id = "cat", name = mark("Pounce"), up = 0.15, secs = 6,
+		who = mark("Sabretooths, panthers, lynxes and lions, out together near you: {effect}"),
+		two = mark("{tactic} (two sabretooths, panthers, lynxes or lions): {effect}."),
+		text = mark("an enemy that goes for another of your beasts takes {n} % more from a cat for {s} s from its first bite") },
+	{ id = "bear", name = mark("Shared rage"), up = 0.10, secs = 5,
+		who = mark("Bears, out together near you: {effect}"),
+		two = mark("{tactic} (two bears): {effect}."),
+		text = mark("when one is hit, the others hit {n} % harder for {s} s") },
+	{ id = "snake", name = mark("Slow poison"), longer = 2,
+		who = mark("Snakes and rats, out together near you: {effect}"),
+		two = mark("{tactic} (two snakes or rats): {effect}."),
+		text = mark("their poison lasts {s} s longer") },
 }
-M.HOLD = { id = "hold", name = "Hold and bite", who = "a boar, aurochs or bear, and any other fighter", up = 0.05, secs = 5,
-	text = "an enemy your boar, aurochs or bear bites takes %d %% more from your beasts that are none of these for %d s" }
+M.HOLD = { id = "hold", name = mark("Hold and bite"), up = 0.05, secs = 5,
+	who = mark("A boar, aurochs or bear, and any other fighter, out together near you: {effect}"),
+	text = mark("an enemy your boar, aurochs or bear bites takes {n} % more from your beasts that are none of these for {s} s") }
 local AGAIN_S = 10  -- s: a cat that did not bite the foe this long pounces on it anew
 local LINE = 40     -- letters: a line of the card holds about this many
 
@@ -68,15 +81,14 @@ local function tank(beast)
 	return sp ~= nil and sp.tank == true
 end
 
--- What a tactic does, with its numbers.
-function M.effect(t)
-	if t.longer then return t.text:format(t.longer) end
-	return t.text:format(math.floor((t.up or t.less) * 100 + 0.5), t.secs or t.near_m)
+-- What a tactic does, with its numbers. `say`, here and below: words.lua's, of the player who reads it.
+function M.effect(say, t)
+	return say.known(t.text, { n = math.floor((t.up or t.less or 0) * 100 + 0.5), s = t.longer or t.secs, m = t.near_m })
 end
 
 -- "Wolves, hounds, ... : a foe that one of them bites ..."
-function M.tip(t)
-	return string.format("%s, out together near you: %s", t.who:gsub("^%l", string.upper), M.effect(t))
+function M.tip(say, t)
+	return say.known(t.who, { effect = M.effect(say, t) })
 end
 
 function M.new(env)
@@ -274,35 +286,37 @@ end
 
 -- Its card's lines ({text, tip}): "Pack hunt: with Grey", "Pack hunt: when out with Grey" or "Pack hunt: needs another of
 -- its kind". The mixed team has a line only when there is one to be had.
-function T:lines(world, account, b)
+function T:lines(say, world, account, b)
 	local out = {}
 	for _, team in ipairs(self:teams(world, account, b)) do
 		local t, head = team.t, nil
+		local name = say.known(t.name)
 		if #team.now > 0 then
-			head = t.name .. ": with "
-			head = head .. names(team.now, LINE - #head)
+			head = say("{tactic}: with {names}", { tactic = name, names = names(team.now, LINE - #say("{tactic}: with {names}", { tactic = name, names = "" })) })
 		elseif #team.could > 0 then
-			head = t.name .. ": when out with "
-			head = head .. names(team.could, LINE - #head)
+			head = say("{tactic}: when out with {names}", { tactic = name,
+				names = names(team.could, LINE - #say("{tactic}: when out with {names}", { tactic = name, names = "" })) })
 		elseif t ~= M.HOLD then
-			head = t.name .. ": needs another of its kind"
+			head = say("{tactic}: needs another of its kind", { tactic = name })
 		end
-		if head then out[#out + 1] = { text = head, tip = M.tip(t) } end
+		if head then out[#out + 1] = { text = head, tip = M.tip(say, t) } end
 	end
 	return out
 end
 
 -- What making `b` active would give with the active ones: "Pack hunt with Grey, Hold and bite with Tusk", or nil.
-function T:hint(account, b)
+function T:hint(say, account, b)
 	local parts = {}
 	for _, team in ipairs(self:teams(nil, account, b)) do
-		if #team.could > 0 then parts[#parts + 1] = team.t.name .. " with " .. names(team.could, LINE) end
+		if #team.could > 0 then
+			parts[#parts + 1] = say("{tactic} with {names}", { tactic = say.known(team.t.name), names = names(team.could, LINE) })
+		end
 	end
 	return #parts > 0 and table.concat(parts, ", ") or nil
 end
 
 -- The tactics at work among an account's beasts now, for the list: "Pack hunt: Fang, Grey".
-function T:working(world, account)
+function T:working(say, world, account)
 	local with, out = {}, {}
 	for _, b in ipairs(self.env.list(account)) do
 		for _, team in ipairs(self:teams(world, account, b)) do
@@ -314,20 +328,20 @@ function T:working(world, account)
 		end
 	end
 	for _, t in ipairs(M.LIST) do
-		if with[t] then out[#out + 1] = t.name .. ": " .. table.concat(with[t], ", ") end
+		if with[t] then out[#out + 1] = say.known(t.name) .. ": " .. table.concat(with[t], ", ") end
 	end
-	if with[M.HOLD] then out[#out + 1] = M.HOLD.name .. ": " .. table.concat(with[M.HOLD], ", ") end
+	if with[M.HOLD] then out[#out + 1] = say.known(M.HOLD.name) .. ": " .. table.concat(with[M.HOLD], ", ") end
 	return out
 end
 
 -- The guide's lines.
-function M.guide()
-	local lines = { string.format("Beasts out together within %d m of you help each other, by themselves.", M.NEAR_M) }
+function M.guide(say)
+	local lines = { say("Beasts out together within {m} m of you help each other, by themselves.", { m = M.NEAR_M }) }
 	for _, t in ipairs(M.LIST) do
-		if shown(t) then lines[#lines + 1] = string.format("%s (two %s): %s.", t.name, t.who:gsub(" and ", " or "), M.effect(t)) end
+		if shown(t) then lines[#lines + 1] = say.known(t.two, { tactic = say.known(t.name), effect = M.effect(say, t) }) end
 	end
-	lines[#lines + 1] = string.format("%s: %s.", M.HOLD.name, M.effect(M.HOLD))
-	lines[#lines + 1] = string.format("Together they add at most %d %% to a bite.", math.floor(M.MOST * 100 + 0.5))
+	lines[#lines + 1] = say.known(M.HOLD.name) .. ": " .. M.effect(say, M.HOLD) .. "."
+	lines[#lines + 1] = say("Together they add at most {n} % to a bite.", { n = math.floor(M.MOST * 100 + 0.5) })
 	return lines
 end
 
