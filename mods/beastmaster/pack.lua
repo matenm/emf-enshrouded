@@ -873,7 +873,7 @@ function P:fit_slots(world, account, owner)
 			if (stabled and not b.active) or (max and out >= max) then
 				self:dismiss(world, account, b)
 				self.env.tell(world, owner, string.format("%s goes home: %s.", b.name,
-					(stabled and not b.active) and "it is in the stable" or plural(max, "active slot")))
+					(stabled and not b.active) and "it is in the stable" or plural(max, "active slot")), true)
 			else
 				out = out + 1
 			end
@@ -1673,7 +1673,7 @@ function P:step(world)
 					end
 				elseif ox and math.sqrt((ox - post.x) ^ 2 + (oy - post.y) ^ 2 + (oz - post.z) ^ 2) > far_m then
 					self:dismiss(world, account, b)
-					self.env.tell(world, owner, string.format("%s goes home: you left it more than %d m behind.", b.name, far_m))
+					self.env.tell(world, owner, string.format("%s goes home: you left it more than %d m behind.", b.name, far_m), true)
 					post = nil
 				end
 			end

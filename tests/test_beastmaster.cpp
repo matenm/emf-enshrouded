@@ -14110,6 +14110,7 @@ TEST_CASE("limits: a player's limit lowered while beasts are out sends the last 
     b.limit("player_beasts_max", "1");
     b.seconds(2);
     CHECK(b.noted("Tusk goes home: this server allows 1 beast out per player."));
+    b.seconds(6);  // the next one once that was read
     CHECK(b.noted("Rex goes home: this server allows 1 beast out per player."));
     const std::string l = b.reply("beastmaster.list");
     CAPTURE(l);
@@ -18437,4 +18438,52 @@ TEST_CASE("words: no text a player reads has a kind's id in it, whatever the kin
         for (const std::string& t : bad) CHECK_MESSAGE(false, t);
         REQUIRE_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     }
+}
+
+TEST_CASE("reload: with the same places open every beast that was out comes back, and nobody is sent home") {
+    for (const bool stabled : {false, true}) {
+        CAPTURE(stabled);
+        BeastRig b({{"home_beasts", "0"}, {"call_cooldown_s", "0"}, {"call_mana_pct", "0"}});
+        set_level(b, 1, 30);  // four places
+        std::string data;
+        for (const char* n : {"Fang", "Tusk", "Rex", "Moss"})
+            data += "b " + kMine + " wolf 0 1 " + n + "\n" + (stabled ? "a " + kMine + " " + n + "\n" : "");
+        write(b.data, data + (stabled ? "s 1\n" : ""));
+        b.spawnable(8);
+        b.r.fake.session = 2;
+        fire_load(1);
+        b.seconds(3);
+        REQUIRE(b.r.fake.spawns.size() == 4u);
+        for (int i = 0; i < 2; ++i) {
+            if (i == 1) component<ecs::Level>(b.r.fake, 1).dataStorage[0] = 0;  // the level is not there at once
+            b.edit_main("local wild_mod = require(\"wild\")\n", "-- reloaded\n");
+            b.seconds(1);
+            set_level(b, 1, 30);
+            b.seconds(3);
+            const std::string l = b.reply("beastmaster.list");
+            CAPTURE(l);
+            for (const char* n : {"Fang", "Tusk", "Rex", "Moss"})
+                CHECK(says(l, std::string(n) + " - wolf, loyalty 1, out"));
+            CHECK_FALSE(b.noted("home"));
+            b.spawnable(4);
+        }
+    }
+}
+
+TEST_CASE("beastmaster: when five beasts go home at once their player can read it of each") {
+    BeastRig b({{"notes_at", "box"}, {"home_beasts", "0"}});
+    set_level(b, 1, 5);  // one place
+    std::string data;
+    for (const char* n : {"Fang", "Tusk", "Rex", "Moss", "Bruno", "Ash"}) data += "b " + kMine + " wolf 0 1 " + n + "\n";
+    write(b.data, data);
+    b.spawnable(1);
+    b.r.fake.session = 2;
+    fire_load(1);
+    std::string read;
+    for (int i = 0; i < 30; ++i) {
+        b.seconds(1);
+        read += box(b) + "\n";
+    }
+    for (const char* n : {"Tusk", "Rex", "Moss", "Bruno", "Ash"}) CHECK(says(read, std::string(n) + " goes home: 1 active slot."));
+    CHECK_FALSE(says(read, "Fang goes home"));
 }

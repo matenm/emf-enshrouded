@@ -80,7 +80,7 @@ end
 function L:home(world, account, owner, beast, why)
 	self.env.dismiss(world, account, beast)
 	self.placed[beast] = nil
-	self.env.tell(world, owner, string.format("%s goes home: %s.", beast.name, why))
+	self.env.tell(world, owner, string.format("%s goes home: %s.", beast.name, why), true)  -- several may go at once: none pushes another out unread
 end
 
 function L:ridden(b) return b.entity ~= nil and self.env.ridden(b.entity) end
