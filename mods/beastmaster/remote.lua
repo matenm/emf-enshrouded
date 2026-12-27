@@ -11,6 +11,8 @@
 local wire = require("wire")
 local rings = require("rings")
 local beast_line = require("beast_line")
+local words = require("words")
+local countdown = require("countdown")
 
 local M = {}
 
@@ -21,6 +23,7 @@ R.__index = R
 local on = {}
 
 local REPORT_EVERY_S = 2  -- s: a player's stables reports are taken at most this often (a game sends one on a change)
+local LANG_EVERY_S = 2     -- s: a player's language changes at most this often (a game says it at most every 5 s)
 local CLOSE_TRIES = 10    -- a close that does not go is tried again once a second this often
 
 function M.new(env)
@@ -40,6 +43,7 @@ function R:reset()
 	self.wheels = {}   -- account -> {seq, labels, entries, player}: the wheel sent last, until a pick from it
 	self.lines = {}    -- account -> the beast line sent last (beast_line.snapshot)
 	self.reported_at = {}  -- account -> when their last stables report was taken (one every REPORT_EVERY_S)
+	self.lang_at = {}      -- account -> when their language was taken last
 end
 
 -- Whether `player` gets Beastmaster's screens on their own game: a player who joined (not this game's own) whose game
@@ -95,11 +99,11 @@ end
 -- draws its own (a picture handle is this game's only).
 -- With `look` (that game draws windows in the game's look and said so in its stables report) the window's model goes
 -- along (beasts_window's W:model); the rows still do, for a game whose drawing is off just then.
-local function screen(player, n, look)
+local function screen(player, account, n, look)
 	local s = { wants_model = look or nil }
 	local function win(def, open)
 		local msg = { t = "win", n = n, open = open, title = def.title, width = def.width, place = def.place, rows = def.rows,
-			model = def.model, page = def.page }
+			model = def.model, page = def.page, counts = countdown.leads(words.of(player, account)) }
 		if not wire.fits(msg) then shorten(msg) end
 		if msg.model and not wire.fits(msg) then msg.model = nil end  -- too much for one message: the plain window
 		return msg
@@ -144,7 +148,7 @@ function R:open_with(world, player, make, name)
 	if not account then return false end
 	self.n = self.n + 1
 	local n = self.n
-	local w = make(screen(player, n, self.looks[account]))
+	local w = make(screen(player, account, n, self.looks[account]))
 	if not w:show(world, player, name) then return false end
 	self.windows[account] = { w = w, n = n, player = player }
 	self.closing[account] = nil  -- the new one replaces it there
@@ -299,6 +303,17 @@ function on.pick(self, world, player, account, msg)
 	self.wheels[account] = nil
 	local text = self.env.run(world, player, account, entry)
 	if text then self.env.tell(world, player, text) end
+end
+
+-- The language the player's game shows text in: what the server writes for them is in it from now on, where languages/ has
+-- it. Only a code the game has; no answer.
+function on.lang(self, world, player, account, msg)
+	if type(msg.code) ~= "string" or not words.CODES[msg.code] then return "bad" end
+	if words.told[account] == msg.code then return end
+	local t, last = self.env.now(world), self.lang_at[account]
+	if last and t >= last and t - last < LANG_EVERY_S then return end
+	self.lang_at[account] = t
+	words.heard(account, msg.code)
 end
 
 -- The stables the player's game shows (the server has no render models). One before the world's data waits for it.

@@ -132,10 +132,14 @@ function M.speaker(code)
 	return say
 end
 
--- The language of `account`'s game, as that game says it (from a message: anything can be in it).
-function M.heard(account, code)
-	M.told[account] = type(code) == "string" and #code <= 8 and code:match("^%l%l_%w+$") or nil
-end
+-- The languages the game has. Only one of these is taken from another player's game.
+M.CODES = {}
+for code in ("en_us en_gb de_de nl_nl fr_fr it_it es_es es_mx ru_ru pl_pl ja_jp id_id ko_kr ms_my pt_pt pt_br th_th tr_tr vi_vn " ..
+	"zh_cn zh_tw fr_ca es_419 bg_bg cs_cz da_dk fi_fi el_gr hu_hu no_no nb_no ro_ro sv_se uk_ua"):gmatch("%S+") do M.CODES[code] = true end
+
+-- The language of `account`'s game, as that game says it (remote.lua). It is kept while they are away: what waits for
+-- them is written in it too.
+function M.heard(account, code) M.told[account] = M.CODES[code] and code or nil end
 
 -- The say for `player` (entity) of `account`: the game's own language for the player at this game, what their game said
 -- for one who joined; English until that is known.

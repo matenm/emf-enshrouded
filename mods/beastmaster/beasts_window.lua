@@ -39,60 +39,15 @@ local threat = require("threat")
 local pack_mod = require("pack")
 local kiln_screen = require("kiln_screen")
 local game_screen = require("game_screen")
+local countdown = require("countdown")
 
 local M = {}
 M.ID = "stable"
 local CONFIRM_S = 5
 
--- The countdowns a row's text can hold ("rests 1:20", "again in 0:45", "rests for 1:20"): a joined player's game counts
--- them down itself, so a window drawn there is sent again only when something else changed.
-local COUNTDOWNS = { "([Rr]ests )(%d+):(%d%d)", "(again in )(%d+):(%d%d)", "([Rr]ests for )(%d+):(%d%d)" }
 local COUNTDOWN_RESEND_S = 15  -- s: countdowns alone draw a joined player's window again this often (a game that does
                                -- not count them itself, Beastmaster 1.15.0, still sees them move)
 
--- Whether `text` holds a countdown.
-function M.has_countdown(text)
-	for _, p in ipairs(COUNTDOWNS) do
-		if text:find(p) then return true end
-	end
-	return false
-end
-
--- `text` with its countdowns `elapsed` seconds further on (not below 0:00).
-function M.count_down(text, elapsed)
-	for _, p in ipairs(COUNTDOWNS) do
-		text = text:gsub(p, function(lead, m, s)
-			if #m > 4 then return nil end  -- no real countdown (left as it is)
-			local left = math.max(0, tonumber(m) * 60 + tonumber(s) - elapsed)
-			return string.format("%s%d:%02d", lead, math.floor(left / 60), math.floor(left % 60))
-		end)
-	end
-	return text
-end
-
--- Whether a text anywhere in `v` (a window's model) holds a countdown, and `v` with all of them `elapsed` s further on.
-function M.has_countdown_in(v)
-	if type(v) == "string" then return M.has_countdown(v) end
-	if type(v) ~= "table" then return false end
-	for _, x in pairs(v) do
-		if M.has_countdown_in(x) then return true end
-	end
-	return false
-end
-
-function M.count_down_in(v, elapsed)
-	if type(v) == "string" then return M.count_down(v, elapsed) end
-	if type(v) ~= "table" then return v end
-	local out = {}
-	for k, x in pairs(v) do out[k] = k == "key" and x or M.count_down_in(x, elapsed) end
-	return out
-end
-
--- `text` with its countdowns' numbers left out (what a window shows apart from them).
-local function masked(text)
-	for _, p in ipairs(COUNTDOWNS) do text = text:gsub(p, "%1#") end
-	return text
-end
 local PORTRAIT_LINES = 6  -- the picture's height in text lines: the last row (the buttons) still fits on a 1080p screen
 local PORTRAIT_FPS = 8    -- its 24 frames (mod.json "portraits"): one turn in 3 s
 
@@ -614,8 +569,9 @@ function W:def(world)
 	return def
 end
 
--- The rows as one text: the window is drawn again only when this changed (`counts_down`: apart from the countdowns).
-local function signature(rows, counts_down)
+-- The rows as one text: the window is drawn again only when this changed (`counts`: apart from the
+-- countdowns, for a screen that counts them down; `also`: countdown.lua's).
+local function signature(rows, counts, also)
 	local parts = {}
 	for _, r in ipairs(rows) do
 		local keys = {}
@@ -623,7 +579,7 @@ local function signature(rows, counts_down)
 		table.sort(keys)
 		for _, k in ipairs(keys) do
 			local v = r[k]
-			if counts_down and type(v) == "string" then v = masked(v) end
+			if counts and type(v) == "string" then v = countdown.masked(v, also) end
 			parts[#parts + 1] = k .. "=" .. tostring(v)
 		end
 		parts[#parts + 1] = "|"
@@ -632,7 +588,7 @@ local function signature(rows, counts_down)
 end
 
 -- The model as one text, for the same (a screen that lays the window out itself shows more than the open tab's rows).
-local function model_signature(v, counts_down, parts)
+local function model_signature(v, counts, also, parts)
 	parts = parts or {}
 	if type(v) == "table" then
 		local keys = {}
@@ -640,18 +596,18 @@ local function model_signature(v, counts_down, parts)
 		table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
 		for _, k in ipairs(keys) do
 			parts[#parts + 1] = tostring(k) .. "{"
-			model_signature(v[k], counts_down, parts)
+			model_signature(v[k], counts, also, parts)
 			parts[#parts + 1] = "}"
 		end
 	else
-		parts[#parts + 1] = (counts_down and type(v) == "string") and masked(v) or tostring(v)
+		parts[#parts + 1] = (counts and type(v) == "string") and countdown.masked(v, also) or tostring(v)
 	end
 	return parts
 end
 
-local function def_signature(def, counts_down)
-	local sig = signature(def.rows, counts_down)
-	if def.model then sig = sig .. "#" .. table.concat(model_signature(def.model, counts_down)) end
+local function def_signature(def, counts, also)
+	local sig = signature(def.rows, counts, also)
+	if def.model then sig = sig .. "#" .. table.concat(model_signature(def.model, counts, also)) end
 	return sig
 end
 
@@ -676,7 +632,7 @@ function W:show(world, player, name)
 		return false
 	end
 	self.open = true
-	self.drawn = def_signature(def, self.screen.counts_down)
+	self.drawn = def_signature(def, self.screen.counts_down, countdown.leads(self:say()))
 	self.drawn_full = def_signature(def)
 	self.drawn_at = self.env.now(world)
 	return true
@@ -688,7 +644,7 @@ function W:refresh(world, force)
 	if not self.open then return end
 	local def = self:def(world)
 	local counts = self.screen.counts_down
-	local sig = def_signature(def, counts)
+	local sig = def_signature(def, counts, countdown.leads(self:say()))
 	local full = def_signature(def)
 	local now = self.env.now(world)
 	if not force and sig == self.drawn then
