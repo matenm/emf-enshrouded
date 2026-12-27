@@ -13609,7 +13609,7 @@ struct RideRig : BeastRig {
 };
 }  // namespace
 
-// ---- 1.39.0: a beast on a stroll follows an owner who went away ----
+// ---- 1.37.0: a beast on a stroll follows an owner who went away ----
 namespace {
 constexpr int64_t kNextStroll = 123456789;  // the game's time of the next stroll: past while it strolls
 ecs::DynamicEnemy01BehaviorState& ai_of(BeastRig& b, uint32_t id) { return live_of<ecs::DynamicEnemy01BehaviorState>(b, id); }
