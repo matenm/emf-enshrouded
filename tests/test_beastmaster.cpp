@@ -15113,6 +15113,7 @@ TEST_CASE("way: not with the setting off, after a hit, or under an order; one ly
     CHECK(b.r.fake.moves.empty());
     b.r.fake.settings["beastmaster.out_of_way"] = "1";
     creature(b, 70, 0, 20, kSkeletonFoe);
+    b.reply("beastmaster.mode passive");  // or it goes for what hit its owner
     deliver(b.r.fake, "HitEvent", hit(70, 1, -5));
     tenths(b, 40);
     CHECK(b.r.fake.moves.empty());
@@ -19731,4 +19732,230 @@ TEST_CASE("lang: the Beasts window of a joined player with 16 beasts fits one me
         CHECK_MESSAGE(b.host->status(b.id) == "running", b.host->status(b.id));
     }
     CHECK(log_count(b, "is over the channel's") == 0u);
+}
+
+// ---- 1.39.0: a beast sent at a creature goes at once (go_for.lua) ----
+namespace {
+constexpr uint8_t kSleepState = 25, kHitState = 19;
+ecs::DynamicAggro& aggro_of(BeastRig& b, uint32_t id) { return live_of<ecs::DynamicAggro>(b, id); }
+ecs::TargetInfo& slot_of(BeastRig& b, uint32_t id) { return live_of<ecs::SelectedTargets>(b, id).targets[0]; }
+void in_state(BeastRig& b, uint32_t id, uint8_t s) { ai_of(b, id).state = static_cast<emf::gen::enemy01::State>(s); }
+// The game's AI looks at a pick only when its count changed. True when it saw one: the count is noted then.
+bool ai_looks(BeastRig& b, uint32_t id) {
+    auto& ai = ai_of(b, id);
+    const uint16_t count = slot_of(b, id).changeCounter;
+    if (ai.targetCounter == count) return false;
+    ai.targetCounter = count;
+    return slot_of(b, id).targetEntityId.id != 0;
+}
+// The place of `foe` in the beast's list as the game picks from it, or null.
+const ecs::AggroTarget* alarmed_at(BeastRig& b, uint32_t id, uint32_t foe) {
+    for (const auto& t : aggro_of(b, id).targets)
+        if (t.entityId.id == foe && t.state == ecs::AggroTargetState::Alarmed) return &t;
+    return nullptr;
+}
+// A wolf out 3 m from its owner in the game's state `s`, a foe (70) 6 m ahead under the crosshair.
+void wolf_and_foe(BeastRig& b, uint8_t s = kStrollState) {
+    stroller_out(b);
+    armed(b, 1234);
+    strolls_from(b, 1234, 3);
+    in_state(b, 1234, s);
+    ai_of(b, 1234).targetCounter = slot_of(b, 1234).changeCounter = 65535;
+    creature(b, 70, 0, 6, kSkeletonFoe);
+    b.look(1, 0, 11, 0, 0);
+}
+}  // namespace
+
+TEST_CASE("go for: Attack tells the game of the new pick at once, whatever the beast did") {
+    for (const uint8_t s : {kStrollState, uint8_t{kIdleState}, kSleepState, uint8_t{kGuardState}}) {
+        CAPTURE(int(s));
+        BeastRig b(kNatures);
+        wolf_and_foe(b, s);
+        REQUIRE(b.reply("beastmaster.attack") == "Your beasts attack (1).");
+        CHECK(ordered(b, 1234) == 70u);
+        CHECK(slot_of(b, 1234).changeCounter == 0);  // after 65535
+        CHECK(ai_looks(b, 1234));
+        const auto* t = alarmed_at(b, 1234, 70);  // or the game drops the pick
+        REQUIRE(t);
+        CHECK(t->aggro == 12.0f);
+    }
+}
+
+TEST_CASE("go for: told again every half second until the beast fights, then no more") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b, kHitState);
+    b.reply("beastmaster.attack");
+    REQUIRE(ai_looks(b, 1234));  // nothing comes of it in this state
+    a_tenth(b);
+    CHECK_FALSE(ai_looks(b, 1234));
+    b.seconds(1);
+    CHECK(ai_looks(b, 1234));
+    in_state(b, 1234, kCombatState);
+    b.seconds(3);
+    CHECK_FALSE(ai_looks(b, 1234));
+    unpick(b, 1234);  // the game dropped it
+    a_tenth(b);
+    CHECK(ordered(b, 1234) == 70u);
+    CHECK(ai_looks(b, 1234));
+}
+
+TEST_CASE("go for: another creature under Attack is a new pick, also in a fight") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    b.reply("beastmaster.attack");
+    REQUIRE(ai_looks(b, 1234));
+    in_state(b, 1234, kCombatState);
+    creature(b, 71, 5, 0, kSkeletonFoe);
+    b.look(1, 0, 11, 0, 90);
+    b.reply("beastmaster.attack");
+    CHECK(ordered(b, 1234) == 71u);
+    CHECK(ai_looks(b, 1234));
+}
+
+TEST_CASE("go for: the foe takes a free place in the beast's list, else that of the least aggro") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    for (int i = 0; i < 6; ++i) {
+        aggro_of(b, 1234).targets[i].entityId.id = 80 + i;
+        aggro_of(b, 1234).targets[i].aggro = i == 4 ? 1.0f : 5.0f;
+    }
+    SUBCASE("free") { aggro_of(b, 1234).targets[2].entityId.id = 0; }
+    SUBCASE("least") {}
+    const bool free = aggro_of(b, 1234).targets[2].entityId.id == 0;
+    b.reply("beastmaster.attack");
+    CHECK(aggro_of(b, 1234).targets[free ? 2 : 4].entityId.id == 70u);
+    CHECK(aggro_of(b, 1234).targets[free ? 4 : 2].entityId.id == (free ? 84u : 82u));
+}
+
+TEST_CASE("go for: the game keeps the pick while the order runs, and may change it when it ends") {
+    BeastRig b(kNatures);
+    component<ecs::SpawnTime>(b.r.fake, 1234).spawnTime.value = 5'000'000'000;
+    wolf_and_foe(b);
+    b.reply("beastmaster.attack");
+    CHECK(aggro_of(b, 1234).nextAllowedTargetChangeTime.value > 5'000'000'000);
+    SUBCASE("dead: off the list") {
+        b.r.fake.attrs[{70, EMF_ATTR_HEALTH}] = 0;
+        b.seconds(1);
+        CHECK_FALSE(alarmed_at(b, 1234, 70));
+    }
+    SUBCASE("20 s over: the beast may go on by itself") {
+        b.seconds(21);
+        CHECK(alarmed_at(b, 1234, 70));
+    }
+    CHECK(aggro_of(b, 1234).nextAllowedTargetChangeTime.value == 0);
+    CHECK_FALSE(held(b, 1234));
+    in_state(b, 1234, kIdleState);
+    ai_looks(b, 1234);
+    b.seconds(2);
+    CHECK_FALSE(ai_looks(b, 1234));
+}
+
+TEST_CASE("go for: nothing is told of a creature farther than the beast's kind may fight") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    std::vector<uint8_t> t(ecs::Enemy01BehaviorState::kSize, 0);
+    auto* v = reinterpret_cast<ecs::Enemy01BehaviorState*>(t.data());
+    v->combatSetup.maxNonPlayerTargetDistance = 20;
+    v->combatCommitmentSetup.maxCommitment = 8;
+    b.r.fake.templates[{ecs::Enemy01BehaviorState::kHash, 1234}] = t;
+    place(b.r.fake, 70, 0, 10, 30);
+    b.reply("beastmaster.attack");
+    CHECK_FALSE(ai_looks(b, 1234));
+    place(b.r.fake, 70, 0, 10, 15);
+    a_tenth(b);
+    CHECK(ai_looks(b, 1234));
+    REQUIRE(alarmed_at(b, 1234, 70));
+    CHECK(alarmed_at(b, 1234, 70)->aggro == 8.0f);
+}
+
+TEST_CASE("go for: Stay keeps its spot; one on Guard goes at once for what comes near it") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    SUBCASE("stay") {
+        b.reply("beastmaster.stay Wolf");
+        ai_looks(b, 1234);
+        b.reply("beastmaster.attack");
+        b.seconds(2);
+        CHECK_FALSE(ai_looks(b, 1234));
+        CHECK_FALSE(alarmed_at(b, 1234, 70));
+    }
+    SUBCASE("guard") {
+        b.reply("beastmaster.guard Wolf");
+        ai_looks(b, 1234);
+        b.seconds(1);
+        CHECK(ordered(b, 1234) == 70u);
+        CHECK(ai_looks(b, 1234));
+        CHECK(alarmed_at(b, 1234, 70));
+    }
+}
+
+TEST_CASE("go for: a whistle ends it, and a passive beast is told of nothing once its order is over") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    b.reply("beastmaster.mode passive");
+    b.reply("beastmaster.attack");
+    REQUIRE(ai_looks(b, 1234));
+    SUBCASE("whistle") { b.reply("beastmaster.whistle"); }
+    SUBCASE("time") { b.seconds(21); }
+    a_tenth(b);
+    in_state(b, 1234, kIdleState);
+    ai_looks(b, 1234);
+    b.seconds(2);
+    CHECK_FALSE(ai_looks(b, 1234));
+    CHECK(ordered(b, 1234) == 0u);
+    CHECK_FALSE(alarmed_at(b, 1234, 70));
+}
+
+TEST_CASE("go for: a ridden beast is told of nothing") {
+    RideRig b;
+    b.mounted();
+    armed(b, 1234);
+    strolls_from(b, 1234, 0);
+    creature(b, 70, 0, 6, kSkeletonFoe);
+    b.look(1, 0, 11, 0, 0);
+    b.reply("beastmaster.attack");
+    deliver(b.r.fake, "HitEvent", hit(70, 1, -5));
+    b.seconds(1);
+    CHECK_FALSE(ai_looks(b, 1234));
+}
+
+TEST_CASE("go for: what hits you, your beasts on defending and aggressive go for at once") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    std::string mode;
+    int32_t change = -5;
+    SUBCASE("defending") { mode = "defending"; }
+    SUBCASE("a blocked hit") { mode = "defending"; change = 0; }
+    SUBCASE("a heal") { mode = "defending"; change = 5; }
+    SUBCASE("aggressive") { mode = "aggressive"; }
+    SUBCASE("passive") { mode = "passive"; }
+    SUBCASE("assist") { mode = "assist"; }
+    // aggressive ones would go by themselves for a foe this near: it is out of their 25 m
+    place(b.r.fake, 70, 0, 10, 30);
+    b.reply("beastmaster.mode " + mode);
+    CHECK_FALSE(ai_looks(b, 1234));
+    deliver(b.r.fake, "HitEvent", hit(70, 1, change));
+    b.steps(1);
+    const bool goes = change <= 0 && (mode == "defending" || mode == "aggressive");
+    CHECK(ordered(b, 1234) == (goes ? 70u : 0u));
+    CHECK(ai_looks(b, 1234) == goes);
+}
+
+TEST_CASE("go for: a beast in a fight stays with its foe when another hits you; no player, peaceful or far creature is gone for") {
+    BeastRig b(kNatures);
+    wolf_and_foe(b);
+    uint32_t by = 70;
+    SUBCASE("in a fight") { in_state(b, 1234, kCombatState); }
+    SUBCASE("peaceful") { component<ecs::PacifiedState>(b.r.fake, 70).isPacified = true; }
+    SUBCASE("far") { place(b.r.fake, 70, 0, 10, 45); }
+    SUBCASE("a player") {
+        add_player(b.r.fake, 2, 0xBB, 5, 10, 0);
+        add_entity(b.r.fake, 2);
+        by = 2;
+    }
+    SUBCASE("whistled back") { b.reply("beastmaster.whistle"); }
+    deliver(b.r.fake, "HitEvent", hit(by, 1, -5));
+    b.steps(1);
+    CHECK(ordered(b, 1234) == 0u);
+    CHECK_FALSE(ai_looks(b, 1234));
 }

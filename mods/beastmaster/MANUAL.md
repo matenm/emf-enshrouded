@@ -159,7 +159,7 @@ under 2 m wide) a beast does not lie down or stay. The settings **Beasts pass th
 2. else the nearest monster in the direction you look (within 30 degrees), never one the game keeps peaceful toward you;
 3. else the creature that hit you in the last 10 seconds.
 
-They go for it for 20 seconds or until it falls.
+They go at once, also from a walk of their own or their sleep, and fight it for 20 seconds or until it falls.
 
 **Stay, Guard here, Go there, Follow.** A beast that is out can keep a spot instead of following you. Look at one of your
 beasts and choose the order on the wheel, or type it with a name or number. With no name and no beast under your crosshair
@@ -181,7 +181,8 @@ world and came back. While you build next to it, it steps aside like the others 
 
 A mode says how your beasts fight. **Mode** on the wheel or `/beastmaster mode <mode>` sets it for all of them.
 
-- **Defending** (at the start): they fight what attacks you or them, and what you send them at with Attack.
+- **Defending** (at the start): they fight what attacks you or them, and what you send them at with Attack. When a
+  creature within 40 m hits you, those not in a fight yet go for it at once (on Aggressive too).
 - **Passive:** they ignore fights and keep following you. As they do not bite back, they take only half the damage. Attack
   still sends them at a creature, for 20 seconds or until it falls or they drop the chase; then they are calm again. Good
   for weakening an animal you want to tame.
