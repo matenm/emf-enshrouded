@@ -47,6 +47,17 @@ class Textures(unittest.TestCase):
         self.assertTrue(aurochs["texture"]["albedo_dir"].endswith("/aurochs2/tex"), aurochs["texture"]["albedo_dir"])
         self.assertEqual((aurochs["model_guid"][-2:], aurochs["template_guid"][-2:], aurochs["texture"]["material_guid"][-2:]), ("01", "02", "03"))
 
+    def test_every_wolf_hyena_and_jackal_has_the_mouth_with_an_inside(self):
+        used = []
+        for c in json.loads((PACKS / "beastmaster_wilds.json").read_text(encoding="utf-8"))["creatures"]:
+            if any(k in c["name"] for k in ("wolf", "hyena", "jackal", "stormcrest")):
+                self.assertEqual(Path(c["glb"]).parent.name, "mouths", c["name"])
+                (inside,) = c["more_textures"]
+                self.assertEqual(inside["slot"], 1, c["name"])
+                self.assertEqual("albedo_dir" in inside, c["name"] == "wilds_wolf")  # the others wear the first wolf's
+                used.append(c["name"])
+        self.assertEqual(len(used), 27)
+
 
 if __name__ == "__main__":
     unittest.main()
