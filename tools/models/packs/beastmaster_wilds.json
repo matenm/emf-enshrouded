@@ -1082,7 +1082,7 @@
   },
   {
    "name": "wilds_llama",
-   "glb": "../../../analysis/models/wilds/llama.glb",
+   "glb": "../../../analysis/models/bodies_fix/llama_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/enemy_goat.hierarchy.json",
    "source_model_guid": "64c9c247-ac76-4b72-a632-5cafda86caa2",
    "source_model_json": "../../../analysis/model_survey/dump/enemy_goat.json",
@@ -1420,7 +1420,7 @@
   },
   {
    "name": "wilds_ibex",
-   "glb": "../../../analysis/models/wilds/ibex.glb",
+   "glb": "../../../analysis/models/bodies_fix/ibex_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/enemy_goat.hierarchy.json",
    "source_model_guid": "64c9c247-ac76-4b72-a632-5cafda86caa2",
    "source_model_json": "../../../analysis/model_survey/dump/enemy_goat.json",
@@ -1446,7 +1446,7 @@
   },
   {
    "name": "wilds_ibex_white",
-   "glb": "../../../analysis/models/wilds/ibex.glb",
+   "glb": "../../../analysis/models/bodies_fix/ibex_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/enemy_goat.hierarchy.json",
    "source_model_guid": "64c9c247-ac76-4b72-a632-5cafda86caa2",
    "source_model_json": "../../../analysis/model_survey/dump/enemy_goat.json",
@@ -1472,7 +1472,7 @@
   },
   {
    "name": "wilds_ibex_dark",
-   "glb": "../../../analysis/models/wilds/ibex.glb",
+   "glb": "../../../analysis/models/bodies_fix/ibex_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/enemy_goat.hierarchy.json",
    "source_model_guid": "64c9c247-ac76-4b72-a632-5cafda86caa2",
    "source_model_json": "../../../analysis/model_survey/dump/enemy_goat.json",
@@ -1732,7 +1732,7 @@
   },
   {
    "name": "wilds_mule",
-   "glb": "../../../analysis/models/wilds/mule.glb",
+   "glb": "../../../analysis/models/bodies_fix/mule_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/animal_catdeer.hierarchy.json",
    "source_model_guid": "882f5388-0547-4588-8d20-5e2383e99d6a",
    "source_model_json": "../../../analysis/model_survey/dump/animal_catdeer.json",
@@ -1758,7 +1758,7 @@
   },
   {
    "name": "wilds_mule_grey",
-   "glb": "../../../analysis/models/wilds/mule.glb",
+   "glb": "../../../analysis/models/bodies_fix/mule_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/animal_catdeer.hierarchy.json",
    "source_model_guid": "882f5388-0547-4588-8d20-5e2383e99d6a",
    "source_model_json": "../../../analysis/model_survey/dump/animal_catdeer.json",
@@ -1784,7 +1784,7 @@
   },
   {
    "name": "wilds_mule_black",
-   "glb": "../../../analysis/models/wilds/mule.glb",
+   "glb": "../../../analysis/models/bodies_fix/mule_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/animal_catdeer.hierarchy.json",
    "source_model_guid": "882f5388-0547-4588-8d20-5e2383e99d6a",
    "source_model_json": "../../../analysis/model_survey/dump/animal_catdeer.json",
@@ -1914,7 +1914,7 @@
   },
   {
    "name": "wilds_camel",
-   "glb": "../../../analysis/models/wilds/camel.glb",
+   "glb": "../../../analysis/models/bodies_fix/camel_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/animal_catdeer.hierarchy.json",
    "source_model_guid": "882f5388-0547-4588-8d20-5e2383e99d6a",
    "source_model_json": "../../../analysis/model_survey/dump/animal_catdeer.json",
@@ -2021,7 +2021,7 @@
   },
   {
    "name": "wilds_packmule",
-   "glb": "../../../analysis/models/wilds/packmule.glb",
+   "glb": "../../../analysis/models/bodies_fix/mule_2.glb",
    "hierarchy": "../../../analysis/model_survey/dump/animal_catdeer.hierarchy.json",
    "source_model_guid": "882f5388-0547-4588-8d20-5e2383e99d6a",
    "source_model_json": "../../../analysis/model_survey/dump/animal_catdeer.json",
