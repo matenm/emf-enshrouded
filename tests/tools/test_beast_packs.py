@@ -31,13 +31,14 @@ class Textures(unittest.TestCase):
                     used.append(c["name"])
         self.assertEqual(len(used), 54)  # 25 grown ones, 20 young, three legends, six bears in armour
 
-    def test_lynx_and_lioness_coats_are_the_ones_painted_toward_the_paw(self):
+    def test_lynx_lioness_and_spotted_panther_coats_are_the_ones_painted_toward_the_paw(self):
         painted = []
         for c in json.loads((PACKS / "beastmaster_wilds.json").read_text(encoding="utf-8"))["creatures"]:
-            if c.get("texture") and Path(c.get("glb", "")).name in ("lynx.glb", "lioness.glb"):
+            seam = Path(c.get("glb", "")).name in ("lynx.glb", "lioness.glb") or c["name"] in ("wilds_panther_golden", "wilds_panther_snow")
+            if c.get("texture") and seam:
                 self.assertIn("/hind_paws/tex/", c["texture"]["albedo_dir"], c["name"])
                 painted.append(c["name"])
-        self.assertEqual(len(painted), 9)
+        self.assertEqual(len(painted), 11)
 
 
 if __name__ == "__main__":
