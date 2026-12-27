@@ -977,6 +977,14 @@ try {
         $msg = ""
         try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod necromancer -Kiln $km -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
         Check ($msg -eq "") "package_mod.ps1 takes a C# mod without one ($msg)"
+        # a mod of data only has its files in folders (Beastmaster Controller's blocks\keys.json)
+        Write-File (Join-Path $km "blocks\keys.json") "{}"
+        Write-File (Join-Path $km "blocks\old.pdb") "x"
+        try { & (Join-Path $repo "scripts\package_mod.ps1") -Mod necromancer -Kiln $km -Out $ppOut | Out-Null } catch { $msg = $_.Exception.Message }
+        $za = [System.IO.Compression.ZipFile]::OpenRead($nmZip)
+        $kn = @($za.Entries | ForEach-Object { $_.FullName } | Where-Object { $_ -match "/kiln/mods/fake-rides/" })
+        $za.Dispose()
+        Check (($msg -eq "") -and ($kn -contains "Necromancer-$nmVer/kiln/mods/fake-rides/blocks/keys.json") -and ($kn.Count -eq 3)) "package_mod.ps1 takes a Kiln mod's folders too, without a .pdb ($msg $kn)"
         Remove-Item -LiteralPath $ppOut -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $xc -Recurse -Force -ErrorAction SilentlyContinue
         # a core built before a VERSION bump says the old version (its first log line "emf_core <version> starting")

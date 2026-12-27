@@ -54,7 +54,7 @@ foreach ($k in @($Kiln | ForEach-Object { $_ -split "," })) {
     if (-not (Test-Path -LiteralPath $km -PathType Leaf)) { throw "-Kiln: $k has no kiln.mod.json (name the built mod's folder)" }
     $kj = Get-Content -Raw -Encoding UTF8 -LiteralPath $km | ConvertFrom-Json
     if ("$($kj.id)" -notmatch '^[a-z0-9][a-z0-9._-]{0,63}$') { throw "-Kiln: $km has no usable id" }
-    foreach ($f in Get-ChildItem -LiteralPath $k -File | Where-Object { $_.Extension -ne ".pdb" }) {
+    foreach ($f in Get-ChildItem -LiteralPath $k -Recurse -File | Where-Object { $_.Extension -ne ".pdb" }) {
         $text = [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes($f.FullName)).Replace("`0", "")
         if ($text -match '(?i)[a-z]:[\\/]+Users[\\/]') {
             throw "-Kiln: $($f.Name) has the path of a user's folder in it (build it with PathMap set, or without its .pdb path)"
@@ -92,7 +92,8 @@ try {
     foreach ($k in $kilnMods) {
         $dest = Join-Path $root "kiln\mods\$($k.Id)"
         New-Item -ItemType Directory -Force -Path $dest | Out-Null
-        Get-ChildItem -LiteralPath $k.Dir -File | Where-Object { $_.Extension -ne ".pdb" } | Copy-Item -Destination $dest
+        Get-ChildItem -LiteralPath $k.Dir | Copy-Item -Destination $dest -Recurse  # its folders too (blocks\ of a mod of data)
+        Get-ChildItem -LiteralPath $dest -Recurse -File | Where-Object { $_.Extension -eq ".pdb" } | Remove-Item -Force
         $about = if ($k.About) { $k.About } else { "a mod for Kiln that goes with it" }
         $lines += "- $($k.Name) $($k.Version) (kiln\mods\$($k.Id)): $about. $title works without it"
     }
