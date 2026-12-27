@@ -4,8 +4,8 @@
     python tools/beastmaster_texts.py de           German: the missing texts, those the mod no longer has, and mistakes
     python tools/beastmaster_texts.py de --add     the missing ones are put at the end of languages/de.txt, to be filled in
 
-A text is found where the mod says it: say("...") and say.n(count, "one", "many") with the words written out there
-(mods/beastmaster/words.lua). The exit code is 1 when a language file has a mistake.
+A text is found where the mod says it: say("...") and say.n(count, "one", "many") with the words written out there, and
+mark("...") for one that stands in a table (mods/beastmaster/words.lua). The exit code is 1 when a language file has a mistake.
 """
 import argparse
 import pathlib
@@ -59,19 +59,20 @@ def texts_in(source):
     """[(one or None, text, line)] in the order of the source, and the lines of calls whose text is not written out."""
     toks, found, unclear = tokens(source), [], []
     for i, (t, line) in enumerate(toks[:-1]):
-        if t != "say" or (i and toks[i - 1][0] in (".", ":", "function")):
+        if t not in ("say", "mark") or (i and toks[i - 1][0] in (".", ":", "function")):
             continue
         if toks[i + 1][0] == "(":
             args = arguments(toks, i + 1)
             one, text = None, args[0]
-        elif [x for x, _ in toks[i + 1:i + 4]] == [".", "n", "("]:
+        elif t == "say" and [x for x, _ in toks[i + 1:i + 4]] == [".", "n", "("]:
             args = arguments(toks, i + 3) + [None, None]
             one, text = args[1], args[2]
             text = text if one is not None else None
         else:
             continue
         if text is None:
-            unclear.append(line)
+            if t == "say":  # another function may be called mark
+                unclear.append(line)
         else:
             found.append((one, text, line))
     return found, unclear
@@ -81,8 +82,6 @@ def mod_texts(mod=MOD):
     """{text: (one or None, "file:line")} and ["file:line"] of the unclear ones."""
     out, unclear = {}, []
     for path in sorted(mod.glob("*.lua")):
-        if path.name == "words.lua":
-            continue
         found, bad = texts_in(path.read_text(encoding="utf-8"))
         unclear += [f"{path.name}:{line}" for line in bad]
         for one, text, line in found:

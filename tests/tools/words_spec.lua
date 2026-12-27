@@ -33,6 +33,20 @@ test("English: the text itself, one and many; a value with a place's name in it 
 	eq(#logs, 0)
 end)
 
+test("a list of names, a text from a table, a whole number that Lua keeps as a float", function(words)
+	local say = words.speaker("en_us")
+	eq(say.list({ "Fang" }), "Fang")
+	eq(say.list({ "Fang", "Rex" }), "Fang and Rex")
+	eq(say.list({ "Fang", "Rex", "Tusk" }), "Fang, Rex and Tusk")
+	eq(say.known(words.mark("{n} min"), { n = 6 / 2 }), "3 min")
+	eq(say("{n} m", { n = 2.5 }), "2.5 m")
+	eq(say("{n}", { n = math.huge }), "inf")
+	write("de", "en: {names} and {last}\nto: {names} und {last}\nen: Strength\nto: Kraft\n")
+	local de = words.speaker("de_de")
+	eq(de.list({ "Fang", "Rex", "Tusk" }), "Fang, Rex und Tusk")
+	eq(de.known("Strength"), "Kraft")
+end)
+
 test("a translation: the text, the count's form, the places in another order; what is missing is English", function(words)
 	write("de", "\xEF\xBB\xBF# German\r\n\r\nen: {a} rides {b}.\r\nto: Auf {b} reitet {a}.\r\n\r\nen: {n} beast comes.\r\n" ..
 		"en: {n} beasts come.\r\none: {n} Tier kommt.\r\nmany: {n} Tiere kommen.\r\nen: Empty\r\nto:\r\nen: Two\\nrows\r\nto: Zwei\\nZeilen")

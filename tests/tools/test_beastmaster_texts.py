@@ -20,6 +20,8 @@ local function go(say, n)
 	say("Two " .. "pieces, {a}", { a = f(1, "x") })
 	other.say("not ours") x:say("nor this")
 	if n then return say(name) end
+	local t = { name = mark("Strength"), text = words.mark("not found") }
+	say.known(t.name) say.list(names)
 	return say.n(count(a, b), "{n} beast", "{n} beasts\\nhere", { n = 1 })
 end
 '''
@@ -36,7 +38,7 @@ def test_words(tmp_path):
 def test_the_texts_in_a_source():
     found, unclear = bt.texts_in(LUA)
     assert [(one, text) for one, text, _ in found] == [
-        (None, "Hello."), (None, "Two pieces, {a}"), ("{n} beast", "{n} beasts\nhere")]
+        (None, "Hello."), (None, "Two pieces, {a}"), (None, "Strength"), ("{n} beast", "{n} beasts\nhere")]
     assert unclear == [7]
 
 
@@ -45,12 +47,12 @@ def test_add_fills_a_file_and_keeps_what_is_there(tmp_path, capsys):
     assert bt.main(["pl", "--add"], tmp_path) == 0
     path = tmp_path / "languages" / "pl.txt"
     text = path.read_text(encoding="utf-8")
-    assert "# a.lua:8\nen: {n} beast\nen: {n} beasts\\nhere\none:\nfew:\nmany:\n" in text
+    assert "# a.lua:10\nen: {n} beast\nen: {n} beasts\\nhere\none:\nfew:\nmany:\n" in text
     path.write_text(text.replace("en: Hello.\nto:", "en: Hello.\nto: Cześć.") + "\nen: Gone\nto: Nie ma\n", encoding="utf-8")
     capsys.readouterr()
     assert bt.main(["pl"], tmp_path) == 0
     out = capsys.readouterr().out
-    assert "2 missing, 1 no longer in the mod, 0 mistakes" in out and "Hello." not in out
+    assert "3 missing, 1 no longer in the mod, 0 mistakes" in out and "Hello." not in out
     assert bt.main(["pl", "--add"], tmp_path) == 0
     assert "to: Cześć." in path.read_text(encoding="utf-8")
 

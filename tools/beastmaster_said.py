@@ -8,7 +8,7 @@ out in say(...), say.n(...) and mark(...) that no test ever said: those are not 
 something differs.
 
 Lines are compared test by test without their order: Lua goes through a table in another order in every run. The mod's
-timings are left out. A line that still differs now and then without a change is chosen by such an order: run it again.
+timings and the number in the name of the tests' folder are left out. A line that still differs now and then without a change is chosen by such an order: run it again.
 """
 import argparse
 import collections
@@ -36,6 +36,7 @@ def unsaid(texts, said):
     """The texts of beastmaster_texts.mod_texts() that `said` has nowhere, with anything in their {places}."""
     def found(text):
         parts = re.split(r"\{\w+\}", text.replace("\\", "\\x5c").replace("\n", "\\x0a"))
+        parts = [p for p in parts if p]  # a place at either end says nothing, and costs a search from every letter
         return re.search("[^\n]*?".join(re.escape(p) for p in parts), said) is not None
     return [(where, t) for text, (one, where) in texts.items() for t in ([one] if one else []) + [text] if not found(t)]
 
@@ -43,7 +44,7 @@ def unsaid(texts, said):
 def by_test(said):
     """{test: its lines, counted}"""
     out, now = {}, None
-    for line in said.split("\n"):
+    for line in re.sub(r"est_\d+_", "est_", said).split("\n"):  # the test program's own folder
         if line.startswith("== "):
             now = out.setdefault(line[3:], collections.Counter())
         elif now is not None and line and "Beastmaster's timings over" not in line:

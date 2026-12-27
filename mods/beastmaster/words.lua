@@ -4,7 +4,9 @@
 --   local say = words.of(player, account)
 --   say("{name} rests.", { name = b.name })
 --   say.n(#list, "{names} comes.", "{names} come.", { names = names })   (one, many; {n} is the count)
--- The name `say` and the texts written out in the call are what tools/beastmaster_texts.py finds them by.
+--   say.list(names)                                                       "Fang, Rex and Tusk"
+--   name = words.mark("Strength")  ...  say.known(t.name)                 a text that stands in a table
+-- The names `say` and `mark` and the texts written out in the call are what tools/beastmaster_texts.py finds them by.
 -- MODDING.md ("Translating") has the file's form.
 local M = { told = {} }  -- told: account -> the language that player's game gave (M.heard)
 
@@ -27,11 +29,14 @@ local function english(n) return n == 1 and "one" or "many" end
 
 local SAME = { nb = "no" }  -- the game's nb_no and no_no read one file
 
--- `text` with `values` in its {places}; a place without a value stays as it is.
+function M.mark(text) return text end
+
+-- `text` with `values` in its {places} (a whole number without ".0"); a place without a value stays as it is.
 local function fill(text, values)
 	if not values then return text end
 	return (text:gsub("{(%w+)}", function(k)
 		local v = values[k]
+		if math.type(v) == "float" and v % 1 == 0 then v = math.tointeger(v) or v end
 		return v ~= nil and tostring(v) or nil
 	end))
 end
@@ -99,16 +104,21 @@ function M.speaker(code)
 		read(code, texts)
 	end
 	local form = FORM[first] or english
-	local say = setmetatable({
+	local function plain(text, values) return fill(texts[text] and texts[text].many or text, values) end
+	local say
+	say = setmetatable({
 		n = function(n, one, many, values)
 			local t = { n = n }
 			for k, v in pairs(values or {}) do t[k] = v end
 			local own = texts[many]
 			return fill(own and (own[form(n)] or own.many) or n == 1 and one or many, t)
 		end,
-	}, { __call = function(_, text, values)
-		return fill(texts[text] and texts[text].many or text, values)
-	end })
+		list = function(names)
+			if #names < 2 then return names[1] end
+			return say("{names} and {last}", { names = table.concat(names, ", ", 1, #names - 1), last = names[#names] })
+		end,
+		known = plain,
+	}, { __call = function(_, text, values) return plain(text, values) end })
 	speakers[code] = say
 	return say
 end
