@@ -103,7 +103,7 @@ class Mouth(unittest.TestCase):
 
     def test_the_inside_is_a_second_primitive_of_modest_size(self):
         self.assertEqual([self.g["materials"][p["material"]]["name"] for p in self.prims], ["game_material_0", "game_material_1"])
-        self.assertLess(self.told["mouth"][1], 1500)
+        self.assertLess(self.told["mouth"][1] - sum(self.told["lip"]), 1500)     # a triangle more for every point of the lip line
         self.assertGreater(self.told["enclosed faces"], 0)
 
     def test_it_is_sewn_to_the_lips_with_its_faces_the_right_way_out(self):
@@ -139,6 +139,20 @@ class Mouth(unittest.TestCase):
         self.assertAlmostEqual(jaw.max(), .8, places=3)
         self.assertLess(p[p[:, 1] < 1.0][:, 2].max(), .98)
         self.assertAlmostEqual(p[p[:, 1] > 1.06][:, 2].max(), 1.0, places=4)
+
+    def test_the_upper_canines_can_lie_outside_a_narrower_lower_jaw(self):
+        def built(**more):
+            out = os.path.join(self.d, "canines.glb")
+            mouth.make(dict(self.conf, **more), self.src, out, log=lambda *a: None)
+            g, b = gltf_in.read_glb(out)
+            return [np.array(gltf_in.accessor(g, b, x["attributes"]["POSITION"])) for x in g["meshes"][0]["primitives"]]
+        (skin, inside), (skin2, inside2) = built(), built(bare="up", narrow=.3)
+        chin, chin2 = (np.abs(x[(x[:, 1] < 1.0) & (x[:, 2] > .97)][:, 0]).max() for x in (skin, skin2))
+        self.assertLess(chin2, chin * .8)
+        np.testing.assert_allclose(skin[skin[:, 1] > 1.06], skin2[skin2[:, 1] > 1.06], atol=5e-4)
+        # the lowest points of the upper jaw's teeth are the canines' tips
+        tip, tip2 = (np.abs(x[(x[:, 2] > .94) & (x[:, 1] > .985)][:, 0]).max() for x in (inside, inside2))
+        self.assertGreater(tip2, tip)
 
     def test_a_square_of_a_texture_the_model_has(self):
         g, b = gltf_in.read_glb(self.src)

@@ -35,12 +35,17 @@ SHAPE = {
     "corner": 0.05,        # over this length of lip from the corner, head and jaw share the skin
     "columns": 21,         # points along each jaw
     "gum": 0.0,            # the gums this much higher (the teeth stand further out)
-    "canine": 0.039,       # length of the upper canines; the lower ones are 0.85 of it
+    "canine": 0.046,       # length of the upper canines
+    "canine_low": 0.040,   # and of the lower ones
+    "bare": "",            # "up" or "low": that jaw's canines lie outside the other lip when the mouth is shut (the jaw
+                           # that is wider there); all others are tucked in
+    "lean": 1.2,           # the other teeth lean inward by at most this share of their height
     "tooth": 0.0165,       # height of the biggest cheek teeth
     "palate": 0.020, "floor": 0.017,
     "incisors": 1.12, "canine_at": (.030, .0215), "cheek": 6, "tongue_lift": .006, "tongue_moves": .9,
     "shut": 15.,           # degrees the jaw closes past the model's own pose in the clips
     "chin": 0.0,           # the lower jaw drawn back by this share of its length (a young one's muzzle is short)
+    "narrow": 0.0,         # and its front made narrower by this share, so that the upper canines pass outside it
     "follow": 1.0,         # the jaw turns with this share of its bone: less than 1 opens and shuts less
     "behind": 0.10,        # the skin further than this from the mouth keeps its weights
 }
@@ -366,8 +371,11 @@ def inside(upper, lower, joints, conf):
                 x, k = x * s * conf["incisors"], tall * s
                 tooth(b, at(x), -J.h + J.f * .18, way(x), hgt * k, wd * s, .0042 * s, wj, J.f * -.08, 4, 2, .75)
             can = conf["canine_at"][0 if name == "up" else 1] * s
-            tooth(b, at(can), -J.h + J.f * (.16 if name == "up" else .10) + lat * (.03 if name == "up" else .18), way(can),
-                  conf["canine"] * tall * s, .0148 * s, .0118 * s, wj, -J.f * (.30 if name == "up" else .22) - lat * .04, 6, 4)
+            big = conf["canine" if name == "up" else "canine_low"]
+            tooth(b, at(can), -J.h + J.f * (.22 if name == "up" else .16) + lat * (.03 if name == "up" else .12), way(can),
+                  big * s, .42 * big * s, .33 * big * s, wj,
+                  -J.f * (.42 if name == "up" else .34), 7, 5)
+            b.teeth[-1]["canine"] = unit(lat - way(can) * (lat @ way(can)))
             start, stop = can + .0125 * s, d[-1] - .026 * s
             cheek = conf["cheek"] if name == "up" else conf["cheek"]
             sizes = np.array([.6, .75, .9, 1.2, .95, .7][:cheek])
@@ -453,9 +461,9 @@ def tuck(P, teeth, jaws, q, f, share, hinge, conf):
         x, y, _ = other.local(t["at"])                          # toward the middle of the mouth
         inward = unit(-other.x * x + other.f * min(0, other.front * .6 - y))
 
-        def out(p):
-            """how far it stands out, most of all where the mouth is mostly held"""
-            most = 0.
+        def shut(p):
+            """the tooth against the other jaw, the mouth held as in most clips and shut tight: (weight, for each point past
+            the other lip how far it is outside the skin)"""
             for deg, weight in ((conf["shut"] * conf["follow"] * .63, 3), (conf["shut"] * conf["follow"], 1)):
                 x = np.radians(deg) * (-1 if low else 1)        # the jaw comes up; seen from the jaw, the head comes down
                 y, z = p[:, 1] - o[1], p[:, 2] - o[2]
@@ -465,14 +473,31 @@ def tuck(P, teeth, jaws, q, f, share, hinge, conf):
                 past = loc[:, 2] > lip - .001
                 if past.any():
                     d, k = nearest(r[past], a, b, c)
-                    most += weight * max(0, (d * nn[k]).sum(1).max() + .0025)
-            return most
+                    yield weight, (d * nn[k]).sum(1)
+
+        def out(p):
+            """how far it stands out, most of all where the mouth is mostly held"""
+            return sum(w * max(0, d.max() + .0025) for w, d in shut(p))
+        if "canine" in t and conf["bare"] == ("low" if low else "up"):
+            # outside the other lip: the root goes out to the lip's edge, and the tooth bows round the skin
+            best = (9e9,)
+            for move in np.arange(0, .0221, .002):
+                for bow in np.arange(0, .0201, .002):
+                    p = p0 + np.outer(np.minimum(1, .5 + far) * move + far ** 1.5 * bow, t["canine"])
+                    cost = sum(w * np.clip(.0015 - d, 0, .02).mean() for w, d in shut(p)) + move * .03 + bow * .03
+                    if cost < best[0]:
+                        best = (cost, move, bow, p)
+            P[t["from"]:t["to"]] = best[3]
+            if conf.get("tell"):
+                print(t["bone"], "canine at", other.local(t["at"])[:2].round(3), "moved %.3f bowed %.3f" % best[1:3],
+                      [np.round([d.min(), d.max()], 4).tolist() for _, d in shut(best[3])])
+            continue
         if out(p0) == 0:
             continue
         n += 1
         best = (9e9,)
         for size in (1, .9, .8, .7, .6, .5):
-            for lean in [x for x in (0, .003, .006, .009, .012, .015, .018, .022, .026) if x <= 1.2 * t["height"]]:
+            for lean in [x for x in (0, .003, .006, .009, .012, .015, .018, .022, .026) if x <= conf["lean"] * t["height"] or "canine" in t]:
                 p = p0 - np.outer((far * t["height"]) * (1 - size), t["down"]) + np.outer(.35 + .65 * far ** 1.5, inward) * lean
                 cost = out(p) + t["height"] * .25 * (1 - size) + lean * .06
                 if cost < best[0]:
@@ -717,11 +742,16 @@ def make(conf, src, dst, uv=None, like=None, log=print):
                 gone |= t
     ih, ij = m.names.index(conf["head"]), m.names.index(conf["jaw"])
     wq = w[first]
-    if conf["chin"]:
+    if conf["chin"] or conf["narrow"]:
         size, jaws = (inside(q[up], q[lo], m.places, conf)[k] for k in (5, 7))
         s = np.nan_to_num(shares(q, f, ~gone, wq[:, ih], wq[:, ij], up, lo, conf, size))
         ahead = np.clip((q - (q[up[0]] + q[up[-1]]) / 2) @ jaws[1].f, 0, None)
-        q = q - np.outer(ahead * s * conf["chin"], jaws[1].f)
+        J = jaws[1]
+        there, line, half = J.local(q), J.c, len(J.c) // 2
+        left, right = line[:half + 1], line[half:][::-1]
+        middle = (np.interp(there[:, 1], left[:, 1], left[:, 0]) + np.interp(there[:, 1], right[:, 1], right[:, 0])) / 2
+        aside = (there[:, 0] - middle) * smooth(ahead / (.6 * J.front))
+        q = q - np.outer(ahead * s * conf["chin"], J.f) - np.outer(aside * s * conf["narrow"], J.x)
         p = q[inv]
         m.at["POSITION"] = p
     P, UV, W, F, soft, size, teeth, jaws = inside(q[up], q[lo], m.places, conf)
@@ -792,7 +822,8 @@ def main(argv):
     conf, src, dst = [a for a in argv if not a.startswith("--")]
     with open(conf, encoding="utf-8") as fh:
         conf = json.load(fh)
-    conf.update({k: float(v) for k, v in (x.split(":") for x in opt.get("--set", "").split(",") if x)})
+    for k, v in (x.split(":") for x in opt.get("--set", "").split(",") if x):
+        conf[k] = v if k == "bare" else float(v)
     make(conf, src, dst, uv=[float(x) for x in opt["--uv"].split(",")] if "--uv" in opt else None, like=opt.get("--like"))
 
 
