@@ -1218,7 +1218,7 @@ end
 
 -- The wheel's stable item (while the world has no stable): what to build.
 function actions.stable_hint(world, player, account)
-	local what = stable_mod.what_to_build()
+	local what = stable_mod.what_to_build(require("words").of(player, account))
 	if beasts:stabled() then
 		return "Your world's stables are gone: build " .. what .. " in your base, and press E at it to choose your " ..
 			"active beasts."
@@ -1762,7 +1762,7 @@ local CHAT_CONFIRM_S = 10   -- release: the same command again within this
 local function away_from_stable(world, player, bed)
 	if player and stables:near(world, player, CHAT_STABLE_M) then return nil end
 	if bed then
-		return string.format("Go to a stable %s within %d m to do that.", stable_mod.what_it_is(), CHAT_STABLE_M)
+		return string.format("Go to a stable %s within %d m to do that.", stable_mod.what_it_is(require("words").of(player, world:account(player))), CHAT_STABLE_M)
 	end
 	return string.format("Go to a stable (within %d m) to do that.", CHAT_STABLE_M)
 end
@@ -2612,17 +2612,18 @@ end
 emf.command("stable", "mark | unmark | list: the prop you look at is a stable; the marked prop nearest you is not; " ..
 	"this world's stables (host and admins)", function(world, args)
 	local word = args[1] and args[1]:lower() or "list"
-	local player = who(world)
+	local player, account = who(world)
 	if word == "mark" or word == "unmark" then
 		if not loaded then
 			emf.reply("This world's data is not loaded yet; try again in a moment.")
 			return
 		end
 		local count = #stables.marks
-		emf.reply(word == "mark" and stables:mark(world, player) or stables:unmark(world, player))
+		emf.reply(word == "mark" and stables:mark(require("words").of(player, account), world, player)
+			or stables:unmark(require("words").of(player, account), world, player))
 		if #stables.marks ~= count then save() end
 	elseif word == "list" then
-		emf.reply(stables:list_text(world, player, beasts:stabled()))
+		emf.reply(stables:list_text(require("words").of(player, account), world, player, beasts:stabled()))
 	else
 		emf.reply("beastmaster.stable mark | unmark | list")
 	end
